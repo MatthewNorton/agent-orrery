@@ -40,14 +40,18 @@
     return { camera: scene.activeCamera, floorPerUnit: minPx * AUR.unitsPerPixel(scene) };
   };
 
-  // A ship's display scale this frame: its view scale, the warp-in growth since `rec.born` (none
-  // without one), and a floor keeping the view's pixel minimum of hull on screen (1 up close).
+  // A ship's full scale this frame: its view scale, or what keeps the view's pixel minimum of hull
+  // on screen where that is larger.
+  AUR.shipScale = function (fit, rec, position) {
+    if (!fit.camera) return rec.scale;
+    return Math.max(rec.scale, fit.floorPerUnit * BABYLON.Vector3.Distance(fit.camera.globalPosition, position));
+  };
+
+  // A ship's display scale this frame: its full scale, less the warp-in growth since `rec.born`
+  // (none without one).
   AUR.fitShip = function (fit, rec, position, now) {
-    const floor = fit.camera
-      ? Math.max(1, fit.floorPerUnit * BABYLON.Vector3.Distance(fit.camera.globalPosition, position) / rec.scale)
-      : 1;
     const grow = rec.born == null ? 1 : Math.min(1, 0.3 + 0.7 * (now - rec.born) / 900);
-    rec.mesh.scaling.setAll(rec.scale * grow * floor);
+    rec.mesh.scaling.setAll(AUR.shipScale(fit, rec, position) * grow);
   };
 
   // The box a ship's hull fills in the frame of its mesh, the root that carries the display scale:

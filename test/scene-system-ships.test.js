@@ -170,10 +170,10 @@ test('system ships: a failed fetch leaves the view behind until the next planet 
   assert.deepEqual([asked.length, view.sysBehind, built], [5, false, ['docs', 'lib', 'web', 'api', 'cli']]);
 });
 
-// On the real Babylon build: a ship that arrives at its planet, drawn at `drawn` times its mesh
-// (the ships part sizes it each frame: the pixel floor's size from afar, its own in the chase
-// camera). Returns how wide its beam is, in Scout lengths as that ship is drawn.
-function beamWidth(drawn) {
+// On the real Babylon build: a ship that arrives at its planet with the camera `distance` away,
+// `flashing` when an activity event has just shrunk it for a moment. Returns how wide its beam is
+// and the scale the ship is drawn at that frame.
+function beamOf(distance, flashing) {
   const BABYLON = require('babylonjs');
   const { onNullScene } = require('../scripts/lib/ship-fingerprint.js');
   const { loadUtilLayer } = require('./support/renderer-source');
@@ -182,29 +182,37 @@ function beamWidth(drawn) {
     const AUR = loadUtilLayer(window, BABYLON);
     runRenderer('scene/common.js', { window, BABYLON });
     runRenderer('scene/system/ships.js', { window, BABYLON });
-    scene.activeCamera = new BABYLON.ArcRotateCamera('scam', 0, 1, 40, BABYLON.Vector3.Zero(), scene);
     const planet = { mesh: new BABYLON.Mesh('planet', scene), dia: 1, pulseUntil: 0 };
     planet.mesh.position.x = 5;
+    const arrival = new BABYLON.Vector3(5 - (planet.dia / 2 + 0.9), 0, 0); // STANDOFF in the part
+    scene.activeCamera = new BABYLON.ArcRotateCamera('scam', 0, 1, distance, arrival, scene);
+    scene.activeCamera.getViewMatrix(true);
     const mesh = new BABYLON.Mesh('ship', scene);
-    mesh.scaling.setAll(drawn);
     const fly = { planet, t: 1, from: BABYLON.Vector3.Zero(), beam: null, arc: 0, dir: new BABYLON.Vector3(-1, 0, 0) };
+    const now = 5000;
+    const ship = { id: 's', mesh, scale: AUR.SHIP_SIZE.system.hull, tint: '#ffffff', mode: 'flyto', fly, plumes: [], born: flashing ? now - 120 : null };
     const view = {
       scene, gui: {}, projectId: 'p', outer: 10, beltR: 6, beltWidth: 3, planets: new Map([['planet', planet]]),
-      ships: new Map([['s', { id: 's', mesh, scale: AUR.SHIP_SIZE.system.hull, tint: '#ffffff', mode: 'flyto', fly, plumes: [] }]]),
-      refreshExhaust: () => false,
+      ships: new Map([['s', ship]]), refreshExhaust: () => false,
     };
-    AUR.sceneParts.system.ships(view).animateShips(1 / 60, 0, 0);
+    AUR.sceneParts.system.ships(view).animateShips(1 / 60, now, 0);
     assert.ok(fly.beam, 'the ship arrived and its beam is made');
     // The beam runs along X, from the ship to the planet: a six-sided tube, widest across its corners.
-    return fly.beam.getBoundingInfo().boundingBox.extendSize.y * 2 / (drawn * AUR.SCOUT_LENGTH);
+    return { width: fly.beam.getBoundingInfo().boundingBox.extendSize.y * 2, drawn: mesh.scaling.x, own: ship.scale, scout: AUR.SCOUT_LENGTH };
   });
 }
 
-test('system ships: a build beam is a fifth of a Scout across, at the size its ship is drawn at', () => {
-  for (const [where, drawn] of [['from the system camera, at the pixel floor', 1.8], ['in the chase camera, at its own size', 0.22]]) {
-    const width = beamWidth(drawn);
-    assert.ok(width > 0.17 && width <= 0.2 + 1e-9, `${where}: ${width} Scouts across`);
+test('system ships: a build beam is a fifth of a Scout across at its ship\'s full scale, flashing or not', () => {
+  const far = beamOf(100, false), near = beamOf(0.1, false);
+  assert.ok(far.drawn > far.own * 4 && near.drawn === near.own, `the pixel floor sizes the far ship (${far.drawn}), not the near one (${near.drawn})`);
+  for (const [where, { width, drawn, scout }] of Object.entries({ 'from the system camera': far, 'in the chase camera': near })) {
+    const scouts = width / (drawn * scout);
+    assert.ok(scouts > 0.17 && scouts <= 0.2 + 1e-9, `${where}: ${scouts} Scouts across`);
   }
+  // An activity flash draws the ship at about 0.4 of its size for a moment: its beam is no thinner.
+  const flashed = beamOf(100, true);
+  assert.ok(flashed.drawn < far.drawn * 0.5, `the flashing ship is drawn smaller (${flashed.drawn})`);
+  assert.ok(Math.abs(flashed.width - far.width) < 1e-9, `its beam is ${flashed.width} across, as ${far.width}`);
 });
 
 test('system ships: a view the app cannot place is not left fetching', async () => {

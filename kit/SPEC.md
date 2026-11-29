@@ -799,8 +799,10 @@ route logs that and shows the universe instead (`app/route.js`).
   Breakwater yard does, trails nothing; a dart trails from its tail). Modes: `patrol` outside the last orbit and the
   belt; on `build` → `flyto` (`AUR.MOTION.flyToSeconds`, arcing over the belt
   and the largest planet) to a standoff beside the `bucket` planet → `hold`
-  (~2.4s, a thin emissive beam, a fifth of a Scout's length across at the size
-  its ship is drawn at when it is made; planet pulses 1 → 1.15 → 1) → `return` to the
+  (~2.4s, a thin emissive beam, a fifth of a Scout's length across at its ship's
+  full scale when it is made (`AUR.shipScale`: the ship's own, or the pixel
+  floor's where that is larger, never the smaller size a warp-in or an activity
+  flash draws it at); planet pulses 1 → 1.15 → 1) → `return` to the
   ring (`AUR.MOTION.returnSeconds`). The `bucket` planet is the one whose `key` the build
   carries (`AUR.planetOfBuild`; the view keeps its planets by name). On `build` with
   `isNew: true` and no such planet: re-fetch `AU.getSystem` (the view's `systemData` follows),
