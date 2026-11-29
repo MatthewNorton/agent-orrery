@@ -24,7 +24,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { lf, sha256, fingerprintOf, loadShipModules, rootOf, convertedShip } = require('./lib/ship-fingerprint.js');
-const BABYLON = require('babylonjs');
+// Loaded when a ship is first read: a source that is refused before that never pays for it.
+const babylon = () => require('babylonjs');
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHIPS_DIR = path.join(ROOT, 'src', 'renderer', 'ships');
@@ -87,8 +88,8 @@ const destructure = (names) => names.map(([name, alias]) => (name === alias ? na
 
 /** Where a @babylonjs/core export lives on the UMD global. */
 function babylonPath(name) {
-  if (BABYLON[name] !== undefined) return 'BABYLON';
-  if (BABYLON.MeshBuilder[name] !== undefined) return 'BABYLON.MeshBuilder';
+  if (babylon()[name] !== undefined) return 'BABYLON';
+  if (babylon().MeshBuilder[name] !== undefined) return 'BABYLON.MeshBuilder';
   return fail('The BABYLON global has no ' + name + '.');
 }
 
@@ -155,8 +156,8 @@ function checkBorrowed(ship, borrows, lender, borrowed) {
 async function loadOriginal(sourceDir, own, borrowed) {
   const modules = [...own, ...borrowed];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ship-import-'));
-  // The ship's folder under its own name, with a borrowed ship's beside it as at the source: no
-  // folder beside it there has its name.
+  // The ship's folder under its own name, with a borrowed ship's beside it as at the source:
+  // readModules took no module from a folder of that name beside it, so the two cannot collide.
   const home = path.join(dir, 'ships', path.basename(sourceDir));
   const shim = pathToFileURL(path.join(dir, '__babylon.mjs')).href;
   try {
@@ -172,7 +173,7 @@ async function loadOriginal(sourceDir, own, borrowed) {
         return list ? 'import {' + list + '} from ' + JSON.stringify(shim) + ';' : '';
       }));
     }
-    globalThis.BABYLON = BABYLON;
+    globalThis.BABYLON = babylon();
     const loaded = new Map();
     for (const { file, stem } of own) loaded.set(stem, await import(pathToFileURL(path.join(home, file)).href));
     return loaded;
@@ -252,10 +253,10 @@ async function main() {
   try {
     for (const [name, text] of files) fs.writeFileSync(path.join(stage, name), text);
     const staged = [...files.keys()].map((name) => path.join(stage, name));
-    const use = loadShipModules(BABYLON, REGISTRY, [...(lender ? lender.files : []), ...staged]);
+    const use = loadShipModules(babylon(), REGISTRY, [...(lender ? lender.files : []), ...staged]);
     const proven = (call, label) => {
-      const reference = fingerprintOf(BABYLON, (scene) => rootOf(original.get(buildModule)[buildFunction](scene), call));
-      const geometry = fingerprintOf(BABYLON, (scene) => rootOf(use(ship + '/' + buildModule)[buildFunction](scene), call));
+      const reference = fingerprintOf(babylon(), (scene) => rootOf(original.get(buildModule)[buildFunction](scene), call));
+      const geometry = fingerprintOf(babylon(), (scene) => rootOf(use(ship + '/' + buildModule)[buildFunction](scene), call));
       if (JSON.stringify(reference) !== JSON.stringify(geometry)) {
         fail('The converted modules build a different ' + label + ': ' + JSON.stringify(geometry) + ' against ' + JSON.stringify(reference));
       }

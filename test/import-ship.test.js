@@ -104,9 +104,9 @@ test('a borrowed module that is not the one its ship was converted from is refus
 });
 
 test('an export the script cannot convert is refused with its line: a renamed one, and one passed on from another module', () => {
-  const cannot = (line) => new RegExp('hull\\.js has an import or export this script cannot convert: ' + line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   for (const line of ['export { size as span };', "export { DRIVE } from './exhaust.js';", "export * from './exhaust.js';"]) {
-    assert.match(refusal({ ...PETREL, 'hull.js': 'const size = 2;\nexport { size };\n' + line + '\n' }, 'petrel'), cannot(line), line);
+    const said = refusal({ ...PETREL, 'hull.js': 'const size = 2;\nexport { size };\n' + line + '\n' }, 'petrel');
+    assert.ok(said.includes('hull.js has an import or export this script cannot convert: ' + line), said);
   }
 });
 

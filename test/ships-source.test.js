@@ -59,7 +59,7 @@ test('the fingerprint tells a part that is switched off from the same part shown
   assert.deepEqual([ship(false).meshes, ship(false).triangles], [1, 12], 'and still counts it');
 });
 
-test('a ship built on one that is not converted, or in the end on itself, is refused by name', () => {
+test('a ship built on one that is not converted, on itself, or on one that is built on another, is refused by name', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'converted-ship-test-'));
   try {
     const record = (ship, borrows) => {
@@ -68,11 +68,13 @@ test('a ship built on one that is not converted, or in the end on itself, is ref
     };
     record('tug', 'barge');
     assert.throws(() => convertedShip(dir, 'tug'), /barge has not been converted \(there is no .+barge[\\/]source[\\/]source\.json\): import barge first\./);
-    record('barge', 'pier');
-    record('pier', 'tug');
-    assert.throws(() => convertedShip(dir, 'tug'), /tug is built on barge is built on pier is built on tug: a ship cannot be built on itself\./);
-    record('pier');
-    assert.deepEqual(convertedShip(dir, 'tug').files.map((file) => path.relative(dir, file).split(path.sep)[0]), ['pier', 'barge', 'tug']);
+    record('barge', 'tug');
+    assert.throws(() => convertedShip(dir, 'tug'), /tug is built on barge, which is built on tug: a ship is built on one that stands by itself\./);
+    record('tug', 'tug');
+    assert.throws(() => convertedShip(dir, 'tug'), /tug is built on tug, which is built on tug: /);
+    record('tug', 'barge');
+    record('barge');
+    assert.deepEqual(convertedShip(dir, 'tug').files.map((file) => path.relative(dir, file).split(path.sep)[0]), ['barge', 'tug'], 'the ship it is built on first');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

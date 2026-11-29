@@ -128,15 +128,20 @@ function rootOf(ship, call) {
  * A converted ship under `shipsDir` (src/renderer/ships): its source.json, and its converted
  * modules as files, after those of the ship it is built on when it borrows one's.
  */
-function convertedShip(shipsDir, ship, builtOnIt = []) {
-  const chain = [ship, ...builtOnIt];
-  if (builtOnIt.includes(ship)) throw new Error(`${chain.reverse().join(' is built on ')}: a ship cannot be built on itself.`);
-  const dir = path.join(shipsDir, ship, 'source');
-  const recordFile = path.join(dir, 'source.json');
-  if (!fs.existsSync(recordFile)) throw new Error(`${ship} has not been converted (there is no ${recordFile}): import ${ship} first.`);
-  const record = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
-  const own = Object.keys(record.modules).map((stem) => path.join(dir, stem + '.js'));
-  return { record, files: record.borrows ? [...convertedShip(shipsDir, record.borrows, chain).files, ...own] : own };
+function convertedShip(shipsDir, ship) {
+  const read = (name) => {
+    const dir = path.join(shipsDir, name, 'source');
+    const recordFile = path.join(dir, 'source.json');
+    if (!fs.existsSync(recordFile)) throw new Error(`${name} has not been converted (there is no ${recordFile}): import ${name} first.`);
+    const record = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
+    return { record, files: Object.keys(record.modules).map((stem) => path.join(dir, stem + '.js')) };
+  };
+  const { record, files } = read(ship);
+  if (!record.borrows) return { record, files };
+  // The importer lets a ship reach into one folder beside its own, so the ship it is built on stands by itself.
+  const lender = read(record.borrows);
+  if (lender.record.borrows) throw new Error(`${ship} is built on ${record.borrows}, which is built on ${lender.record.borrows}: a ship is built on one that stands by itself.`);
+  return { record, files: [...lender.files, ...files] };
 }
 
 module.exports = { lf, sha256, withCanvas, onNullScene, fingerprintOf, loadShipModules, rootOf, convertedShip };
