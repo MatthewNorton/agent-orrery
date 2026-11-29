@@ -492,10 +492,11 @@ Design tokens (put in `:root`):
   floor the yard (1.9 units) is drawn at 1.9 times `minPx` and a Scout
   (`AUR.SCOUT_LENGTH`) at about a quarter of it. This is the owner's choice
   of size, true to the yard's scale in every view. A drone is the one
-  exception to that scale, and not a choice of the owner's: under the floor
-  it is drawn at its rank's size, a Scout's, and at `AUR.DRONE_SCALE` of it
-  only nearer than the floor reaches. In a system and on the
-  map the floor holds for any ship more than a few units from the camera,
+  exception to that scale, and the owner's choice too: under the floor it is
+  drawn at its rank's size, a Scout's, so it stays as easy to see as one,
+  and at `AUR.DRONE_SCALE` of it only nearer than the floor reaches (a drone
+  flies a Scout's hull until it has a model of its own). In a system and on
+  the map the floor holds for any ship more than a few units from the camera,
   which is nearly all of them at any zoom, so a ship keeps one size on screen
   there (measured on a 1180 px high view: a Scout about 5 px in a system and
   3 on the map, the yard 38 and 23); only a ship passing close by the camera
