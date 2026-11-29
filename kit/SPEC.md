@@ -487,11 +487,14 @@ Design tokens (put in `:root`):
   at `AUR.DRONE_SCALE` of its size. Ship size is one policy (`AUR.SHIP_SIZE`
   per view, `AUR.fitShip` with a pixel floor so a hull sized to its planets
   still reads from the default orbit). The floor (`minPx`) is the least a
-  hull one fleet unit long is drawn at, and every hull keeps its own length
-  against it, so the fleet keeps its scale, ship against ship: under the
+  hull one fleet unit long is drawn at, and every rank keeps its own length
+  against it, so the ranks keep their scale, one against another: under the
   floor the yard (1.9 units) is drawn at 1.9 times `minPx` and a Scout
   (`AUR.SCOUT_LENGTH`) at about a quarter of it. This is the owner's choice
-  of size, true to the yard's scale in every view. In a system and on the
+  of size, true to the yard's scale in every view. A drone is the one
+  exception to that scale, and not a choice of the owner's: under the floor
+  it is drawn at its rank's size, a Scout's, and at `AUR.DRONE_SCALE` of it
+  only nearer than the floor reaches. In a system and on the
   map the floor holds for any ship more than a few units from the camera,
   which is nearly all of them at any zoom, so a ship keeps one size on screen
   there (measured on a 1180 px high view: a Scout about 5 px in a system and
