@@ -7,12 +7,9 @@ const BABYLON = require('babylonjs');
 const { onNullScene } = require('../scripts/lib/ship-fingerprint.js');
 const { readRenderer } = require('./support/renderer-source');
 const { hullOf, sameItems } = require('./support/ship-assets');
-const { manifest, rank, loadShipModels: load, onModelScene, onSystem, trianglesOf, palettes, built, leavesOnlyTheScenes } = require('./support/ships-models');
-
-const SCOUT = manifest.hulls.find((hull) => hull.id === 'aur-lance-interceptor-v3');
-
-// Runs `work(scene, models, petrel, AUR)` on a fresh scene.
-const onScene = (work) => onModelScene((scene, models, AUR) => work(scene, models, models.inPlaceOf(SCOUT).model, AUR));
+const {
+  manifest, rank, SCOUT, loadShipModels: load, onModelScene, onPetrelScene: onScene, onSystem, trianglesOf, palettes, built, leavesOnlyTheScenes,
+} = require('./support/ships-models');
 
 test('Petrel flies the Scout rank: the first rank of the family both providers fly', () => {
   const { shipModels: models, SCOUT_LENGTH: size } = load(); // the length the yard and the dart are sized from too

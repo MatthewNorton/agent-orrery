@@ -8,12 +8,9 @@ const BABYLON = require('babylonjs');
 const { onNullScene } = require('../scripts/lib/ship-fingerprint.js');
 const { logsOf } = require('./support/renderer-source');
 const { sameItems } = require('./support/ship-assets');
-const { manifest, loadShipModels: load, onModelScene, leavesOnlyTheScenes } = require('./support/ships-models');
-
-const SCOUT = manifest.hulls.find((hull) => hull.id === 'aur-lance-interceptor-v3');
-
-// Runs `work(scene, models, petrel, AUR)` on a fresh scene.
-const onScene = (work) => onModelScene((scene, models, AUR) => work(scene, models, models.inPlaceOf(SCOUT).model, AUR));
+const {
+  manifest, rank, SCOUT, loadShipModels: load, onModelScene, onPetrelScene: onScene, leavesOnlyTheScenes,
+} = require('./support/ships-models');
 
 test('a build that cannot be merged into one hull is refused by the model\'s name, and leaves nothing in the scene', () => {
   onModelScene((scene, models) => {
@@ -42,17 +39,18 @@ test('a model takes an id and ranks no other model has, and one that does not is
   const { shipModels: models } = load();
   const petrel = models.model('petrel');
   const scout = models.inPlaceOf(SCOUT);
-  const free = manifest.hulls.find((hull) => models.inPlaceOf(hull) === hull);
-  assert.throws(() => models.register({ ...petrel, replaces: [{ hull: free.id }] }), /Ship model petrel is registered already\./);
-  assert.throws(() => models.register({ ...petrel, id: 'gull', replaces: [{ hull: free.id }, { hull: SCOUT.id }] }), /Ship model gull cannot replace aur-lance-interceptor-v3: petrel does\./);
-  assert.throws(() => models.register({ ...petrel, id: 'tern', replaces: [{ hull: free.id }, { hull: free.id }] }), new RegExp(`Ship model tern cannot replace ${free.id}: it names it twice\\.`));
-  // A model's later ranks fly as `<id>-<n>`: no model may have that for its id, before it or after.
-  const [workhorse, capital] = [5, 20].map((builds) => models.inPlaceOf(manifest.hulls.find((hull) => hull.family === SCOUT.family && hull.minBuilds === builds)));
-  assert.deepEqual([workhorse.id, capital.id], ['petrel-ring', 'petrel-ring-2']);
-  assert.throws(() => models.register({ ...petrel, id: 'petrel-ring-2', replaces: [{ hull: free.id }] }), /Ship model petrel-ring-2 cannot fly as petrel-ring-2: petrel-ring does\./);
-  const other = manifest.hulls.find((hull) => hull !== free && models.inPlaceOf(hull) === hull);
+  const [free, other] = manifest.hulls.filter((hull) => models.inPlaceOf(hull) === hull);
+  // What registering a model as `id` for the hulls named is refused with.
+  const refused = (id, hulls, why) => assert.throws(() => models.register({ ...petrel, id, replaces: hulls.map((hull) => ({ hull })) }), why);
+  refused('petrel', [free.id], /Ship model petrel is registered already\./);
+  refused('gull', [free.id, SCOUT.id], /Ship model gull cannot replace aur-lance-interceptor-v3: petrel does\./);
+  refused('tern', [free.id, free.id], new RegExp(`Ship model tern cannot replace ${free.id}: it names it twice\\.`));
+  // A model's later ranks fly as `<id>-<n>` (the ringed Petrel's Capital as `petrel-ring-2`): no
+  // model may have that for its id, before it or after.
+  assert.equal(models.inPlaceOf(rank(20)).id, 'petrel-ring-2');
+  refused('petrel-ring-2', [free.id], /Ship model petrel-ring-2 cannot fly as petrel-ring-2: petrel-ring does\./);
   models.register({ ...petrel, id: 'skua-2', replaces: [{ hull: other.id }] });
-  assert.throws(() => models.register({ ...petrel, id: 'skua', replaces: [{ hull: 'one' }, { hull: 'two' }] }), /Ship model skua cannot fly as skua-2: skua-2 does\./);
+  refused('skua', ['one', 'two'], /Ship model skua cannot fly as skua-2: skua-2 does\./);
   assert.equal(models.inPlaceOf(free), free, 'the rank a refused model named first stays free');
   assert.equal(models.inPlaceOf(SCOUT), scout);
   assert.throws(() => models.model('gull'), /not registered/);

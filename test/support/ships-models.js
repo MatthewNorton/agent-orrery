@@ -53,6 +53,11 @@ function onSystem(work) {
   }));
 }
 
+// The Scout's manifest hull, the rank the Petrel flies.
+const SCOUT = rank(0);
+// Runs `work(scene, AUR.shipModels, petrel, AUR)` on a fresh scene, the Petrel as the model that flies the Scout rank.
+const onPetrelScene = (work) => onModelScene((scene, models, AUR) => work(scene, models, models.inPlaceOf(SCOUT).model, AUR));
+
 const near = (a, b, epsilon = 1e-9) => Math.abs(a - b) < epsilon;
 const trianglesOf = (mesh) => mesh.getTotalIndices() / 3;
 // The palettes a hull is liveried in, each with its ship color.
@@ -77,4 +82,6 @@ function leavesOnlyTheScenes(scene, reflections) {
 /** Whether two colors differ in brightness only. */
 const sameHue = (a, b) => a.scale(1 / Math.max(a.r, a.g, a.b)).equalsWithEpsilon(b.scale(1 / Math.max(b.r, b.g, b.b)), 1e-6);
 
-module.exports = { manifest, rank, loadShipModels, onModelScene, onSystem, near, sameHue, trianglesOf, palettes, built, leavesOnlyTheScenes };
+module.exports = {
+  manifest, rank, SCOUT, loadShipModels, onModelScene, onPetrelScene, onSystem, near, sameHue, trianglesOf, palettes, built, leavesOnlyTheScenes,
+};
