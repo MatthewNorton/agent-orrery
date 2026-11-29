@@ -20,9 +20,16 @@
     // and a half Scouts across, as wide as the fleet showed its Flagship long.
     replaces: [{ hull: 'aur-ark-carrier-v3', size: SPAN * petrel.correction.scale * AUR.SCOUT_LENGTH / CUTTER_SCALE }],
     correction: { scale: 1 / SPAN, offset: [0, 0, 0] },
-    // Its work lights are lamps in the ship color, and the Petrels parked on it wear the trim they
-    // fly in. Its windows keep the warm rooms the art lights behind them.
-    trim: { ...petrel.trim, 'Work lights': AUR.shipModels.TRIM_LIGHT },
+    // The yard has no plume to carry the ship color, so its lights do: its work lights are lamps in
+    // it, the rails round its berths and the conduit under its rim glow in it as thin lit lines, and
+    // its windows show the rooms the art lights behind them in it (their lamp strips are painted in
+    // the hex named). The Petrels parked on it wear the trim they fly in.
+    trim: {
+      ...petrel.trim,
+      'Work lights': AUR.shipModels.TRIM_LIGHT,
+      'Ochre conduit and rails': 0.55,
+      'Inhabited pressure windows': { lamps: '#f9a948', halos: true },
+    },
     build: (scene) => use('breakwater/yard').createDrydock(scene).root,
     // The yard was finished under the probe its Petrels reflect.
     probe: petrel.probe,
