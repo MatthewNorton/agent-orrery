@@ -31,6 +31,9 @@
   // the halos its map paints around them in a darker amber: lamps, halos and glow in the ship color.
   const RING_TRIM = { ...TRIM, 'amber inspection rail': { lamps: '#ffc074', halos: true } };
 
+  // One function for every model finished under these reflections: a scene makes them once for all.
+  const probe = (scene) => use('petrel/light-probe').createInspectionProbe(scene);
+
   /** Both ships come from the one build, the ring fitted or not. @param {boolean} ring */
   const petrel = (ring) => ({
     build(scene) {
@@ -38,7 +41,7 @@
       if (ring) ship.setRing(true);
       return ship.root;
     },
-    probe: (scene) => use('petrel/light-probe').createInspectionProbe(scene),
+    probe,
     nozzles() {
       const { DRIVE } = use('petrel/exhaust');
       return [-1, 1].map((side) => ({ position: [side * DRIVE.offset, DRIVE.y, DRIVE.lipZ], radius: 0.5 }));

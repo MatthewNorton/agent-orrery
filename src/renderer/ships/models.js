@@ -1,7 +1,8 @@
 // @ts-check
 // Ship models built in code. A model flies the rank of a manifest hull, or the ranks of several:
-// ship-assets.js asks here for the hull to fly and for its container (the ship built once per
-// scene, as one mesh that every ship of the model instances), ships/livery.js for what a ship's
+// ship-assets.js asks here for the hull to fly and for its container (the ship as one mesh that
+// every ship of the model in a scene instances: built once, and made for each later scene from
+// what that build left, ships/recipe.js), ships/livery.js for what a ship's
 // hull wears, the views for the lights and the nozzles. A model keeps the finishes it was
 // authored with, so it brings its own reflections, tone curve and lights, and no other light of
 // the view reaches it.
@@ -9,6 +10,7 @@
 
 /**
  * @import { HullEntry } from '../ship-assets.js'
+ * @import { ShipRecipe } from './recipe.js'
  * @typedef {object} ShipModel one ship, built by its converted modules under ships/<id>/source/
  * @property {string} id also the id of the hull it flies as; in a later one of its own ranks,
  *   `<id>-<n>`, n counting those ranks from 1 (the ringed Petrel's Capital is `petrel-ring-2`)
@@ -46,11 +48,10 @@
   const TRIM_LIGHT = 1.5;
   // A wide surface, or a long thin one, glows in the ship color as a lit panel, not a lamp.
   const TRIM_PANEL = 0.55;
-  const TEXTURE_SLOTS = ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture', 'reflectionTexture'];
+  const { MAP_SLOTS, sampling, withoutMaps } = AUR.shipRecipe;
+  const TEXTURE_SLOTS = [...MAP_SLOTS, 'reflectionTexture'];
   // The scene lists a build adds to.
   const BUILT = ['meshes', 'transformNodes', 'materials', 'multiMaterials', 'textures'];
-  // How a texture is sampled, which a grey copy of a painted map keeps.
-  const SAMPLED = /** @type {const} */ (['wrapU', 'wrapV', 'anisotropicFilteringLevel', 'gammaSpace', 'coordinatesIndex', 'level', 'uScale', 'vScale', 'uOffset', 'vOffset']);
 
   /** @type {Map<string, { model: ShipModel, rank: number, size: number }>} */
   const ranks = new Map(); // replaced hull id -> the model that takes its rank, which of its ranks, its size
@@ -61,6 +62,10 @@
 
   /** @type {Map<string, ShipModel>} */
   const models = new Map(); // id -> the model registered under it
+  /** @type {Map<string, ShipRecipe | null>} */
+  const recipes = new Map(); // model id -> its hull as its first build left it, kept as data; null when it cannot be kept
+  /** @type {WeakMap<BABYLON.Scene, Map<ShipModel['probe'], BABYLON.BaseTexture>>} */
+  const probes = new WeakMap(); // scene -> the reflections its models are finished under, by what makes them
 
   /** @param {ShipModel} model */
   function register(model) {
@@ -103,13 +108,16 @@
    * container does; they stay in the scene, which marks its materials dirty when it changes.
    */
   function container(scene, model) {
+    // The reflections are the scene's, made once for every model finished under them, and no
+    // container's: they go with the scene.
+    const probe = AUR.memo(AUR.memo(probes, scene, () => new Map()), model.probe, () => model.probe(scene));
     const counts = Object.fromEntries(BUILT.map((list) => [list, scene[list].length]));
     // What the build added to a scene list, less the BRDF lookup texture a scene's first PBR
     // material makes: that is the scene's, and every later PBR material uses it.
     const made = (list) => scene[list].slice(counts[list]).filter((item) => item !== scene.environmentBRDFTexture);
     let held;
     try {
-      held = dressed(scene, model);
+      held = dressed(scene, model, probe);
     } catch (error) {
       // A build that fails part-way disposes what it made, and throws its own cause.
       for (const list of BUILT) {
@@ -143,30 +151,49 @@
     return mesh;
   }
 
-  function dressed(scene, model) {
+  /**
+   * The model as one mesh, a sub-mesh per finish. Its build runs once: a scene after the first
+   * makes the hull from what that build left (ships/recipe.js), in a fraction of the time.
+   * @returns {BABYLON.Mesh}
+   */
+  function shaped(scene, model) {
+    const kept = recipes.get(model.id);
+    if (kept) return AUR.shipRecipe.make(scene, kept);
     const root = model.build(scene);
-    const probe = model.probe(scene);
-    // The model's own tone curve, on its materials only: the scene keeps its own.
-    const image = new BABYLON.ImageProcessingConfiguration();
-    image.toneMappingEnabled = true;
-    image.toneMappingType = BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
-    image.exposure = EXPOSURE;
     const parts = root.getChildMeshes(false).map(solid);
-    // A part wears one finish: the probe, the tone curve and the fade below go on its one material,
-    // and a part with none would be merged into the first finish.
+    // A part wears one finish: the probe, the tone curve and the fade go on its one material, and
+    // a part with none would be merged into the first finish.
     const odd = parts.find((part) => !part.material || part.material instanceof BABYLON.MultiMaterial);
     if (odd) throw new Error(`${odd.name} of ${model.id} wears ${odd.material ? 'several finishes' : 'no finish'}; a model gives each part one.`);
-    for (const material of new Set(parts.map((part) => /** @type {BABYLON.PBRMaterial} */ (part.material)))) {
-      material.reflectionTexture = probe;
-      material.imageProcessingConfiguration = image;
-      AUR.fadeWithMesh(material);
-    }
     // Every mesh of a hull is placed and culled once per ship, so its parts, thirty-odd or two
     // hundred, become one mesh, grouped by finish: one draw per finish for all the ships of a template.
     const hull = BABYLON.Mesh.MergeMeshes(parts, true, true, undefined, false, true);
     root.dispose();
     hull.name = model.id;
     hull.material.name = model.id + ' finishes';
+    if (kept === undefined) {
+      try {
+        recipes.set(model.id, AUR.shipRecipe.keep(hull));
+      } catch (error) {
+        recipes.set(model.id, null);
+        AUR.log(`Ship model ${model.id} cannot be kept (${(error && error.message) || error}); it is built again in each view.`);
+      }
+    }
+    return hull;
+  }
+
+  function dressed(scene, model, probe) {
+    const hull = shaped(scene, model);
+    // The model's own tone curve, on its materials only: the scene keeps its own.
+    const image = new BABYLON.ImageProcessingConfiguration();
+    image.toneMappingEnabled = true;
+    image.toneMappingType = BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
+    image.exposure = EXPOSURE;
+    for (const material of /** @type {BABYLON.PBRMaterial[]} */ (/** @type {BABYLON.MultiMaterial} */ (hull.material).subMaterials)) {
+      material.reflectionTexture = probe;
+      material.imageProcessingConfiguration = image;
+      AUR.fadeWithMesh(material);
+    }
     const held = new BABYLON.AssetContainer(scene);
     held.meshes.push(hull);
     held.removeAllFromScene();
@@ -183,14 +210,11 @@
     const textures = TEXTURE_SLOTS.map((slot) => material[slot]);
     let copy;
     try {
-      for (const slot of TEXTURE_SLOTS) material[slot] = null;
-      copy = material.clone(name);
+      copy = withoutMaps(material, TEXTURE_SLOTS, () => material.clone(name));
     } catch (error) {
       // A clone that failed once made: its copy is not left in the scene.
       for (const partial of scene.materials.slice(count)) AUR.disposeLogged(partial, 'A failed copy of ' + material.name);
       throw error;
-    } finally {
-      TEXTURE_SLOTS.forEach((slot, i) => { material[slot] = textures[i]; });
     }
     return AUR.dressed(copy, (made) => {
       TEXTURE_SLOTS.forEach((slot, i) => { made[slot] = textures[i]; });
@@ -222,7 +246,7 @@
   function greyMap(map, name) {
     const { width, height } = map.getSize();
     const grey = new BABYLON.DynamicTexture(name, { width, height }, map.getScene(), true, map.samplingMode);
-    Object.assign(grey, Object.fromEntries(SAMPLED.map((key) => [key, map[key]])));
+    Object.assign(grey, sampling(map));
     const image = map.getContext().getImageData(0, 0, width, height);
     greyPixels(image.data);
     grey.getContext().putImageData(image, 0, 0);

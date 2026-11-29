@@ -154,22 +154,27 @@ test('the model sits in the fleet frame its correction claims: one unit long, ce
   });
 });
 
-// A scene's first PBR material makes the BRDF lookup texture that every later one uses: the scene's.
-const leavesOnlyTheScenes = (scene) => {
+// What is the scene's and no container's: the BRDF lookup texture its first PBR material makes,
+// which every later one uses, and the reflections its models are finished under.
+const leavesOnlyTheScenes = (scene, reflections) => {
   assert.deepEqual(['meshes', 'transformNodes', 'materials', 'multiMaterials'].map((list) => scene[list].length), [0, 0, 0, 0]);
-  assert.ok(sameItems(scene.textures, [scene.environmentBRDFTexture]), 'no texture but the scene\'s BRDF lookup, kept');
+  assert.ok(sameItems(scene.textures, [reflections, scene.environmentBRDFTexture].filter(Boolean)), 'no texture but the scene\'s own, kept');
 };
 
 test('a build that fails part-way leaves nothing of its own in the scene', () => {
   onScene((scene, models, petrel) => {
     assert.throws(() => models.container(scene, { ...petrel, probe() { throw new Error('no probe'); } }), /no probe/);
     leavesOnlyTheScenes(scene);
+    let reflections = null;
+    const probe = (on) => (reflections = petrel.probe(on));
     for (const finish of [() => null, () => new BABYLON.MultiMaterial('two finishes', scene)]) { // a part wears one finish
       const build = () => { const root = petrel.build(scene); root.getChildMeshes(false)[0].material = finish(); return root; };
-      assert.throws(() => models.container(scene, { ...petrel, build }), /wears (no finish|several finishes); a model gives each part one/);
-      leavesOnlyTheScenes(scene);
+      assert.throws(() => models.container(scene, { ...petrel, build, probe }), /wears (no finish|several finishes); a model gives each part one/);
+      leavesOnlyTheScenes(scene, reflections);
     }
-    assert.equal(models.container(scene, petrel).meshes.length, 1, 'and the scene can still build the model');
+    const whole = models.container(scene, { ...petrel, probe });
+    assert.equal(whole.meshes.length, 1, 'and the scene can still build the model');
+    assert.equal(whole.materials[0].reflectionTexture, reflections, 'under the reflections the scene already has');
   });
 });
 
@@ -180,15 +185,17 @@ test('a build that fails part-way and cannot dispose one of its materials throws
     let stuck = null;
     const failing = {
       ...petrel,
-      probe() {
+      build(on) {
+        petrel.build(on);
         stuck = Object.assign(scene.materials[count], { dispose() { throw new Error('no dispose'); } });
-        throw new Error('no probe');
+        throw new Error('no build');
       },
     };
-    assert.throws(() => models.container(scene, failing), /no probe/);
+    assert.throws(() => models.container(scene, failing), /no build/);
     assert.ok(sameItems(scene.materials, [stuck]), 'only the material that could not be disposed stays');
     assert.deepEqual(['meshes', 'transformNodes', 'multiMaterials'].map((list) => scene[list].length), [0, 0, 0]);
-    assert.ok(sameItems(scene.textures, [scene.environmentBRDFTexture]), 'and the scene\'s BRDF lookup');
+    assert.deepEqual(scene.textures.map((texture) => texture === scene.environmentBRDFTexture || !(texture instanceof BABYLON.DynamicTexture)), [true, true],
+      'and the scene\'s own textures: its reflections and its BRDF lookup');
     assert.deepEqual(logs, [stuck.name + ' from a failed build of petrel could not be disposed (no dispose).']);
     delete stuck.dispose;
     stuck.dispose();
@@ -197,8 +204,10 @@ test('a build that fails part-way and cannot dispose one of its materials throws
 
 test('a model container owns the materials and textures it was built with: disposing it releases them', () => {
   onScene((scene, models, petrel) => {
-    models.container(scene, petrel).dispose();
-    leavesOnlyTheScenes(scene);
+    const held = models.container(scene, petrel);
+    const [{ reflectionTexture }] = held.materials;
+    held.dispose();
+    leavesOnlyTheScenes(scene, reflectionTexture);
   });
 });
 

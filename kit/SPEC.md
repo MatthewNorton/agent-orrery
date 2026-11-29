@@ -575,13 +575,23 @@ Design tokens (put in `:root`):
   (0.39). So every rank
   of the Claude and Codex fleets is a model, and the manifest's hull files
   load only for a rank a model has not taken.
-  - **Container.** The ship is built once per scene and merged into one mesh
+  - **Container.** The ship is built and merged into one mesh
     with a sub-mesh per finish, because every mesh of a hull is placed and
     culled once per ship. A part the build instances (the yard builds one
     quadrant and one Petrel, and instances each three times) becomes a mesh
     of its own first, since a merge takes no instance. A build stalls the page
-    while it runs, so a scene's models are built one at a time, each in a task
-    of its own with a frame's gap before it. From there it goes the way of a hull file's
+    while it runs (about 0.45 s for the yard), and every view makes a scene of
+    its own, so a model is built once in the app's lifetime: `ships/recipe.js`
+    keeps what the build left (the merged hull's vertices, each finish as
+    Babylon serializes it, the maps the model painted, as canvases; about
+    59 MB once all three models have flown), and a later scene makes the hull
+    from that, with materials and maps of its own, in a fraction of the
+    time (the yard in about a tenth). A model whose hull cannot be kept whole (a finish that is not PBR,
+    or one holding a map that was not painted on a canvas) is built in every
+    scene, and the log says so once. A scene's models are made one at a
+    time, each in a task of its own with a frame's gap before it. The
+    reflections a model's finishes were tuned under are made once per scene,
+    for every model finished under them, and are the scene's. From there a container goes the way of a hull file's
     container (the hull entry `inPlaceOf` returns carries the `model`, which
     tells the two apart), so all the ships of one model and palette draw in one
     draw per finish (the bare and the ringed Petrel are two models). Like a file's container it owns the materials and textures it was
