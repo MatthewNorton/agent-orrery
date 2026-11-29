@@ -70,11 +70,18 @@
   /** The id a model's hull flies under in one of its ranks. @param {ShipModel} model @param {number} rank */
   const flownId = (model, rank) => (rank ? model.id + '-' + (rank + 1) : model.id);
 
-  /** A model takes ranks no other has, under an id no other has: nothing is registered of one that does not. @param {ShipModel} model */
+  /**
+   * A model takes ranks no other has, and flies under ids no other does: nothing is registered of
+   * one that does not.
+   * @param {ShipModel} model
+   */
   function register(model) {
     if (models.has(model.id)) throw new Error('Ship model ' + model.id + ' is registered already.');
     const taken = model.replaces.find(({ hull }, rank) => ranks.has(hull) || model.replaces.findIndex((other) => other.hull === hull) !== rank);
     if (taken) throw new Error('Ship model ' + model.id + ' cannot replace ' + taken.hull + ': ' + (ranks.has(taken.hull) ? ranks.get(taken.hull).model.id + ' does' : 'it names it twice') + '.');
+    // Its later ranks fly as `<id>-<n>`, which another model may have for its own id, or it theirs.
+    const flying = model.replaces.map((_, rank) => flownId(model, rank)).find((id) => flown.has(id) || models.has(id));
+    if (flying) throw new Error('Ship model ' + model.id + ' cannot fly as ' + flying + ': ' + (flown.get(flying) || { model: models.get(flying) }).model.id + ' does.');
     models.set(model.id, model);
     model.replaces.forEach(({ hull, size = 1 }, rank) => {
       ranks.set(hull, { model, rank, size });
@@ -145,9 +152,10 @@
    * @param {BABYLON.AbstractMesh} part @returns {BABYLON.Mesh}
    */
   function solid(part) {
+    // A value per instance (a color, say) has no place in a merged mesh: the merge would drop it.
+    const instanced = Object.keys(part.instancedBuffers || {});
+    if (instanced.length) throw new Error(`${part.name} uses instanced values (${instanced.join(', ')}), which a merged hull cannot keep.`);
     if (!(part instanceof BABYLON.InstancedMesh)) return /** @type {BABYLON.Mesh} */ (part);
-    // A value an instance carries of its own (a color, say) has no place in a merged mesh.
-    if (Object.keys(part.instancedBuffers || {}).length) throw new Error(`${part.name} carries values of its own as an instance (${Object.keys(part.instancedBuffers).join(', ')}), which a merged hull cannot keep.`);
     const source = part.sourceMesh;
     const mesh = new BABYLON.Mesh(part.name, part.getScene(), part.parent);
     source.geometry.applyToMesh(mesh);

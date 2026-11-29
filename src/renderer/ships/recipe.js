@@ -5,8 +5,9 @@
 // half the first time). What is kept is what no scene owns: the merged hull's vertices, each finish
 // as Babylon serializes it, and the maps the model painted, as canvases. Making the hull again
 // uploads them and builds nothing. Of a map it carries the pixels and how it is sampled (SAMPLED),
-// of a finish what serialize() does. Every scene's hull draws from the same kept arrays and
-// canvases, so nothing may write to a model hull's vertices or paint on its maps once it is built.
+// of a finish what serialize() does. Every hull made from them draws from the same kept arrays and
+// canvases (the first scene's, the one that was built, has its own), so nothing may write to a
+// model hull's vertices or paint on its maps once it is built.
 'use strict';
 
 /**
