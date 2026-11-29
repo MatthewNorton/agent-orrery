@@ -69,11 +69,13 @@ const GRID_OFFSET = 0.11803398875;
 
 /** `values` as whole numbers of `perUnit` to a unit, as bytes. A number no geometry holds is refused. */
 function rounded(values, perUnit, what) {
-  return Buffer.from(Int32Array.from(values || [], (value) => {
-    const steps = Math.round(value * perUnit + GRID_OFFSET);
-    if (!(Math.abs(steps) < 2 ** 31)) throw new RangeError(`${what} holds ${value}, which no ship's geometry does.`);
-    return steps;
-  }).buffer);
+  const steps = new Int32Array(values ? values.length : 0);
+  for (let i = 0; i < steps.length; i++) {
+    const step = Math.round(values[i] * perUnit + GRID_OFFSET);
+    if (!(Math.abs(step) < 2 ** 31)) throw new RangeError(`${what} holds ${values[i]}, which no ship's geometry does.`);
+    steps[i] = step;
+  }
+  return Buffer.from(steps.buffer);
 }
 
 // Each mesh's positions, normals and UVs, rounded to 1e-5, and where it stands: its world matrix,
@@ -83,7 +85,7 @@ function rounded(values, perUnit, what) {
 // in is no part of the result.
 function fingerprint(root) {
   let triangles = 0;
-  const meshes = root.getChildMeshes(false).map((mesh) => {
+  const hashes = root.getChildMeshes(false).map((mesh) => {
     const hash = crypto.createHash('sha256');
     const part = (kind, bytes) => hash.update(kind + ' ' + bytes.length + '\n').update(bytes);
     hash.update(mesh.name + '|' + (mesh.parent ? mesh.parent.name : '') + '\n');
@@ -94,7 +96,7 @@ function fingerprint(root) {
     triangles += indices.length / 3;
     return hash.digest('hex');
   });
-  return { meshes: meshes.length, triangles, sha256: sha256(meshes.sort().join('\n')) };
+  return { meshes: hashes.length, triangles, sha256: sha256(hashes.sort().join('\n')) };
 }
 
 /**
