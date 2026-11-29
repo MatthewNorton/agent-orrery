@@ -56,9 +56,10 @@ const EXPORT = /^export\s+(?=(?:async\s+)?function\b|class\b|const\b|let\b)/gm;
 const EXPORT_LIST = /^export\s*\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*,?\s*\}[ \t]*;?[ \t]*$\n?/gm;
 const LEFTOVER = /^[ \t]*(?:import|export)\b.*$|\bimport\s*\(|\bimport\.meta\b/m;
 
-// A name in a module's path: not a step up or a stay, and with no backslash, which Windows would
-// read as a separator and step up by.
-const isName = (part) => Boolean(part) && part !== '.' && part !== '..' && !part.includes('\\');
+// A name in a module's path: not a step up or a stay, with no backslash, which Windows would read
+// as a separator and step up by, and no line break or other control character, which would end
+// the comment or the string the generated script writes it in.
+const isName = (part) => Boolean(part) && part !== '.' && part !== '..' && !/[\\\u0000-\u001f\u007f\u2028\u2029]/.test(part);
 /** Whether `file` is a module of the ship's own folder, or of a folder beside it (a borrowed ship's source). */
 function isModulePath(file) {
   const parts = file.split('/');
@@ -113,6 +114,8 @@ function readModules(sourceDir, entries) {
       if (!target || !isModulePath(target)) {
         fail(file + ' imports ' + from + ': only modules in the ship\'s own folder, in a borrowed ship\'s beside it and ' + BABYLON_PACKAGE + ' are supported.');
       }
+      // Its own folder reached from outside would be taken for a borrowed ship's.
+      if (target.startsWith('../' + path.basename(sourceDir) + '/')) fail(file + ' imports ' + from + ', a module of the ship\'s own folder: import it from there (./).');
       visit(target, file);
     }
     visiting.delete(file);
@@ -154,7 +157,7 @@ async function loadOriginal(sourceDir, own, borrowed) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ship-import-'));
   // The ship's folder under its own name, with a borrowed ship's beside it as at the source: no
   // folder beside it there has its name.
-  const home = path.join(dir, 'ships', path.basename(sourceDir) || 'own');
+  const home = path.join(dir, 'ships', path.basename(sourceDir));
   const shim = pathToFileURL(path.join(dir, '__babylon.mjs')).href;
   try {
     const names = new Set(modules.flatMap((module) => module.imports)
@@ -226,6 +229,7 @@ async function main() {
   const spec = SHIPS[ship];
   if (!spec || !sourceArg) fail('Usage: node scripts/import-ship.mjs <' + Object.keys(SHIPS).join('|') + '> <source folder> [--check]');
   const sourceDir = path.resolve(sourceArg);
+  if (!path.basename(sourceDir)) fail('The source folder is ' + sourceDir + ', which has no name: a ship\'s source is a folder of its own.');
   const outDir = path.join(SHIPS_DIR, ship, 'source');
   const commit = sourceCommit(sourceDir);
   const { own, borrowed } = readModules(sourceDir, spec.entries);

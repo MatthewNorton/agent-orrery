@@ -70,10 +70,20 @@ test('a module that is not there is named, with the module that imports it', () 
 });
 
 test('an import that steps out of the ship\'s folder and the folders beside it is refused, however it is spelled', () => {
-  const outside = /yard\.js imports .+: only modules in the ship's own folder, in a borrowed ship's beside it and @babylonjs\/core\/ are supported\./;
-  for (const from of ['../../hull.js', '../one/../../hull.js', '../one/keel/hull.js', './..\\\\..\\\\hull.js', '../..\\\\one/hull.js', '..']) {
-    assert.match(refusal({ 'yard.js': `import { hull } from '${from}';\n` }), outside, from);
+  const outside = /yard\.js imports [^]+: only modules in the ship's own folder, in a borrowed ship's beside it and @babylonjs\/core\/ are supported\./;
+  // The last two hold a carriage return and a line separator, which would break the generated script.
+  for (const from of ['../../hull.js', '../one/../../hull.js', '../one/keel/hull.js', './..\\\\..\\\\hull.js', '../..\\\\one/hull.js', '..', './hu\rll.js', './hu\u2028ll.js']) {
+    assert.match(refusal({ 'yard.js': `import { hull } from '${from}';\n` }), outside, JSON.stringify(from));
   }
+  // Its own folder reached from outside is not a borrowed ship's.
+  assert.match(refusal({ 'yard.js': "import { hull } from '../yard/hull.js';\n", 'hull.js': 'export const hull = 1;\n' }),
+    /yard\.js imports \.\.\/yard\/hull\.js, a module of the ship's own folder: import it from there \(\.\/\)\./);
+});
+
+test('a source folder with no name of its own is refused', () => {
+  const run = spawnSync(process.execPath, [SCRIPT, 'petrel', path.parse(os.tmpdir()).root, '--check'], { encoding: 'utf8' });
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(run.stderr, /The source folder is .+, which has no name: a ship's source is a folder of its own\./);
 });
 
 test('a ship that borrows one ship\'s modules may import from one folder beside its own', () => {
