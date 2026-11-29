@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const BABYLON = require('babylonjs');
 const { withCanvas, onNullScene } = require('../scripts/lib/ship-fingerprint.js');
+const { sameItems } = require('./support/ship-assets');
 const { loadShipModels: load } = require('./support/ships-models');
 
 const SLOTS = ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture'];
@@ -100,10 +101,10 @@ for (const id of ['petrel', 'petrel-ring', 'breakwater']) {
         'a painted map is uploaded flipped, and its copy the same way');
 
       // Nothing of the second scene's hull is the first scene's.
-      assert.equal(made.getScene(), second);
+      assert.ok(made.getScene() === second, 'the hull is the second scene\'s');
       const mine = (hull) => [hull.material, ...hull.material.subMaterials, ...hull.material.subMaterials.flatMap((finish) => finish.getActiveTextures())];
       for (const item of mine(made)) {
-        assert.equal(item.getScene(), second, item.name);
+        assert.ok(item.getScene() === second, item.name);
         assert.ok(!mine(built).includes(item), item.name + ' is the second scene\'s own');
       }
       // A map two finishes share is one texture in the second scene too.
@@ -135,7 +136,7 @@ test('a hull made from what was kept is a container as a built one is: it owns i
     // What stays is the scene's: the reflections, for the next model finished under them, and
     // the lookup texture a scene's first PBR material makes.
     assert.equal(second.materials.length + second.multiMaterials.length + second.geometries.length, 0);
-    assert.deepEqual(new Set(second.textures), new Set([reflectionTexture, second.environmentBRDFTexture]));
+    assert.ok(sameItems(second.textures, [reflectionTexture, second.environmentBRDFTexture]), 'only the scene\'s own textures stay');
   });
 });
 
@@ -150,11 +151,11 @@ test('the models of a scene finished under one probe share it, made once', () =>
     const [a, b, c] = [petrel, ringed, yard].map((model) => reflections(first, model));
     assert.equal(probes, 1);
     assert.equal(a.size, 1);
-    assert.deepEqual([[...b], [...c]], [[...a], [...a]]);
+    assert.ok(sameItems([...b, ...c], [...a, ...a]), 'all three under the one probe');
     const other = reflections(second, yard);
     assert.equal(probes, 2, 'a scene has reflections of its own');
-    assert.notEqual([...other][0], [...a][0]);
-    assert.equal([...other][0].getScene(), second);
+    assert.ok([...other][0] !== [...a][0], 'not the first scene\'s');
+    assert.ok([...other][0].getScene() === second, 'made in the second scene');
   });
 });
 

@@ -169,17 +169,17 @@ test('a ship wears the model finishes, with its trim copied once per palette in 
     const claude = BABYLON.Color3.FromHexString('#d97757').toLinearSpace();
     const textures = scene.textures.length;
 
-    assert.equal(wear('opaque smoked canopy', 'claude', '#d97757'), base('opaque smoked canopy'), 'finishes are shared');
+    assert.ok(wear('opaque smoked canopy', 'claude', '#d97757') === base('opaque smoked canopy'), 'finishes are shared');
 
     const lamp = wear('port position lamp', 'claude', '#d97757');
-    assert.notEqual(lamp, base('port position lamp'));
+    assert.ok(lamp !== base('port position lamp'), 'the trim is a copy');
     assert.ok(lamp.emissiveColor.equalsWithEpsilon(claude, 1e-6), 'the trim emits the ship color, linearized');
     assert.equal(lamp.emissiveIntensity, models.TRIM_LIGHT);
-    assert.equal(wear('port position lamp', 'claude', '#d97757'), lamp, 'one copy per palette');
-    assert.notEqual(wear('port position lamp', 'codex', '#f2f0ea'), lamp);
+    assert.ok(wear('port position lamp', 'claude', '#d97757') === lamp, 'one copy per palette');
+    assert.ok(wear('port position lamp', 'codex', '#f2f0ea') !== lamp, 'and one for each');
 
     const inlet = wear('burnt orange bay liner', 'claude', '#d97757');
-    assert.equal(inlet.albedoTexture, null, 'a trim surface drops its painted color');
+    assert.ok(inlet.albedoTexture === null, 'a trim surface drops its painted color');
     assert.ok(inlet.emissiveIntensity < models.TRIM_LIGHT, 'a wide surface glows as a lit panel, not a light');
     assert.ok(base('burnt orange bay liner').albedoTexture, 'and the model keeps its own');
 
@@ -194,14 +194,14 @@ test('a ship wears the model finishes, with its trim copied once per palette in 
       .equalsWithEpsilon(BABYLON.Color3.FromHexString('#f2f0ea').toLinearSpace().scale(2.5), 1e-6), 'pearl on a Codex ship, not amber');
     for (const slot of ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture', 'reflectionTexture']) {
       assert.ok(hull[slot], slot);
-      assert.equal(hull[slot], base('pearl pressure hull')[slot], slot);
+      assert.ok(hull[slot] === base('pearl pressure hull')[slot], slot);
     }
-    assert.equal(hull.imageProcessingConfiguration, base('pearl pressure hull').imageProcessingConfiguration);
+    assert.ok(hull.imageProcessingConfiguration === base('pearl pressure hull').imageProcessingConfiguration, 'the model\'s tone curve');
     assert.equal(base('pearl pressure hull').emissiveColor.r, 2.5, 'the model material is untouched');
 
     // The whole hull's material for a palette: each finish in its place, the trim swapped for its copy.
     const worn = models.material(materials, petrel, 'claude', '#d97757', whole);
-    assert.equal(models.material(materials, petrel, 'claude', '#d97757', whole), worn, 'one per palette');
+    assert.ok(models.material(materials, petrel, 'claude', '#d97757', whole) === worn, 'one per palette');
     assert.ok(sameItems(worn.subMaterials, whole.subMaterials.map((finish) => wear(finish.name, 'claude', '#d97757'))));
     assert.equal(worn.subMaterials.filter((finish, i) => finish !== whole.subMaterials[i]).length, Object.keys(petrel.trim).length);
     assert.equal(scene.textures.length, textures, 'a copy makes no texture of its own');

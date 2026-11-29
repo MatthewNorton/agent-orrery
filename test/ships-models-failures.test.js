@@ -72,7 +72,7 @@ test('a build that fails part-way leaves nothing of its own in the scene', () =>
     }
     const whole = models.container(scene, { ...petrel, probe });
     assert.equal(whole.meshes.length, 1, 'and the scene can still build the model');
-    assert.equal(whole.materials[0].reflectionTexture, reflections, 'under the reflections the scene already has');
+    assert.ok(whole.materials[0].reflectionTexture === reflections, 'under the reflections the scene already has');
   });
 });
 

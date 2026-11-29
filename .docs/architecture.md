@@ -465,7 +465,7 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 |---|---|---|
 | `util.js` | 393 | Creates `AUR`; hashes, colours, provider metadata, motion tuning, asset paths, DOM helpers; bridge calls that fail soft (`AUR.settle`, `AUR.settleBusy` with a busy flag up meanwhile, `AUR.fetchSystem`) |
 | `util-scene.js` | 389 | Babylon helpers on `AUR`: skybox (PhotoDome), starfield, orbit rings, ship and signal markers, GUI labels |
-| `procedural-worlds.js` | 329 | Planet and asteroid surfaces (authored textures + generated normal maps) |
+| `procedural-worlds.js` | 130 | Planet and asteroid surfaces (authored textures + generated normal maps) |
 | `ships/modules.js` | 33 | The registry the converted ship models load into: a module registers a factory with `AUR.shipModule` and runs the first time `AUR.useShipModule` asks for it, so loading the page builds no ship and the modules' script order does not matter; an adapter may read a module's constants as it loads, so its tag comes after them |
 | `ships/recipe.js` | 130 | `AUR.shipRecipe`, a built ship model kept as data so only the first scene that flies it pays for its build: `keep` takes the merged hull's vertices, each finish as Babylon serializes it and the maps the model painted, as canvases (it refuses a hull it cannot keep whole); `make` builds the hull from that in another scene, with materials of its own and maps drawn from the kept canvases |
 | `ships/models.js` | 386 | `AUR.shipModels`, the ship models built in code: a model flies the ranks of the manifest hulls it replaces (`inPlaceOf`), at a size per rank, as a hull entry per rank on one container; its container is the ship as one merged mesh with a sub-mesh per finish (a part the build instances becomes a mesh of its own first), built once and made for each later scene from its recipe, and owns its materials and textures; the reflections its finishes were tuned under are made once per scene and are the scene's; its trim is copied once per palette in the ship color (a lamp map painted in other colors as well is worn as one grey copy per model); the three model lights a view adds reach model hulls only; `nozzles` for the plumes (a model that names none trails nothing) |
@@ -510,11 +510,11 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `app/ideas-list.js` | 264 | IDEAS list rendering |
 | `app/chrome.js` | 258 | Command rail, project-name helpers, agent list, feed, summary, back button |
 | `app/agent-focus.js` | 321 | Cockpit overlay, hologram mini-map |
-| `app/project/settings.js` | 340 | Moved-project dialog |
-| `app/project/forget.js` | 84 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
+| `app/project/settings.js` | 348 | Moved-project dialog |
+| `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
 | `app/project/tasks.js` | 271 | TASKS panel |
 | `app/project/control.js` | 337 | Project card, Open Terminal button (busy through `AUR.settleBusy`), planet card |
-| `index.html` | 607 | All panels exist in the HTML up front; modules show / hide them |
+| `index.html` | 608 | All panels exist in the HTML up front; modules show / hide them |
 | `styles/*.css` | 2,041 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (445) are the cockpit |
 
 ### 6.3 Shared state and routing
