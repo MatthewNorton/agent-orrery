@@ -1,7 +1,8 @@
 // @ts-check
 // A built ship model kept as data, so only the first scene that flies it pays for its build: a
 // view makes its own scene, a mesh and its materials belong to one scene, and a model's build runs
-// its modules, paints its maps and merges its parts (a third of a second for the yard). What is
+// its modules, paints its maps and merges its parts (a quarter of a second for the yard, nearer a
+// half the first time). What is
 // kept is what no scene owns: the merged hull's vertices, each finish as Babylon serializes it, and
 // the maps the model painted, as canvases. Making the hull again uploads them and builds nothing.
 // Of a map it carries the pixels and how it is sampled (SAMPLED), of a finish what serialize() does.

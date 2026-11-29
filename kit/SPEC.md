@@ -580,7 +580,8 @@ Design tokens (put in `:root`):
     culled once per ship. A part the build instances (the yard builds one
     quadrant and one Petrel, and instances each three times) becomes a mesh
     of its own first, since a merge takes no instance. A build stalls the page
-    while it runs (about 0.45 s for the yard), and every view makes a scene of
+    while it runs (the yard about 0.45 s the first time in a run of the app, and,
+    when every scene built it again, about 0.26 s each time after), and every view makes a scene of
     its own, so a model is built once in the app's lifetime: `ships/recipe.js`
     keeps what the build left (the merged hull's vertices, each finish as
     Babylon serializes it, the maps the model painted, as canvases; about
