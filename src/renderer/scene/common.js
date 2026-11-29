@@ -50,6 +50,25 @@
     rec.mesh.scaling.setAll(rec.scale * grow * floor);
   };
 
+  // The box a ship's hull fills in the frame of its mesh, the root that carries the display scale:
+  // the same box however the ship is turned or sized that frame. Null while the hull shows no
+  // geometry; a node with none (a file's root, a correction) is no part of the box.
+  AUR.shipHullBox = function (mesh) {
+    const toMesh = mesh.computeWorldMatrix(true).clone().invert();
+    const min = new BABYLON.Vector3(Infinity, Infinity, Infinity);
+    const max = min.negate();
+    for (const part of AUR.nodeFamily(AUR.shipHullNode(mesh))) {
+      if (!part.getTotalVertices()) continue;
+      const local = part.computeWorldMatrix(true).multiply(toMesh);
+      for (const corner of part.getBoundingInfo().boundingBox.vectors) {
+        const at = BABYLON.Vector3.TransformCoordinates(corner, local);
+        min.minimizeInPlace(at);
+        max.maximizeInPlace(at);
+      }
+    }
+    return min.x <= max.x ? { min, max } : null;
+  };
+
   // Ship-only key and rim: hull maps need a viewer-relative key while the planets keep their sun
   // (the studio environment is the fill). The lights follow the active camera each frame and
   // affect only meshes carrying AUR.SHIP_LAYER, which every dart and fleet hull mesh gets at birth

@@ -158,20 +158,22 @@
       out.addInPlace(focusOffset);
     }
 
-    // The hull's diagonal this frame: measured per unit of the ship's scaling once per hull (the
-    // ship's mesh and its hull id, which a promotion changes in place), then scaled by the size the
-    // pixel floor gives the ship right now.
+    // The hull's diagonal at the ship's own size: measured once per hull (the ship's mesh and its
+    // hull id, which a promotion changes in place) in the ship's own frame, so its heading is no
+    // part of it, then scaled by the ship's view scale. Not by the size it is drawn at this frame:
+    // from the system camera that is the pixel floor's, several times larger, and an activity
+    // flash shrinks it for a moment.
     function hullSpan(rec) {
       const { shipFocus } = view;
       const hull = AUR.shipHullId(rec.mesh);
       if (shipFocus.measuredMesh !== rec.mesh || shipFocus.measuredHull !== hull) {
-        const bounds = AUR.shipHullNode(rec.mesh).getHierarchyBoundingVectors();
-        const diagonal = bounds.max.subtract(bounds.min).length() / (rec.mesh.scaling.x || 1);
+        const box = AUR.shipHullBox(rec.mesh);
+        const diagonal = box && box.max.subtract(box.min).length();
         shipFocus.measuredMesh = rec.mesh;
         shipFocus.measuredHull = hull;
-        shipFocus.unitSpan = Number.isFinite(diagonal) && diagonal > 0 ? diagonal : 1.2;
+        shipFocus.unitSpan = diagonal || 1.2;
       }
-      return shipFocus.unitSpan * rec.mesh.scaling.x;
+      return shipFocus.unitSpan * rec.scale;
     }
 
     // ---- orbit input ----

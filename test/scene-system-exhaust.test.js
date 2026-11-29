@@ -32,7 +32,7 @@ test('the system view trails a plume from each stern nozzle of a hull, read off 
 // On the real Babylon build (a NullEngine): the part itself, over a dart, a Petrel and the yard.
 test('a dart trails from its tail and a Petrel from its two nozzles; a yard names no nozzle and trails nothing', () =>
   onModelScene((scene, models, AUR) => {
-    AUR.sceneParts = { system: {} };
+    runRenderer('scene/common.js', { window: { AUR }, BABYLON });
     runRenderer('scene/system/exhaust.js', { window: { AUR }, BABYLON });
     const part = AUR.sceneParts.system.exhaust({ scene, glow: { addExcludedMesh() {} } });
     const [petrel, yard] = [0, 60].map((builds) => models.inPlaceOf(rank(builds)).id);
@@ -78,4 +78,22 @@ test('a dart trails from its tail and a Petrel from its two nozzles; a yard name
     });
     assert.equal(bare.plumes.length, 1);
     assert.ok(bare.plumes[0].anchor.position.equalsWithEpsilon(new BABYLON.Vector3(0, 0, -0.5), 1e-6), 'at the stern of a hull two units long, set half a unit forward');
+
+    // A hull that shows no geometry has no stern: it trails as a dart does, from a place that can
+    // be drawn.
+    const tailOf = (rec) => rec.plumes[0].anchor.position;
+    const emptied = [() => {}, (mesh) => { new BABYLON.Mesh('an empty node', scene).parent = mesh; }];
+    for (const [index, dress] of emptied.entries()) {
+      const empty = flying('an-empty-hull-file-' + index, dress);
+      assert.equal(empty.plumes.length, 1);
+      assert.ok(tailOf(empty).equals(tailOf(dart)), `from a dart's tail, not ${tailOf(empty)}`);
+    }
+    // A node of a hull with no geometry of its own is no part of its length, wherever it stands.
+    const shaped = flying('another-hull-file', (mesh) => {
+      const part = BABYLON.MeshBuilder.CreateBox('part', { width: 0.4, height: 0.2, depth: 2 }, scene);
+      const node = new BABYLON.Mesh('a node far astern', scene);
+      part.parent = node.parent = mesh;
+      node.position.z = -10;
+    });
+    assert.ok(tailOf(shaped).equalsWithEpsilon(new BABYLON.Vector3(0, 0, -1), 1e-6), `at the stern of its hull, not ${tailOf(shaped)}`);
   }));

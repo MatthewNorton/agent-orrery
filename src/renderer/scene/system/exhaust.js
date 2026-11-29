@@ -23,25 +23,16 @@
     });
 
     // Each glow island of a hull as a centre and radius in the ship root's frame (the root carries
-    // the display scale, so the plumes follow it), with the hull's length along its +Z nose.
+    // the display scale, so the plumes follow it).
     function glowIslands(root) {
-      root.computeWorldMatrix(true);
-      const toRoot = root.getWorldMatrix().clone().invert();
+      const toRoot = root.computeWorldMatrix(true).clone().invert();
       const islands = [];
-      let zMin = Infinity;
-      let zMax = -Infinity;
       for (const mesh of root.getChildMeshes(false)) {
-        mesh.computeWorldMatrix(true);
-        const local = mesh.getWorldMatrix().multiply(toRoot);
-        for (const corner of mesh.getBoundingInfo().boundingBox.vectors) {
-          const z = BABYLON.Vector3.TransformCoordinates(corner, local).z;
-          zMin = Math.min(zMin, z);
-          zMax = Math.max(zMax, z);
-        }
         if (!mesh.material || !mesh.material.metadata || mesh.material.metadata.role !== 'glow') continue;
         const positions = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind);
         const indices = mesh.getIndices();
         if (!positions || !indices) continue;
+        const local = mesh.computeWorldMatrix(true).multiply(toRoot);
         const scale = BABYLON.Vector3.TransformNormal(BABYLON.Vector3.Right(), local).length();
         for (const island of AUR.meshIslands(positions, indices)) {
           islands.push({
@@ -50,20 +41,24 @@
           });
         }
       }
-      return { islands, length: zMax - zMin, stern: zMin };
+      return islands;
     }
 
     // The nozzles a ship trails from, found once per hull: the ones its model names (a station
     // names none, and trails nothing), else its hull's stern glow discs, else the end of its hull
-    // on its axis. A dart trails from its tail.
+    // on its axis (+Z its nose). A dart trails from its tail, and so does a hull that shows no
+    // geometry, which has no stern to measure.
     function nozzles(rec) {
       if (!rec.hull) return dartNozzles;
       return AUR.memo(hulls, rec.hull, () => {
         const named = AUR.shipModels.nozzles(rec.hull);
         if (named) return named;
-        const { islands, length, stern } = glowIslands(rec.mesh);
+        const box = AUR.shipHullBox(rec.mesh);
+        if (!box) return dartNozzles;
+        const length = box.max.z - box.min.z;
+        const islands = glowIslands(rec.mesh);
         const discs = AUR.sternIslands(islands, length, PLUME.sternShare);
-        return discs.length ? discs : [{ position: new BABYLON.Vector3(0, 0, stern), radius: PLUME.bareRadius * length }];
+        return discs.length ? discs : [{ position: new BABYLON.Vector3(0, 0, box.min.z), radius: PLUME.bareRadius * length }];
       });
     }
 
