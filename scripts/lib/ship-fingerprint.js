@@ -62,10 +62,10 @@ function onNullScene(BABYLON, work) {
   return cleanUpAfter(() => work(new BABYLON.Scene(engine)), () => engine.dispose());
 }
 
-// The rounding steps lie this far from the whole numbers of a unit, at 0.382 of the way between two:
-// a number written in decimals or as a simple fraction then does not lie at a step, where its last
-// bit would decide which way it rounds.
-const GRID_OFFSET = 0.118;
+// A number is rounded where it lies 0.382 of the way from one whole number to the next (the golden
+// section, this far short of half-way): a number written in a few decimals or as a simple fraction
+// does not lie there, where its last bit would decide which way it rounds.
+const GRID_OFFSET = 0.11803398875;
 
 /** `values` as whole numbers of `perUnit` to a unit, as bytes. A number no geometry holds is refused. */
 function rounded(values, perUnit, what) {
@@ -76,10 +76,11 @@ function rounded(values, perUnit, what) {
   }).buffer);
 }
 
-// Each mesh's positions, normals and UVs, rounded to 1e-5, and where it stands (its world matrix,
-// which Babylon keeps as 32-bit floats, rounded to 1e-4: an instance has its source's vertices and
-// a place of its own). Each mesh is hashed by itself and the hashes are sorted, so the order
-// Babylon lists a ship's meshes in is no part of the result.
+// Each mesh's positions, normals and UVs, rounded to 1e-5, and where it stands: its world matrix,
+// since an instance has its source's vertices and a place of its own. Babylon keeps a matrix as
+// 32-bit floats, so it is rounded to 1e-4, and a part moved by less than that is not seen. Each
+// mesh is hashed by itself and the hashes are sorted, so the order Babylon lists a ship's meshes
+// in is no part of the result.
 function fingerprint(root) {
   let triangles = 0;
   const meshes = root.getChildMeshes(false).map((mesh) => {
