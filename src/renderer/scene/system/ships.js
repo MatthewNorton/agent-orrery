@@ -68,10 +68,12 @@
       ships.delete(id);
     }
 
+    // Thin beside its ship from any camera: a fifth of a Scout's length across, at the size the
+    // ship is drawn at when the beam is made (the pixel floor's from afar, its own in the chase camera).
     function beamTo(shipRec, planetRec) {
       const beam = BABYLON.MeshBuilder.CreateTube('beam', {
         path: [shipRec.mesh.position.clone(), planetRec.mesh.position.clone()],
-        radius: SIZE.hull / 10, tessellation: 6, updatable: false,
+        radius: shipRec.mesh.scaling.x * AUR.SCOUT_LENGTH / 10, tessellation: 6, updatable: false,
       }, scene);
       beam.material = AUR.unlitMaterial(scene, 'beamm', AUR.color3(shipRec.tint), 0.7);
       beam.isPickable = false;

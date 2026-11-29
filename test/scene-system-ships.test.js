@@ -170,6 +170,43 @@ test('system ships: a failed fetch leaves the view behind until the next planet 
   assert.deepEqual([asked.length, view.sysBehind, built], [5, false, ['docs', 'lib', 'web', 'api', 'cli']]);
 });
 
+// On the real Babylon build: a ship that arrives at its planet, drawn at `drawn` times its mesh
+// (the ships part sizes it each frame: the pixel floor's size from afar, its own in the chase
+// camera). Returns how wide its beam is, in Scout lengths as that ship is drawn.
+function beamWidth(drawn) {
+  const BABYLON = require('babylonjs');
+  const { onNullScene } = require('../scripts/lib/ship-fingerprint.js');
+  const { loadUtilLayer } = require('./support/renderer-source');
+  return onNullScene(BABYLON, (scene) => {
+    const window = {};
+    const AUR = loadUtilLayer(window, BABYLON);
+    runRenderer('scene/common.js', { window, BABYLON });
+    runRenderer('scene/system/ships.js', { window, BABYLON });
+    scene.activeCamera = new BABYLON.ArcRotateCamera('scam', 0, 1, 40, BABYLON.Vector3.Zero(), scene);
+    const planet = { mesh: new BABYLON.Mesh('planet', scene), dia: 1, pulseUntil: 0 };
+    planet.mesh.position.x = 5;
+    const mesh = new BABYLON.Mesh('ship', scene);
+    mesh.scaling.setAll(drawn);
+    const fly = { planet, t: 1, from: BABYLON.Vector3.Zero(), beam: null, arc: 0, dir: new BABYLON.Vector3(-1, 0, 0) };
+    const view = {
+      scene, gui: {}, projectId: 'p', outer: 10, beltR: 6, beltWidth: 3, planets: new Map([['planet', planet]]),
+      ships: new Map([['s', { id: 's', mesh, scale: AUR.SHIP_SIZE.system.hull, tint: '#ffffff', mode: 'flyto', fly, plumes: [] }]]),
+      refreshExhaust: () => false,
+    };
+    AUR.sceneParts.system.ships(view).animateShips(1 / 60, 0, 0);
+    assert.ok(fly.beam, 'the ship arrived and its beam is made');
+    // The beam runs along X, from the ship to the planet: a six-sided tube, widest across its corners.
+    return fly.beam.getBoundingInfo().boundingBox.extendSize.y * 2 / (drawn * AUR.SCOUT_LENGTH);
+  });
+}
+
+test('system ships: a build beam is a fifth of a Scout across, at the size its ship is drawn at', () => {
+  for (const [where, drawn] of [['from the system camera, at the pixel floor', 1.8], ['in the chase camera, at its own size', 0.22]]) {
+    const width = beamWidth(drawn);
+    assert.ok(width > 0.17 && width <= 0.2 + 1e-9, `${where}: ${width} Scouts across`);
+  }
+});
+
 test('system ships: a view the app cannot place is not left fetching', async () => {
   const { view, asked, logged, build } = loadPart([{ name: 'src', key: 'src' }]);
   const shown = view.shown;
