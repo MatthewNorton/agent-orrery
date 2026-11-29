@@ -49,18 +49,26 @@ const SHIPS = {
   },
 };
 
-const IMPORT = /^import\s*(?:\{([^}]*)\}\s*from\s*)?(['"])([^'"\n]+)\2[ \t]*;?[ \t]*$/gm;
+const IMPORT = /^import\s*(?:\{([^}]*)\}\s*from\s*)?(['"])((?:(?!\2)[^\n])+)\2[ \t]*;?[ \t]*$/gm;
 const EXPORT = /^export\s+(?=(?:async\s+)?function\b|class\b|const\b|let\b)/gm;
 // A list of the module's own names, alone on its lines: the factory returns every export by its
 // name already. A renamed or re-exported name is left for LEFTOVER to refuse.
 const EXPORT_LIST = /^export\s*\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*,?\s*\}[ \t]*;?[ \t]*$\n?/gm;
 const LEFTOVER = /^[ \t]*(?:import|export)\b.*$|\bimport\s*\(|\bimport\.meta\b/m;
 
-// A module of the ship's own folder, or of the folder beside it that holds a borrowed ship's source.
-const MODULE_PATH = /^(?:\.\.\/[^/]+\/)?[^/]+$/;
+// A name in a module's path: not a step up or a stay, and with no backslash, which Windows would
+// read as a separator and step up by.
+const isName = (part) => Boolean(part) && part !== '.' && part !== '..' && !part.includes('\\');
+/** Whether `file` is a module of the ship's own folder, or of a folder beside it (a borrowed ship's source). */
+function isModulePath(file) {
+  const parts = file.split('/');
+  return isName(parts.pop()) && (!parts.length || (parts.length === 2 && parts[0] === '..' && isName(parts[1])));
+}
 
 const fail = (message) => { throw new Error(message); };
 const stemOf = (file) => path.basename(file).replace(/\.m?js$/, '');
+/** `text` as a single-quoted string in the generated script. */
+const quoted = (text) => "'" + text.replace(/[\\']/g, '\\$&') + "'";
 const labelOf = (ship) => ship[0].toUpperCase() + ship.slice(1);
 /** The module an import names, as a path from the ship's folder, or null for a package. */
 const importedFile = (file, from) => (from.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(file), from)) : null);
@@ -102,7 +110,7 @@ function readModules(sourceDir, entries) {
     for (const { from } of imports) {
       if (from.startsWith(BABYLON_PACKAGE)) continue;
       const target = importedFile(file, from);
-      if (!target || !MODULE_PATH.test(target)) {
+      if (!target || !isModulePath(target)) {
         fail(file + ' imports ' + from + ': only modules in the ship\'s own folder, in a borrowed ship\'s beside it and ' + BABYLON_PACKAGE + ' are supported.');
       }
       visit(target, file);
@@ -141,11 +149,12 @@ function checkBorrowed(ship, borrows, lender, borrowed) {
  * own modules exports, straight from the module loader, and the reference the converted files
  * must match.
  */
-async function loadOriginal(own, borrowed) {
+async function loadOriginal(sourceDir, own, borrowed) {
   const modules = [...own, ...borrowed];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ship-import-'));
-  // The ship's folder, with a borrowed ship's beside it as at the source.
-  const home = path.join(dir, 'own');
+  // The ship's folder under its own name, with a borrowed ship's beside it as at the source: no
+  // folder beside it there has its name.
+  const home = path.join(dir, 'ships', path.basename(sourceDir) || 'own');
   const shim = pathToFileURL(path.join(dir, '__babylon.mjs')).href;
   try {
     const names = new Set(modules.flatMap((module) => module.imports)
@@ -176,7 +185,7 @@ async function loadOriginal(own, borrowed) {
 function convert(ship, borrows, module, exported) {
   const body = module.text.replace(IMPORT, (statement, list, quote, from) => {
     const target = importedFile(module.file, from);
-    const local = target && "use('" + (isBorrowed(target) ? borrows : ship) + '/' + stemOf(target) + "')";
+    const local = target && 'use(' + quoted((isBorrowed(target) ? borrows : ship) + '/' + stemOf(target)) + ')';
     // Imported for its side effects: a ship module still has to run; Babylon's are in the UMD build already.
     if (!list) return local ? local + ';' : '';
     const names = namesOf(list);
@@ -192,7 +201,7 @@ function convert(ship, borrows, module, exported) {
     '// edit this file: change the ship at its source and run the script again.',
     "'use strict';",
     '',
-    "window.AUR.shipModule('" + ship + '/' + module.stem + "', function (use) {",
+    'window.AUR.shipModule(' + quoted(ship + '/' + module.stem) + ', function (use) {',
     body.replace(/^\n+|\n+$/g, ''),
     'return { ' + exported.join(', ') + ' };',
     '});',
@@ -222,7 +231,7 @@ async function main() {
   const { own, borrowed } = readModules(sourceDir, spec.entries);
   const lender = spec.borrows ? convertedShip(SHIPS_DIR, spec.borrows) : null;
   checkBorrowed(ship, spec.borrows, lender, borrowed);
-  const original = await loadOriginal(own, borrowed);
+  const original = await loadOriginal(sourceDir, own, borrowed);
   const [buildModule, buildFunction] = spec.build;
 
   const files = new Map();

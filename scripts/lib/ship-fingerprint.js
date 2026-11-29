@@ -88,7 +88,8 @@ function fingerprint(root) {
   const hashes = root.getChildMeshes(false).map((mesh) => {
     const hash = crypto.createHash('sha256');
     const part = (kind, bytes) => hash.update(kind + ' ' + bytes.length + '\n').update(bytes);
-    hash.update(mesh.name + '|' + (mesh.parent ? mesh.parent.name : '') + '\n');
+    // A part that is switched off is told from the same part shown.
+    hash.update(mesh.name + '|' + (mesh.parent ? mesh.parent.name : '') + (mesh.isEnabled() ? '' : '|off') + '\n');
     part('place', rounded(mesh.computeWorldMatrix(true).m, 1e4, `${mesh.name}'s place`));
     for (const kind of ['position', 'normal', 'uv']) part(kind, rounded(mesh.getVerticesData(kind), 1e5, `${mesh.name}'s ${kind} data`));
     const indices = Uint32Array.from(mesh.getIndices() || []);
@@ -127,11 +128,15 @@ function rootOf(ship, call) {
  * A converted ship under `shipsDir` (src/renderer/ships): its source.json, and its converted
  * modules as files, after those of the ship it is built on when it borrows one's.
  */
-function convertedShip(shipsDir, ship) {
+function convertedShip(shipsDir, ship, builtOnIt = []) {
+  const chain = [ship, ...builtOnIt];
+  if (builtOnIt.includes(ship)) throw new Error(`${chain.reverse().join(' is built on ')}: a ship cannot be built on itself.`);
   const dir = path.join(shipsDir, ship, 'source');
-  const record = JSON.parse(fs.readFileSync(path.join(dir, 'source.json'), 'utf8'));
+  const recordFile = path.join(dir, 'source.json');
+  if (!fs.existsSync(recordFile)) throw new Error(`${ship} has not been converted (there is no ${recordFile}): import ${ship} first.`);
+  const record = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
   const own = Object.keys(record.modules).map((stem) => path.join(dir, stem + '.js'));
-  return { record, files: record.borrows ? [...convertedShip(shipsDir, record.borrows).files, ...own] : own };
+  return { record, files: record.borrows ? [...convertedShip(shipsDir, record.borrows, chain).files, ...own] : own };
 }
 
 module.exports = { lf, sha256, withCanvas, onNullScene, fingerprintOf, loadShipModules, rootOf, convertedShip };
