@@ -62,24 +62,38 @@ function onNullScene(BABYLON, work) {
   return cleanUpAfter(() => work(new BABYLON.Scene(engine)), () => engine.dispose());
 }
 
-// Each mesh's positions, normals and UVs, and where it stands (its world matrix: an instance has
-// its source's vertices and a place of its own). All are rounded to 1e-5, which keeps the result
-// through most last-bit differences in how a number is computed, not all: a number that lies at a
-// rounding step, as one written to six decimals ending in 5 does, tips with its last bit.
+// The rounding steps lie this far from the whole numbers of a unit, at 0.382 of the way between two:
+// a number written in decimals or as a simple fraction then does not lie at a step, where its last
+// bit would decide which way it rounds.
+const GRID_OFFSET = 0.118;
+
+/** `values` as whole numbers of `perUnit` to a unit, as bytes. A number no geometry holds is refused. */
+function rounded(values, perUnit, what) {
+  return Buffer.from(Int32Array.from(values || [], (value) => {
+    const steps = Math.round(value * perUnit + GRID_OFFSET);
+    if (!(Math.abs(steps) < 2 ** 31)) throw new RangeError(`${what} holds ${value}, which no ship's geometry does.`);
+    return steps;
+  }).buffer);
+}
+
+// Each mesh's positions, normals and UVs, rounded to 1e-5, and where it stands (its world matrix,
+// which Babylon keeps as 32-bit floats, rounded to 1e-4: an instance has its source's vertices and
+// a place of its own). Each mesh is hashed by itself and the hashes are sorted, so the order
+// Babylon lists a ship's meshes in is no part of the result.
 function fingerprint(root) {
-  const hash = crypto.createHash('sha256');
-  const rounded = (values) => Buffer.from(Int32Array.from(values || [], (value) => Math.round(value * 1e5)).buffer);
-  const meshes = root.getChildMeshes(false).slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   let triangles = 0;
-  for (const mesh of meshes) {
+  const meshes = root.getChildMeshes(false).map((mesh) => {
+    const hash = crypto.createHash('sha256');
+    const part = (kind, bytes) => hash.update(kind + ' ' + bytes.length + '\n').update(bytes);
     hash.update(mesh.name + '|' + (mesh.parent ? mesh.parent.name : '') + '\n');
-    hash.update(rounded(mesh.computeWorldMatrix(true).m));
-    for (const kind of ['position', 'normal', 'uv']) hash.update(rounded(mesh.getVerticesData(kind)));
+    part('place', rounded(mesh.computeWorldMatrix(true).m, 1e4, `${mesh.name}'s place`));
+    for (const kind of ['position', 'normal', 'uv']) part(kind, rounded(mesh.getVerticesData(kind), 1e5, `${mesh.name}'s ${kind} data`));
     const indices = Uint32Array.from(mesh.getIndices() || []);
-    hash.update(Buffer.from(indices.buffer));
+    part('index', Buffer.from(indices.buffer));
     triangles += indices.length / 3;
-  }
-  return { meshes: meshes.length, triangles, sha256: hash.digest('hex') };
+    return hash.digest('hex');
+  });
+  return { meshes: meshes.length, triangles, sha256: sha256(meshes.sort().join('\n')) };
 }
 
 /**

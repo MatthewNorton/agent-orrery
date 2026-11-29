@@ -1,6 +1,6 @@
 {
   "ship": "breakwater",
-  "commit": "5fa203c84d08",
+  "commit": "05329b1bfb26",
   "build": [
     "yard",
     "createDrydock"
@@ -88,7 +88,7 @@
   "geometry": {
     "meshes": 209,
     "triangles": 196672,
-    "sha256": "9954e7daa58d91a5bf150daba532459a5e159c4590222269efff0fbaf47d77a6"
+    "sha256": "fb400bf13a517e3740b5c00dbfffb04d736920c2f04debdaeab0b2f4b2a69569"
   },
   "variants": {}
 }

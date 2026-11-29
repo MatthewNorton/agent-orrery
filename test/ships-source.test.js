@@ -46,6 +46,24 @@ test('the fingerprint covers where each part stands and how it is turned, an ins
   assert.notEqual(yard(5), yard(5, Math.PI / 2), 'the same parts, one turned');
 });
 
+test('the fingerprint does not turn on a number\'s last bit or on the order of the meshes, and refuses a number no geometry holds', () => {
+  // Two parts of one name, made in the order given; the smaller one's first coordinate is x.
+  const ship = (x, sizes = [1, 2]) => fingerprintOf(BABYLON, (scene) => {
+    const root = new BABYLON.TransformNode('root', scene);
+    for (const size of sizes) {
+      const box = BABYLON.MeshBuilder.CreateBox('part', { size, updatable: true }, scene);
+      box.parent = root;
+      if (size === 1) box.setVerticesData('position', [x, ...box.getVerticesData('position').slice(1)]);
+    }
+    return root;
+  }).sha256;
+  const written = 0.282515; // six decimals ending in 5: half-way between two hundred-thousandths
+  assert.equal(ship(written + 1e-12), ship(written - 1e-12), 'the same number, computed a last bit apart');
+  assert.notEqual(ship(written), ship(written + 1e-5), 'a hundred-thousandth is seen');
+  assert.equal(ship(written), ship(written, [2, 1]), 'the same parts, listed the other way round');
+  assert.throws(() => ship(NaN), /part's position data holds NaN/);
+});
+
 test('every folder under ships/ is a converted model with its adapter', () => {
   const folders = fs.readdirSync(SHIPS, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   assert.deepEqual(folders, ships);
