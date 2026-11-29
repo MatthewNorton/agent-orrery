@@ -75,9 +75,20 @@ test('an import that steps out of the ship\'s folder and the folders beside it i
   for (const from of ['../../hull.js', '../one/../../hull.js', '../one/keel/hull.js', './..\\\\..\\\\hull.js', '../..\\\\one/hull.js', '..', './hu\rll.js', './hu\u2028ll.js']) {
     assert.match(refusal({ 'yard.js': `import { hull } from '${from}';\n` }), outside, JSON.stringify(from));
   }
-  // Its own folder reached from outside is not a borrowed ship's.
-  assert.match(refusal({ 'yard.js': "import { hull } from '../yard/hull.js';\n", 'hull.js': 'export const hull = 1;\n' }),
-    /yard\.js imports \.\.\/yard\/hull\.js, a module of the ship's own folder: import it from there \(\.\/\)\./);
+  // Its own folder reached from outside is not a borrowed ship's, however Windows and macOS let it be spelled.
+  for (const folder of process.platform === 'linux' ? ['yard'] : ['yard', 'Yard']) {
+    assert.match(refusal({ 'yard.js': `import { hull } from '../${folder}/hull.js';\n`, 'hull.js': 'export const hull = 1;\n' }),
+      new RegExp(`yard\\.js imports \\.\\./${folder}/hull\\.js, a module of the ship's own folder: import it from there \\(\\./\\)\\.`));
+  }
+});
+
+test('two modules whose names differ only in a letter\'s case are refused: their files would be one on Windows and macOS', () => {
+  const said = refusal({
+    ...PETREL,
+    'spacecraft.js': PETREL['spacecraft.js'] + "import { size as other } from './Hull.js';\n",
+    'Hull.js': PETREL['hull.js'],
+  }, 'petrel');
+  assert.match(said, /Two modules are named Hull \((?:hull\.js and Hull\.js)\)\./);
 });
 
 test('a source folder with no name of its own is refused', () => {

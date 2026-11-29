@@ -67,6 +67,9 @@ function isModulePath(file) {
   return isName(parts.pop()) && (!parts.length || (parts.length === 2 && parts[0] === '..' && isName(parts[1])));
 }
 
+// Whether two folder names name one folder: Windows and macOS tell no letter's case apart.
+const sameFolder = (a, b) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
+
 const fail = (message) => { throw new Error(message); };
 const stemOf = (file) => path.basename(file).replace(/\.m?js$/, '');
 /** `text` as a single-quoted string in the generated script. */
@@ -116,7 +119,7 @@ function readModules(sourceDir, entries) {
         fail(file + ' imports ' + from + ': only modules in the ship\'s own folder, in a borrowed ship\'s beside it and ' + BABYLON_PACKAGE + ' are supported.');
       }
       // Its own folder reached from outside would be taken for a borrowed ship's.
-      if (target.startsWith('../' + path.basename(sourceDir) + '/')) fail(file + ' imports ' + from + ', a module of the ship\'s own folder: import it from there (./).');
+      if (isBorrowed(target) && sameFolder(target.split('/')[1], path.basename(sourceDir))) fail(file + ' imports ' + from + ', a module of the ship\'s own folder: import it from there (./).');
       visit(target, file);
     }
     visiting.delete(file);
@@ -125,10 +128,13 @@ function readModules(sourceDir, entries) {
   for (const entry of entries) visit(entry);
   // A borrowed module is named by the ship it comes from, and checked against that ship's record.
   const { own = [], borrowed = [] } = Object.groupBy(modules.values(), ({ file }) => (isBorrowed(file) ? 'borrowed' : 'own'));
-  const stems = new Set();
+  // Each becomes <stem>.js in one folder of a repository that Windows and macOS check out too,
+  // where two names a letter's case apart are one file.
+  const stems = new Map();
   for (const { stem, file } of own) {
-    if (stems.has(stem)) fail('Two modules are named ' + stem + ' (' + file + ').');
-    stems.add(stem);
+    const named = stems.get(stem.toLowerCase());
+    if (named) fail('Two modules are named ' + stem + ' (' + named + ' and ' + file + ').');
+    stems.set(stem.toLowerCase(), file);
   }
   return { own, borrowed };
 }
@@ -235,6 +241,7 @@ async function main() {
   const commit = sourceCommit(sourceDir);
   const { own, borrowed } = readModules(sourceDir, spec.entries);
   const lender = spec.borrows ? convertedShip(SHIPS_DIR, spec.borrows) : null;
+  if (lender && lender.record.borrows) fail(labelOf(ship) + ' is built on ' + spec.borrows + ', which is built on ' + lender.record.borrows + ': a ship is built on one that stands by itself.');
   checkBorrowed(ship, spec.borrows, lender, borrowed);
   const original = await loadOriginal(sourceDir, own, borrowed);
   const [buildModule, buildFunction] = spec.build;
