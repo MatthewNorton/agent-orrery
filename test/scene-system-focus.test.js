@@ -180,4 +180,21 @@ test('the chase camera measures a hull again when a promotion swaps it in place,
     // The wheel stopped where the camera did, so the first turn back out moves it.
     wheel(200);
     assert.ok(back(drone) > nearest * 1.1, 'a turn out moves the camera at once');
+
+    // After a large hull, the drone's chase camera opens from its room at the drone's own
+    // stand-off, on an eased frame as the app draws them, and the wheel is held to the drone's limit.
+    const frame = () => view.updateShipFocusCamera(false, 1 / 60);
+    view.clearShipFocus();
+    view.focusShip('c', { exterior: true });
+    view.clearShipFocus();
+    view.focusShip('drone', { exterior: false });
+    view.setShipFocus({ exterior: true });
+    frame();
+    near(back(drone), unit * 0.05, 'not easing in from the last hull\'s span');
+    view.orbitShipFocus({ type: BABYLON.PointerEventTypes.POINTERWHEEL, event: { deltaY: -5000 } });
+    frame();
+    near(back(drone), nearest, 'at the drone\'s nearest');
+    view.orbitShipFocus({ type: BABYLON.PointerEventTypes.POINTERWHEEL, event: { deltaY: 200 } });
+    frame();
+    assert.ok(back(drone) > nearest * 1.1, 'and a turn out moves the camera at once');
   }));
