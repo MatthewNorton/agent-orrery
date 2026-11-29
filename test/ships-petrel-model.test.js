@@ -11,7 +11,7 @@ const { readRenderer } = require('./support/renderer-source');
 const { shownLength } = require('./support/glb');
 const { hullOf, ship } = require('./support/ship-assets');
 const {
-  rank, loadShipModels: load, onModelScene: onScene, onSystem, near, trianglesOf, palettes: palettesOf, built,
+  rank, loadShipModels: load, onModelScene: onScene, onSystem, near, sameHue, trianglesOf, palettes: palettesOf, built,
 } = require('./support/ships-models');
 
 const record = JSON.parse(readRenderer('ships/petrel/source/source.json'));
@@ -117,7 +117,6 @@ test('the ring\'s inspection rail shows the ship color on every palette: its lam
     for (const texel of [lamp, halo]) assert.ok(texel[0] === texel[1] && texel[1] === texel[2], `${texel} is grey`);
     assert.deepEqual(image.data.slice(8), lamp, 'a color painted twice is the same grey both times');
 
-    const sameHue = (a, b) => a.scale(1 / Math.max(a.r, a.g, a.b)).equalsWithEpsilon(b.scale(1 / Math.max(b.r, b.g, b.b)), 1e-6);
     for (const [i, [palette, hex]] of palettes.entries()) {
       const copy = worn[i];
       assert.ok(copy.emissiveTexture !== rail.emissiveTexture, `${palette}: not on the amber map the art painted`);

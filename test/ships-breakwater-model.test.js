@@ -228,12 +228,15 @@ test('its work lights, its rails and conduit, and its windows show the ship colo
     const windows = named('Inhabited pressure windows');
     const painted = { map: windows.emissiveTexture, color: windows.emissiveColor.clone() };
     assert.ok(painted.map, 'the rooms the art lights');
+    const { lamps } = model.trim[windows.name];
+    assert.ok(readRenderer('ships/breakwater/source/finishes.js').includes(`'${lamps}'`), 'the color the art paints the rooms\' lamps in');
+    // A lamp keeps the level the art lights it to: the map, in grey, times the copy's color.
+    const level = Math.max(...painted.color.asArray()) / BABYLON.Color3.FromHexString(lamps).toLinearSpace().toLuminance();
     const materials = new Map();
     const greys = new Set();
     for (const [palette, hex] of palettes(AUR)) {
       const shipColor = BABYLON.Color3.FromHexString(hex).toLinearSpace();
-      // A lamp emits hot, a line of rail or conduit as a lit panel does.
-      for (const [name, heat] of [['Work lights', models.TRIM_LIGHT], ['Ochre conduit and rails', 0.55]]) {
+      for (const [name, heat] of [['Work lights', models.TRIM_LIGHT], ['Ochre conduit and rails', models.TRIM_PANEL]]) {
         const light = models.material(materials, model, palette, hex, named(name));
         assert.notEqual(light, named(name), `${palette}: ${name}`);
         assert.ok(light.emissiveColor.equalsWithEpsilon(shipColor, 1e-6), `${palette}: ${name} lit in the ship color`);
@@ -244,10 +247,7 @@ test('its work lights, its rails and conduit, and its windows show the ship colo
       assert.notEqual(lit, windows, palette);
       assert.notEqual(lit.emissiveTexture, painted.map, `${palette}: the rooms in grey`);
       greys.add(lit.emissiveTexture);
-      const { r, g, b } = lit.emissiveColor;
-      const level = Math.max(r, g, b) / Math.max(shipColor.r, shipColor.g, shipColor.b);
-      assert.ok(lit.emissiveColor.equalsWithEpsilon(shipColor.scale(level), 1e-6), `${palette}: the windows' light is the ship color`);
-      assert.ok(level > 1, `${palette}: lit, not dimmed`);
+      assert.ok(lit.emissiveColor.equalsWithEpsilon(shipColor.scale(level), 1e-6), `${palette}: the windows' lamps show the ship color at the art's level`);
     }
     assert.equal(greys.size, 1, 'one grey map of the rooms serves every palette');
     assert.equal(windows.emissiveTexture, painted.map, 'the yard\'s own finish is left as painted');

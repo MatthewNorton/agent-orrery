@@ -64,4 +64,7 @@ function built(scene, model) {
   return { root, min, max, size: max.subtract(min) };
 }
 
-module.exports = { manifest, rank, loadShipModels, onModelScene, onSystem, near, trianglesOf, palettes, built };
+/** Whether two colors differ in brightness only. */
+const sameHue = (a, b) => a.scale(1 / Math.max(a.r, a.g, a.b)).equalsWithEpsilon(b.scale(1 / Math.max(b.r, b.g, b.b)), 1e-6);
+
+module.exports = { manifest, rank, loadShipModels, onModelScene, onSystem, near, sameHue, trianglesOf, palettes, built };

@@ -609,10 +609,12 @@ Design tokens (put in `:root`):
     and the glow of both, which takes the hue the trim lights glow in.
     `AUR.shipModels.trimLight` is that light, and the fleet's livery stripes
     and nozzles are made by it too. Breakwater has no plume, so its lights carry
-    the ship color: its work lights are lamps in it, the rails round its
-    berths and the conduit under its rim are thin lit lines in it, and its
-    windows show the rooms the art lights behind them in it (the map read in
-    grey, as the ring's rail is). Its parked Petrels wear the trim they fly in.
+    the ship color: its work lights are lamps in it, its ochre finish
+    (the rails round its berths, the conduit under its rim, and its small
+    fittings: airlock hinges, mast collars) glows in it as lit panels, and
+    its windows show the rooms the art lights behind them in it (the map read
+    in grey, as the ring's rail is, their lamps at the level the art lights
+    them to). Its parked Petrels wear the trim they fly in.
 - A model's `source/` folder is generated: `node scripts/import-ship.mjs <ship>
   <source folder>` converts the ship's ES modules to page scripts that register
   with `AUR.shipModule` (one file per module, run on first use, so page load
