@@ -579,25 +579,33 @@ Design tokens (put in `:root`):
     with a sub-mesh per finish, because every mesh of a hull is placed and
     culled once per ship. A part the build instances (the yard builds one
     quadrant and one Petrel, and instances each three times) becomes a mesh
-    of its own first, since a merge takes no instance. A build stalls the page
-    while it runs (the yard about 0.45 s the first time in a run of the app, and,
-    when every scene built it again, about 0.26 s each time after), and every view makes a scene of
-    its own, so a model is built once in the app's lifetime: `ships/recipe.js`
-    keeps what the build left (the merged hull's vertices, each finish as
-    Babylon serializes it, the maps the model painted, as canvases; about
-    59 MB once all three models have flown), and a later scene makes the hull
-    from that, with materials and maps of its own, in a fraction of the
-    time (the yard in about a tenth). A model whose hull cannot be kept whole (a finish that is not PBR,
-    or one holding a map that was not painted on a canvas) is built in every
-    scene, and the log says so once. A scene's models are made one at a
-    time, each in a task of its own with a frame's gap before it. The
-    reflections a model's finishes were tuned under are made once per scene,
-    for every model finished under them, and are the scene's. From there a container goes the way of a hull file's
-    container (the hull entry `inPlaceOf` returns carries the `model`, which
-    tells the two apart), so all the ships of one model and palette draw in one
-    draw per finish (the bare and the ringed Petrel are two models). Like a file's container it owns the materials and textures it was
-    built with, so disposing it releases them; the BRDF lookup texture a
-    scene's first PBR material makes stays the scene's.
+    of its own first, since a merge takes no instance; one that carries
+    values of its own as an instance (a color, say) is refused, and so is a
+    build that merges into no mesh, each by name. A build stalls the page
+    while it runs (the yard about 0.45 s the first time in a run of the app,
+    and, when every scene built it again, about 0.26 s each time after), and
+    every view makes a scene of its own, so a model is built once in the
+    app's lifetime: `ships/recipe.js` keeps what the build left (the merged
+    hull's vertices, each finish as Babylon serializes it, the maps the model
+    painted, as canvases; about 59 MB once all three models have flown), and
+    a later scene makes the hull from that, with materials and maps of its
+    own, in a fraction of the time (the yard in about a tenth). Every scene's
+    hull draws from those same kept arrays and canvases, so nothing writes to
+    a model hull's vertices or paints on its maps once it is built. A model
+    whose hull cannot be kept whole (a finish that is not PBR, or one holding
+    a map that was not painted on a canvas) is built in every scene, and the
+    log says so once. A scene's models are made one at a time, each in a task
+    of its own with a frame's gap before it. The reflections a model's
+    finishes were tuned under are made once per scene, for every model
+    finished under them, and are the scene's. From there a container goes
+    the way of a hull file's container (the hull entry `inPlaceOf` returns
+    carries the `model`, which tells the two apart), so all the ships of one
+    model and palette draw in one draw per finish (the bare and the ringed
+    Petrel are two models). Like a file's container it owns the materials and
+    textures it was built with, so disposing it releases them; the BRDF
+    lookup texture a scene's first PBR material makes stays the scene's. A
+    model registers under an id and for ranks no other model has: one that
+    does not is refused, and nothing of it is registered.
   - **Finishes and light.** A model keeps the finishes it was authored with:
     its materials reflect its own probe and use their own tone curve (ACES).
     In the views that light their ships, three fixed lights are all that

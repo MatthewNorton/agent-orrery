@@ -142,6 +142,41 @@ test('a part a build instances is merged where its instance stands, with the par
   });
 });
 
+test('a build that cannot be merged into one hull is refused by the model\'s name, and leaves nothing in the scene', () => {
+  onModelScene((scene, models) => {
+    const probe = () => new BABYLON.Texture(null, scene);
+    const refused = (id, build, why) => {
+      assert.throws(() => models.container(scene, { id, build, probe }), why);
+      assert.deepEqual(['meshes', 'transformNodes', 'materials', 'multiMaterials'].map((list) => scene[list].length), [0, 0, 0, 0], id);
+    };
+    refused('bare', () => new BABYLON.TransformNode('root', scene), /bare did not merge into one mesh: it has no parts, or Babylon could not merge them\./);
+    // An instance that carries a color of its own: a merged hull has one mesh, and nowhere to keep it.
+    refused('painted', () => {
+      const root = new BABYLON.TransformNode('root', scene);
+      const arm = BABYLON.MeshBuilder.CreateBox('arm', { size: 1 }, scene);
+      arm.parent = root;
+      arm.material = new BABYLON.PBRMaterial('arm finish', scene);
+      arm.registerInstancedBuffer('color', 4);
+      arm.createInstance('second arm').parent = root;
+      return root;
+    }, /second arm carries values of its own as an instance \(color\), which a merged hull cannot keep\./);
+  });
+});
+
+test('a model takes an id and ranks no other model has, and one that does not is not registered at all', () => {
+  const { shipModels: models } = load();
+  const petrel = models.model('petrel');
+  const scout = models.inPlaceOf(SCOUT);
+  const free = manifest.hulls.find((hull) => models.inPlaceOf(hull) === hull);
+  assert.throws(() => models.register({ ...petrel, replaces: [{ hull: free.id }] }), /Ship model petrel is registered already\./);
+  assert.throws(() => models.register({ ...petrel, id: 'gull', replaces: [{ hull: free.id }, { hull: SCOUT.id }] }), /Ship model gull cannot replace aur-lance-interceptor-v3: petrel does\./);
+  assert.throws(() => models.register({ ...petrel, id: 'tern', replaces: [{ hull: free.id }, { hull: free.id }] }), new RegExp(`Ship model tern cannot replace ${free.id}: it names it twice\\.`));
+  assert.equal(models.inPlaceOf(free), free, 'the rank a refused model named first stays free');
+  assert.equal(models.inPlaceOf(SCOUT), scout);
+  assert.throws(() => models.model('gull'), /not registered/);
+  assert.deepEqual([models.nozzles('gull'), models.nozzles('tern')], [null, null]);
+});
+
 test('the model sits in the fleet frame its correction claims: one unit long, centred', () => {
   onScene((scene, models, petrel) => {
     const { scale, offset } = petrel.correction;
@@ -163,7 +198,9 @@ const leavesOnlyTheScenes = (scene, reflections) => {
 
 test('a build that fails part-way leaves nothing of its own in the scene', () => {
   onScene((scene, models, petrel) => {
-    assert.throws(() => models.container(scene, { ...petrel, probe() { throw new Error('no probe'); } }), /no probe/);
+    // Reflections that fail half-made go too, and the next model's are made afresh.
+    const halfMade = (on) => { new BABYLON.Texture(null, on); throw new Error('no probe'); };
+    assert.throws(() => models.container(scene, { ...petrel, probe: halfMade }), /no probe/);
     leavesOnlyTheScenes(scene);
     let reflections = null;
     const probe = (on) => (reflections = petrel.probe(on));
@@ -300,10 +337,38 @@ test('a model hull is lit by the three model lights and nothing else; they light
 test('the nozzles sit at the stern in the fleet frame', () => {
   const { shipModels: models, SCOUT_LENGTH: length } = load();
   assert.equal(models.nozzles('aur-ark-carrier-v3'), null, 'a manifest hull finds its own');
+  // A model hull's are known by its id from the moment the model is registered, in each of its ranks.
+  const [first, second] = ['petrel-ring', 'petrel-ring-2'].map((id) => models.nozzles(id)[0]);
+  const [workhorse, capital] = [rank(5), rank(20)].map((hull) => models.inPlaceOf(hull));
+  assert.deepEqual([workhorse.id, capital.id], ['petrel-ring', 'petrel-ring-2']);
+  assert.ok(Math.abs(second.radius / first.radius - capital.correction.scale / workhorse.correction.scale) < 1e-9 && second.radius > first.radius, 'at its rank\'s size');
   const [port, starboard] = models.nozzles(models.inPlaceOf(SCOUT).id);
   assert.ok(Math.abs(port.position.x + starboard.position.x) < 1e-9 && starboard.position.x > 0, 'mirrored');
   assert.ok(port.position.z < -0.4 * length && port.position.z > -0.5 * length, 'at the stern of the hull, which is centred');
   assert.ok(port.radius > 0.02 * length && port.radius < 0.05 * length);
+});
+
+test('a grey copy of a lamp map that cannot be read or painted leaves no map in the scene, and the next is whole', () => {
+  onScene((scene, models, petrel) => {
+    const base = models.container(scene, petrel).meshes[0].material.subMaterials.find((finish) => finish.name === 'pearl pressure hull');
+    const haloed = { ...petrel, trim: { 'pearl pressure hull': { lamps: '#ffb15a', halos: true } } };
+    const lamps = base.emissiveTexture;
+    const [textures, finishes] = [scene.textures.length, scene.materials.length];
+    const context = BABYLON.DynamicTexture.prototype.getContext;
+    const failing = (how) => {
+      BABYLON.DynamicTexture.prototype.getContext = function () { return how(this, context.call(this)); };
+      try {
+        assert.throws(() => models.material(new Map(), haloed, 'claude', '#d97757', base), /no pixels|no paint/);
+      } finally {
+        BABYLON.DynamicTexture.prototype.getContext = context;
+      }
+      assert.deepEqual([scene.textures.length, scene.materials.length], [textures, finishes]);
+    };
+    failing((map, held) => (map === lamps ? { getImageData() { throw new Error('no pixels'); } } : held));
+    failing((map, held) => (map === lamps ? held : { putImageData() { throw new Error('no paint'); } }));
+    const worn = models.material(new Map(), haloed, 'claude', '#d97757', base);
+    assert.deepEqual([worn.emissiveTexture.name, scene.textures.length], ['pearl pressure hull in grey', textures + 1]);
+  });
 });
 
 test('an opaque material fades with its mesh once it gives its transparency mode up; a cut-out keeps its own', () => onNullScene(BABYLON, (scene) => {
