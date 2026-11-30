@@ -75,20 +75,59 @@ test('an import that steps out of the ship\'s folder and the folders beside it i
   for (const from of ['../../hull.js', '../one/../../hull.js', '../one/keel/hull.js', './..\\\\..\\\\hull.js', '../..\\\\one/hull.js', '..', './hu\rll.js', './hu\u2028ll.js']) {
     assert.match(refusal({ 'yard.js': `import { hull } from '${from}';\n` }), outside, JSON.stringify(from));
   }
-  // Its own folder reached from outside is not a borrowed ship's, however Windows and macOS let it be spelled.
-  for (const folder of process.platform === 'linux' ? ['yard'] : ['yard', 'Yard']) {
-    assert.match(refusal({ 'yard.js': `import { hull } from '../${folder}/hull.js';\n`, 'hull.js': 'export const hull = 1;\n' }),
-      new RegExp(`yard\\.js imports \\.\\./${folder}/hull\\.js, a module of the ship's own folder: import it from there \\(\\./\\)\\.`));
+  // A name Windows does not keep as written: a reserved character, a device's name (COM1 with a
+  // superscript digit is one too), a dot or a space at the end.
+  const superscript = './com' + String.fromCharCode(0xb9) + '.js';
+  for (const from of ['./hu:ll.js', './hu?ll.js', './hu*ll.js', './hull.js.', './hull.js ', './nul.js', './AUX.js', superscript, './CONIN$.js', '../one./hull.js', '../com1/hull.js']) {
+    assert.match(refusal({ 'yard.js': `import { hull } from '${from}';\n` }), outside, JSON.stringify(from));
+  }
+  // Its own folder reached from outside is not a borrowed ship's, and neither is a folder beside it
+  // that some file system holds under the same name (a letter's case apart, or an accent written
+  // as one character or as two): on every machine, whatever its own file system does.
+  const named = /yard\.js imports \.\.\/[^/]+\/hull\.js, from a folder named as the ship's own: its own modules are imported from there \(\.\/\), and a borrowed ship's folder has another name\./;
+  const [composed, apart] = [String.fromCharCode(0xe9), 'e' + String.fromCharCode(0x301)].map((e) => 'caf' + e);
+  for (const [folder, beside] of [['yard', 'yard'], ['yard', 'Yard'], [composed, apart]]) {
+    const run = checked('breakwater', { 'yard.js': `import { hull } from '../${beside}/hull.js';\n`, 'hull.js': 'export const hull = 1;\n' }, { folder });
+    assert.match(run.stderr, named, JSON.stringify([folder, beside]));
   }
 });
 
-test('two modules whose names differ only in a letter\'s case are refused: their files would be one on Windows and macOS', () => {
+test('two modules whose names differ only in a letter\'s case, or in how an accent is written, are refused: their files would be one on Windows or macOS', () => {
   const said = refusal({
     ...PETREL,
     'spacecraft.js': PETREL['spacecraft.js'] + "import { size as other } from './Hull.js';\n",
     'Hull.js': PETREL['hull.js'],
   }, 'petrel');
-  assert.match(said, /Two modules are named Hull \((?:hull\.js and Hull\.js)\)\./);
+  assert.match(said, /Two modules are named Hull \(hull\.js and Hull\.js\)\./);
+
+  // One letter with its accent, and the letter followed by the accent: one name on macOS.
+  const [composed, apart] = [String.fromCharCode(0xe9), 'e' + String.fromCharCode(0x301)].map((e) => 'caf' + e + '.js');
+  const accented = refusal({
+    ...PETREL,
+    'spacecraft.js': PETREL['spacecraft.js'] + `import { size as one } from './${composed}';\nimport { size as two } from './${apart}';\n`,
+    [composed]: PETREL['hull.js'],
+    [apart]: PETREL['hull.js'],
+  }, 'petrel');
+  assert.match(accented, /Two modules are named caf/);
+});
+
+// Each names a module nothing else imports, which the script would not follow: without the refusal
+// the run ends in Node's own error for a module missing from a temporary folder.
+test('an import or a passed-on export the script does not read is refused with its line, before its module goes unfollowed', () => {
+  const lines = [
+    "import extra from './extra.js';",
+    "import * as extra from './extra.js';",
+    "import { size as other } from './the ship\\'s extra.js';",
+    "  import { size as other } from './extra.js';",
+    "const later = import('./extra.js');",
+    "export * from './extra.js';",
+    "export { size as span } from './extra.js';",
+    'const here = import.meta.url;',
+  ];
+  for (const line of lines) {
+    const said = refusal({ ...PETREL, 'hull.js': PETREL['hull.js'] + line + '\n', 'extra.js': PETREL['hull.js'], "the ship's extra.js": PETREL['hull.js'] }, 'petrel');
+    assert.ok(said.includes('hull.js has an import or export this script cannot convert: ' + line.trim()), said);
+  }
 });
 
 test('a source folder with no name of its own is refused', () => {
@@ -126,14 +165,19 @@ test('a source converts whatever its folder, its modules and the temporary folde
   assert.match(plain.stdout, /Petrel at unversioned: 4 modules, 1 meshes, 12 triangles, geometry [0-9a-f]{12}; ring: 1 meshes, 12 triangles/, plain.stderr);
   assert.match(plain.stdout, /Would change: .*hull\.js/);
 
-  // An apostrophe and a space in a module's name, in the ship's folder and in the temporary folder.
+  // An apostrophe and a space in a module's name, in the ship's folder and in the temporary folder,
+  // and two modules whose names only begin as a device's does.
   const awkward = {
     ...PETREL,
-    'spacecraft.js': PETREL['spacecraft.js'].replace("'./hull.js'", '"./the ship\'s hull.js"'),
+    'spacecraft.js': PETREL['spacecraft.js'].replace("'./hull.js'", '"./the ship\'s hull.js"') +
+      "import { size as one } from './console.js';\nimport { size as two } from './auxiliary.js';\n",
     "the ship's hull.js": PETREL['hull.js'],
+    'console.js': PETREL['hull.js'],
+    'auxiliary.js': PETREL['hull.js'],
   };
   delete awkward['hull.js'];
   const run = checked('petrel', awkward, { folder: "a ship's source", temp: "it's a temp" });
+  assert.match(run.stdout, /Petrel at unversioned: 6 modules/, run.stderr);
   assert.match(run.stdout, /Would change: .*the ship's hull\.js/, run.stderr);
   assert.equal(run.stdout.match(/geometry [0-9a-f]{12}/)[0], plain.stdout.match(/geometry [0-9a-f]{12}/)[0], 'and builds the same ship');
 });
