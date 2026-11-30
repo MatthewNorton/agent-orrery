@@ -183,8 +183,10 @@ test('a source converts whatever its folder, its modules and the temporary folde
 
   // An apostrophe and a space in a module's name, in the ship's folder and in the temporary folder,
   // and two modules whose names only begin as a device's does. The hull module also holds lines
-  // that name import and export and are neither (rows of test/ship-module-syntax.test.js): the
-  // script takes them, and leaves them as they are.
+  // that name import and export and are neither, of the kinds in test/ship-module-syntax.test.js,
+  // which the script takes and leaves as they are. It starts with a byte order mark, and leaves
+  // its semicolons out around two statements the script takes out, whose neighbours must not
+  // read as one line once they are gone.
   const neither = [
     '// What the parts import, they export again. Nothing more to import',
     '/'.repeat(100),
@@ -209,13 +211,19 @@ test('a source converts whatever its folder, its modules and the temporary folde
     "$import('./nothing.js');",
     "class Crate { #import(name) { return name; } open() { return this.#import('./nothing.js'); } }",
     "new Crate().open(), ['import', \"import\"];",
+    'const span = size',
+    'export { span }',
+    '(function () {})()',
+    'const keel = size',
+    "import '@babylonjs/core/Meshes/instancedMesh.js'",
+    '(function () {})()',
     '',
   ].join('\n');
   const awkward = {
     ...PETREL,
     'spacecraft.js': PETREL['spacecraft.js'].replace("'./hull.js'", '"./the ship\'s hull.js"') +
       "import { size as one } from './console.js';\nimport { size as two } from './auxiliary.js';\n",
-    "the ship's hull.js": PETREL['hull.js'] + neither,
+    "the ship's hull.js": String.fromCharCode(0xFEFF) + PETREL['hull.js'] + neither,
     'console.js': PETREL['hull.js'],
     'auxiliary.js': PETREL['hull.js'],
   };

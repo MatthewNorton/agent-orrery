@@ -7,12 +7,13 @@
 // engine, which parses the module with a stand-in for each statement the script rewrites.
 const vm = require('node:vm');
 
-// An import's list is names and nothing else: one that holds a comment or a string is not read.
+// A list is names in ASCII letters and nothing else: one that holds a comment, a string or
+// another letter is not read.
 const IMPORT = /^import\s*(?:\{\s*((?:[\w$]+(?:\s+as\s+[\w$]+)?\s*(?:,\s*[\w$]+(?:\s+as\s+[\w$]+)?\s*)*(?:,\s*)?)?)\}\s*from\s*)?(['"])((?:(?!\2)[^\n])+)\2[ \t]*;?[ \t]*$/gm;
 const EXPORT = /^export\s+(?=(?:async\s+)?function\b|class\b|const\b|let\b)/gm;
 // A list of the module's own names, alone on its lines: the factory returns every export by its
 // name already.
-const EXPORT_LIST = /^export\s*\{\s*[\w$]+\s*(?:,\s*[\w$]+\s*)*(?:,\s*)?\}[ \t]*;?[ \t]*$\n?/gm;
+const EXPORT_LIST = /^export\s*\{\s*[\w$]+\s*(?:,\s*[\w$]+\s*)*(?:,\s*)?\}[ \t]*;?[ \t]*$/gm;
 
 /** An import's list, `a, b as c`, as [['a', 'a'], ['b', 'c']]. */
 function namesOf(list) {
@@ -28,17 +29,30 @@ const WORD = /(?<![\w$#])import(?![\w$])/g;
 const LINE_END = new RegExp('\\r\\n|[\\n\\r' + String.fromCharCode(0x2028, 0x2029) + ']');
 const SCRIPT = 'ship-module';
 
-/**
- * The statements the patterns read in `text`, in the order they stand, each with what stands in
- * for it when the module is parsed: what convert() in the script writes there, as far as a parse
- * can tell. An import's names are declared (it writes a const of them), an import of one of the
- * ship's modules for its effects is a statement (it writes the lookup), and the rest is nothing.
- */
+// What stands in for each statement when the module is parsed: what convert() in the script
+// writes there, as far as a parse can tell. An import's names are declared (it writes a const of
+// them), an import of one of the ship's modules for its effects is a statement (it writes the
+// lookup), and where it writes only the end of a statement, so does this: the lines on either
+// side of one it takes out stay apart, as the statement kept them.
+const STAND_INS = [
+  [IMPORT, ([, list, , from]) => (list ? 'let ' + namesOf(list).map(([, alias]) => alias).join(', ') + ';' : from.startsWith('.') ? 'use;' : ';')],
+  [EXPORT, () => ''],
+  [EXPORT_LIST, () => ';'],
+];
+
+/** The statements the patterns read in `text`, in the order they stand, each with its stand-in. */
 function statements(text) {
-  const standIn = ([, list, , from]) => (list ? 'let ' + namesOf(list).map(([, alias]) => alias).join(', ') + ';' : from.startsWith('.') ? 'use;' : '');
-  return [IMPORT, EXPORT, EXPORT_LIST]
-    .flatMap((pattern) => [...text.matchAll(pattern)].map((match) => ({ index: match.index, text: match[0], standIn: pattern === IMPORT ? standIn(match) : '' })))
-    .sort((one, other) => one.index - other.index);
+  let end = 0;
+  return STAND_INS
+    .flatMap(([pattern, standIn]) => [...text.matchAll(pattern)].map((match) => ({ index: match.index, text: match[0], standIn: standIn(match) })))
+    .sort((one, other) => one.index - other.index)
+    // What reads as a statement inside another is part of it (an import's path may hold a line's
+    // end of the rarer kinds): convert() rewrites the import, and finds nothing after.
+    .filter((statement) => {
+      if (statement.index < end) return false;
+      end = statement.index + statement.text.length;
+      return true;
+    });
 }
 
 /** `text` with each statement of `read` as its stand-in and blanks, line for line; `probed` as the word enum. */
@@ -57,12 +71,13 @@ function parsed(text, read, probed) {
  * line it is on (-1 when the engine names none), or null when it is one. A class's static block
  * stands for the factory. It is strict, as a module is, and takes no import or export. It takes
  * no return, as a module takes none, and no await at its top however the word is followed, which
- * the factory (no async function) could not run. The name the factory gives its lookup is
- * declared in it, where a name the module declares for itself would meet it.
+ * the factory (no async function) could not run. The two names the script's own lines read, the
+ * factory's lookup and the Babylon global, are declared in it, where a name the module declares
+ * for itself would meet them.
  */
 function syntaxError(body) {
   try {
-    new vm.Script('(class { static { let use;\n' + body + '\n} })', { filename: SCRIPT });
+    new vm.Script('(class { static { let use, BABYLON;\n' + body + '\n} })', { filename: SCRIPT });
     return null;
   } catch (error) {
     if (error.name !== 'SyntaxError') throw error;
@@ -83,7 +98,7 @@ function unconvertible(text) {
   const body = parsed(text, read);
 
   // An import or export the patterns did not read is still there, and so is anything else only
-  // a module takes (await at its top level); a name of the module's may meet one the script declares.
+  // a module takes (await at its top level); a name of the module's may meet one the script reads.
   const unread = syntaxError(body);
   if (unread) return refused('cannot be converted to a classic script (' + unread.message + ')', unread.row);
   // No statement begins with the word enum: with it where a statement that was read stood, the

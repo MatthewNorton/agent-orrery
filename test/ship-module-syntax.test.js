@@ -21,6 +21,9 @@ const CONVERTED = [
   "import {} from './m.js';",
   "import './m.js';",
   "import '@babylonjs/core/m.js';",
+  // A path with a line's end of a rarer kind in it, and what reads as an export after that: one
+  // import, whose path the script then refuses as no plain name.
+  "import './a" + String.fromCharCode(0x2028) + "export const b = 1;';",
   'export const a = 1;',
   'export let a = 1;',
   'export function f() {}',
@@ -31,6 +34,10 @@ const CONVERTED = [
   'export const { a, b } = { a: 1, b: 2 };',
   'const a = 1, b = 2;\nexport { a, b };',
   'const a = 1;\nexport {\n  a,\n};',
+  // Where the script takes a statement out it leaves the end of one: these lines, which leave
+  // their semicolons out, would not parse as one.
+  'const f = 1\nexport { f }\n(a, b) => f',
+  "const f = 1\nimport '@babylonjs/core/m.js'\n(a, b) => f",
 ];
 
 // Lines that name import, export, await or use and are none the script has to mind.
@@ -67,6 +74,7 @@ const NOT_READ = [
   ["import { a } from './the ship\\'s m.js';"],
   ["import { 'a-b' as c } from './m.js';"],
   ["import { a, /* then */ b } from './m.js';"],
+  ['import { caf' + String.fromCharCode(233) + " } from './m.js';"],
   ["import {\n  a, // the first\n  b,\n} from './m.js';", 'import {'],
   ["  import { a } from './m.js';"],
   ["void 0; import { a } from './m.js';"],
@@ -93,18 +101,20 @@ const NOT_READ = [
   ['void 0; export const a = 1;'],
   ['/* first */ export const a = 1;'],
   ['export const a = 1; export const b = 2;'],
-  // Not an import or export, and no more a classic script's. The factory is no module: it has no
-  // await of its own, however the word is followed, and no return.
+  // Not an import or export, and no more the factory's: it has no await of its own, however the
+  // word is followed. Nor has a module a return.
   ['const a = await 1;'],
   ['const a = await (1);'],
   ['for await (const each of []) void each;'],
   ["const a = await /'/; import('./m.js'); //'"],
   ["const a = await /'/; export const b = 1; //'"],
   ['return;'],
-  // And a name of the module's that meets one the script declares: the factory's lookup, and an
-  // import's own names.
+  // And a name of the module's that meets one the script's lines read or declare: the factory's
+  // lookup, the Babylon global, and an import's own names.
   ['const use = 1;'],
   ['function use() {}'],
+  ['const BABYLON = {};'],
+  ['function BABYLON() {}'],
   ['if (true) { var use = 1; }'],
   ["import { a as use } from './m.js';"],
   ["import { a, b as a } from './m.js';"],

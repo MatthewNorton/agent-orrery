@@ -140,7 +140,7 @@
     "light-probe": {
       "source": "light-probe.js",
       "sha256": "3c837b1eb10429c46dd7e175e522a7433a4c12361bc317bec36746313b077df0",
-      "generated": "7b5ebe9741779cfb2c0df42df0080ff75468a2df4762015d02d66e0f04801468",
+      "generated": "9f0fce9e72ab9ad367c8d3621e0c730b63e31e7994ea633ad205dab3216d026b",
       "exports": [
         "createInspectionProbe"
       ]
