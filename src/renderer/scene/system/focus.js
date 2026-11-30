@@ -122,7 +122,8 @@
       if (shipFocus.exterior) {
         // The camera rides the ship's position, so the ship's own motion never pulls it away.
         chaseSpan += (hullSpan(rec) - chaseSpan) * amount;
-        const back = Math.max(0.25, chaseSpan * CHASE.distance * orbit.zoom);
+        // Whatever the hull's size, never nearer than its own radius and the near plane.
+        const back = Math.max(chaseSpan / 2 + focusCamera.minZ, chaseSpan * CHASE.distance * orbit.zoom);
         place(focusCamera.position, shipPosition, -back * Math.cos(orbit.pitch), back * Math.sin(orbit.pitch));
         focusLookCurrent.copyFrom(shipPosition);
       } else {
@@ -184,7 +185,11 @@
       const event = pi.event;
       const types = BABYLON.PointerEventTypes;
       if (pi.type === types.POINTERWHEEL) {
-        orbit.zoom = AUR.clamp(orbit.zoom * Math.exp(event.deltaY * ORBIT.wheel), ORBIT.zoom.min, ORBIT.zoom.max);
+        // A small hull's nearest stand-off comes before the zoom's own limit: the wheel stops there
+        // too, so it never winds on past what the camera can show.
+        const nearest = chaseSpan > 0 ? (chaseSpan / 2 + focusCamera.minZ) / (chaseSpan * CHASE.distance) : 0;
+        const least = Math.min(ORBIT.zoom.max, Math.max(ORBIT.zoom.min, nearest));
+        orbit.zoom = AUR.clamp(orbit.zoom * Math.exp(event.deltaY * ORBIT.wheel), least, ORBIT.zoom.max);
       } else if (pi.type === types.POINTERDOWN && event.button === 0) {
         drag.pointerId = event.pointerId;
         drag.x = event.clientX;
@@ -221,7 +226,8 @@
 
     // Where the viewer sits: `vantage` (a heading in SHIP_FOCUS_VANTAGE_YAW) and `exterior` (the
     // chase camera outside the hull, else a first-person room inside it). Either choice re-seats
-    // the chase camera on its default orbit.
+    // the chase camera on its default orbit, at this hull's span: it does not ease in from the
+    // span of the hull it followed last.
     function setShipFocus(settings) {
       const { shipFocus } = view;
       if (!shipFocus) return false;
@@ -229,6 +235,8 @@
       shipFocus.vantage = typeof vantage === 'string' && Object.hasOwn(SHIP_FOCUS_VANTAGE_YAW, vantage) ? vantage : 'forward';
       shipFocus.exterior = exterior !== false;
       shipFocus.orbit = { yaw: CHASE.yaw, pitch: CHASE.pitch, zoom: 1 };
+      const rec = ships.get(shipFocus.shipId);
+      if (shipFocus.exterior && rec && rec.mesh) chaseSpan = hullSpan(rec);
       AUR.ships.fade(scene, FADED, { shipId: shipFocus.shipId, visibility: shipFocus.exterior ? 1 : 0 });
       for (const item of ships.values()) applyShipFocusVisual(item);
       return true;
