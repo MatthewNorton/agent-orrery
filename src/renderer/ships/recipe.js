@@ -137,7 +137,8 @@
 
   /**
    * Model `id`'s hull in `scene` from what was kept of it, or null when nothing is. A recipe that
-   * fails is dropped before the failure is passed on (see make): the next scene builds the model.
+   * fails is dropped before the failure is passed on (see make): its caller clears up and builds
+   * the model there, as every scene after does.
    * @param {BABYLON.Scene} scene @param {string} id
    */
   function remade(scene, id) {
@@ -161,5 +162,8 @@
     }
   }
 
-  AUR.shipRecipe = { MAP_SLOTS, sampling, withoutMaps, remade, remember };
+  /** Whether something is kept of model `id` to make its hull from. @param {string} id */
+  const kept = (id) => Boolean(recipes.get(id));
+
+  AUR.shipRecipe = { MAP_SLOTS, sampling, withoutMaps, kept, remade, remember };
 })();

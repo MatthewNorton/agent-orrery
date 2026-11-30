@@ -127,6 +127,7 @@
     // What was added to a scene list since the count, less the BRDF lookup texture a scene's first
     // PBR material makes: that is the scene's, and every later PBR material uses it.
     const made = (list) => scene[list].slice(counts[list]).filter((item) => item !== scene.environmentBRDFTexture);
+    const kept = AUR.shipRecipe.kept(model.id);
     let held;
     try {
       // The reflections are the scene's, made once for every model finished under them, and no
@@ -135,11 +136,13 @@
       counts = count();
       held = dressed(scene, model, probe);
     } catch (error) {
-      // A build that fails part-way disposes what it made (reflections that failed half-made
-      // too), and throws its own cause.
+      // A build that fails part-way disposes what it made (reflections that failed half-made too).
       for (const list of BUILT) {
         for (const item of made(list)) AUR.disposeLogged(item, item.name + ' from a failed build of ' + model.id);
       }
+      // It throws its own cause, unless what failed was what was kept of the model: that is
+      // dropped by then, and the model is built here instead.
+      if (kept && !AUR.shipRecipe.kept(model.id)) return container(scene, model);
       throw error;
     }
     held.materials.push(...made('materials'));

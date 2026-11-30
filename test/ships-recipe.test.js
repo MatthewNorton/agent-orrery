@@ -198,29 +198,46 @@ test('a recipe that fails part-way leaves nothing of the hull in the scene', () 
     const counts = () => [second.meshes, second.materials, second.multiMaterials, second.textures, second.geometries].map((list) => list.length);
     AUR.shipModels.container(second, model).dispose();
     const clean = counts();
+    const logged = [];
+    AUR.log = (...parts) => logged.push(parts.join(' '));
+    let builds = 0;
+    const build = model.build;
+    model.build = (scene) => { builds++; return build(scene); };
+
+    // A failure that is not the recipe's is thrown as it is: what was kept stays, and nothing is built.
+    const probe = model.probe;
+    model.probe = () => { throw new Error('no reflections'); };
+    try {
+      assert.throws(() => AUR.shipModels.container(second, model), /no reflections/);
+    } finally {
+      model.probe = probe;
+    }
+    assert.equal(builds, 0);
+    assert.deepEqual(counts(), clean);
+
     const parse = BABYLON.Material.Parse;
     let parsed = 0;
     BABYLON.Material.Parse = function (...args) {
       if (++parsed === 5) throw new Error('no such finish');
       return parse.apply(this, args);
     };
-    const logged = [];
-    AUR.log = (...parts) => logged.push(parts.join(' '));
+    // The hull is built where what was kept failed, and the half-made one is gone from the scene.
+    let held;
     try {
-      assert.throws(() => AUR.shipModels.container(second, model), /no such finish/);
+      held = AUR.shipModels.container(second, model);
     } finally {
       BABYLON.Material.Parse = parse;
     }
+    assert.equal(builds, 1, 'built in the scene where the recipe failed');
+    assert.equal(held.meshes[0].material.subMaterials.length, finishes);
+    held.dispose();
     assert.deepEqual(counts(), clean);
 
     // What was kept failed once: it is not tried in every view after. The model is built again.
-    let builds = 0;
-    const build = model.build;
-    model.build = (scene) => { builds++; return build(scene); };
     for (const scene of [second, first]) {
       assert.equal(AUR.shipModels.container(scene, model).meshes[0].material.subMaterials.length, finishes);
     }
-    assert.equal(builds, 2, 'built in each scene after');
+    assert.equal(builds, 3, 'and in each scene after');
     assert.deepEqual(logged, ['Ship model petrel cannot be made from what was kept (no such finish); it is built again in each view.']);
   });
 });
