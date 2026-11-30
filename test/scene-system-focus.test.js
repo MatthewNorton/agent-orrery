@@ -26,7 +26,7 @@ function loadFocus(scene) {
   });
   const view = { scene, canvas: {}, camera, ships: new Map(), outer: 20, shipFocus: null };
   Object.assign(view, AUR.sceneParts.system.focus(view));
-  return { view, fades };
+  return { view, fades, AUR };
 }
 
 function hiddenTemplate(scene, size = 1) {
@@ -205,7 +205,7 @@ test('the chase camera measures a hull again when a promotion swaps it in place,
 // to the pixel floor from the system camera and smaller through an activity flash.
 test('the chase camera stands off by a hull\'s own span at its ship\'s scale, whatever its heading and the size it is drawn at', () =>
   onNullScene(BABYLON, (scene) => {
-    const { view } = loadFocus(scene);
+    const { view, AUR } = loadFocus(scene);
     const hull = hiddenTemplate(scene);
     const back = (rec) => BABYLON.Vector3.Distance(scene.activeCamera.position, rec.mesh.getAbsolutePosition());
     const followed = (id, dress = () => {}) => {
@@ -232,4 +232,9 @@ test('the chase camera stands off by a hull\'s own span at its ship\'s scale, wh
     far.mesh.scaling.setAll(0.5 * 0.4);
     view.updateShipFocusCamera(true, 0);
     near(back(far), unit * 0.5, 'and drawn smaller through a flash');
+
+    // A hull that shows no geometry has no span to measure: the camera stands off as from a hull
+    // about a Scout across, not one several times that. The unit hull is a cube one unit a side.
+    const empty = followed('empty', (rec) => rec.correction.dispose());
+    near(back(empty), unit / Math.sqrt(3) * 1.2 * AUR.SCOUT_LENGTH, 'a hull with nothing to measure');
   }));
