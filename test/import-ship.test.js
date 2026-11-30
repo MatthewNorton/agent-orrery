@@ -148,6 +148,9 @@ test('an import or a passed-on export the script does not read is refused with i
     "const all = [...import('./extra.js')];",
     "const kit = { import: import('./extra.js') };",
     "const soon = import /* later */ ('./extra.js');",
+    'const there = import .meta.url;',
+    // Named by its line as written, though the script reads the export at its start.
+    'export const where = import.meta.url;',
     // The script reads text, not syntax: a comment that reads as an import is refused with them.
     "// Later this may import('./extra.js').",
   ];
@@ -155,10 +158,12 @@ test('an import or a passed-on export the script does not read is refused with i
   for (const line of lines) {
     assert.ok(unread(line).includes('hull.js has an import or export this script cannot convert: ' + line.trim()), line);
   }
-  // An import made at run time whose bracket is on a later line, comments between: named by the
-  // line the word is on.
+  // An import made at run time whose bracket is on a later line, comments between, and import.meta
+  // with its dot on the next: each named by the line the word is on.
   const apart = unread("const later = import // soon\n  /* or\n  later */\n  ('./extra.js');");
   assert.ok(apart.endsWith('hull.js has an import or export this script cannot convert: const later = import // soon\n'), apart);
+  const meta = unread('const here = import\n  . /* the module\'s */ meta.url;');
+  assert.ok(meta.endsWith('hull.js has an import or export this script cannot convert: const here = import\n'), meta);
 });
 
 test('a source folder with no name of its own is refused', () => {
