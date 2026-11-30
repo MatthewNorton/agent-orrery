@@ -76,9 +76,10 @@ function isModulePath(file) {
 
 // A name without what some file systems do not tell apart: a letter's case (Windows and macOS, by
 // default) and how an accent is written (macOS). Two names alike this way are taken as one on
-// every machine, so what this script accepts does not depend on where it runs. It is a plain
-// folding, not any file system's own table.
-const folded = (name) => name.normalize('NFC').toLowerCase();
+// every machine, so what this script accepts does not depend on where it runs. Upper case first,
+// so that letters with one capital between them (the two small sigmas) fold together. It is a
+// plain folding, not any file system's own table.
+const folded = (name) => name.normalize('NFC').toUpperCase().toLowerCase();
 
 const fail = (message) => { throw new Error(message); };
 const stemOf = (file) => path.basename(file).replace(/\.m?js$/, '');

@@ -37,8 +37,8 @@ function checked(ship, files, { folder = 'yard', temp } = {}) {
 }
 
 /** What the script says when it refuses a source of `files`: Breakwater's, unless another ship is named. */
-function refusal(files, ship = 'breakwater') {
-  const run = checked(ship, files);
+function refusal(files, ship = 'breakwater', options) {
+  const run = checked(ship, files, options);
   assert.equal(run.status, 1, run.stdout + run.stderr);
   assert.equal(run.stdout, '', 'refused before anything is reported');
   return run.stderr;
@@ -87,8 +87,8 @@ test('an import that steps out of the ship\'s folder and the folders beside it i
   const named = /yard\.js imports \.\.\/[^/]+\/hull\.js, from a folder named as the ship's own: its own modules are imported from there \(\.\/\), and a borrowed ship's folder has another name\./;
   const [composed, apart] = [String.fromCharCode(0xe9), 'e' + String.fromCharCode(0x301)].map((e) => 'caf' + e);
   for (const [folder, beside] of [['yard', 'yard'], ['yard', 'Yard'], [composed, apart]]) {
-    const run = checked('breakwater', { 'yard.js': `import { hull } from '../${beside}/hull.js';\n`, 'hull.js': 'export const hull = 1;\n' }, { folder });
-    assert.match(run.stderr, named, JSON.stringify([folder, beside]));
+    const said = refusal({ 'yard.js': `import { hull } from '../${beside}/hull.js';\n`, 'hull.js': 'export const hull = 1;\n' }, 'breakwater', { folder });
+    assert.match(said, named, JSON.stringify([folder, beside]));
   }
 });
 
@@ -100,15 +100,19 @@ test('two modules whose names differ only in a letter\'s case, or in how an acce
   }, 'petrel');
   assert.match(said, /Two modules are named Hull \(hull\.js and Hull\.js\)\./);
 
-  // One letter with its accent, and the letter followed by the accent: one name on macOS.
-  const [composed, apart] = [String.fromCharCode(0xe9), 'e' + String.fromCharCode(0x301)].map((e) => 'caf' + e + '.js');
-  const accented = refusal({
-    ...PETREL,
-    'spacecraft.js': PETREL['spacecraft.js'] + `import { size as one } from './${composed}';\nimport { size as two } from './${apart}';\n`,
-    [composed]: PETREL['hull.js'],
-    [apart]: PETREL['hull.js'],
-  }, 'petrel');
-  assert.match(accented, /Two modules are named caf/);
+  // One letter with its accent, and the letter followed by the accent: one name on macOS. And the
+  // two small sigmas, which have one capital between them.
+  const accents = [String.fromCharCode(0xe9), 'e' + String.fromCharCode(0x301)].map((e) => 'caf' + e + '.js');
+  const sigmas = [0x3c3, 0x3c2].map((code) => 'o' + String.fromCharCode(code) + '.js');
+  for (const [one, two] of [accents, sigmas]) {
+    const said = refusal({
+      ...PETREL,
+      'spacecraft.js': PETREL['spacecraft.js'] + `import { size as one } from './${one}';\nimport { size as two } from './${two}';\n`,
+      [one]: PETREL['hull.js'],
+      [two]: PETREL['hull.js'],
+    }, 'petrel');
+    assert.match(said, /Two modules are named (?:caf|o)/, JSON.stringify([one, two]));
+  }
 });
 
 // Each names a module nothing else imports, which the script would not follow: without the refusal
