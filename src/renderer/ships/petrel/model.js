@@ -19,7 +19,7 @@
   const WORKHORSE = SCOUT * RING_SPAN / LENGTH;
   const CAPITAL = WORKHORSE * 1.55 / 1.25;
   const LIGHT = AUR.shipModels.TRIM_LIGHT;
-  const PANEL = 0.55;
+  const PANEL = AUR.shipModels.TRIM_PANEL;
   // The position lamps and the nozzle liners are lights in the ship color; the side inlets and
   // the wing ducts are wide, so they glow as lit panels; the hull's guide lamps take the color too.
   const TRIM = {

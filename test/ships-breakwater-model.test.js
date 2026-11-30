@@ -215,27 +215,43 @@ test('a bar of no length, a girder facing along itself and an apron width asked 
   });
 });
 
-test('its work lights are lamps in the ship color, its parked Petrels wear the trim they fly in, its windows stay lit as painted', () => {
+test('its work lights, its rails and conduit, and its windows show the ship color; its parked Petrels wear the trim they fly in', () => {
   onScene((scene, models, AUR) => {
     const { model } = models.inPlaceOf(FLAGSHIP);
     const petrel = models.inPlaceOf(SCOUT).model;
     for (const [name, role] of Object.entries(petrel.trim)) assert.deepEqual(model.trim[name], role, name);
-    assert.equal(model.trim['Work lights'], models.TRIM_LIGHT);
     assert.equal(model.probe, petrel.probe, 'finished under the probe its Petrels reflect');
 
     const finishes = models.container(scene, model).meshes[0].material.subMaterials;
     const named = (name) => finishes.find((finish) => finish.name === name);
     for (const name of Object.keys(model.trim)) assert.ok(named(name), name + ' is a finish of the yard');
+    const windows = named('Inhabited pressure windows');
+    const painted = { map: windows.emissiveTexture, color: windows.emissiveColor.clone() };
+    assert.ok(painted.map, 'the rooms the art lights');
+    const { lamps } = model.trim[windows.name];
+    assert.ok(readRenderer('ships/breakwater/source/finishes.js').includes(`'${lamps}'`), 'the color the art paints the rooms\' lamps in');
+    // A lamp keeps the level the art lights it to: the map, in grey, times the copy's color.
+    const level = Math.max(...painted.color.asArray()) / BABYLON.Color3.FromHexString(lamps).toLinearSpace().toLuminance();
     const materials = new Map();
+    const greys = new Set();
     for (const [palette, hex] of palettes(AUR)) {
-      const lamp = models.material(materials, model, palette, hex, named('Work lights'));
-      assert.notEqual(lamp, named('Work lights'), palette);
-      assert.ok(lamp.emissiveColor.equalsWithEpsilon(BABYLON.Color3.FromHexString(hex).toLinearSpace(), 1e-6), `${palette}: lit in the ship color`);
-      assert.equal(lamp.emissiveIntensity, models.TRIM_LIGHT);
-      const windows = named('Inhabited pressure windows');
-      assert.equal(models.material(materials, model, palette, hex, windows), windows, `${palette}: the windows are the art's`);
+      const shipColor = BABYLON.Color3.FromHexString(hex).toLinearSpace();
+      for (const [name, heat] of [['Work lights', models.TRIM_LIGHT], ['Ochre conduit and rails', models.TRIM_PANEL]]) {
+        const light = models.material(materials, model, palette, hex, named(name));
+        assert.notEqual(light, named(name), `${palette}: ${name}`);
+        assert.ok(light.emissiveColor.equalsWithEpsilon(shipColor, 1e-6), `${palette}: ${name} lit in the ship color`);
+        assert.equal(light.emissiveIntensity, heat, `${palette}: ${name}`);
+      }
+      // The windows keep their rooms, read in grey, and light them in the ship color's own hue.
+      const lit = models.material(materials, model, palette, hex, windows);
+      assert.notEqual(lit, windows, palette);
+      assert.notEqual(lit.emissiveTexture, painted.map, `${palette}: the rooms in grey`);
+      greys.add(lit.emissiveTexture);
+      assert.ok(lit.emissiveColor.equalsWithEpsilon(shipColor.scale(level), 1e-6), `${palette}: the windows' lamps show the ship color at the art's level`);
     }
-    assert.ok(named('Inhabited pressure windows').emissiveTexture, 'the rooms the art lights');
+    assert.equal(greys.size, 1, 'one grey map of the rooms serves every palette');
+    assert.equal(windows.emissiveTexture, painted.map, 'the yard\'s own finish is left as painted');
+    assert.ok(windows.emissiveColor.equals(painted.color));
   });
 });
 

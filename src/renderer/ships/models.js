@@ -44,6 +44,8 @@
   // Trim lights emit hotter than the key light leaves the hull, so a line reads as a light, not
   // paint: its core runs toward white and the glow pass blooms the ship color around it.
   const TRIM_LIGHT = 1.5;
+  // A wide surface, or a long thin one, glows in the ship color as a lit panel, not a lamp.
+  const TRIM_PANEL = 0.55;
   const TEXTURE_SLOTS = ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture', 'reflectionTexture'];
   // The scene lists a build adds to.
   const BUILT = ['meshes', 'transformNodes', 'materials', 'multiMaterials', 'textures'];
@@ -332,5 +334,5 @@
     }));
   }
 
-  AUR.shipModels = { LAYER, TRIM_LIGHT, register, model: modelOf, inPlaceOf, container, material, trimLight, lights, nozzles };
+  AUR.shipModels = { LAYER, TRIM_LIGHT, TRIM_PANEL, register, model: modelOf, inPlaceOf, container, material, trimLight, lights, nozzles };
 })();
