@@ -595,7 +595,9 @@ Design tokens (put in `:root`):
     writes to a model hull's vertices or paints on its maps once it is built.
     A model whose hull cannot be kept whole (a finish that is not PBR, or one
     holding a map that was not painted on a canvas) is built in every scene,
-    and the log says so once. A scene's models are made one at a time, each in a task
+    and the log says so once. So is a model whose kept hull fails to be made:
+    that scene goes without it, what was kept is dropped, and every scene
+    after builds the model. A scene's models are made one at a time, each in a task
     of its own with a frame's gap before it. The reflections a model's
     finishes were tuned under are made once per scene, for every model
     finished under them, and are the scene's. From there a container goes

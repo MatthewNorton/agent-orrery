@@ -10,7 +10,6 @@
 
 /**
  * @import { HullEntry } from '../ship-assets.js'
- * @import { ShipRecipe } from './recipe.js'
  * @typedef {object} ShipModel one ship, built by its converted modules under ships/<id>/source/
  * @property {string} id also the id of the hull it flies as; in a later one of its own ranks,
  *   `<id>-<n>`, n counting those ranks from 1 (the ringed Petrel's Capital is `petrel-ring-2`)
@@ -65,8 +64,6 @@
 
   /** @type {Map<string, ShipModel>} */
   const models = new Map(); // id -> the model registered under it
-  /** @type {Map<string, ShipRecipe | null>} */
-  const recipes = new Map(); // model id -> its hull as its first build left it, kept as data; null when it cannot be kept
   /** @type {WeakMap<BABYLON.Scene, Map<ShipModel['probe'], BABYLON.BaseTexture>>} */
   const probes = new WeakMap(); // scene -> the reflections its models are finished under, by what makes them
 
@@ -180,8 +177,8 @@
    * @returns {BABYLON.Mesh}
    */
   function shaped(scene, model) {
-    const kept = recipes.get(model.id);
-    if (kept) return AUR.shipRecipe.make(scene, kept);
+    const made = AUR.shipRecipe.remade(scene, model.id);
+    if (made) return made;
     const root = model.build(scene);
     const parts = root.getChildMeshes(false).map(solid);
     // A part wears one finish: the probe, the tone curve and the fade go on its one material, and
@@ -195,14 +192,7 @@
     root.dispose();
     hull.name = model.id;
     hull.material.name = model.id + ' finishes';
-    if (kept === undefined) {
-      try {
-        recipes.set(model.id, AUR.shipRecipe.keep(hull));
-      } catch (error) {
-        recipes.set(model.id, null);
-        AUR.log(`Ship model ${model.id} cannot be kept (${(error && error.message) || error}); it is built again in each view.`);
-      }
-    }
+    AUR.shipRecipe.remember(model.id, hull);
     return hull;
   }
 
