@@ -59,12 +59,15 @@ const EXPORT_LIST = /^export\s*\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*,?\s*\}[ \t]*;?[ 
 // line, any: a default or namespace import, one that is indented, a path with an escaped quote in
 // it, a name exported from another module; its module would not be followed, or its export not
 // returned. Anywhere, import.meta, and an import made at run time, which a classic script would
-// keep and run: the word and its bracket, with nothing but space, line breaks and comments
-// between. A key named import or export is neither, nor is a member or another name that ends
-// in import. The script reads text, not syntax: a comment or a string that reads as one of
-// these is refused with them, by the line the word is on.
-const LEFTOVER = /^[ \t]*(?:import|export)\b(?!\s*:)|(?<![$#\w]|(?<!\.\.)\.)import(?:(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/.*$)*\(|\.meta\b)/m;
+// keep and run: the word, then its bracket or .meta, with nothing but space, line breaks and
+// comments (GAP) between. A key named import or export is neither, nor is a member, or a name in
+// ASCII letters that ends in import. The script reads text, not syntax: a comment or a string
+// that reads as one of these is refused with them, by the line the word is on.
+const GAP = /(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/.*$)*/.source;
+const LEFTOVER = new RegExp('^[ \\t]*(?:import|export)\\b(?!\\s*:)|(?<![$#\\w]|(?<!\\.\\.)\\.)import' + GAP + '(?:\\(|\\.' + GAP + 'meta\\b)', 'm');
 const lineAt = (text, index) => text.split('\n')[text.slice(0, index).split('\n').length - 1];
+/** A statement the script reads, as blanks: what is left keeps its place, and its line as written. */
+const blank = (statement) => statement.replace(/[^\n]/g, ' ');
 
 // The names the script takes, for a module, a borrowed ship's folder and the source folder: ones
 // every checkout and every loader keeps as written, so it never has to ask how one folds a letter.
@@ -128,9 +131,8 @@ function readModules(sourceDir, entries) {
     const imports = [...text.matchAll(IMPORT)].map((match) => ({ names: namesOf(match[1] || ''), from: match[3] }));
     // Refused here, before the module's imports are followed and the source is loaded: what is
     // left once the statements convert() rewrites are gone is what it could not rewrite.
-    const rest = text.replace(IMPORT, '').replace(EXPORT, '').replace(EXPORT_LIST, '');
-    const leftover = rest.match(LEFTOVER);
-    if (leftover) fail(file + ' has an import or export this script cannot convert: ' + lineAt(rest, leftover.index).trim());
+    const leftover = text.replace(IMPORT, blank).replace(EXPORT, blank).replace(EXPORT_LIST, blank).match(LEFTOVER);
+    if (leftover) fail(file + ' has an import or export this script cannot convert: ' + lineAt(text, leftover.index).trim());
     for (const { from } of imports) {
       if (from.startsWith(BABYLON_PACKAGE)) continue;
       const target = importedFile(file, from);
