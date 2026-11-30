@@ -134,31 +134,23 @@ test('two modules whose names differ only in a letter\'s case are refused: their
 });
 
 // Each names a module nothing else imports, which the script would not follow: without the refusal
-// the run ends in Node's own error for a module missing from a temporary folder. Every form of
-// import and export has its row in test/ship-module-syntax.test.js; these are some of each kind,
-// from the script's start to its message.
-test('an import or export the script does not rewrite is refused by its module and line, before its module goes unfollowed', () => {
-  const unread = (text) => refusal({ ...PETREL, 'hull.js': PETREL['hull.js'] + text + '\n', 'extra.js': PETREL['hull.js'], "the ship's extra.js": PETREL['hull.js'] }, 'petrel');
-  for (const line of [
-    "import extra from './extra.js';",
-    "import { size as other } from './the ship\\'s extra.js';",
-    "void size; import { size as other } from './extra.js';",
-    "export * from './extra.js';",
-    "export { size as span } from './extra.js';",
-    // Named by its line as written, though the script reads the export at its start.
-    'export const where = import.meta.url;',
-  ]) {
-    const said = unread(line);
-    assert.match(said, /^hull\.js cannot be converted to a classic script \(.+\): /, line);
-    assert.ok(said.endsWith('): ' + line + '\n'), said);
-  }
+// the run ends in Node's own error for a module missing from a temporary folder. The forms are
+// rows in test/ship-module-syntax.test.js; these are one of each kind, from the script's start
+// to its message.
+test('an import the script does not rewrite is refused by its module and line, before its module goes unfollowed', () => {
+  const unread = (text) => refusal({ ...PETREL, 'hull.js': PETREL['hull.js'] + text + '\n', 'extra.js': PETREL['hull.js'] }, 'petrel');
+  const UNREAD = 'hull.js cannot be converted to a classic script (Cannot use import statement outside a module): ';
+  assert.equal(unread("import extra from './extra.js';"), UNREAD + "import extra from './extra.js';\n");
+  assert.equal(unread("void size; import { size as other } from './extra.js';"), UNREAD + "void size; import { size as other } from './extra.js';\n");
+  // A list with a comment in it is not one the script reads.
+  assert.equal(unread("import {\n  size as other, // the hull's\n} from './extra.js';"), UNREAD + 'import {\n');
   // An import made at run time, named by the line the word is on though its bracket is lines below.
-  for (const [text, line = text] of [["const later = import('./extra.js');"], ["const later = import // soon\n  /* or\n  later */\n  ('./extra.js');", 'const later = import // soon']]) {
-    assert.equal(unread(text), 'hull.js makes an import at run time, which this script cannot convert: ' + line + '\n');
-  }
+  assert.equal(unread("const later = import // soon\n  /* or\n  later */\n  ('./extra.js');"),
+    'hull.js makes an import at run time, which this script cannot convert: const later = import // soon\n');
   // A commented-out import: the script would follow it and rewrite the comment.
   assert.equal(unread("/*\nimport { size as old } from './extra.js';\n*/"),
-    "hull.js holds a line that reads as an import or export in a comment or a string, where this script would rewrite it: import { size as old } from './extra.js';\n");
+    'hull.js holds a line that reads as an import or export where none can stand (a comment, a string, a class), and this script would rewrite it: ' +
+    "import { size as old } from './extra.js';\n");
 });
 
 test('a source folder with no name of its own is refused', () => {
@@ -191,9 +183,8 @@ test('a source converts whatever its folder, its modules and the temporary folde
 
   // An apostrophe and a space in a module's name, in the ship's folder and in the temporary folder,
   // and two modules whose names only begin as a device's does. The hull module also holds lines
-  // that name import and export and are neither: prose (one line of it before a rule of slashes,
-  // one before a line that opens with a star, one that reads as an import made at run time), a
-  // JSDoc tag and a JSDoc type, keys, methods, a member, two other names and the word in quotes.
+  // that name import and export and are neither (rows of test/ship-module-syntax.test.js): the
+  // script takes them, and leaves them as they are.
   const neither = [
     '// What the parts import, they export again. Nothing more to import',
     '/'.repeat(100),

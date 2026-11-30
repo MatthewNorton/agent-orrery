@@ -4,27 +4,65 @@
 // it reads all of them. The statements it rewrites are found by pattern, since each stands alone
 // on its lines. Whether anything else in the module is an import or export is not a question a
 // pattern can answer (a comment, a string or a key may read as one), so it is asked of the
-// engine, which parses the text as it will stand in the converted script.
+// engine, which parses the module with a stand-in for each statement the script rewrites.
 const vm = require('node:vm');
 
-const IMPORT = /^import\s*(?:\{([^}]*)\}\s*from\s*)?(['"])((?:(?!\2)[^\n])+)\2[ \t]*;?[ \t]*$/gm;
+// An import's list is names and nothing else: one that holds a comment or a string is not read.
+const IMPORT = /^import\s*(?:\{\s*((?:[\w$]+(?:\s+as\s+[\w$]+)?\s*(?:,\s*[\w$]+(?:\s+as\s+[\w$]+)?\s*)*(?:,\s*)?)?)\}\s*from\s*)?(['"])((?:(?!\2)[^\n])+)\2[ \t]*;?[ \t]*$/gm;
 const EXPORT = /^export\s+(?=(?:async\s+)?function\b|class\b|const\b|let\b)/gm;
 // A list of the module's own names, alone on its lines: the factory returns every export by its
 // name already.
-const EXPORT_LIST = /^export\s*\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*,?\s*\}[ \t]*;?[ \t]*$\n?/gm;
+const EXPORT_LIST = /^export\s*\{\s*[\w$]+\s*(?:,\s*[\w$]+\s*)*(?:,\s*)?\}[ \t]*;?[ \t]*$\n?/gm;
+
+/** An import's list, `a, b as c`, as [['a', 'a'], ['b', 'c']]. */
+function namesOf(list) {
+  return list.split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
+    const [name, alias] = part.split(/\s+as\s+/);
+    return [name, alias || name];
+  });
+}
 
 // The word import as a whole word. In text that parses as a script it is an import made at run
 // time, a name (a key, a member, a method), or not code at all.
 const WORD = /(?<![\w$#])import(?![\w$])/g;
+const LINE_END = new RegExp('\\r\\n|[\\n\\r' + String.fromCharCode(0x2028, 0x2029) + ']');
 const SCRIPT = 'ship-module';
 
 /**
- * Where `body` stops being a converted module's body (a strict function's): the engine's message
- * and the index of the line it is on (-1 when the engine names none), or null when it is one.
+ * The statements the patterns read in `text`, in the order they stand, each with what stands in
+ * for it when the module is parsed: what convert() in the script writes there, as far as a parse
+ * can tell. An import's names are declared (it writes a const of them), an import of one of the
+ * ship's modules for its effects is a statement (it writes the lookup), and the rest is nothing.
+ */
+function statements(text) {
+  const standIn = ([, list, , from]) => (list ? 'let ' + namesOf(list).map(([, alias]) => alias).join(', ') + ';' : from.startsWith('.') ? 'use;' : '');
+  return [IMPORT, EXPORT, EXPORT_LIST]
+    .flatMap((pattern) => [...text.matchAll(pattern)].map((match) => ({ index: match.index, text: match[0], standIn: pattern === IMPORT ? standIn(match) : '' })))
+    .sort((one, other) => one.index - other.index);
+}
+
+/** `text` with each statement of `read` as its stand-in and blanks, line for line; `probed` as the word enum. */
+function parsed(text, read, probed) {
+  let body = '';
+  let from = 0;
+  for (const statement of read) {
+    body += text.slice(from, statement.index) + (statement === probed ? 'enum' : statement.standIn) + statement.text.replace(/./g, ' ');
+    from = statement.index + statement.text.length;
+  }
+  return body + text.slice(from);
+}
+
+/**
+ * Where `body` stops being a converted module's body: the engine's message and the index of the
+ * line it is on (-1 when the engine names none), or null when it is one. A class's static block
+ * stands for the factory. It is strict, as a module is, and takes no import or export. It takes
+ * no return, as a module takes none, and no await at its top however the word is followed, which
+ * the factory (no async function) could not run. The name the factory gives its lookup is
+ * declared in it, where a name the module declares for itself would meet it.
  */
 function syntaxError(body) {
   try {
-    new vm.Script("'use strict'; (function (use) {\n" + body + '\n})', { filename: SCRIPT });
+    new vm.Script('(class { static { let use;\n' + body + '\n} })', { filename: SCRIPT });
     return null;
   } catch (error) {
     if (error.name !== 'SyntaxError') throw error;
@@ -35,33 +73,33 @@ function syntaxError(body) {
 
 /**
  * Why the module `text` cannot be converted, as { why, line }, or null when it can: every import
- * and export in it is one the patterns above read, and nothing they read is a comment or a string.
- * @param {string} text the module, with \n line ends
+ * and export in it is one the patterns above read, each of those is a statement of the module,
+ * and what the script writes for them parses as the factory's body.
+ * @param {string} text the module
  */
 function unconvertible(text) {
-  // Lines as the engine counts them: a line ends wherever ^ begins one.
-  const lines = text.split(/^/m);
-  const refused = (why, row) => ({ why, line: (lines[row] || '').trim() });
-  const read = [IMPORT, EXPORT, EXPORT_LIST].flatMap((pattern) => [...text.matchAll(pattern)]);
-  // What the patterns read, as blanks: what is left keeps its place and its line.
-  const rest = read.reduce((left, { index, 0: statement }) => left.slice(0, index) + statement.replace(/[^\n]/g, ' ') + left.slice(index + statement.length), text);
+  const refused = (why, row) => ({ why, line: (text.split(LINE_END)[row] || '').trim() });
+  const read = statements(text);
+  const body = parsed(text, read);
 
-  // An import or export the patterns did not read is still there, where a script takes none.
-  const unread = syntaxError(rest);
+  // An import or export the patterns did not read is still there, and so is anything else only
+  // a module takes (await at its top level); a name of the module's may meet one the script declares.
+  const unread = syntaxError(body);
   if (unread) return refused('cannot be converted to a classic script (' + unread.message + ')', unread.row);
-  // No statement begins with the word enum: with that word where a statement that was read
-  // stood, the text still parses only when the place is not code.
-  for (const { index } of read) {
-    if (!syntaxError(rest.slice(0, index) + 'enum' + rest.slice(index + 4))) {
-      return refused('holds a line that reads as an import or export in a comment or a string, where this script would rewrite it', text.slice(0, index + 1).split(/^/m).length - 1);
+  // No statement begins with the word enum: with it where a statement that was read stood, the
+  // text still parses only when that place is not a statement's (a comment, a string, a class).
+  for (const statement of read) {
+    if (!syntaxError(parsed(text, read, statement))) {
+      return refused('holds a line that reads as an import or export where none can stand (a comment, a string, a class), and this script would rewrite it',
+        text.slice(0, statement.index).split(LINE_END).length - 1);
     }
   }
   // A script takes an import made at run time, and would keep it and run it. In strict code the
-  // word public is a name wherever a name may stand, and nothing else: with it for every import,
-  // the text still parses unless one of them was such an import.
-  const called = syntaxError(rest.replace(WORD, 'public'));
+  // word public may only be a property's name, as import may, and cannot be called: with it for
+  // every import, the text still parses unless one of them was such an import.
+  const called = syntaxError(body.replace(WORD, 'public'));
   if (called) return refused('makes an import at run time, which this script cannot convert', called.row);
   return null;
 }
 
-module.exports = { IMPORT, EXPORT, EXPORT_LIST, unconvertible };
+module.exports = { IMPORT, EXPORT, EXPORT_LIST, namesOf, unconvertible };

@@ -25,7 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const { lf, sha256, fingerprintOf, loadShipModules, rootOf, convertedShip } = require('./lib/ship-fingerprint.js');
 // The statements this script rewrites, and the check that a module holds no other import or export.
-const { IMPORT, EXPORT, EXPORT_LIST, unconvertible } = require('./lib/ship-module-syntax.js');
+const { IMPORT, EXPORT, EXPORT_LIST, namesOf, unconvertible } = require('./lib/ship-module-syntax.js');
 // Loaded when a ship is first read: a source that is refused before that never pays for it.
 const babylon = () => require('babylonjs');
 
@@ -51,7 +51,6 @@ const SHIPS = {
     borrows: 'petrel',
   },
 };
-
 
 // The names the script takes, for a module, a borrowed ship's folder and the source folder: ones
 // every checkout and every loader keeps as written, so it never has to ask how one folds a letter.
@@ -79,14 +78,6 @@ const labelOf = (ship) => ship[0].toUpperCase() + ship.slice(1);
 /** The module an import names, as a path from the ship's folder, or null for a package. */
 const importedFile = (file, from) => (from.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(file), from)) : null);
 const isBorrowed = (file) => file.includes('/');
-
-/** `a, b as c` to [['a', 'a'], ['b', 'c']]. */
-function namesOf(list) {
-  return list.split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
-    const [name, alias] = part.split(/\s+as\s+/);
-    return [name, alias || name];
-  });
-}
 
 const destructure = (names) => names.map(([name, alias]) => (name === alias ? name : name + ': ' + alias)).join(', ');
 
@@ -203,7 +194,8 @@ async function loadOriginal(sourceDir, own, borrowed) {
 
 /**
  * One module as a classic script: its imports become lookups (a borrowed module by the name of
- * the ship it comes from), its exports the factory's result.
+ * the ship it comes from), its exports the factory's result. unconvertible() parsed the module
+ * with a stand-in for each line written here: what one declares, the other must.
  */
 function convert(ship, borrows, module, exported) {
   const body = module.text.replace(IMPORT, (statement, list, quote, from) => {
