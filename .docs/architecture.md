@@ -479,7 +479,7 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `polish-math.js` | 67 | Pure: label overlap, sun pulse |
 | `search-core.js` | 225 | Pure: ranks projects, agents and folders (prefix, substring, path or other text, then fuzzy) |
 | `components/project-vcs-status.js` | 277 | Pure presentation for git / GitHub markers and details |
-| `scene/common.js` | 138 | Creates `AUR.sceneParts`; the shared camera, ship mesh, teardown and mesh disposal |
+| `scene/common.js` | 161 | Creates `AUR.sceneParts`; the shared camera, ship mesh, the box a hull fills in its ship's own frame, teardown and mesh disposal |
 | `scene/universe/view.js` | 277 | Galaxy map: builds the `view` object and merges its parts |
 | `scene/universe/galaxies.js` | 214 | Galaxy discs, outlines, labels, glyph placement, camera framing |
 | `scene/universe/glyphs.js` | 144 | A project glyph's live state: dimming, search focus, attention halo, VCS markers, sun pulse |
@@ -489,9 +489,9 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `scene/system/view.js` | 194 | Solar system + first-person focus camera (`focusShip`) |
 | `scene/system/planets.js` | 67 | `buildPlanet`: a planet's ring, world and label, built whole or not at all |
 | `scene/system/belt.js` | 43 | Asteroid belt (thin instances) |
-| `scene/system/exhaust.js` | 107 | Engine plumes: one ribbon per stern nozzle of a ship's hull (a model's named nozzles, else the glow discs at a hull file's stern), in the ship's tint and trailing its motion; a dart trails from its tail until its hull arrives |
-| `scene/system/focus.js` | 281 | Fades the other ships and hides the ship labels while one is followed; the chase and first-person cameras and their orbit input |
-| `scene/system/ships.js` | 216 | Ships: build / remove, patrols, fly-to-planet builds, `refetchPlanets`, the view's `update` |
+| `scene/system/exhaust.js` | 102 | Engine plumes: one ribbon per stern nozzle of a ship's hull (a model's named nozzles, else the glow discs at a hull file's stern, else the end of its hull on its axis), in the ship's tint and trailing its motion; a dart trails from its tail until its hull arrives, and so does a hull that shows no geometry |
+| `scene/system/focus.js` | 283 | Fades the other ships and hides the ship labels while one is followed; the chase and first-person cameras and their orbit input |
+| `scene/system/ships.js` | 218 | Ships: build / remove, patrols, fly-to-planet builds, `refetchPlanets`, the view's `update` |
 | `scene/system/worlds.js` | 100 | The planets' generated worlds, lit from the sun: maps placeholder, then system size, and the hovered planet's detail map fetched ahead for the planet view; the sun's photosphere and billboards |
 | `scene/planet/view.js` | 195 | Planet close-up |
 | `app/state.js` | 236 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |

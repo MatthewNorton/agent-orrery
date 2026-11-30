@@ -11,7 +11,7 @@ const { loadUtilLayer, runRenderer } = require('./support/renderer-source');
 function loadFocus(scene) {
   const window = { matchMedia: () => ({ matches: false }) };
   const AUR = loadUtilLayer(window, BABYLON);
-  AUR.sceneParts = { system: {} };
+  runRenderer('scene/common.js', { window, BABYLON });
   const fades = []; // [visibility, apart] per AUR.ships.fade
   AUR.ships = {
     fade(on, visibility, apart) {
@@ -65,7 +65,7 @@ function addShip(scene, view, template, id, { dart = false, anchorsFirst = false
     root.parent = mesh;
   }
   const rec = {
-    id, mesh, root, ...hull, plumes: [{ trail: new BABYLON.Mesh('t_' + id, scene) }],
+    id, mesh, root, scale: 1, ...hull, plumes: [{ trail: new BABYLON.Mesh('t_' + id, scene) }],
     label: { isVisible: true }, suffix: { isVisible: false, text: '' },
   };
   view.ships.set(id, rec);
@@ -81,6 +81,8 @@ function swapHull(scene, rec, template, hullId) {
   rec.root.metadata = { ...rec.root.metadata, assetHullId: hullId };
   if (rec.mesh !== rec.root) rec.mesh.metadata = { ...rec.mesh.metadata, upgradedHullId: hullId };
 }
+
+const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-6, `${message}: ${actual} vs ${expected}`);
 
 // The visibility of every node of a ship that is not an instance: the dart, the asset root, the
 // model root's copy and the plume.
@@ -134,7 +136,6 @@ test('the chase camera measures a hull again when a promotion swaps it in place,
     const { view } = loadFocus(scene);
     const small = hiddenTemplate(scene);
     const back = (rec) => BABYLON.Vector3.Distance(scene.activeCamera.position, rec.mesh.getAbsolutePosition());
-    const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-6, `${message}: ${actual} vs ${expected}`);
 
     const built = addShip(scene, view, small, 'a');
     view.focusShip('a', { exterior: true });
@@ -197,4 +198,38 @@ test('the chase camera measures a hull again when a promotion swaps it in place,
     view.orbitShipFocus({ type: BABYLON.PointerEventTypes.POINTERWHEEL, event: { deltaY: 200 } });
     frame();
     assert.ok(back(drone) > nearest * 1.1, 'and a turn out moves the camera at once');
+  }));
+
+// Not the box the hull fills along the scene's axes at the heading it is first followed at, and
+// not the size it is drawn at that frame: the ships part sizes each ship every frame (AUR.fitShip),
+// to the pixel floor from the system camera and smaller through an activity flash.
+test('the chase camera stands off by a hull\'s own span at its ship\'s scale, whatever its heading and the size it is drawn at', () =>
+  onNullScene(BABYLON, (scene) => {
+    const { view } = loadFocus(scene);
+    const hull = hiddenTemplate(scene);
+    const back = (rec) => BABYLON.Vector3.Distance(scene.activeCamera.position, rec.mesh.getAbsolutePosition());
+    const followed = (id, dress = () => {}) => {
+      const rec = addShip(scene, view, hull, id);
+      dress(rec);
+      view.clearShipFocus();
+      view.focusShip(id, { exterior: true });
+      return rec;
+    };
+    const unit = back(followed('a'));
+
+    const turned = followed('turned', (rec) => {
+      rec.mesh.rotation.y = Math.PI / 4;
+      rec.scale = 2;
+      rec.mesh.scaling.setAll(2);
+    });
+    near(back(turned), unit * 2, 'a hull turned an eighth of a circle, at twice the scale');
+
+    const far = followed('far', (rec) => {
+      rec.scale = 0.5;
+      rec.mesh.scaling.setAll(0.5 * 8);
+    });
+    near(back(far), unit * 0.5, 'a ship drawn eight times its size from afar');
+    far.mesh.scaling.setAll(0.5 * 0.4);
+    view.updateShipFocusCamera(true, 0);
+    near(back(far), unit * 0.5, 'and drawn smaller through a flash');
   }));

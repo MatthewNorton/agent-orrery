@@ -68,10 +68,12 @@
       ships.delete(id);
     }
 
-    function beamTo(shipRec, planetRec) {
+    // Thin beside its ship from any camera: a fifth of a Scout's length across, at the ship's full
+    // scale when the beam is made (the pixel floor's from afar, its own in the chase camera).
+    function beamTo(shipRec, planetRec, fit) {
       const beam = BABYLON.MeshBuilder.CreateTube('beam', {
         path: [shipRec.mesh.position.clone(), planetRec.mesh.position.clone()],
-        radius: SIZE.hull / 10, tessellation: 6, updatable: false,
+        radius: AUR.shipScale(fit, shipRec, shipRec.mesh.position) * AUR.SCOUT_LENGTH / 10, tessellation: 6, updatable: false,
       }, scene);
       beam.material = AUR.unlitMaterial(scene, 'beamm', AUR.color3(shipRec.tint), 0.7);
       beam.isPickable = false;
@@ -115,7 +117,7 @@
           r.mesh.lookAt(AUR.orbitPoint(r.a + Math.sign(r.speed) * 0.025, r.r, 0, shipLookTarget));
         } else if (r.mode === 'flyto') {
           if (flight(r, f, dt, AUR.MOTION.flyToSeconds, standoffPoint(f), f.planet.mesh.position)) {
-            f.beam = beamTo(r, f.planet);
+            f.beam = beamTo(r, f.planet, fit);
             f.planet.pulseUntil = now + 600;
             r.mode = 'hold'; f.hold = now + 2400;
           }

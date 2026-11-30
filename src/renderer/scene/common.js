@@ -40,14 +40,37 @@
     return { camera: scene.activeCamera, floorPerUnit: minPx * AUR.unitsPerPixel(scene) };
   };
 
-  // A ship's display scale this frame: its view scale, the warp-in growth since `rec.born` (none
-  // without one), and a floor keeping the view's pixel minimum of hull on screen (1 up close).
+  // A ship's full scale this frame: its view scale, or what keeps the view's pixel minimum of hull
+  // on screen where that is larger.
+  AUR.shipScale = function (fit, rec, position) {
+    if (!fit.camera) return rec.scale;
+    return Math.max(rec.scale, fit.floorPerUnit * BABYLON.Vector3.Distance(fit.camera.globalPosition, position));
+  };
+
+  // A ship's display scale this frame: its full scale, less the warp-in growth since `rec.born`
+  // (none without one).
   AUR.fitShip = function (fit, rec, position, now) {
-    const floor = fit.camera
-      ? Math.max(1, fit.floorPerUnit * BABYLON.Vector3.Distance(fit.camera.globalPosition, position) / rec.scale)
-      : 1;
     const grow = rec.born == null ? 1 : Math.min(1, 0.3 + 0.7 * (now - rec.born) / 900);
-    rec.mesh.scaling.setAll(rec.scale * grow * floor);
+    rec.mesh.scaling.setAll(AUR.shipScale(fit, rec, position) * grow);
+  };
+
+  // The box a ship's hull fills in the frame of its mesh, the root that carries the display scale:
+  // the same box however the ship is turned or sized that frame. Null while the hull shows no
+  // geometry; a node with none (a file's root, a correction) is no part of the box.
+  AUR.shipHullBox = function (mesh) {
+    const toMesh = mesh.computeWorldMatrix(true).clone().invert();
+    const min = new BABYLON.Vector3(Infinity, Infinity, Infinity);
+    const max = min.negate();
+    for (const part of AUR.nodeFamily(AUR.shipHullNode(mesh))) {
+      if (!part.getTotalVertices()) continue;
+      const local = part.computeWorldMatrix(true).multiply(toMesh);
+      for (const corner of part.getBoundingInfo().boundingBox.vectors) {
+        const at = BABYLON.Vector3.TransformCoordinates(corner, local);
+        min.minimizeInPlace(at);
+        max.maximizeInPlace(at);
+      }
+    }
+    return min.x <= max.x ? { min, max } : null;
   };
 
   // Ship-only key and rim: hull maps need a viewer-relative key while the planets keep their sun
