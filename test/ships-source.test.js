@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const BABYLON = require('babylonjs');
 const { lf, sha256, fingerprintOf, loadShipModules, rootOf, convertedShip } = require('../scripts/lib/ship-fingerprint.js');
@@ -44,6 +45,39 @@ test('the fingerprint covers where each part stands and how it is turned, an ins
   assert.equal(yard(5), yard(5));
   assert.notEqual(yard(5), yard(6), 'the same parts, one parked elsewhere');
   assert.notEqual(yard(5), yard(5, Math.PI / 2), 'the same parts, one turned');
+});
+
+test('the fingerprint tells a part that is switched off from the same part shown', () => {
+  const ship = (shown) => fingerprintOf(BABYLON, (scene) => {
+    const root = new BABYLON.TransformNode('root', scene);
+    const ring = BABYLON.MeshBuilder.CreateBox('ring', { size: 1 }, scene);
+    ring.parent = root;
+    ring.setEnabled(shown);
+    return root;
+  });
+  assert.notEqual(ship(false).sha256, ship(true).sha256);
+  assert.deepEqual([ship(false).meshes, ship(false).triangles], [1, 12], 'and still counts it');
+});
+
+test('a ship built on one that is not converted, on itself, or on one that is built on another, is refused by name', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'converted-ship-test-'));
+  try {
+    const record = (ship, borrows) => {
+      fs.mkdirSync(path.join(dir, ship, 'source'), { recursive: true });
+      fs.writeFileSync(path.join(dir, ship, 'source', 'source.json'), JSON.stringify({ modules: { hull: {} }, borrows }));
+    };
+    record('tug', 'barge');
+    assert.throws(() => convertedShip(dir, 'tug'), /barge has not been converted \(there is no .+barge[\\/]source[\\/]source\.json\): import barge first\./);
+    record('barge', 'tug');
+    assert.throws(() => convertedShip(dir, 'tug'), /tug is built on barge, which is built on tug: a ship is built on one that stands by itself\./);
+    record('tug', 'tug');
+    assert.throws(() => convertedShip(dir, 'tug'), /tug is built on tug, which is built on tug: /);
+    record('tug', 'barge');
+    record('barge');
+    assert.deepEqual(convertedShip(dir, 'tug').files.map((file) => path.relative(dir, file).split(path.sep)[0]), ['barge', 'tug'], 'the ship it is built on first');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the fingerprint does not turn on a number\'s last bit or on the order of the meshes, and refuses a number no geometry holds', () => {

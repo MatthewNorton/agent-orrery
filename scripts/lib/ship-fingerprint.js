@@ -88,7 +88,8 @@ function fingerprint(root) {
   const hashes = root.getChildMeshes(false).map((mesh) => {
     const hash = crypto.createHash('sha256');
     const part = (kind, bytes) => hash.update(kind + ' ' + bytes.length + '\n').update(bytes);
-    hash.update(mesh.name + '|' + (mesh.parent ? mesh.parent.name : '') + '\n');
+    // A part that is switched off is told from the same part shown.
+    hash.update(mesh.name + '|' + (mesh.parent ? mesh.parent.name : '') + (mesh.isEnabled() ? '' : '|off') + '\n');
     part('place', rounded(mesh.computeWorldMatrix(true).m, 1e4, `${mesh.name}'s place`));
     for (const kind of ['position', 'normal', 'uv']) part(kind, rounded(mesh.getVerticesData(kind), 1e5, `${mesh.name}'s ${kind} data`));
     const indices = Uint32Array.from(mesh.getIndices() || []);
@@ -128,10 +129,19 @@ function rootOf(ship, call) {
  * modules as files, after those of the ship it is built on when it borrows one's.
  */
 function convertedShip(shipsDir, ship) {
-  const dir = path.join(shipsDir, ship, 'source');
-  const record = JSON.parse(fs.readFileSync(path.join(dir, 'source.json'), 'utf8'));
-  const own = Object.keys(record.modules).map((stem) => path.join(dir, stem + '.js'));
-  return { record, files: record.borrows ? [...convertedShip(shipsDir, record.borrows).files, ...own] : own };
+  const read = (name) => {
+    const dir = path.join(shipsDir, name, 'source');
+    const recordFile = path.join(dir, 'source.json');
+    if (!fs.existsSync(recordFile)) throw new Error(`${name} has not been converted (there is no ${recordFile}): import ${name} first.`);
+    const record = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
+    return { record, files: Object.keys(record.modules).map((stem) => path.join(dir, stem + '.js')) };
+  };
+  const { record, files } = read(ship);
+  if (!record.borrows) return { record, files };
+  // The importer lets a ship reach into one folder beside its own, so the ship it is built on stands by itself.
+  const lender = read(record.borrows);
+  if (lender.record.borrows) throw new Error(`${ship} is built on ${record.borrows}, which is built on ${lender.record.borrows}: a ship is built on one that stands by itself.`);
+  return { record, files: [...lender.files, ...files] };
 }
 
 module.exports = { lf, sha256, withCanvas, onNullScene, fingerprintOf, loadShipModules, rootOf, convertedShip };

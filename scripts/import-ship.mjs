@@ -24,7 +24,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { lf, sha256, fingerprintOf, loadShipModules, rootOf, convertedShip } = require('./lib/ship-fingerprint.js');
-const BABYLON = require('babylonjs');
+// Loaded when a ship is first read: a source that is refused before that never pays for it.
+const babylon = () => require('babylonjs');
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHIPS_DIR = path.join(ROOT, 'src', 'renderer', 'ships');
@@ -49,18 +50,30 @@ const SHIPS = {
   },
 };
 
-const IMPORT = /^import\s*(?:\{([^}]*)\}\s*from\s*)?(['"])([^'"\n]+)\2[ \t]*;?[ \t]*$/gm;
+const IMPORT = /^import\s*(?:\{([^}]*)\}\s*from\s*)?(['"])((?:(?!\2)[^\n])+)\2[ \t]*;?[ \t]*$/gm;
 const EXPORT = /^export\s+(?=(?:async\s+)?function\b|class\b|const\b|let\b)/gm;
 // A list of the module's own names, alone on its lines: the factory returns every export by its
 // name already. A renamed or re-exported name is left for LEFTOVER to refuse.
 const EXPORT_LIST = /^export\s*\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*,?\s*\}[ \t]*;?[ \t]*$\n?/gm;
 const LEFTOVER = /^[ \t]*(?:import|export)\b.*$|\bimport\s*\(|\bimport\.meta\b/m;
 
-// A module of the ship's own folder, or of the folder beside it that holds a borrowed ship's source.
-const MODULE_PATH = /^(?:\.\.\/[^/]+\/)?[^/]+$/;
+// A name in a module's path: not a step up or a stay, with no backslash, which Windows would read
+// as a separator and step up by, and no line break or other control character, which would end
+// the comment or the string the generated script writes it in.
+const isName = (part) => Boolean(part) && part !== '.' && part !== '..' && !/[\\\u0000-\u001f\u007f\u2028\u2029]/.test(part);
+/** Whether `file` is a module of the ship's own folder, or of a folder beside it (a borrowed ship's source). */
+function isModulePath(file) {
+  const parts = file.split('/');
+  return isName(parts.pop()) && (!parts.length || (parts.length === 2 && parts[0] === '..' && isName(parts[1])));
+}
+
+// Whether two folder names name one folder: Windows and macOS tell no letter's case apart.
+const sameFolder = (a, b) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
 
 const fail = (message) => { throw new Error(message); };
 const stemOf = (file) => path.basename(file).replace(/\.m?js$/, '');
+/** `text` as a single-quoted string in the generated script. */
+const quoted = (text) => "'" + text.replace(/[\\']/g, '\\$&') + "'";
 const labelOf = (ship) => ship[0].toUpperCase() + ship.slice(1);
 /** The module an import names, as a path from the ship's folder, or null for a package. */
 const importedFile = (file, from) => (from.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(file), from)) : null);
@@ -78,8 +91,8 @@ const destructure = (names) => names.map(([name, alias]) => (name === alias ? na
 
 /** Where a @babylonjs/core export lives on the UMD global. */
 function babylonPath(name) {
-  if (BABYLON[name] !== undefined) return 'BABYLON';
-  if (BABYLON.MeshBuilder[name] !== undefined) return 'BABYLON.MeshBuilder';
+  if (babylon()[name] !== undefined) return 'BABYLON';
+  if (babylon().MeshBuilder[name] !== undefined) return 'BABYLON.MeshBuilder';
   return fail('The BABYLON global has no ' + name + '.');
 }
 
@@ -102,9 +115,11 @@ function readModules(sourceDir, entries) {
     for (const { from } of imports) {
       if (from.startsWith(BABYLON_PACKAGE)) continue;
       const target = importedFile(file, from);
-      if (!target || !MODULE_PATH.test(target)) {
+      if (!target || !isModulePath(target)) {
         fail(file + ' imports ' + from + ': only modules in the ship\'s own folder, in a borrowed ship\'s beside it and ' + BABYLON_PACKAGE + ' are supported.');
       }
+      // Its own folder reached from outside would be taken for a borrowed ship's.
+      if (isBorrowed(target) && sameFolder(target.split('/')[1], path.basename(sourceDir))) fail(file + ' imports ' + from + ', a module of the ship\'s own folder: import it from there (./).');
       visit(target, file);
     }
     visiting.delete(file);
@@ -113,10 +128,13 @@ function readModules(sourceDir, entries) {
   for (const entry of entries) visit(entry);
   // A borrowed module is named by the ship it comes from, and checked against that ship's record.
   const { own = [], borrowed = [] } = Object.groupBy(modules.values(), ({ file }) => (isBorrowed(file) ? 'borrowed' : 'own'));
-  const stems = new Set();
+  // Each becomes <stem>.js in one folder of a repository that Windows and macOS check out too,
+  // where two names a letter's case apart are one file.
+  const stems = new Map();
   for (const { stem, file } of own) {
-    if (stems.has(stem)) fail('Two modules are named ' + stem + ' (' + file + ').');
-    stems.add(stem);
+    const named = stems.get(stem.toLowerCase());
+    if (named) fail('Two modules are named ' + stem + ' (' + named + ' and ' + file + ').');
+    stems.set(stem.toLowerCase(), file);
   }
   return { own, borrowed };
 }
@@ -141,11 +159,12 @@ function checkBorrowed(ship, borrows, lender, borrowed) {
  * own modules exports, straight from the module loader, and the reference the converted files
  * must match.
  */
-async function loadOriginal(own, borrowed) {
+async function loadOriginal(sourceDir, own, borrowed) {
   const modules = [...own, ...borrowed];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ship-import-'));
-  // The ship's folder, with a borrowed ship's beside it as at the source.
-  const home = path.join(dir, 'own');
+  // The ship's folder under its own name, with a borrowed ship's beside it as at the source:
+  // readModules took no module from a folder of that name beside it, so the two cannot collide.
+  const home = path.join(dir, 'ships', path.basename(sourceDir));
   const shim = pathToFileURL(path.join(dir, '__babylon.mjs')).href;
   try {
     const names = new Set(modules.flatMap((module) => module.imports)
@@ -160,7 +179,7 @@ async function loadOriginal(own, borrowed) {
         return list ? 'import {' + list + '} from ' + JSON.stringify(shim) + ';' : '';
       }));
     }
-    globalThis.BABYLON = BABYLON;
+    globalThis.BABYLON = babylon();
     const loaded = new Map();
     for (const { file, stem } of own) loaded.set(stem, await import(pathToFileURL(path.join(home, file)).href));
     return loaded;
@@ -176,7 +195,7 @@ async function loadOriginal(own, borrowed) {
 function convert(ship, borrows, module, exported) {
   const body = module.text.replace(IMPORT, (statement, list, quote, from) => {
     const target = importedFile(module.file, from);
-    const local = target && "use('" + (isBorrowed(target) ? borrows : ship) + '/' + stemOf(target) + "')";
+    const local = target && 'use(' + quoted((isBorrowed(target) ? borrows : ship) + '/' + stemOf(target)) + ')';
     // Imported for its side effects: a ship module still has to run; Babylon's are in the UMD build already.
     if (!list) return local ? local + ';' : '';
     const names = namesOf(list);
@@ -192,7 +211,7 @@ function convert(ship, borrows, module, exported) {
     '// edit this file: change the ship at its source and run the script again.',
     "'use strict';",
     '',
-    "window.AUR.shipModule('" + ship + '/' + module.stem + "', function (use) {",
+    'window.AUR.shipModule(' + quoted(ship + '/' + module.stem) + ', function (use) {',
     body.replace(/^\n+|\n+$/g, ''),
     'return { ' + exported.join(', ') + ' };',
     '});',
@@ -217,12 +236,14 @@ async function main() {
   const spec = SHIPS[ship];
   if (!spec || !sourceArg) fail('Usage: node scripts/import-ship.mjs <' + Object.keys(SHIPS).join('|') + '> <source folder> [--check]');
   const sourceDir = path.resolve(sourceArg);
+  if (!path.basename(sourceDir)) fail('The source folder is ' + sourceDir + ', which has no name: a ship\'s source is a folder of its own.');
   const outDir = path.join(SHIPS_DIR, ship, 'source');
   const commit = sourceCommit(sourceDir);
   const { own, borrowed } = readModules(sourceDir, spec.entries);
   const lender = spec.borrows ? convertedShip(SHIPS_DIR, spec.borrows) : null;
+  if (lender && lender.record.borrows) fail(labelOf(ship) + ' is built on ' + spec.borrows + ', which is built on ' + lender.record.borrows + ': a ship is built on one that stands by itself.');
   checkBorrowed(ship, spec.borrows, lender, borrowed);
-  const original = await loadOriginal(own, borrowed);
+  const original = await loadOriginal(sourceDir, own, borrowed);
   const [buildModule, buildFunction] = spec.build;
 
   const files = new Map();
@@ -239,10 +260,10 @@ async function main() {
   try {
     for (const [name, text] of files) fs.writeFileSync(path.join(stage, name), text);
     const staged = [...files.keys()].map((name) => path.join(stage, name));
-    const use = loadShipModules(BABYLON, REGISTRY, [...(lender ? lender.files : []), ...staged]);
+    const use = loadShipModules(babylon(), REGISTRY, [...(lender ? lender.files : []), ...staged]);
     const proven = (call, label) => {
-      const reference = fingerprintOf(BABYLON, (scene) => rootOf(original.get(buildModule)[buildFunction](scene), call));
-      const geometry = fingerprintOf(BABYLON, (scene) => rootOf(use(ship + '/' + buildModule)[buildFunction](scene), call));
+      const reference = fingerprintOf(babylon(), (scene) => rootOf(original.get(buildModule)[buildFunction](scene), call));
+      const geometry = fingerprintOf(babylon(), (scene) => rootOf(use(ship + '/' + buildModule)[buildFunction](scene), call));
       if (JSON.stringify(reference) !== JSON.stringify(geometry)) {
         fail('The converted modules build a different ' + label + ': ' + JSON.stringify(geometry) + ' against ' + JSON.stringify(reference));
       }
