@@ -31,13 +31,13 @@
     }
   };
 
-  // A material just made, once `dress` has run on it; one that cannot be dressed is disposed, so
-  // a copy is never left in the scene half dressed.
+  // A material or a map just made, once `dress` has run on it; one that cannot be dressed is
+  // disposed, so a copy is never left in the scene half dressed.
   AUR.dressed = function (material, dress) {
     try {
       dress(material);
     } catch (error) {
-      if (material) AUR.disposeLogged(material, 'Undressed material ' + material.name);
+      if (material) AUR.disposeLogged(material, 'Undressed ' + material.name);
       throw error;
     }
     return material;

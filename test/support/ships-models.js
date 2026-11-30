@@ -3,12 +3,13 @@
 // The ship model registry and the models on the real Babylon build (a NullEngine and a stand-in
 // canvas), for the tests of the models and of what flies them.
 
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const BABYLON = require('babylonjs');
 const { withCanvas, onNullScene, loadShipModules } = require('../../scripts/lib/ship-fingerprint.js');
 const { loadUtilLayer, runRenderer, scriptTags } = require('./renderer-source');
-const { SHIP_ASSET_FILES, ship } = require('./ship-assets');
+const { SHIP_ASSET_FILES, ship, sameItems } = require('./ship-assets');
 
 const ROOT = path.join(__dirname, '..', '..');
 const RENDERER = path.join(ROOT, 'src', 'renderer');
@@ -52,6 +53,11 @@ function onSystem(work) {
   }));
 }
 
+// The Scout's manifest hull, the rank the Petrel flies.
+const SCOUT = rank(0);
+// Runs `work(scene, AUR.shipModels, petrel, AUR)` on a fresh scene, the Petrel as the model that flies the Scout rank.
+const onPetrelScene = (work) => onModelScene((scene, models, AUR) => work(scene, models, models.inPlaceOf(SCOUT).model, AUR));
+
 const near = (a, b, epsilon = 1e-9) => Math.abs(a - b) < epsilon;
 const trianglesOf = (mesh) => mesh.getTotalIndices() / 3;
 // The palettes a hull is liveried in, each with its ship color.
@@ -65,7 +71,17 @@ function built(scene, model) {
   return { root, min, max, size: max.subtract(min) };
 }
 
+// Asserts a scene holds only what is the scene's and no container's: the BRDF lookup texture its
+// first PBR material makes, which every later one uses, and the reflections its models are
+// finished under.
+function leavesOnlyTheScenes(scene, reflections) {
+  assert.deepEqual(['meshes', 'transformNodes', 'materials', 'multiMaterials'].map((list) => scene[list].length), [0, 0, 0, 0]);
+  assert.ok(sameItems(scene.textures, [reflections, scene.environmentBRDFTexture].filter(Boolean)), 'no texture but the scene\'s own, kept');
+}
+
 /** Whether two colors differ in brightness only. */
 const sameHue = (a, b) => a.scale(1 / Math.max(a.r, a.g, a.b)).equalsWithEpsilon(b.scale(1 / Math.max(b.r, b.g, b.b)), 1e-6);
 
-module.exports = { manifest, rank, loadShipModels, onModelScene, onSystem, near, sameHue, trianglesOf, palettes, built };
+module.exports = {
+  manifest, rank, SCOUT, loadShipModels, onModelScene, onPetrelScene, onSystem, near, sameHue, trianglesOf, palettes, built, leavesOnlyTheScenes,
+};

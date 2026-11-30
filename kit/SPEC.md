@@ -492,10 +492,11 @@ Design tokens (put in `:root`):
   floor the yard (1.9 units) is drawn at 1.9 times `minPx` and a Scout
   (`AUR.SCOUT_LENGTH`) at about a quarter of it. This is the owner's choice
   of size, true to the yard's scale in every view. A drone is the one
-  exception to that scale, and not a choice of the owner's: under the floor
-  it is drawn at its rank's size, a Scout's, and at `AUR.DRONE_SCALE` of it
-  only nearer than the floor reaches. In a system and on the
-  map the floor holds for any ship more than a few units from the camera,
+  exception to that scale, and the owner's choice too: under the floor it is
+  drawn at its rank's size, a Scout's, so it stays as easy to see as one,
+  and at `AUR.DRONE_SCALE` of it only nearer than the floor reaches (a drone
+  flies a Scout's hull until it has a model of its own). In a system and on
+  the map the floor holds for any ship more than a few units from the camera,
   which is nearly all of them at any zoom, so a ship keeps one size on screen
   there (measured on a 1180 px high view: a Scout about 5 px in a system and
   3 on the map, the yard 38 and 23); only a ship passing close by the camera
@@ -579,25 +580,34 @@ Design tokens (put in `:root`):
     with a sub-mesh per finish, because every mesh of a hull is placed and
     culled once per ship. A part the build instances (the yard builds one
     quadrant and one Petrel, and instances each three times) becomes a mesh
-    of its own first, since a merge takes no instance. A build stalls the page
-    while it runs (the yard about 0.45 s the first time in a run of the app, and,
-    when every scene built it again, about 0.26 s each time after), and every view makes a scene of
-    its own, so a model is built once in the app's lifetime: `ships/recipe.js`
-    keeps what the build left (the merged hull's vertices, each finish as
-    Babylon serializes it, the maps the model painted, as canvases; about
-    59 MB once all three models have flown), and a later scene makes the hull
-    from that, with materials and maps of its own, in a fraction of the
-    time (the yard in about a tenth). A model whose hull cannot be kept whole (a finish that is not PBR,
-    or one holding a map that was not painted on a canvas) is built in every
-    scene, and the log says so once. A scene's models are made one at a
-    time, each in a task of its own with a frame's gap before it. The
-    reflections a model's finishes were tuned under are made once per scene,
-    for every model finished under them, and are the scene's. From there a container goes the way of a hull file's
-    container (the hull entry `inPlaceOf` returns carries the `model`, which
-    tells the two apart), so all the ships of one model and palette draw in one
-    draw per finish (the bare and the ringed Petrel are two models). Like a file's container it owns the materials and textures it was
-    built with, so disposing it releases them; the BRDF lookup texture a
-    scene's first PBR material makes stays the scene's.
+    of its own first, since a merge takes no instance; a part that uses
+    instanced values (a color per instance, say) is refused, and so is a
+    build that merges into no mesh, each by name. A build stalls the page
+    while it runs (the yard about 0.45 s the first time in a run of the app,
+    and, when every scene built it again, about 0.26 s each time after), and
+    every view makes a scene of its own, so a model is built once in the
+    app's lifetime: `ships/recipe.js` keeps what the build left (the merged
+    hull's vertices, each finish as Babylon serializes it, the maps the model
+    painted, as canvases; about 59 MB once all three models have flown), and
+    a later scene makes the hull from that, with materials and maps of its
+    own, in a fraction of the time (the yard in about a tenth). Every hull
+    made that way draws from those same kept arrays and canvases, so nothing
+    writes to a model hull's vertices or paints on its maps once it is built.
+    A model whose hull cannot be kept whole (a finish that is not PBR, or one
+    holding a map that was not painted on a canvas) is built in every scene,
+    and the log says so once. A scene's models are made one at a time, each in a task
+    of its own with a frame's gap before it. The reflections a model's
+    finishes were tuned under are made once per scene, for every model
+    finished under them, and are the scene's. From there a container goes
+    the way of a hull file's container (the hull entry `inPlaceOf` returns
+    carries the `model`, which tells the two apart), so all the ships of one
+    model and palette draw in one draw per finish (the bare and the ringed
+    Petrel are two models). Like a file's container it owns the materials and
+    textures it was built with, so disposing it releases them; the BRDF
+    lookup texture a scene's first PBR material makes stays the scene's. A
+    model registers under an id and for ranks no other model has, and flies
+    under ids no other does: one that does not is refused, and nothing of it
+    is registered.
   - **Finishes and light.** A model keeps the finishes it was authored with:
     its materials reflect its own probe and use their own tone curve (ACES).
     In the views that light their ships, three fixed lights are all that

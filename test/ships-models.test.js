@@ -5,14 +5,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const BABYLON = require('babylonjs');
 const { onNullScene } = require('../scripts/lib/ship-fingerprint.js');
-const { logsOf, readRenderer } = require('./support/renderer-source');
+const { readRenderer } = require('./support/renderer-source');
 const { hullOf, sameItems } = require('./support/ship-assets');
-const { manifest, rank, loadShipModels: load, onModelScene, onSystem, trianglesOf, palettes, built } = require('./support/ships-models');
-
-const SCOUT = manifest.hulls.find((hull) => hull.id === 'aur-lance-interceptor-v3');
-
-// Runs `work(scene, models, petrel, AUR)` on a fresh scene.
-const onScene = (work) => onModelScene((scene, models, AUR) => work(scene, models, models.inPlaceOf(SCOUT).model, AUR));
+const {
+  manifest, rank, SCOUT, loadShipModels: load, onModelScene, onPetrelScene: onScene, onSystem, trianglesOf, palettes, built, leavesOnlyTheScenes,
+} = require('./support/ships-models');
 
 test('Petrel flies the Scout rank: the first rank of the family both providers fly', () => {
   const { shipModels: models, SCOUT_LENGTH: size } = load(); // the length the yard and the dart are sized from too
@@ -154,54 +151,6 @@ test('the model sits in the fleet frame its correction claims: one unit long, ce
   });
 });
 
-// What is the scene's and no container's: the BRDF lookup texture its first PBR material makes,
-// which every later one uses, and the reflections its models are finished under.
-const leavesOnlyTheScenes = (scene, reflections) => {
-  assert.deepEqual(['meshes', 'transformNodes', 'materials', 'multiMaterials'].map((list) => scene[list].length), [0, 0, 0, 0]);
-  assert.ok(sameItems(scene.textures, [reflections, scene.environmentBRDFTexture].filter(Boolean)), 'no texture but the scene\'s own, kept');
-};
-
-test('a build that fails part-way leaves nothing of its own in the scene', () => {
-  onScene((scene, models, petrel) => {
-    assert.throws(() => models.container(scene, { ...petrel, probe() { throw new Error('no probe'); } }), /no probe/);
-    leavesOnlyTheScenes(scene);
-    let reflections = null;
-    const probe = (on) => (reflections = petrel.probe(on));
-    for (const finish of [() => null, () => new BABYLON.MultiMaterial('two finishes', scene)]) { // a part wears one finish
-      const build = () => { const root = petrel.build(scene); root.getChildMeshes(false)[0].material = finish(); return root; };
-      assert.throws(() => models.container(scene, { ...petrel, build, probe }), /wears (no finish|several finishes); a model gives each part one/);
-      leavesOnlyTheScenes(scene, reflections);
-    }
-    const whole = models.container(scene, { ...petrel, probe });
-    assert.equal(whole.meshes.length, 1, 'and the scene can still build the model');
-    assert.equal(whole.materials[0].reflectionTexture, reflections, 'under the reflections the scene already has');
-  });
-});
-
-test('a build that fails part-way and cannot dispose one of its materials throws its own cause, and disposes the rest', () => {
-  onScene((scene, models, petrel, AUR) => {
-    const logs = logsOf({ AUR });
-    const count = scene.materials.length;
-    let stuck = null;
-    const failing = {
-      ...petrel,
-      build(on) {
-        petrel.build(on);
-        stuck = Object.assign(scene.materials[count], { dispose() { throw new Error('no dispose'); } });
-        throw new Error('no build');
-      },
-    };
-    assert.throws(() => models.container(scene, failing), /no build/);
-    assert.ok(sameItems(scene.materials, [stuck]), 'only the material that could not be disposed stays');
-    assert.deepEqual(['meshes', 'transformNodes', 'multiMaterials'].map((list) => scene[list].length), [0, 0, 0]);
-    assert.deepEqual(scene.textures.map((texture) => texture === scene.environmentBRDFTexture || !(texture instanceof BABYLON.DynamicTexture)), [true, true],
-      'and the scene\'s own textures: its reflections and its BRDF lookup');
-    assert.deepEqual(logs, [stuck.name + ' from a failed build of petrel could not be disposed (no dispose).']);
-    delete stuck.dispose;
-    stuck.dispose();
-  });
-});
-
 test('a model container owns the materials and textures it was built with: disposing it releases them', () => {
   onScene((scene, models, petrel) => {
     const held = models.container(scene, petrel);
@@ -220,17 +169,17 @@ test('a ship wears the model finishes, with its trim copied once per palette in 
     const claude = BABYLON.Color3.FromHexString('#d97757').toLinearSpace();
     const textures = scene.textures.length;
 
-    assert.equal(wear('opaque smoked canopy', 'claude', '#d97757'), base('opaque smoked canopy'), 'finishes are shared');
+    assert.ok(wear('opaque smoked canopy', 'claude', '#d97757') === base('opaque smoked canopy'), 'finishes are shared');
 
     const lamp = wear('port position lamp', 'claude', '#d97757');
-    assert.notEqual(lamp, base('port position lamp'));
+    assert.ok(lamp !== base('port position lamp'), 'the trim is a copy');
     assert.ok(lamp.emissiveColor.equalsWithEpsilon(claude, 1e-6), 'the trim emits the ship color, linearized');
     assert.equal(lamp.emissiveIntensity, models.TRIM_LIGHT);
-    assert.equal(wear('port position lamp', 'claude', '#d97757'), lamp, 'one copy per palette');
-    assert.notEqual(wear('port position lamp', 'codex', '#f2f0ea'), lamp);
+    assert.ok(wear('port position lamp', 'claude', '#d97757') === lamp, 'one copy per palette');
+    assert.ok(wear('port position lamp', 'codex', '#f2f0ea') !== lamp, 'and one for each');
 
     const inlet = wear('burnt orange bay liner', 'claude', '#d97757');
-    assert.equal(inlet.albedoTexture, null, 'a trim surface drops its painted color');
+    assert.ok(inlet.albedoTexture === null, 'a trim surface drops its painted color');
     assert.ok(inlet.emissiveIntensity < models.TRIM_LIGHT, 'a wide surface glows as a lit panel, not a light');
     assert.ok(base('burnt orange bay liner').albedoTexture, 'and the model keeps its own');
 
@@ -245,14 +194,14 @@ test('a ship wears the model finishes, with its trim copied once per palette in 
       .equalsWithEpsilon(BABYLON.Color3.FromHexString('#f2f0ea').toLinearSpace().scale(2.5), 1e-6), 'pearl on a Codex ship, not amber');
     for (const slot of ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture', 'reflectionTexture']) {
       assert.ok(hull[slot], slot);
-      assert.equal(hull[slot], base('pearl pressure hull')[slot], slot);
+      assert.ok(hull[slot] === base('pearl pressure hull')[slot], slot);
     }
-    assert.equal(hull.imageProcessingConfiguration, base('pearl pressure hull').imageProcessingConfiguration);
+    assert.ok(hull.imageProcessingConfiguration === base('pearl pressure hull').imageProcessingConfiguration, 'the model\'s tone curve');
     assert.equal(base('pearl pressure hull').emissiveColor.r, 2.5, 'the model material is untouched');
 
     // The whole hull's material for a palette: each finish in its place, the trim swapped for its copy.
     const worn = models.material(materials, petrel, 'claude', '#d97757', whole);
-    assert.equal(models.material(materials, petrel, 'claude', '#d97757', whole), worn, 'one per palette');
+    assert.ok(models.material(materials, petrel, 'claude', '#d97757', whole) === worn, 'one per palette');
     assert.ok(sameItems(worn.subMaterials, whole.subMaterials.map((finish) => wear(finish.name, 'claude', '#d97757'))));
     assert.equal(worn.subMaterials.filter((finish, i) => finish !== whole.subMaterials[i]).length, Object.keys(petrel.trim).length);
     assert.equal(scene.textures.length, textures, 'a copy makes no texture of its own');
@@ -300,6 +249,11 @@ test('a model hull is lit by the three model lights and nothing else; they light
 test('the nozzles sit at the stern in the fleet frame', () => {
   const { shipModels: models, SCOUT_LENGTH: length } = load();
   assert.equal(models.nozzles('aur-ark-carrier-v3'), null, 'a manifest hull finds its own');
+  // A model hull's are known by its id from the moment the model is registered, in each of its ranks.
+  const [first, second] = ['petrel-ring', 'petrel-ring-2'].map((id) => models.nozzles(id)[0]);
+  const [workhorse, capital] = [rank(5), rank(20)].map((hull) => models.inPlaceOf(hull));
+  assert.deepEqual([workhorse.id, capital.id], ['petrel-ring', 'petrel-ring-2']);
+  assert.ok(Math.abs(second.radius / first.radius - capital.correction.scale / workhorse.correction.scale) < 1e-9 && second.radius > first.radius, 'at its rank\'s size');
   const [port, starboard] = models.nozzles(models.inPlaceOf(SCOUT).id);
   assert.ok(Math.abs(port.position.x + starboard.position.x) < 1e-9 && starboard.position.x > 0, 'mirrored');
   assert.ok(port.position.z < -0.4 * length && port.position.z > -0.5 * length, 'at the stern of the hull, which is centred');
@@ -329,81 +283,3 @@ test('an opaque material fades with its mesh once it gives its transparency mode
   cutOut.transparencyMode = null;
   assert.deepEqual([cutOut.needAlphaBlendingForMesh(mesh), cutOut.needAlphaTestingForMesh(mesh)], [true, false]);
 }));
-
-test('a trim copy that cannot be dressed is not left in the scene, and the next one is made whole', () => onNullScene(BABYLON, (scene) => {
-  const models = load().shipModels;
-  const lamp = new BABYLON.PBRMaterial('lamp', scene);
-  const hull = new BABYLON.MultiMaterial('hull', scene);
-  hull.subMaterials = [lamp];
-  const model = { id: 'probe', trim: { lamp: { lamps: '#ffb24a' } } };
-  const materials = new Map();
-  const made = () => [scene.materials.length, scene.multiMaterials.length];
-  const before = made();
-
-  const emissive = lamp.emissiveColor;
-  lamp.emissiveColor = null; // what a lamp's dressing reads
-  lamp.clone('a copy can still be made').dispose();
-  assert.throws(() => models.material(materials, model, 'claude', '#ff7a1a', hull), TypeError);
-  assert.deepEqual(made(), before, 'neither the lamp copy nor the hull material that was to hold it stays');
-  assert.equal(materials.size, 0, 'and nothing half dressed is kept for the next ship');
-
-  lamp.emissiveColor = emissive;
-  const worn = models.material(materials, model, 'claude', '#ff7a1a', hull);
-  assert.deepEqual(made(), [before[0] + 1, before[1] + 1]);
-  assert.notEqual(worn.subMaterials[0], lamp, 'the hull wears the lamp in the ship color');
-}));
-
-test('a trim copy that cannot be made leaves the model finish every map it had, and the next copy is whole', () => {
-  onScene((scene, models, petrel) => {
-    const finish = models.container(scene, petrel).meshes[0].material.subMaterials.find((made) => made.name === 'pearl pressure hull');
-    const slots = ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture', 'reflectionTexture'];
-    const maps = slots.map((slot) => finish[slot]);
-    const mapsOf = (material) => slots.map((slot) => material[slot]);
-    const materials = new Map();
-    const count = scene.materials.length;
-    const wear = () => models.material(materials, petrel, 'claude', '#d97757', finish);
-    const clone = finish.clone;
-
-    finish.clone = () => { throw new Error('no clone'); };
-    assert.throws(wear, /no clone/);
-    assert.ok(sameItems(mapsOf(finish), maps), 'the finish keeps its maps when the clone fails');
-    finish.clone = function (name) { // a clone that fails once Babylon has made the copy
-      clone.call(this, name);
-      throw new Error('no plugins');
-    };
-    assert.throws(wear, /no plugins/);
-    assert.equal(scene.materials.length, count, 'a copy the clone made before it failed is not left in the scene');
-    assert.ok(sameItems(mapsOf(finish), maps), 'and the finish keeps its maps');
-    finish.clone = function (name) { // and one whose copy cannot be disposed either: the cause is still the clone's
-      clone.call(this, name).dispose = () => { throw new Error('no dispose'); };
-      throw new Error('no plugins');
-    };
-    assert.throws(wear, /no plugins/);
-    assert.ok(sameItems(mapsOf(finish), maps));
-    const kept = scene.materials[scene.materials.length - 1]; // the copy that could not be disposed
-    delete kept.dispose;
-    kept.dispose();
-    finish.getScene = () => { throw new Error('no scene'); }; // a failure before the copy is begun
-    assert.throws(wear, /no scene/);
-    assert.ok(sameItems(mapsOf(finish), maps), 'the finish keeps its maps whatever fails');
-    delete finish.getScene;
-    finish.clone = function (name) { // a copy made that cannot take the model's tone curve
-      return Object.defineProperty(clone.call(this, name), 'imageProcessingConfiguration', { set() { throw new Error('no tone curve'); } });
-    };
-    assert.throws(wear, /no tone curve/);
-    assert.ok(sameItems(mapsOf(finish), maps), 'and when the copy cannot take them');
-    assert.deepEqual([scene.materials.length, materials.size], [count, 0], 'no copy is left in the scene or kept');
-    let metallic = finish.metallicTexture; // a map that cannot be taken off, after two that were
-    Object.defineProperty(finish, 'metallicTexture', {
-      configurable: true,
-      get: () => metallic,
-      set(value) { if (value === null) throw new Error('no strip'); metallic = value; },
-    });
-    assert.throws(wear, /no strip/);
-    assert.ok(sameItems(mapsOf(finish), maps), 'and when a map cannot be taken off');
-    delete finish.metallicTexture;
-
-    delete finish.clone;
-    assert.ok(maps.every(Boolean) && sameItems(mapsOf(wear()), maps), 'the next copy shares every map');
-  });
-});

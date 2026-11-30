@@ -53,12 +53,15 @@
   // The scene lists a build adds to.
   const BUILT = ['meshes', 'transformNodes', 'materials', 'multiMaterials', 'textures'];
 
-  /** @type {Map<string, { model: ShipModel, rank: number, size: number }>} */
-  const ranks = new Map(); // replaced hull id -> the model that takes its rank, which of its ranks, its size
+  // A rank a model flies in: the manifest hull it replaces, the id its hull flies under there, and
+  // the model's correction at its size there.
+  /** @typedef {{ hull: string, model: ShipModel, id: string, correction: ShipModel['correction'] }} TakenRank */
+  /** @type {Map<string, TakenRank>} */
+  const ranks = new Map(); // replaced hull id -> the rank a model takes from it
   /** @type {Map<string, HullEntry>} */
   const hulls = new Map(); // replaced hull id -> the hull entry the model flies as
-  /** @type {Map<string, HullEntry>} */
-  const flown = new Map(); // the id a model hull flies under -> its hull entry
+  /** @type {Map<string, TakenRank>} */
+  const flown = new Map(); // the id a model hull flies under -> its rank
 
   /** @type {Map<string, ShipModel>} */
   const models = new Map(); // id -> the model registered under it
@@ -67,10 +70,29 @@
   /** @type {WeakMap<BABYLON.Scene, Map<ShipModel['probe'], BABYLON.BaseTexture>>} */
   const probes = new WeakMap(); // scene -> the reflections its models are finished under, by what makes them
 
-  /** @param {ShipModel} model */
+  /**
+   * A model takes ranks no other has, and flies under ids no other does: nothing is registered of
+   * one that does not.
+   * @param {ShipModel} model
+   */
   function register(model) {
+    const refuse = (why) => { throw new Error('Ship model ' + model.id + ' ' + why + '.'); };
+    if (models.has(model.id)) refuse('is registered already');
+    // In a later rank its hull flies as `<id>-<n>`, which another model may have for its own id.
+    const taking = model.replaces.map(({ hull, size = 1 }, rank) => ({
+      hull, model, id: rank ? model.id + '-' + (rank + 1) : model.id,
+      correction: { ...model.correction, scale: model.correction.scale * size },
+    }));
+    for (const { hull, id } of taking) {
+      if (ranks.has(hull)) refuse('cannot replace ' + hull + ': ' + ranks.get(hull).model.id + ' does');
+      if (taking.filter((other) => other.hull === hull).length > 1) refuse('cannot replace ' + hull + ': it names it twice');
+      if (flown.has(id)) refuse('cannot fly as ' + id + ': ' + flown.get(id).model.id + ' does');
+    }
     models.set(model.id, model);
-    model.replaces.forEach(({ hull, size = 1 }, rank) => ranks.set(hull, { model, rank, size }));
+    for (const rank of taking) {
+      ranks.set(rank.hull, rank);
+      flown.set(rank.id, rank);
+    }
   }
 
   /** A registered model, for one built on it: a station wears the trim of the ships parked on it. @param {string} id */
@@ -88,18 +110,13 @@
   function inPlaceOf(hull) {
     const taken = ranks.get(hull.id);
     if (!taken) return hull;
-    const { model, rank, size } = taken;
+    const { model, id, correction } = taken;
     // The file names no file: it keys the model's container, templates and materials in a scene,
     // one for every rank it flies. The id names the rank, so a promotion between two of them
     // rebuilds the hull at its new size.
-    return AUR.memo(hulls, hull.id, () => {
-      const entry = {
-        id: rank ? model.id + '-' + (rank + 1) : model.id, file: 'model:' + model.id, family: hull.family,
-        role: hull.role, minBuilds: hull.minBuilds, correction: { ...model.correction, scale: model.correction.scale * size }, model,
-      };
-      flown.set(entry.id, entry);
-      return entry;
-    });
+    return AUR.memo(hulls, hull.id, () => ({
+      id, file: 'model:' + model.id, family: hull.family, role: hull.role, minBuilds: hull.minBuilds, correction, model,
+    }));
   }
 
   /**
@@ -108,18 +125,21 @@
    * container does; they stay in the scene, which marks its materials dirty when it changes.
    */
   function container(scene, model) {
-    // The reflections are the scene's, made once for every model finished under them, and no
-    // container's: they go with the scene.
-    const probe = AUR.memo(AUR.memo(probes, scene, () => new Map()), model.probe, () => model.probe(scene));
-    const counts = Object.fromEntries(BUILT.map((list) => [list, scene[list].length]));
-    // What the build added to a scene list, less the BRDF lookup texture a scene's first PBR
-    // material makes: that is the scene's, and every later PBR material uses it.
+    const count = () => Object.fromEntries(BUILT.map((list) => [list, scene[list].length]));
+    let counts = count();
+    // What was added to a scene list since the count, less the BRDF lookup texture a scene's first
+    // PBR material makes: that is the scene's, and every later PBR material uses it.
     const made = (list) => scene[list].slice(counts[list]).filter((item) => item !== scene.environmentBRDFTexture);
     let held;
     try {
+      // The reflections are the scene's, made once for every model finished under them, and no
+      // container's: they go with the scene, so the count starts again after them.
+      const probe = AUR.memo(AUR.memo(probes, scene, () => new Map()), model.probe, () => model.probe(scene));
+      counts = count();
       held = dressed(scene, model, probe);
     } catch (error) {
-      // A build that fails part-way disposes what it made, and throws its own cause.
+      // A build that fails part-way disposes what it made (reflections that failed half-made
+      // too), and throws its own cause.
       for (const list of BUILT) {
         for (const item of made(list)) AUR.disposeLogged(item, item.name + ' from a failed build of ' + model.id);
       }
@@ -138,6 +158,9 @@
    * @param {BABYLON.AbstractMesh} part @returns {BABYLON.Mesh}
    */
   function solid(part) {
+    // A value per instance (a color, say) has no place in a merged mesh: the merge would drop it.
+    const instanced = Object.keys(part.instancedBuffers || {});
+    if (instanced.length) throw new Error(`${part.name} uses instanced values (${instanced.join(', ')}), which a merged hull cannot keep.`);
     if (!(part instanceof BABYLON.InstancedMesh)) return /** @type {BABYLON.Mesh} */ (part);
     const source = part.sourceMesh;
     const mesh = new BABYLON.Mesh(part.name, part.getScene(), part.parent);
@@ -168,6 +191,7 @@
     // Every mesh of a hull is placed and culled once per ship, so its parts, thirty-odd or two
     // hundred, become one mesh, grouped by finish: one draw per finish for all the ships of a template.
     const hull = BABYLON.Mesh.MergeMeshes(parts, true, true, undefined, false, true);
+    if (!hull) throw new Error(`${model.id} did not merge into one mesh: it has no parts, or Babylon could not merge them.`);
     root.dispose();
     hull.name = model.id;
     hull.material.name = model.id + ' finishes';
@@ -245,13 +269,13 @@
   /** A painted map read in grey, sampled as the map is. @param {BABYLON.DynamicTexture} map @param {string} name */
   function greyMap(map, name) {
     const { width, height } = map.getSize();
-    const grey = new BABYLON.DynamicTexture(name, { width, height }, map.getScene(), true, map.samplingMode);
-    Object.assign(grey, sampling(map));
     const image = map.getContext().getImageData(0, 0, width, height);
     greyPixels(image.data);
-    grey.getContext().putImageData(image, 0, 0);
-    grey.update();
-    return grey;
+    return AUR.dressed(new BABYLON.DynamicTexture(name, { width, height }, map.getScene(), true, map.samplingMode), (grey) => {
+      Object.assign(grey, sampling(map));
+      grey.getContext().putImageData(image, 0, 0);
+      grey.update();
+    });
   }
 
   /**
@@ -345,7 +369,7 @@
   /**
    * A model hull's stern nozzles in the ship root's frame (the root carries the display scale,
    * the hull's correction its rank's size), or null when the hull is not a model's.
-   * @param {string} hullId the id of a hull `inPlaceOf` returned
+   * @param {string} hullId the id a hull flies under (`inPlaceOf` gives a model hull's)
    */
   function nozzles(hullId) {
     const hull = flown.get(hullId);

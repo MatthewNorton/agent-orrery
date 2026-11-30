@@ -247,6 +247,7 @@
     const built = state.building
       .then(() => new Promise((resolve) => { setTimeout(resolve, BUILD_GAP_MS); }))
       .then(() => (isSceneDisposed(scene, state) ? null : AUR.shipModels.container(scene, model)));
+    // The queue only waits its turn: a build that fails is logged by ensureContainer, which holds `built`.
     state.building = built.then(() => {}, () => {});
     return built;
   }

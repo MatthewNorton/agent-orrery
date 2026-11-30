@@ -150,14 +150,28 @@ test('every mast on the hub\'s roof stands on one level: none across the wall of
     // Above the roof at 5.63 the cap's flat top, 0.84 up, ends at radius 1.31. Its wall comes down to
     // the collar at 1.48, past a steel ring of its own at 1.45, and the collar's own wall is at 1.79.
     const above = (p) => p.y - 5.63;
-    const steel = pointsOf(hub('Load-bearing steel')).filter((p) => above(p) > -0.01 && above(p) < 0.84 + 0.25);
+    const WALL = 1.79 - 1e-6; // up to the collar's wall itself
+    const inBand = (p) => above(p) > -0.01 && above(p) < 0.84 + 0.25;
+    const steelMesh = hub('Load-bearing steel');
+    const steel = pointsOf(steelMesh).filter(inBand);
+    // A face of a mast's base with corners on both sides of a wall crosses it, though no corner is over it.
+    const corners = pointsOf(steelMesh);
+    const indices = steelMesh.getIndices();
+    const crossing = [];
+    for (let i = 0; i < indices.length; i += 3) {
+      const face = [0, 1, 2].map((k) => corners[indices[i + k]]);
+      const radii = face.map(radius);
+      const across = (wall) => Math.min(...radii) < wall - 1e-3 && Math.max(...radii) > wall + 1e-3;
+      if (face.every(inBand) && (across(1.31) || across(1.48) || across(1.79))) crossing.push(face[0]);
+    }
     const misplaced = [
       // A mast's base is steel: none of it over either wall, on the cap's level or the roof's, and none inside the cap.
-      ...steel.filter((p) => radius(p) > 1.311 && radius(p) < 1.78 && !near(radius(p), 1.45, 1e-3)),
+      ...steel.filter((p) => radius(p) > 1.311 && radius(p) < WALL && !near(radius(p), 1.45, 1e-3)),
       ...steel.filter((p) => radius(p) < 1.309 && above(p) < 0.84 - 1e-6),
+      ...crossing,
       // Its can is armor and its stays are dark: none of them between the two walls.
       ...['Weathered porcelain armor', 'Graphite machinery'].flatMap((name) => pointsOf(hub(name)))
-        .filter((p) => above(p) > -0.01 && above(p) < 0.84 && radius(p) > 1.49 && radius(p) < 1.78),
+        .filter((p) => above(p) > -0.01 && above(p) < 0.84 && radius(p) > 1.49 && radius(p) < WALL),
     ];
     const [one] = misplaced;
     assert.equal(misplaced.length, 0, one && `${misplaced.length} points of a mast out of place, one at (${one.x.toFixed(2)}, ${one.y.toFixed(2)}, ${one.z.toFixed(2)})`);
@@ -245,12 +259,12 @@ test('its work lights, its rails and conduit, and its windows show the ship colo
       // The windows keep their rooms, read in grey, and light them in the ship color's own hue.
       const lit = models.material(materials, model, palette, hex, windows);
       assert.notEqual(lit, windows, palette);
-      assert.notEqual(lit.emissiveTexture, painted.map, `${palette}: the rooms in grey`);
+      assert.ok(lit.emissiveTexture !== painted.map, `${palette}: the rooms in grey`);
       greys.add(lit.emissiveTexture);
       assert.ok(lit.emissiveColor.equalsWithEpsilon(shipColor.scale(level), 1e-6), `${palette}: the windows' lamps show the ship color at the art's level`);
     }
     assert.equal(greys.size, 1, 'one grey map of the rooms serves every palette');
-    assert.equal(windows.emissiveTexture, painted.map, 'the yard\'s own finish is left as painted');
+    assert.ok(windows.emissiveTexture === painted.map, 'the yard\'s own finish is left as painted');
     assert.ok(windows.emissiveColor.equals(painted.color));
   });
 });
