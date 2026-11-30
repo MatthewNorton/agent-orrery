@@ -1,6 +1,6 @@
 {
   "ship": "petrel",
-  "commit": "d2051e77c270",
+  "commit": "8c8156bf9f68",
   "build": [
     "spacecraft",
     "createPetrel"
@@ -149,7 +149,7 @@
   "geometry": {
     "meshes": 34,
     "triangles": 17544,
-    "sha256": "60de2d02e77dd2884e5793531dc07cd99b267ee879b8c94f95e5c62d4e7375ad"
+    "sha256": "68c11bef62634b4ecdb197d76d4136ed8570784998ba56ea952a6d9bfce0d8a6"
   },
   "variants": {
     "ring": {
@@ -160,7 +160,7 @@
       "geometry": {
         "meshes": 46,
         "triangles": 40840,
-        "sha256": "1fbce8afd65a90aae2bd161baa2baaad4b74c387eab80e21e5abcffc51df008d"
+        "sha256": "89e522be9754e0ccd40b39f660806a2c56432abe7619e383a569b3d450a11cfa"
       }
     }
   }

@@ -62,24 +62,41 @@ function onNullScene(BABYLON, work) {
   return cleanUpAfter(() => work(new BABYLON.Scene(engine)), () => engine.dispose());
 }
 
-// Each mesh's positions, normals and UVs, and where it stands (its world matrix: an instance has
-// its source's vertices and a place of its own). All are rounded to 1e-5, which keeps the result
-// through most last-bit differences in how a number is computed, not all: a number that lies at a
-// rounding step, as one written to six decimals ending in 5 does, tips with its last bit.
-function fingerprint(root) {
-  const hash = crypto.createHash('sha256');
-  const rounded = (values) => Buffer.from(Int32Array.from(values || [], (value) => Math.round(value * 1e5)).buffer);
-  const meshes = root.getChildMeshes(false).slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  let triangles = 0;
-  for (const mesh of meshes) {
-    hash.update(mesh.name + '|' + (mesh.parent ? mesh.parent.name : '') + '\n');
-    hash.update(rounded(mesh.computeWorldMatrix(true).m));
-    for (const kind of ['position', 'normal', 'uv']) hash.update(rounded(mesh.getVerticesData(kind)));
-    const indices = Uint32Array.from(mesh.getIndices() || []);
-    hash.update(Buffer.from(indices.buffer));
-    triangles += indices.length / 3;
+// A number is rounded where it lies 0.382 of the way from one whole number to the next (the golden
+// section, this far short of half-way): a number written in a few decimals or as a simple fraction
+// does not lie there, where its last bit would decide which way it rounds.
+const GRID_OFFSET = 0.11803398875;
+
+/** `values` as whole numbers of `perUnit` to a unit, as bytes. A number no geometry holds is refused. */
+function rounded(values, perUnit, what) {
+  const steps = new Int32Array(values ? values.length : 0);
+  for (let i = 0; i < steps.length; i++) {
+    const step = Math.round(values[i] * perUnit + GRID_OFFSET);
+    if (!(Math.abs(step) < 2 ** 31)) throw new RangeError(`${what} holds ${values[i]}, which no ship's geometry does.`);
+    steps[i] = step;
   }
-  return { meshes: meshes.length, triangles, sha256: hash.digest('hex') };
+  return Buffer.from(steps.buffer);
+}
+
+// Each mesh's positions, normals and UVs, rounded to 1e-5, and where it stands: its world matrix,
+// since an instance has its source's vertices and a place of its own. Babylon keeps a matrix as
+// 32-bit floats, so it is rounded to 1e-4, and a part moved by less than that is not seen. Each
+// mesh is hashed by itself and the hashes are sorted, so the order Babylon lists a ship's meshes
+// in is no part of the result.
+function fingerprint(root) {
+  let triangles = 0;
+  const hashes = root.getChildMeshes(false).map((mesh) => {
+    const hash = crypto.createHash('sha256');
+    const part = (kind, bytes) => hash.update(kind + ' ' + bytes.length + '\n').update(bytes);
+    hash.update(mesh.name + '|' + (mesh.parent ? mesh.parent.name : '') + '\n');
+    part('place', rounded(mesh.computeWorldMatrix(true).m, 1e4, `${mesh.name}'s place`));
+    for (const kind of ['position', 'normal', 'uv']) part(kind, rounded(mesh.getVerticesData(kind), 1e5, `${mesh.name}'s ${kind} data`));
+    const indices = Uint32Array.from(mesh.getIndices() || []);
+    part('index', Buffer.from(indices.buffer));
+    triangles += indices.length / 3;
+    return hash.digest('hex');
+  });
+  return { meshes: hashes.length, triangles, sha256: sha256(hashes.sort().join('\n')) };
 }
 
 /**
