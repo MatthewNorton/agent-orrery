@@ -5,7 +5,7 @@
 
 window.AUR.shipModule('breakwater/yard', function (use) {
 const { TransformNode } = BABYLON;
-
+;
 const { createPetrel } = use('petrel/spacecraft');
 const { Fabrication, v, radial } = use('breakwater/fabrication');
 const { buildBerth } = use('breakwater/berth');
