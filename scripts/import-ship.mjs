@@ -55,20 +55,37 @@ const EXPORT = /^export\s+(?=(?:async\s+)?function\b|class\b|const\b|let\b)/gm;
 // A list of the module's own names, alone on its lines: the factory returns every export by its
 // name already. A renamed or re-exported name is left for LEFTOVER to refuse.
 const EXPORT_LIST = /^export\s*\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*,?\s*\}[ \t]*;?[ \t]*$\n?/gm;
-const LEFTOVER = /^[ \t]*(?:import|export)\b.*$|\bimport\s*\(|\bimport\.meta\b/m;
+// What is left of an import or export once the statements read above are gone. At the start of a
+// line, any: a default or namespace import, one that is indented, a path with an escaped quote in
+// it, a name exported from another module; its module would not be followed, or its export not
+// returned. Anywhere, import.meta, and an import made at run time, which a classic script would
+// keep and run: the word, then its bracket or .meta, with nothing but space, line breaks and
+// comments (GAP) between. A key named import or export is neither, nor is a member, or a name in
+// ASCII letters that ends in import. The script reads text, not syntax: a comment or a string
+// that reads as one of these is refused with them, by the line the word is on.
+const GAP = /(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/.*$)*/.source;
+const LEFTOVER = new RegExp('^[ \\t]*(?:import|export)\\b(?!\\s*:)|(?<![$#\\w]|(?<!\\.\\.)\\.)import' + GAP + '(?:\\(|\\.' + GAP + 'meta\\b)', 'm');
+const lineAt = (text, index) => text.split('\n')[text.slice(0, index).split('\n').length - 1];
+/** A statement the script reads, as blanks: what is left keeps its place, and its line as written. */
+const blank = (statement) => statement.replace(/[^\n]/g, ' ');
 
-// A name in a module's path: not a step up or a stay, with no backslash, which Windows would read
-// as a separator and step up by, and no line break or other control character, which would end
-// the comment or the string the generated script writes it in.
-const isName = (part) => Boolean(part) && part !== '.' && part !== '..' && !/[\\\u0000-\u001f\u007f\u2028\u2029]/.test(part);
-/** Whether `file` is a module of the ship's own folder, or of a folder beside it (a borrowed ship's source). */
-function isModulePath(file) {
-  const parts = file.split('/');
-  return isName(parts.pop()) && (!parts.length || (parts.length === 2 && parts[0] === '..' && isName(parts[1])));
-}
-
-// Whether two folder names name one folder: Windows and macOS tell no letter's case apart.
-const sameFolder = (a, b) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
+// The names the script takes, for a module, a borrowed ship's folder and the source folder: ones
+// every checkout and every loader keeps as written, so it never has to ask how one folds a letter.
+// Printable ASCII only: a line break or other control character would end the comment or the
+// string the generated script writes the name in, and file systems differ over which accented
+// and other letters are one. Nothing Windows changes or refuses: a backslash is a separator to it
+// and steps up by one, a colon names a stream of another file, a dot or a space at the end is
+// dropped, a ~ before a digit may be its short name for another file, and the other characters
+// and a device's name (alone or before a dot, spaces between or not) cannot be a file's name at
+// all. Nothing a module loader reads as part of an address (# and %). And not __proto__, which
+// the record of a ship's modules cannot hold as a key.
+const UNHELD = /[\\\/<>:"|?*#%]|~\d|[. ]$|^(?:con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$) *(?:\.|$)|^__proto__(?:\.|$)/i;
+const isName = (part) => /^[ -~]+$/.test(part) && !UNHELD.test(part);
+const untaken = (name) => JSON.stringify(name) + ' is not a name this script takes: a name is plain ASCII, with no \\ < > : " | ? * # %, ' +
+  'no ~ before a digit and no dot or space at the end, and is not a device\'s (nul, com1) or __proto__, so that every checkout keeps it as written.';
+// Two such names that differ only in a letter's case are one on Windows and macOS, and are taken
+// as one on every machine.
+const folded = (name) => name.toLowerCase();
 
 const fail = (message) => { throw new Error(message); };
 const stemOf = (file) => path.basename(file).replace(/\.m?js$/, '');
@@ -112,14 +129,27 @@ function readModules(sourceDir, entries) {
     if (!found || !found.isFile()) fail('There is no module ' + from + ', which ' + (importer ? importer + ' imports.' : 'the ship starts from.'));
     const text = lf(fs.readFileSync(from, 'utf8'));
     const imports = [...text.matchAll(IMPORT)].map((match) => ({ names: namesOf(match[1] || ''), from: match[3] }));
+    // Refused here, before the module's imports are followed and the source is loaded: what is
+    // left once the statements convert() rewrites are gone is what it could not rewrite.
+    const leftover = text.replace(IMPORT, blank).replace(EXPORT, blank).replace(EXPORT_LIST, blank).match(LEFTOVER);
+    if (leftover) fail(file + ' has an import or export this script cannot convert: ' + lineAt(text, leftover.index).trim());
     for (const { from } of imports) {
       if (from.startsWith(BABYLON_PACKAGE)) continue;
       const target = importedFile(file, from);
-      if (!target || !isModulePath(target)) {
+      // A module of the ship's own folder, or of one folder beside it (a borrowed ship's source).
+      const parts = target ? target.split('/') : [];
+      const beside = parts.length === 3 && parts[0] === '..';
+      const names = beside ? parts.slice(1) : parts;
+      if (names.length !== (beside ? 2 : 1) || names.some((name) => ['', '.', '..'].includes(name))) {
         fail(file + ' imports ' + from + ': only modules in the ship\'s own folder, in a borrowed ship\'s beside it and ' + BABYLON_PACKAGE + ' are supported.');
       }
-      // Its own folder reached from outside would be taken for a borrowed ship's.
-      if (isBorrowed(target) && sameFolder(target.split('/')[1], path.basename(sourceDir))) fail(file + ' imports ' + from + ', a module of the ship\'s own folder: import it from there (./).');
+      const odd = names.find((name) => !isName(name));
+      if (odd !== undefined) fail(file + ' imports ' + from + ', and ' + untaken(odd));
+      // Its own folder reached from outside would be taken for a borrowed ship's, and so would a
+      // folder beside it a letter's case from the ship's own.
+      if (beside && folded(names[0]) === folded(path.basename(sourceDir))) {
+        fail(file + ' imports ' + from + ', from a folder named as the ship\'s own: its own modules are imported from there (./), and a borrowed ship\'s folder has another name.');
+      }
       visit(target, file);
     }
     visiting.delete(file);
@@ -129,12 +159,12 @@ function readModules(sourceDir, entries) {
   // A borrowed module is named by the ship it comes from, and checked against that ship's record.
   const { own = [], borrowed = [] } = Object.groupBy(modules.values(), ({ file }) => (isBorrowed(file) ? 'borrowed' : 'own'));
   // Each becomes <stem>.js in one folder of a repository that Windows and macOS check out too,
-  // where two names a letter's case apart are one file.
+  // where two names alike but for a letter's case are one file.
   const stems = new Map();
   for (const { stem, file } of own) {
-    const named = stems.get(stem.toLowerCase());
+    const named = stems.get(folded(stem));
     if (named) fail('Two modules are named ' + stem + ' (' + named + ' and ' + file + ').');
-    stems.set(stem.toLowerCase(), file);
+    stems.set(folded(stem), file);
   }
   return { own, borrowed };
 }
@@ -163,7 +193,7 @@ async function loadOriginal(sourceDir, own, borrowed) {
   const modules = [...own, ...borrowed];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ship-import-'));
   // The ship's folder under its own name, with a borrowed ship's beside it as at the source:
-  // readModules took no module from a folder of that name beside it, so the two cannot collide.
+  // readModules took no module from a folder beside it a letter's case from that name.
   const home = path.join(dir, 'ships', path.basename(sourceDir));
   const shim = pathToFileURL(path.join(dir, '__babylon.mjs')).href;
   try {
@@ -203,8 +233,6 @@ function convert(ship, borrows, module, exported) {
     const groups = Map.groupBy(names, ([name]) => babylonPath(name));
     return [...groups].map(([where, group]) => 'const { ' + destructure(group) + ' } = ' + where + ';').join('\n');
   }).replace(EXPORT, '').replace(EXPORT_LIST, '');
-  const leftover = body.match(LEFTOVER);
-  if (leftover) fail(module.file + ' has an import or export this script cannot convert: ' + leftover[0].trim());
   return [
     '// @ts-check',
     '// Generated by scripts/import-ship.mjs from ' + labelOf(ship) + "'s " + module.file + ' (source.json names the commit). Do not',
@@ -237,6 +265,8 @@ async function main() {
   if (!spec || !sourceArg) fail('Usage: node scripts/import-ship.mjs <' + Object.keys(SHIPS).join('|') + '> <source folder> [--check]');
   const sourceDir = path.resolve(sourceArg);
   if (!path.basename(sourceDir)) fail('The source folder is ' + sourceDir + ', which has no name: a ship\'s source is a folder of its own.');
+  // Its name is compared with a borrowed ship's folder's, and names its folder in the temporary layout.
+  if (!isName(path.basename(sourceDir))) fail('The source folder is ' + sourceDir + ', and ' + untaken(path.basename(sourceDir)));
   const outDir = path.join(SHIPS_DIR, ship, 'source');
   const commit = sourceCommit(sourceDir);
   const { own, borrowed } = readModules(sourceDir, spec.entries);
