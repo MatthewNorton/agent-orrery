@@ -171,7 +171,7 @@
         const diagonal = box && box.max.subtract(box.min).length();
         shipFocus.measuredMesh = rec.mesh;
         shipFocus.measuredHull = hull;
-        shipFocus.unitSpan = diagonal || 1.2;
+        shipFocus.unitSpan = diagonal || 1.2 * AUR.SCOUT_LENGTH; // no geometry to measure: about a Scout's
       }
       return shipFocus.unitSpan * rec.scale;
     }
