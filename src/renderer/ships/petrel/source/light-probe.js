@@ -9,8 +9,8 @@ const { Constants } = BABYLON;
 const { RawCubeTexture } = BABYLON;
 const { Texture } = BABYLON;
 const { CubeMapToSphericalPolynomialTools } = BABYLON;
-
-
+;
+;
 
 // Each off-camera reflector has a direction, long axis, apparent half-size,
 // and linear RGB radiance. Its reflection travels across the ship during orbit.

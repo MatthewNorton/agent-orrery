@@ -134,36 +134,23 @@ test('two modules whose names differ only in a letter\'s case are refused: their
 });
 
 // Each names a module nothing else imports, which the script would not follow: without the refusal
-// the run ends in Node's own error for a module missing from a temporary folder.
-test('an import or a passed-on export the script does not read is refused with its line, before its module goes unfollowed', () => {
-  const lines = [
-    "import extra from './extra.js';",
-    "import * as extra from './extra.js';",
-    "import { size as other } from './the ship\\'s extra.js';",
-    "  import { size as other } from './extra.js';",
-    "const later = import('./extra.js');",
-    "export * from './extra.js';",
-    "export { size as span } from './extra.js';",
-    'const here = import.meta.url;',
-    "const all = [...import('./extra.js')];",
-    "const kit = { import: import('./extra.js') };",
-    "const soon = import /* later */ ('./extra.js');",
-    'const there = import .meta.url;',
-    // Named by its line as written, though the script reads the export at its start.
-    'export const where = import.meta.url;',
-    // The script reads text, not syntax: a comment that reads as an import is refused with them.
-    "// Later this may import('./extra.js').",
-  ];
-  const unread = (text) => refusal({ ...PETREL, 'hull.js': PETREL['hull.js'] + text + '\n', 'extra.js': PETREL['hull.js'], "the ship's extra.js": PETREL['hull.js'] }, 'petrel');
-  for (const line of lines) {
-    assert.ok(unread(line).includes('hull.js has an import or export this script cannot convert: ' + line.trim()), line);
-  }
-  // An import made at run time whose bracket is on a later line, comments between, and import.meta
-  // with its dot on the next: each named by the line the word is on.
-  const apart = unread("const later = import // soon\n  /* or\n  later */\n  ('./extra.js');");
-  assert.ok(apart.endsWith('hull.js has an import or export this script cannot convert: const later = import // soon\n'), apart);
-  const meta = unread('const here = import\n  . /* the module\'s */ meta.url;');
-  assert.ok(meta.endsWith('hull.js has an import or export this script cannot convert: const here = import\n'), meta);
+// the run ends in Node's own error for a module missing from a temporary folder. The forms are
+// rows in test/ship-module-syntax.test.js; these are one of each kind, from the script's start
+// to its message.
+test('an import the script does not rewrite is refused by its module and line, before its module goes unfollowed', () => {
+  const unread = (text) => refusal({ ...PETREL, 'hull.js': PETREL['hull.js'] + text + '\n', 'extra.js': PETREL['hull.js'] }, 'petrel');
+  const UNREAD = 'hull.js cannot be converted to a classic script (Cannot use import statement outside a module): ';
+  assert.equal(unread("import extra from './extra.js';"), UNREAD + "import extra from './extra.js';\n");
+  assert.equal(unread("void size; import { size as other } from './extra.js';"), UNREAD + "void size; import { size as other } from './extra.js';\n");
+  // A list with a comment in it is not one the script reads.
+  assert.equal(unread("import {\n  size as other, // the hull's\n} from './extra.js';"), UNREAD + 'import {\n');
+  // An import made at run time, named by the line the word is on though its bracket is lines below.
+  assert.equal(unread("const later = import // soon\n  /* or\n  later */\n  ('./extra.js');"),
+    'hull.js makes an import at run time, which this script cannot convert: const later = import // soon\n');
+  // A commented-out import: the script would follow it and rewrite the comment.
+  assert.equal(unread("/*\nimport { size as old } from './extra.js';\n*/"),
+    'hull.js holds a line that reads as an import or export where none can stand (a comment, a string, a class), and this script would rewrite it: ' +
+    "import { size as old } from './extra.js';\n");
 });
 
 test('a source folder with no name of its own is refused', () => {
@@ -189,13 +176,6 @@ test('a borrowed module that is not the one its ship was converted from is refus
   assert.match(said, /\.\.\/one\/spacecraft\.js is not the spacecraft module Petrel was converted from\. Breakwater borrows only Petrel's modules: if \.\.\/one is that ship's folder, import petrel from this source first\./);
 });
 
-test('an export the script cannot convert is refused with its line: a renamed one, and one passed on from another module', () => {
-  for (const line of ['export { size as span };', "export { DRIVE } from './exhaust.js';", "export * from './exhaust.js';"]) {
-    const said = refusal({ ...PETREL, 'hull.js': 'const size = 2;\nexport { size };\n' + line + '\n' }, 'petrel');
-    assert.ok(said.includes('hull.js has an import or export this script cannot convert: ' + line), said);
-  }
-});
-
 test('a source converts whatever its folder, its modules and the temporary folder are called', () => {
   const plain = checked('petrel', PETREL);
   assert.match(plain.stdout, /Petrel at unversioned: 4 modules, 1 meshes, 12 triangles, geometry [0-9a-f]{12}; ring: 1 meshes, 12 triangles/, plain.stderr);
@@ -203,9 +183,10 @@ test('a source converts whatever its folder, its modules and the temporary folde
 
   // An apostrophe and a space in a module's name, in the ship's folder and in the temporary folder,
   // and two modules whose names only begin as a device's does. The hull module also holds lines
-  // that name import and export and are neither: prose (one line of it before a rule of slashes,
-  // one before a line that opens with a star), two keys, a member, two other names, a JSDoc tag
-  // and the word in quotes.
+  // that name import and export and are neither, of the kinds in test/ship-module-syntax.test.js,
+  // which the script takes and leaves as they are. It starts with a byte order mark, and leaves
+  // its semicolons out around two statements the script takes out, whose neighbours must not
+  // read as one line once they are gone.
   const neither = [
     '// What the parts import, they export again. Nothing more to import',
     '/'.repeat(100),
@@ -213,23 +194,36 @@ test('a source converts whatever its folder, its modules and the temporary folde
     ' * The hull the yard and the station import',
     ' * from the Petrel.',
     ' */',
+    "// Later this may import('./nothing.js'), or read import.meta.url.",
     "/** @import { Keel } from './keel.js' */",
+    "/** @param {import('./keel.js').Keel} keel */",
+    'const fitted = (keel) => keel;',
     'const kit = {',
     '  import: (name) => name,',
     '  export: 2,',
+    '};',
+    'const box = {',
+    '  import(name) { return fitted(name); },',
+    '  export() {},',
     '};',
     "kit.import('./nothing.js');",
     'const $import = kit.import;',
     "$import('./nothing.js');",
     "class Crate { #import(name) { return name; } open() { return this.#import('./nothing.js'); } }",
     "new Crate().open(), ['import', \"import\"];",
+    'const span = size',
+    'export { span }',
+    '(function () {})()',
+    'const keel = size',
+    "import '@babylonjs/core/Meshes/instancedMesh.js'",
+    '(function () {})()',
     '',
   ].join('\n');
   const awkward = {
     ...PETREL,
     'spacecraft.js': PETREL['spacecraft.js'].replace("'./hull.js'", '"./the ship\'s hull.js"') +
       "import { size as one } from './console.js';\nimport { size as two } from './auxiliary.js';\n",
-    "the ship's hull.js": PETREL['hull.js'] + neither,
+    "the ship's hull.js": String.fromCharCode(0xFEFF) + PETREL['hull.js'] + neither,
     'console.js': PETREL['hull.js'],
     'auxiliary.js': PETREL['hull.js'],
   };

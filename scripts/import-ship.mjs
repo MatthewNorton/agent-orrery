@@ -24,6 +24,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { lf, sha256, fingerprintOf, loadShipModules, rootOf, convertedShip } = require('./lib/ship-fingerprint.js');
+// The statements this script rewrites, and the check that a module holds no other import or export.
+const { IMPORT, EXPORT, EXPORT_LIST, namesOf, unconvertible } = require('./lib/ship-module-syntax.js');
 // Loaded when a ship is first read: a source that is refused before that never pays for it.
 const babylon = () => require('babylonjs');
 
@@ -31,6 +33,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHIPS_DIR = path.join(ROOT, 'src', 'renderer', 'ships');
 const REGISTRY = path.join(SHIPS_DIR, 'modules.js');
 const BABYLON_PACKAGE = '@babylonjs/core/';
+const BYTE_ORDER_MARK = new RegExp('^' + String.fromCharCode(0xFEFF));
 
 // Per ship: the modules the app starts from (their imports are followed), the function that
 // builds one ship, as [module, function] (it takes a scene and returns { root }), its variants,
@@ -49,25 +52,6 @@ const SHIPS = {
     borrows: 'petrel',
   },
 };
-
-const IMPORT = /^import\s*(?:\{([^}]*)\}\s*from\s*)?(['"])((?:(?!\2)[^\n])+)\2[ \t]*;?[ \t]*$/gm;
-const EXPORT = /^export\s+(?=(?:async\s+)?function\b|class\b|const\b|let\b)/gm;
-// A list of the module's own names, alone on its lines: the factory returns every export by its
-// name already. A renamed or re-exported name is left for LEFTOVER to refuse.
-const EXPORT_LIST = /^export\s*\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*,?\s*\}[ \t]*;?[ \t]*$\n?/gm;
-// What is left of an import or export once the statements read above are gone. At the start of a
-// line, any: a default or namespace import, one that is indented, a path with an escaped quote in
-// it, a name exported from another module; its module would not be followed, or its export not
-// returned. Anywhere, import.meta, and an import made at run time, which a classic script would
-// keep and run: the word, then its bracket or .meta, with nothing but space, line breaks and
-// comments (GAP) between. A key named import or export is neither, nor is a member, or a name in
-// ASCII letters that ends in import. The script reads text, not syntax: a comment or a string
-// that reads as one of these is refused with them, by the line the word is on.
-const GAP = /(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/.*$)*/.source;
-const LEFTOVER = new RegExp('^[ \\t]*(?:import|export)\\b(?!\\s*:)|(?<![$#\\w]|(?<!\\.\\.)\\.)import' + GAP + '(?:\\(|\\.' + GAP + 'meta\\b)', 'm');
-const lineAt = (text, index) => text.split('\n')[text.slice(0, index).split('\n').length - 1];
-/** A statement the script reads, as blanks: what is left keeps its place, and its line as written. */
-const blank = (statement) => statement.replace(/[^\n]/g, ' ');
 
 // The names the script takes, for a module, a borrowed ship's folder and the source folder: ones
 // every checkout and every loader keeps as written, so it never has to ask how one folds a letter.
@@ -96,14 +80,6 @@ const labelOf = (ship) => ship[0].toUpperCase() + ship.slice(1);
 const importedFile = (file, from) => (from.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(file), from)) : null);
 const isBorrowed = (file) => file.includes('/');
 
-/** `a, b as c` to [['a', 'a'], ['b', 'c']]. */
-function namesOf(list) {
-  return list.split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
-    const [name, alias] = part.split(/\s+as\s+/);
-    return [name, alias || name];
-  });
-}
-
 const destructure = (names) => names.map(([name, alias]) => (name === alias ? name : name + ': ' + alias)).join(', ');
 
 /** Where a @babylonjs/core export lives on the UMD global. */
@@ -127,12 +103,12 @@ function readModules(sourceDir, entries) {
     const from = path.join(sourceDir, file);
     const found = fs.statSync(from, { throwIfNoEntry: false });
     if (!found || !found.isFile()) fail('There is no module ' + from + ', which ' + (importer ? importer + ' imports.' : 'the ship starts from.'));
-    const text = lf(fs.readFileSync(from, 'utf8'));
+    // Without the byte order mark some editors put first: it is no part of the module's first line.
+    const text = lf(fs.readFileSync(from, 'utf8')).replace(BYTE_ORDER_MARK, '');
     const imports = [...text.matchAll(IMPORT)].map((match) => ({ names: namesOf(match[1] || ''), from: match[3] }));
-    // Refused here, before the module's imports are followed and the source is loaded: what is
-    // left once the statements convert() rewrites are gone is what it could not rewrite.
-    const leftover = text.replace(IMPORT, blank).replace(EXPORT, blank).replace(EXPORT_LIST, blank).match(LEFTOVER);
-    if (leftover) fail(file + ' has an import or export this script cannot convert: ' + lineAt(text, leftover.index).trim());
+    // Refused here, before the module's imports are followed and the source is loaded.
+    const refused = unconvertible(text);
+    if (refused) fail(file + ' ' + refused.why + ': ' + refused.line);
     for (const { from } of imports) {
       if (from.startsWith(BABYLON_PACKAGE)) continue;
       const target = importedFile(file, from);
@@ -206,7 +182,7 @@ async function loadOriginal(sourceDir, own, borrowed) {
       fs.mkdirSync(path.dirname(path.join(home, file)), { recursive: true });
       fs.writeFileSync(path.join(home, file), text.replace(IMPORT, (statement, list, quote, from) => {
         if (!from.startsWith(BABYLON_PACKAGE)) return statement;
-        return list ? 'import {' + list + '} from ' + JSON.stringify(shim) + ';' : '';
+        return list ? 'import {' + list + '} from ' + JSON.stringify(shim) + ';' : ';';
       }));
     }
     globalThis.BABYLON = babylon();
@@ -220,19 +196,22 @@ async function loadOriginal(sourceDir, own, borrowed) {
 
 /**
  * One module as a classic script: its imports become lookups (a borrowed module by the name of
- * the ship it comes from), its exports the factory's result.
+ * the ship it comes from), its exports the factory's result. unconvertible() parsed the module
+ * with a stand-in for each line written here: what one declares, the other must.
  */
 function convert(ship, borrows, module, exported) {
   const body = module.text.replace(IMPORT, (statement, list, quote, from) => {
     const target = importedFile(module.file, from);
     const local = target && 'use(' + quoted((isBorrowed(target) ? borrows : ship) + '/' + stemOf(target)) + ')';
-    // Imported for its side effects: a ship module still has to run; Babylon's are in the UMD build already.
-    if (!list) return local ? local + ';' : '';
+    // Imported for its side effects: a ship module still has to run; Babylon's are in the UMD build
+    // already. The end of the statement stays, as it does for a list of exports below: a module
+    // that leaves its semicolons out has lines on either side that would read as one without it.
+    if (!list) return local ? local + ';' : ';';
     const names = namesOf(list);
     if (local) return 'const { ' + destructure(names) + ' } = ' + local + ';';
     const groups = Map.groupBy(names, ([name]) => babylonPath(name));
     return [...groups].map(([where, group]) => 'const { ' + destructure(group) + ' } = ' + where + ';').join('\n');
-  }).replace(EXPORT, '').replace(EXPORT_LIST, '');
+  }).replace(EXPORT, '').replace(EXPORT_LIST, ';');
   return [
     '// @ts-check',
     '// Generated by scripts/import-ship.mjs from ' + labelOf(ship) + "'s " + module.file + ' (source.json names the commit). Do not',
