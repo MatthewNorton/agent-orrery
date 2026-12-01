@@ -13,6 +13,10 @@ const { loadShipModels: load } = require('./support/ships-models');
 
 const SLOTS = ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture'];
 const SAMPLED = ['wrapU', 'wrapV', 'anisotropicFilteringLevel', 'gammaSpace', 'coordinatesIndex', 'level', 'uScale', 'vScale', 'uOffset', 'vOffset', 'hasAlpha', 'noMipmap', 'samplingMode'];
+const SET = ['metallic', 'roughness', 'alpha', 'transparencyMode', 'backFaceCulling', 'environmentIntensity', 'specularIntensity', 'directIntensity', 'emissiveIntensity',
+  'useRoughnessFromMetallicTextureAlpha', 'useRoughnessFromMetallicTextureGreen', 'useMetallnessFromMetallicTextureBlue', 'useAmbientOcclusionFromMetallicTextureRed'];
+const COLORS = ['albedoColor', 'emissiveColor'];
+const COAT = ['isEnabled', 'intensity', 'roughness'];
 
 // A canvas whose every pixel is one shade: a new canvas gets a shade no other has, and drawing
 // another canvas on it gives it that canvas's. So a map's shade tells whose paint it shows.
@@ -70,6 +74,9 @@ function described(hull) {
     delete json.uniqueId;
     return {
       json: JSON.stringify(json),
+      // What the models' sources set on a finish, read off it: a recipe carries a finish through
+      // serialize() too, so the line above alone would not notice what serialize() leaves out.
+      set: [...SET.map((key) => finish[key]), ...COLORS.map((key) => finish[key].asArray()), ...COAT.map((key) => finish.clearCoat[key])],
       maps: SLOTS.map((slot) => finish[slot] && [finish[slot].name, finish[slot].getSize(), shadeOf(finish[slot]),
         finish[slot].getInternalTexture().invertY, ...SAMPLED.map((key) => finish[slot][key])]),
       toneMapped: finish.imageProcessingConfiguration.toneMappingEnabled,
@@ -187,21 +194,50 @@ test('a model that cannot be kept whole is built in every scene, and says so onc
 test('a recipe that fails part-way leaves nothing of the hull in the scene', () => {
   onTwoScenes((AUR, first, second) => {
     const model = AUR.shipModels.model('petrel');
-    AUR.shipModels.container(first, model);
+    const finishes = AUR.shipModels.container(first, model).meshes[0].material.subMaterials.length;
     const counts = () => [second.meshes, second.materials, second.multiMaterials, second.textures, second.geometries].map((list) => list.length);
     AUR.shipModels.container(second, model).dispose();
     const clean = counts();
+    const logged = [];
+    AUR.log = (...parts) => logged.push(parts.join(' '));
+    let builds = 0;
+    const build = model.build;
+    model.build = (scene) => { builds++; return build(scene); };
+
+    // A failure that is not the recipe's is thrown as it is: what was kept stays, and nothing is built.
+    const probe = model.probe;
+    model.probe = () => { throw new Error('no reflections'); };
+    try {
+      assert.throws(() => AUR.shipModels.container(second, model), /no reflections/);
+    } finally {
+      model.probe = probe;
+    }
+    assert.equal(builds, 0);
+    assert.deepEqual(counts(), clean);
+
     const parse = BABYLON.Material.Parse;
     let parsed = 0;
     BABYLON.Material.Parse = function (...args) {
       if (++parsed === 5) throw new Error('no such finish');
       return parse.apply(this, args);
     };
+    // The hull is built where what was kept failed, and the half-made one is gone from the scene.
+    let held;
     try {
-      assert.throws(() => AUR.shipModels.container(second, model), /no such finish/);
+      held = AUR.shipModels.container(second, model);
     } finally {
       BABYLON.Material.Parse = parse;
     }
+    assert.equal(builds, 1, 'built in the scene where the recipe failed');
+    assert.equal(held.meshes[0].material.subMaterials.length, finishes);
+    held.dispose();
     assert.deepEqual(counts(), clean);
+
+    // What was kept failed once: it is not tried in every view after. The model is built again.
+    for (const scene of [second, first]) {
+      assert.equal(AUR.shipModels.container(scene, model).meshes[0].material.subMaterials.length, finishes);
+    }
+    assert.equal(builds, 3, 'and in each scene after');
+    assert.deepEqual(logged, ['Ship model petrel cannot be made from what was kept (no such finish); it is built again in each view.']);
   });
 });

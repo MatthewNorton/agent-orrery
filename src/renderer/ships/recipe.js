@@ -126,5 +126,44 @@
     return hull;
   }
 
-  AUR.shipRecipe = { MAP_SLOTS, sampling, withoutMaps, keep, make };
+  /** @type {Map<string, ShipRecipe | null>} model id -> its recipe; null once it cannot be kept or made */
+  const recipes = new Map();
+
+  // A model whose hull cannot be kept, or made from what was kept, is built in each view from then on.
+  function giveUp(id, what, error) {
+    recipes.set(id, null);
+    AUR.log(`Ship model ${id} ${what} (${(error && error.message) || error}); it is built again in each view.`);
+  }
+
+  /**
+   * Model `id`'s hull in `scene` from what was kept of it, or null when nothing is. A recipe that
+   * fails is dropped before the failure is passed on (see make): its caller clears up and builds
+   * the model there, as every scene after does.
+   * @param {BABYLON.Scene} scene @param {string} id
+   */
+  function remade(scene, id) {
+    const recipe = recipes.get(id);
+    if (!recipe) return null;
+    try {
+      return make(scene, recipe);
+    } catch (error) {
+      giveUp(id, 'cannot be made from what was kept', error);
+      throw error;
+    }
+  }
+
+  /** Keeps the hull model `id`'s first build left. @param {string} id @param {BABYLON.Mesh} hull */
+  function remember(id, hull) {
+    if (recipes.has(id)) return;
+    try {
+      recipes.set(id, keep(hull));
+    } catch (error) {
+      giveUp(id, 'cannot be kept', error);
+    }
+  }
+
+  /** Whether something is kept of model `id` to make its hull from. @param {string} id */
+  const kept = (id) => Boolean(recipes.get(id));
+
+  AUR.shipRecipe = { MAP_SLOTS, sampling, withoutMaps, kept, remade, remember };
 })();
