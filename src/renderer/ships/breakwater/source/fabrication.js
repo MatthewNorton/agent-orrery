@@ -7,6 +7,7 @@ window.AUR.shipModule('breakwater/fabrication', function (use) {
 const { Vector3 } = BABYLON;
 const { Assembly, v } = use('petrel/geometry');
 
+;
 const TAU = Math.PI * 2;
 const rad = degrees => degrees * Math.PI / 180;
 // Shared default directions, frozen so that no caller can change them for every other one.
