@@ -90,8 +90,10 @@ function syntaxError(body) {
  * Why the module `text` cannot be converted, as { why, line }, or null when it can: every import
  * and export in it is one the patterns above read, each of those stands where a statement can,
  * and what the script writes for them parses as the factory's body. (One inside a block or a
- * function stands where a statement can; no module holds one there, and Node says so when the
- * source is loaded.)
+ * function stands where a statement can. No module holds one there, and Node says so when it
+ * loads the source, except an import from @babylonjs/core/ that names nothing, made for its
+ * effects or with an empty list: the script writes ";" for that line both in what Node loads
+ * and in the conversion, so Node never sees it and the two agree.)
  * @param {string} text the module
  */
 function unconvertible(text) {

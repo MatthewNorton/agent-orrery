@@ -194,7 +194,7 @@ test('a refusal names its line whichever way the lines before it end', () => {
 });
 
 test('long runs of one character and comments and lists that never close do not hold the check up, and a module far larger than a ship\'s is taken', () => {
-  const started = Date.now();
+  let started = Date.now();
   for (const text of [
     'x = import' + ' /*'.repeat(20000),
     'let x, y; x = import' + ' /* a */'.repeat(20000) + ' + y;',
@@ -210,7 +210,10 @@ test('long runs of one character and comments and lists that never close do not 
   ]) unconvertible(text);
   // A pattern that backtracks takes minutes on these; the limit only has to tell that apart.
   assert.ok(Date.now() - started < 20000, (Date.now() - started) + ' ms');
-  // 300 exports among 6,000 lines that name import: each statement read costs one parse.
+  // 300 exports among 6,000 lines that name import: each statement read costs one parse, so the
+  // module gets the same limit on a clock of its own.
   const large = Array.from({ length: 300 }, (_, at) => '// What the parts import, and export.\n'.repeat(20) + 'export const part' + at + ' = ' + at + ';').join('\n');
+  started = Date.now();
   assert.equal(unconvertible(large), null);
+  assert.ok(Date.now() - started < 20000, (Date.now() - started) + ' ms');
 });
