@@ -14,18 +14,20 @@
   display: none !important;
 }
 
-/* What the page shows, beside the DEMO badge in the brand's own quiet type; like the badge, it
-   gives way to an ellipsis when the bar is short of room (styles/topbar.css). */
+/* What the page shows, beside the DEMO badge in the brand's own quiet type. A bar short of room
+   (styles/topbar.css) cuts the sentence first; the badge and the link to the source stay. */
+.brand-badge { flex-shrink: 0; color: var(--orange-ink); }
 .demo-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex: 0 1000 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1;
   letter-spacing: 0.02em;
   color: var(--ink-2);
 }
-.demo-note a { color: var(--ink); }
-.brand-badge { color: var(--orange-ink); }
+.demo-note-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.demo-note a { flex-shrink: 0; color: var(--ink); }

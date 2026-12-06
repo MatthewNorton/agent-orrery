@@ -58,7 +58,7 @@ test('the demo page loads the stand-in bridge before every app script and keeps 
   const csp = (html) => /<meta http-equiv="Content-Security-Policy"[^>]*>/.exec(html)[0];
   assert.equal(csp(page), csp(PAGE_HTML));
   assert.match(page, /<link rel="stylesheet" href="demo\/demo.css" \/>\n<\/head>/);
-  assert.match(page, /<span class="brand-badge">DEMO<\/span><span class="demo-note" role="note">Made-up projects and agents/);
+  assert.match(page, /<span class="brand-badge">DEMO<\/span><span class="demo-note" role="note"><span class="demo-note-text">Made-up projects and agents/);
   assert.ok(page.includes(`href="${REPOSITORY_URL}"`));
 });
 

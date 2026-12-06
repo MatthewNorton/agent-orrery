@@ -110,8 +110,8 @@ export function demoPage(html) {
   page = replaceOnce(page, '</head>', '  <link rel="stylesheet" href="demo/demo.css" />\n</head>');
   return replaceOnce(page, '<span class="brand-badge">MULTI-PROVIDER</span>',
     '<span class="brand-badge">DEMO</span><span class="demo-note" role="note">' +
-    'Made-up projects and agents, replayed in a loop · ' +
-    `<a href="${REPOSITORY_URL}" target="_blank" rel="noopener noreferrer">Agent Orrery on GitHub</a></span>`);
+    '<span class="demo-note-text">Made-up projects and agents, replayed in a loop</span>' +
+    `<a href="${REPOSITORY_URL}" target="_blank" rel="noopener noreferrer">Source on GitHub</a></span>`);
 }
 
 /** The site root: sends the browser on to the page, relative, so any sub-path works. */
