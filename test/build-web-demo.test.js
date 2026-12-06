@@ -22,6 +22,9 @@ test('the site copies the renderer, the Babylon bundles, the skies, the hulls an
     const rel = src.startsWith('../../') ? src.slice(6) : 'src/renderer/' + src;
     assert.ok(to.has(rel), 'the page loads ' + rel);
   }
+  for (const name of ['babylonjs', 'babylonjs-gui', 'babylonjs-loaders']) assert.ok(to.has(`node_modules/${name}/license.md`), name);
+  assert.ok(to.has('LICENSE') && to.has('NOTICE'));
+  assert.ok(to.has('src/renderer/fonts/Archivo-OFL.txt'));
   assert.ok(to.has('src/renderer/worlds/worker.js'));
   assert.ok(to.has('src/renderer/fonts/Archivo-Variable.woff2'));
   const skies = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets', 'skies', 'manifest.json'), 'utf8'));

@@ -49,13 +49,23 @@ export function planDemoSite(root = ROOT) {
   /** @type {{ from: string, to: string }[]} */
   const plan = [];
   const add = (rel) => plan.push({ from: rel, to: rel });
+  add('LICENSE');
+  add('NOTICE');
   for (const rel of filesUnder(path.join(root, 'src', 'renderer'))) {
     if (!RENDERER_SKIP.has(rel) && rel !== 'index.html') add('src/renderer/' + rel);
   }
-  // The page's own script tags name the Babylon bundles it needs from node_modules.
+  // The page's own script tags name the Babylon bundles it needs from node_modules; each goes
+  // with its package's license.
   const html = fs.readFileSync(path.join(root, PAGE), 'utf8');
+  const packages = new Set();
   for (const src of scriptTags(html)) {
-    if (src.startsWith('../../node_modules/')) add(src.slice('../../'.length));
+    if (!src.startsWith('../../node_modules/')) continue;
+    add(src.slice('../../'.length));
+    packages.add(src.split('/')[3]);
+  }
+  for (const name of [...packages].sort()) {
+    const license = fs.readdirSync(path.join(root, 'node_modules', name)).find((rel) => /^licen[cs]e(\.md|\.txt)?$/i.test(rel));
+    if (license) add(`node_modules/${name}/${license}`);
   }
   // Every sky look and size (Settings switches them); the universe's backdrop, which is seed 0's
   // panorama (AUR.skyboxPath); the belt's three rocks (AUR.applyAsteroidSurface).
