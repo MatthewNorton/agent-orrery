@@ -1,0 +1,31 @@
+/* The browser demo's additions to the app's page (scripts/build-web-demo.mjs links this last). */
+
+/* Controls that reach the user's machine have no main process to answer them in a browser
+   (web-demo/bridge.js answers them as unavailable), so the demo leaves them out. */
+.pc-actions,
+#project-forget,
+#agent-focus-folder,
+#agent-focus-terminal,
+#ideas-form,
+#settings-tab-projects,
+#settings-tab-backup,
+#settings-pane-projects,
+#settings-pane-backup {
+  display: none !important;
+}
+
+/* What the page shows, beside the DEMO badge in the brand's own quiet type; like the badge, it
+   gives way to an ellipsis when the bar is short of room (styles/topbar.css). */
+.demo-note {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+}
+.demo-note a { color: var(--ink); }
+.brand-badge { color: var(--orange-ink); }
