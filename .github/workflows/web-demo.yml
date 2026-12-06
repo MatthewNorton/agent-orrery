@@ -1,0 +1,48 @@
+name: Web demo
+
+# DRAFT. Builds the browser demo (scripts/build-web-demo.mjs) and deploys it to GitHub Pages.
+# It runs only when started by hand (Actions > Web demo > Run workflow), and only after the owner
+# has turned Pages on with "GitHub Actions" as its source; until then the deploy job fails.
+# Publishing a public site is the owner's decision.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-demo
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # The site needs the Babylon bundles from node_modules, never the Electron binary.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --test test/web-demo-bridge.test.js test/capture-web-demo.test.js test/build-web-demo.test.js
+      - run: node scripts/build-web-demo.mjs --out output/web-demo  # fails on a leak or an oversize site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: output/web-demo
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
