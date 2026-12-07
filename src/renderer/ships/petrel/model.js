@@ -31,6 +31,19 @@
   // the halos its map paints around them in a darker amber: lamps, halos and glow in the ship color.
   const RING_TRIM = { ...TRIM, 'amber inspection rail': { lamps: '#ffc074', halos: true } };
 
+  // The registry its hull's maps carry (registry() in source/surfaces.js; a test holds the two
+  // alike): "PT–04" over a spaced "PETREL", lettered across the spine. A ship's own hull in focus
+  // mode reads its name and model there instead.
+  const PLATE = {
+    finish: 'pearl pressure hull',
+    maps: { albedoTexture: '#252423', metallicTexture: 'rgb(255,147,4)' },
+    frame: { at: [593, 711], turn: Math.PI / 2, mirror: true },
+    lines: [
+      { stock: 'PT–04', font: 'bold 35px Arial, sans-serif', y: 0, width: 116 },
+      { stock: 'P E T R E L', font: '10px Consolas, monospace', y: 23, width: 104 },
+    ],
+  };
+
   // One function for every model finished under these reflections: a scene makes them once for all.
   const probe = (scene) => use('petrel/light-probe').createInspectionProbe(scene);
 
@@ -42,6 +55,7 @@
       return ship.root;
     },
     probe,
+    plate: PLATE,
     nozzles() {
       const { DRIVE } = use('petrel/exhaust');
       return [-1, 1].map((side) => ({ position: [side * DRIVE.offset, DRIVE.y, DRIVE.lipZ], radius: 0.5 }));

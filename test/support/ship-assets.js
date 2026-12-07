@@ -199,7 +199,7 @@ function loadShipAssets(manifest, trianglesByFile, materials = ['hull_primary', 
   const AUR = loadUtilLayer({}, BABYLON);
   AUR.log = () => {};
   const fetch = async () => ({ ok: true, status: 200, json: async () => manifest });
-  for (const file of ['ships/recipe.js', 'ships/models.js', ...SHIP_ASSET_FILES]) runRenderer(file, { window: { AUR }, BABYLON, fetch });
+  for (const file of ['ships/recipe.js', 'ships/models.js', 'ships/plate.js', ...SHIP_ASSET_FILES]) runRenderer(file, { window: { AUR }, BABYLON, fetch });
   let sceneCount = 0;
   return {
     AUR,

@@ -27,6 +27,8 @@
  *   lamps, painted in the color named) shows that color instead; `halos` when the map paints other
  *   colors around them as well, which it then shows in the ship color too
  * @property {() => Array<{ position: number[], radius: number }>} nozzles in the model's own units
+ * @property {import('./plate.js').ShipPlate} [plate] the stock plate its maps carry, which a ship's
+ *   hull apart in focus mode letters with the ship's own name (ships/plate.js)
  */
 
 (function () {
@@ -375,5 +377,5 @@
     }));
   }
 
-  AUR.shipModels = { LAYER, TRIM_LIGHT, TRIM_PANEL, register, model: modelOf, inPlaceOf, container, material, trimLight, lights, nozzles };
+  AUR.shipModels = { LAYER, TRIM_LIGHT, TRIM_PANEL, register, model: modelOf, inPlaceOf, container, material, copyMaterial, trimLight, lights, nozzles };
 })();

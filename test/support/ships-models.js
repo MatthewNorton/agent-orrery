@@ -13,9 +13,9 @@ const { SHIP_ASSET_FILES, ship, sameItems } = require('./ship-assets');
 
 const ROOT = path.join(__dirname, '..', '..');
 const RENDERER = path.join(ROOT, 'src', 'renderer');
-// The registry and what it keeps of a built model, every model's converted source and its adapter,
-// in the order the page loads them.
-const MODEL_SCRIPT = /^ships\/(?:recipe\.js|models\.js|[^/]+\/(?:source\/[^/]+|model)\.js)$/;
+// The registry, what it keeps of a built model and the name plate it letters for a ship, every
+// model's converted source and its adapter, in the order the page loads them.
+const MODEL_SCRIPT = /^ships\/(?:recipe\.js|models\.js|plate\.js|[^/]+\/(?:source\/[^/]+|model)\.js)$/;
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets', 'ships', 'manifest.json'), 'utf8'));
 
 // The registry and the models on the renderer's own helpers, as the page loads them.

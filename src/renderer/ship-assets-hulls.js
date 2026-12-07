@@ -40,9 +40,10 @@
     return meshes;
   }
 
-  /** @param {Pick<HullTemplate, 'roots'>} template */
+  /** @param {Pick<HullTemplate, 'roots' | 'plated'>} template */
   function disposeTemplate(template) {
     for (const root of template.roots) root.dispose(false, false); // its materials are the scene's
+    for (const made of template.plated) made.dispose(); // but for the plate made for its ship
   }
 
   // Babylon writes a template's instance matrices before each part's draw, in each pass; on ANGLE
@@ -88,7 +89,7 @@
    * writing it on every template (AUR.ships.fade), or one of its own for the ship it shows apart.
    * @returns {HullTemplate}
    */
-  function makeTemplate(scene, state, asset, ship, name, visibility) {
+  function makeTemplate(scene, state, asset, ship, name, visibility, own = false) {
     const roots = asset.record.container.instantiateModelsToScene(
       (sourceName) => name + '_' + sourceName,
       false,
@@ -113,7 +114,7 @@
         mesh.alphaIndex = Number.POSITIVE_INFINITY;
         writeInstancesOnce(mesh);
       }
-      return { roots, meshes };
+      return { roots, meshes, plated: own ? plate(asset, meshes, ship) : [] };
     } catch (error) {
       // The parts not reached yet would draw, in the file's materials.
       for (const root of roots) AUR.disposeLogged(root, 'Unmade template ' + name);
@@ -121,11 +122,22 @@
     }
   }
 
+  // The ship's own name on a model hull of its own, or the model's stock plate when it cannot be.
+  function plate(asset, meshes, ship) {
+    if (!asset.model) return [];
+    try {
+      return AUR.shipPlate.wear(meshes, asset.model, ship);
+    } catch (error) {
+      logFailure('The name plate of ' + String(ship && ship.name) + ' could not be lettered', error, 'its hull keeps the stock plate.');
+      return [];
+    }
+  }
+
   // The template a ship's hull is built on: its look's, one per hull file and palette at the
   // fleet's visibility, or one of its own while focus mode shows it apart (`own`).
   function templateFor(scene, state, asset, ship, own) {
     const key = asset.file + '|' + paletteKey(ship);
-    if (own !== null) return makeTemplate(scene, state, asset, ship, 'ship_template_' + key + '|' + ship.id, own);
+    if (own !== null) return makeTemplate(scene, state, asset, ship, 'ship_template_' + key + '|' + ship.id, own, true);
     return AUR.memo(state.templates, key,
       () => makeTemplate(scene, state, asset, ship, 'ship_template_' + key, state.visibility));
   }
