@@ -14,7 +14,9 @@
  * @property {number} width the longest a line may run there; a longer one is lettered smaller
  * @typedef {object} ShipPlate where a model's maps carry its plate, in the 1024 units they are painted in
  * @property {string} finish the finish whose maps carry it
- * @property {Record<string, string>} maps by material slot: the ink the plate is lettered in on that map
+ * @property {Record<string, { ink: string, fill: 'down' | 'across' }>} maps by material slot: the ink
+ *   the plate is lettered in on that map, and the way its paint keeps one shade (down the map's
+ *   columns or across its rows), along which the stock lettering is painted out
  * @property {{ at: number[], turn: number, mirror: boolean }} frame the plate's middle on the maps,
  *   the turn its text takes there, and whether the text is mirrored (to read true on the hull)
  * @property {PlateLine[]} lines the name's line, then the model's
@@ -79,8 +81,9 @@
 
   /** Which pixels of `box` the stock lettering touches, a pixel around included. */
   function stockMask(engine, plate, size, box) {
-    const canvas = engine.createCanvas(size, size);
+    const canvas = engine.createCanvas(box.width, box.height);
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.translate(-box.x, -box.y);
     inFrame(ctx, size, plate.frame, () => {
       ctx.fillStyle = ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2.5 * UNITS / size;
@@ -90,45 +93,55 @@
         ctx.strokeText(line.stock, 0, line.y);
       }
     });
-    const alpha = ctx.getImageData(box.x, box.y, box.width, box.height).data;
+    const alpha = ctx.getImageData(0, 0, box.width, box.height).data;
     return Uint8Array.from({ length: box.width * box.height }, (_, i) => (alpha[4 * i + 3] > 0 ? 1 : 0));
   }
 
   /**
-   * Paints over the stock lettering with the paint around it: down each pixel column of the box,
-   * a run the lettering touches takes the blend of the pixels just before and after it. The maps
-   * shade across, not down, the plate's columns, so a seam crossing them carries through.
+   * Paints over the stock lettering with the paint around it: along each column of the box
+   * (`fill` 'down') or each row ('across'), a run the lettering touches takes the blend of the
+   * pixels just before and after it, so the shade the map keeps that way, and a seam running
+   * that way, carry through. A line the lettering fills end to end is left as it is.
+   * @param {{ getImageData: Function, putImageData: Function }} ctx
+   * @param {{ x: number, y: number, width: number, height: number }} box @param {Uint8Array} mask
+   * @param {'down' | 'across'} fill
    */
-  function unletter(ctx, box, mask) {
+  function unletter(ctx, box, mask, fill) {
     const image = ctx.getImageData(box.x, box.y, box.width, box.height);
     const { data } = image;
     const { width, height } = box;
-    for (let x = 0; x < width; x++) {
-      for (let y = 0; y < height; y++) {
-        if (!mask[y * width + x]) continue;
-        let end = y;
-        while (end < height && mask[end * width + x]) end++;
-        const before = y > 0 ? y - 1 : end, after = end < height ? end : before;
-        for (let row = y; row < end; row++) {
-          const t = (row - before) / Math.max(1, after - before);
-          for (let c = 0; c < 4; c++) {
-            data[4 * (row * width + x) + c] = data[4 * (before * width + x) + c] * (1 - t) + data[4 * (after * width + x) + c] * t;
+    const across = fill === 'across';
+    const [lines, length] = across ? [height, width] : [width, height];
+    const at = across ? (line, i) => line * width + i : (line, i) => i * width + line;
+    for (let line = 0; line < lines; line++) {
+      for (let i = 0; i < length; i++) {
+        if (!mask[at(line, i)]) continue;
+        let end = i;
+        while (end < length && mask[at(line, end)]) end++;
+        const from = i > 0 ? i - 1 : end, to = end < length ? end : i - 1;
+        if (from < length && to >= 0) {
+          for (let k = i; k < end; k++) {
+            const t = to === from ? 0 : (k - from) / (to - from);
+            for (let c = 0; c < 4; c++) {
+              data[4 * at(line, k) + c] = data[4 * at(line, from) + c] * (1 - t) + data[4 * at(line, to) + c] * t;
+            }
           }
         }
-        y = end;
+        i = end;
       }
     }
     ctx.putImageData(image, box.x, box.y);
   }
 
   /** A copy of `map` with the ship's lines in place of the stock ones, sampled as the map is. */
-  function lettered(map, plate, ink, words, mask, box) {
+  function lettered(map, plate, { ink, fill }, words, { mask, box }) {
     const { width: size } = map.getSize();
-    return AUR.dressed(new BABYLON.DynamicTexture(map.name + ' plated', { width: size, height: size }, map.getScene(), true, map.samplingMode), (copy) => {
+    const mipmaps = !map.noMipmap;
+    return AUR.dressed(new BABYLON.DynamicTexture(map.name + ' plated', { width: size, height: size }, map.getScene(), mipmaps, map.samplingMode), (copy) => {
       Object.assign(copy, sampling(map));
       const ctx = copy.getContext();
       ctx.drawImage(map.getContext().canvas, 0, 0);
-      unletter(ctx, box, mask);
+      unletter(ctx, box, mask, fill);
       inFrame(ctx, size, plate.frame, () => {
         ctx.fillStyle = ink;
         plate.lines.forEach((line, i) => {
@@ -155,6 +168,7 @@
     /** @type {Array<[BABYLON.AbstractMesh, BABYLON.Material]>} */
     const worn = [];
     const words = wording(ship);
+    const stocks = new Map(); // map size -> where the stock lettering is on a map that size
     try {
       for (const mesh of meshes) {
         const material = mesh.material;
@@ -164,12 +178,14 @@
         const finish = /** @type {BABYLON.PBRMaterial} */ (finishes[at]);
         const copy = AUR.shipModels.copyMaterial(finish, finish.name + ' plated');
         made.push(copy);
-        for (const [slot, ink] of Object.entries(plate.maps)) {
+        for (const [slot, look] of Object.entries(plate.maps)) {
           const map = /** @type {BABYLON.DynamicTexture} */ (finish[slot]);
           const size = map.getSize().width;
-          const box = stockBox(plate, size);
-          const mask = stockMask(map.getScene().getEngine(), plate, size, box);
-          copy[slot] = lettered(map, plate, ink, words, mask, box);
+          const stock = AUR.memo(stocks, size, () => {
+            const box = stockBox(plate, size);
+            return { box, mask: stockMask(map.getScene().getEngine(), plate, size, box) };
+          });
+          copy[slot] = lettered(map, plate, look, words, stock);
           made.push(copy[slot]);
         }
         if (material instanceof BABYLON.MultiMaterial) {
@@ -190,5 +206,5 @@
     return made;
   }
 
-  AUR.shipPlate = { wording, stockBox, wear };
+  AUR.shipPlate = { wording, stockBox, unletter, wear };
 })();

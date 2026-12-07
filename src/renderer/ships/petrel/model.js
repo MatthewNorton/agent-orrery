@@ -33,10 +33,14 @@
 
   // The registry its hull's maps carry (registry() in source/surfaces.js; a test holds the two
   // alike): "PT–04" over a spaced "PETREL", lettered across the spine. A ship's own hull in focus
-  // mode reads its name and model there instead.
+  // mode reads its name and model there instead. The paint shades across the map and keeps one
+  // shade down it; the surface finish is brushed in rows.
   const PLATE = {
     finish: 'pearl pressure hull',
-    maps: { albedoTexture: '#252423', metallicTexture: 'rgb(255,147,4)' },
+    maps: {
+      albedoTexture: { ink: '#252423', fill: 'down' },
+      metallicTexture: { ink: 'rgb(255,147,4)', fill: 'across' },
+    },
     frame: { at: [593, 711], turn: Math.PI / 2, mirror: true },
     lines: [
       { stock: 'PT–04', font: 'bold 35px Arial, sans-serif', y: 0, width: 116 },

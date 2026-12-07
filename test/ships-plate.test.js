@@ -51,8 +51,13 @@ test("the Petrel's plate is where its converted source letters the registry, in 
     lines.map(([, font, stock, y]) => ({ stock, font, y: Number(y) })), 'the stock lines, as the source letters them');
   assert.match(source, /hull\.albedoTexture=paintTexture\(scene,'airframe livery',paintSkin,1024\);/);
   assert.match(source, /surfaceMap\(hull,maps\.finish\);/, 'the finish map is the hull\'s metallic texture');
-  assert.match(/function paintSkin[\s\S]*?\n\}/.exec(source)[0], new RegExp(`registry\\(ctx,'${plate.maps.albedoTexture}'\\);`));
-  assert.match(/function panelMaps[\s\S]*?\n\}/.exec(source)[0], new RegExp(`registry\\(ctx,'${plate.maps.metallicTexture.replace(/[()]/g, '\\$&')}'\\);`));
+  const body = (name) => new RegExp(`function ${name}[\\s\\S]*?\\n\\}`).exec(source)[0];
+  assert.ok(body('paintSkin').includes(`registry(ctx,'${plate.maps.albedoTexture.ink}');`), 'the paint letters it in its ink');
+  assert.ok(body('panelMaps').includes(`registry(ctx,'${plate.maps.metallicTexture.ink}');`), 'the finish letters it in its ink');
+  // The paint is a gradient across the map and the finish is brushed in rows: each is painted out the way it keeps one shade.
+  assert.ok(body('paintSkin').includes('createLinearGradient(0, 0, 1024, 0)'), 'the paint shades across the map only');
+  assert.ok(body('panelMaps').includes('const brushing = 3.5*Math.sin(y*.34)'), 'the finish is brushed in rows');
+  assert.deepEqual([plate.maps.albedoTexture.fill, plate.maps.metallicTexture.fill], ['down', 'across']);
   assert.ok(source.includes(`const hull=finish('${plate.finish}',`), 'the finish that carries it');
 });
 
@@ -77,8 +82,9 @@ test('the hull a ship has apart in focus mode is lettered for it; the fleet keep
   onSystem(async (scene, AUR, fly) => {
     const plate = AUR.shipModels.model('petrel').plate;
     const root = await fly('a', 0);
-    Object.assign(AUR.shipAssets.sceneStates.get(scene).ships.get('a').ship, { name: 'Claude-7', model: 'fable' });
     await fly('b', 0);
+    // A model learned after the ship spawned: the same look, so the hull stays as it is.
+    assert.equal(await AUR.ships.refresh(scene, ship('a', 0, { name: 'Claude-7', model: 'fable' })), null);
     const fleet = hullOf(root).sourceMesh.material;
     const stock = fleet.subMaterials.find((finish) => finish.name.startsWith(plate.finish));
     const before = new Set(scene.textures);
@@ -90,7 +96,7 @@ test('the hull a ship has apart in focus mode is lettered for it; the fleet keep
     const finish = worn.subMaterials.find((each) => each.name.startsWith(plate.finish));
     assert.notEqual(finish, stock);
     assert.ok(worn.subMaterials.every((each) => each === finish || fleet.subMaterials.includes(each)), 'every other finish the fleet\'s');
-    for (const [slot, ink] of Object.entries(plate.maps)) {
+    for (const [slot, { ink }] of Object.entries(plate.maps)) {
       assert.ok(finish[slot] !== stock[slot] && !before.has(finish[slot]), slot + ' is a map of its own');
       const lettered = finish[slot].getContext().canvas.lettered;
       assert.deepEqual(lettered.map(({ text, ink: used }) => [text, used]), [['CLAUDE-7', ink], ['F A B L E', ink]], slot + ' lettered in its ink');
@@ -98,7 +104,18 @@ test('the hull a ship has apart in focus mode is lettered for it; the fleet keep
     for (const slot of ['bumpTexture', 'emissiveTexture']) assert.equal(finish[slot], stock[slot], slot + ' shared');
     assert.ok(stock.albedoTexture.getContext().canvas.lettered === undefined, 'the stock maps are not painted on');
 
-    const plated = [worn, finish, finish.albedoTexture, finish.metallicTexture];
+    // Its model changes while it is apart: the plate is lettered again, and the old one goes.
+    const first = [worn, finish, finish.albedoTexture, finish.metallicTexture];
+    const gone = (made) => !scene.materials.includes(made) && !scene.multiMaterials.includes(made) && !scene.textures.includes(made);
+    await AUR.ships.refresh(scene, ship('a', 0, { name: 'Claude-7', model: 'opus' }));
+    const platedFinish = () => hullOf(root).sourceMesh.material.subMaterials.find((each) => each.name.startsWith(plate.finish));
+    const again = platedFinish();
+    assert.deepEqual(again.albedoTexture.getContext().canvas.lettered.map(({ text }) => text), ['CLAUDE-7', 'O P U S']);
+    assert.ok(first.every(gone), 'the old plate went');
+    await AUR.ships.refresh(scene, ship('a', 0, { name: 'Claude-7', model: 'opus' }));
+    assert.equal(platedFinish(), again, 'the same words letter nothing again');
+
+    const plated = [hullOf(root).sourceMesh.material, again, again.albedoTexture, again.metallicTexture];
     AUR.ships.fade(scene, 1);
     assert.equal(hullOf(root).sourceMesh.material, fleet, 'back on the fleet\'s template');
     assert.ok(plated.every((made) => !scene.materials.includes(made) && !scene.multiMaterials.includes(made) && !scene.textures.includes(made)),
@@ -120,3 +137,47 @@ test('a plate that cannot be lettered leaves the hull with the stock plate, and 
     assert.equal(logged.length, 1);
     assert.match(logged[0], /could not be lettered \(no canvas\); its hull keeps the stock plate/);
   }));
+
+// A box of one-channel pixels (kept in the red of RGBA), as getImageData gives them, and what unletter() puts back.
+function pixels(rows) {
+  const width = rows[0].length;
+  const data = new Uint8ClampedArray(rows.length * width * 4);
+  rows.flat().forEach((value, i) => { data[4 * i] = value; data[4 * i + 3] = 255; });
+  let put = null;
+  const ctx = { getImageData: () => ({ data }), putImageData: (image) => { put = image; } };
+  const red = () => rows.map((row, y) => row.map((_, x) => put.data[4 * (y * width + x)]));
+  return { ctx, red };
+}
+
+test('the stock lettering is painted out the way the map keeps one shade, and a line it fills end to end is left alone', () => {
+  const { unletter } = loadShipModels().shipPlate;
+  const box = { x: 0, y: 0, width: 3, height: 4 };
+  const mask = Uint8Array.from([
+    0, 1, 1,
+    1, 1, 1,
+    1, 0, 1,
+    0, 1, 1,
+  ]);
+  const map = [
+    [10, 99, 99],
+    [99, 99, 99],
+    [99, 40, 99],
+    [70, 99, 99],
+  ];
+  const down = pixels(map);
+  unletter(down.ctx, box, mask, 'down');
+  assert.deepEqual(down.red(), [
+    [10, 40, 99], // the middle column's runs take its one clear pixel; the last column is lettering end to end
+    [30, 40, 99],
+    [50, 40, 99], // the first column blends 10 into 70 over its run
+    [70, 40, 99],
+  ]);
+  const across = pixels(map);
+  unletter(across.ctx, box, mask, 'across');
+  assert.deepEqual(across.red(), [
+    [10, 10, 10], // a run that reaches a row's end takes the clear pixel before it
+    [99, 99, 99], // a row lettered end to end is left alone
+    [40, 40, 40],
+    [70, 70, 70],
+  ]);
+});

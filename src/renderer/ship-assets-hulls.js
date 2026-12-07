@@ -42,8 +42,8 @@
 
   /** @param {Pick<HullTemplate, 'roots' | 'plated'>} template */
   function disposeTemplate(template) {
+    for (const made of template.plated) made.dispose(); // the plate made for its ship
     for (const root of template.roots) root.dispose(false, false); // its materials are the scene's
-    for (const made of template.plated) made.dispose(); // but for the plate made for its ship
   }
 
   // Babylon writes a template's instance matrices before each part's draw, in each pass; on ANGLE
