@@ -47,6 +47,27 @@
 }
 /* The exterior chase camera has no room: no screen hologram (the frame is .hidden), the hull in clear view. */
 .agent-focus[data-camera='exterior'] .agent-focus-hologram { display: none; }
+/* The rooms size their text to the screens painted into them; outside, over open space, it reads at
+   the focus bars' size (focus-rooms.css) on panels of its own, and keeps it on a window narrow
+   enough for the bars to shrink. */
+.agent-focus[data-camera='exterior'] {
+  --focus-text-label: 11px;
+  --focus-text-value: 12px;
+}
+.agent-focus[data-camera='exterior'] .agent-focus-ident h2 { font-size: clamp(16px, 1.08vw, 20px); }
+.agent-focus[data-camera='exterior'] .agent-focus-target strong { font-size: var(--focus-text-label); }
+.agent-focus[data-camera='exterior'] .agent-focus-telemetry {
+  width: clamp(260px, 17vw, 340px); height: auto; padding: 2px 12px;
+  border: 1px solid rgba(245, 158, 11, 0.16); border-radius: 2px; background: rgba(10, 10, 9, 0.76);
+}
+.agent-focus[data-camera='exterior'] .agent-focus-telemetry div { grid-template-columns: 84px minmax(0, 1fr); padding: 8px 0; }
+.agent-focus[data-camera='exterior'] .agent-focus-telemetry dt { color: #8f897c; font-weight: 720; letter-spacing: 0.09em; }
+.agent-focus[data-camera='exterior'] .agent-focus-actions {
+  width: clamp(170px, 10vw, 210px); height: auto; grid-template-rows: repeat(3, minmax(30px, auto));
+}
+.agent-focus[data-camera='exterior'] .agent-focus-actions button {
+  padding-inline: 12px; font-size: var(--focus-text-label); font-weight: 720; letter-spacing: 0.09em;
+}
 .agent-focus-ident, .agent-focus-target, .agent-focus-telemetry,
 .agent-focus-actions { position: absolute; z-index: 2; }
 .agent-focus-ident { z-index: 3; }
