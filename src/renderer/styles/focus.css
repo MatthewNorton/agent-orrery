@@ -68,6 +68,7 @@
 .agent-focus[data-camera='exterior'] .agent-focus-actions button {
   padding-inline: 12px; font-size: var(--focus-text-label); font-weight: 720; letter-spacing: 0.09em;
 }
+.agent-focus[data-camera='exterior'] .agent-focus-actions p { bottom: -20px; font-size: var(--focus-text-label); }
 .agent-focus-ident, .agent-focus-target, .agent-focus-telemetry,
 .agent-focus-actions { position: absolute; z-index: 2; }
 .agent-focus-ident { z-index: 3; }
