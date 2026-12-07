@@ -24,14 +24,18 @@
 
 (function () {
   const AUR = window.AUR;
-  const { sampling } = AUR.shipRecipe;
   const UNITS = 1024; // what a plate's frame is measured in
+
+  const PX = /(\d+(?:\.\d+)?)px/; // a canvas font's size
 
   /** What a ship's plate reads: its name, and its model (its provider's name when none is known). */
   function wording(ship) {
     const model = AUR.modelLabel(ship) || AUR.providerMeta(ship && ship.provider).label;
     return [String(ship && ship.name || ''), String(model || '')].map((text) => text.toUpperCase());
   }
+
+  /** The plate's words as one string, to tell whether a ship's plate reads otherwise. */
+  const reads = (ship) => wording(ship).join('\n');
 
   /** Runs `draw(ctx)` in the plate's frame on a map `size` pixels square. */
   function inFrame(ctx, size, frame, draw) {
@@ -51,7 +55,7 @@
     ctx.font = line.font;
     const width = ctx.measureText(text).width;
     if (!(width > line.width)) return;
-    ctx.font = line.font.replace(/(\d+(?:\.\d+)?)px/, (_, px) => (Number(px) * line.width / width).toFixed(2) + 'px');
+    ctx.font = line.font.replace(PX, (_, px) => (Number(px) * line.width / width).toFixed(2) + 'px');
   }
 
   /** A model line spaced out, as the stock one is, while it still fits. */
@@ -70,7 +74,7 @@
     const k = size / UNITS;
     const { at, turn, mirror } = plate.frame;
     const along = Math.max(...plate.lines.map((line) => line.width)) / 2 + 4;
-    const tall = Math.max(...plate.lines.map((line) => Number((/(\d+(?:\.\d+)?)px/.exec(line.font) || [0, 40])[1])));
+    const tall = Math.max(...plate.lines.map((line) => Number(PX.exec(line.font)[1])));
     const ys = plate.lines.map((line) => line.y * (mirror ? -1 : 1));
     const corners = [-along, along].flatMap((x) => [Math.min(...ys) - tall, Math.max(...ys) + tall].map((y) => [
       at[0] + x * Math.cos(turn) - y * Math.sin(turn), at[1] + x * Math.sin(turn) + y * Math.cos(turn)]));
@@ -119,12 +123,10 @@
         let end = i;
         while (end < length && mask[at(line, end)]) end++;
         const from = i > 0 ? i - 1 : end, to = end < length ? end : i - 1;
-        if (from < length && to >= 0) {
-          for (let k = i; k < end; k++) {
-            const t = to === from ? 0 : (k - from) / (to - from);
-            for (let c = 0; c < 4; c++) {
-              data[4 * at(line, k) + c] = data[4 * at(line, from) + c] * (1 - t) + data[4 * at(line, to) + c] * t;
-            }
+        for (let k = i; k < end && (i > 0 || end < length); k++) {
+          const t = to === from ? 0 : (k - from) / (to - from);
+          for (let c = 0; c < 4; c++) {
+            data[4 * at(line, k) + c] = data[4 * at(line, from) + c] * (1 - t) + data[4 * at(line, to) + c] * t;
           }
         }
         i = end;
@@ -134,12 +136,8 @@
   }
 
   /** A copy of `map` with the ship's lines in place of the stock ones, sampled as the map is. */
-  function lettered(map, plate, { ink, fill }, words, { mask, box }) {
-    const { width: size } = map.getSize();
-    const mipmaps = !map.noMipmap;
-    return AUR.dressed(new BABYLON.DynamicTexture(map.name + ' plated', { width: size, height: size }, map.getScene(), mipmaps, map.samplingMode), (copy) => {
-      Object.assign(copy, sampling(map));
-      const ctx = copy.getContext();
+  function lettered(map, plate, { ink, fill }, words, { size, mask, box }) {
+    return AUR.shipModels.mapCopy(map, map.name + ' plated', (ctx) => {
       ctx.drawImage(map.getContext().canvas, 0, 0);
       unletter(ctx, box, mask, fill);
       inFrame(ctx, size, plate.frame, () => {
@@ -150,7 +148,6 @@
           ctx.fillText(text, 0, line.y);
         });
       });
-      copy.update();
     });
   }
 
@@ -183,7 +180,7 @@
           const size = map.getSize().width;
           const stock = AUR.memo(stocks, size, () => {
             const box = stockBox(plate, size);
-            return { box, mask: stockMask(map.getScene().getEngine(), plate, size, box) };
+            return { size, box, mask: stockMask(map.getScene().getEngine(), plate, size, box) };
           });
           copy[slot] = lettered(map, plate, look, words, stock);
           made.push(copy[slot]);
@@ -206,5 +203,5 @@
     return made;
   }
 
-  AUR.shipPlate = { wording, stockBox, unletter, wear };
+  AUR.shipPlate = { wording, reads, stockBox, unletter, wear };
 })();

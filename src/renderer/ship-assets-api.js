@@ -154,10 +154,10 @@
     const hull = selectHull(settledManifest(), ship);
     if (!hull) return Promise.resolve(null);
     if (lookOf(hull, ship) === lookOf(entry.hull, entry.ship)) {
-      // The same look: the ship as it is now, and a hull apart re-lettered when its plate reads otherwise.
-      const reworded = entry.own && AUR.shipPlate.wording(ship).join('\n') !== AUR.shipPlate.wording(entry.ship).join('\n');
+      // The same look: the ship as it is now, and a hull apart lettered again when its plate reads otherwise.
       entry.ship = ship;
-      if (reworded) swapHull(scene, state, entry, entry.hull, entry.asset, ship);
+      const { own } = entry;
+      if (own && own.words !== null && own.words !== AUR.shipPlate.reads(ship)) swapHull(scene, state, entry, entry.hull, entry.asset, ship);
       return Promise.resolve(null);
     }
     const live = () => entry.request === request && !AUR.isNodeDisposed(entry.root);

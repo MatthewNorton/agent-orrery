@@ -13,28 +13,23 @@ const { loadShipModels, onSystem } = require('./support/ships-models');
 const FADED = 0.16;
 const petrelPlate = () => loadShipModels().shipModels.model('petrel').plate;
 
-// A 2D canvas that keeps what is lettered on it, for the canvases the plate makes.
-function recordingCanvas() {
-  return class {
+// The stand-in canvas the models are built on (scripts/lib/ship-fingerprint.js), keeping what is lettered on it.
+function recording(Blank) {
+  return class extends Blank {
     constructor(width, height) {
-      Object.assign(this, { width, height, lettered: [] });
-      const canvas = this;
-      const state = { font: '', fillStyle: '' };
-      const known = {
-        canvas,
-        fillText: (text, x, y) => canvas.lettered.push({ text, y, font: state.font, ink: state.fillStyle }),
-        measureText: (text) => ({ width: String(text).length * Number((/(\d+(?:\.\d+)?)px/.exec(state.font) || [0, 10])[1]) * 0.6 }),
-        getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
-        createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
-        createLinearGradient: () => ({ addColorStop() {} }),
-        createRadialGradient: () => ({ addColorStop() {} }),
+      super(width, height);
+      this.lettered = [];
+      const blank = super.getContext(), state = { font: '10px', fillStyle: '' };
+      const own = {
+        canvas: this,
+        fillText: (text) => this.lettered.push({ text, ink: state.fillStyle }),
+        measureText: (text) => ({ width: String(text).length * Number(/(\d+(?:\.\d+)?)px/.exec(state.font)[1]) * 0.6 }),
       };
-      this.context = new Proxy(known, {
-        get: (target, key) => (key in target ? target[key] : key in state ? state[key] : () => {}),
+      this.context = new Proxy(blank, {
+        get: (target, key) => (key in own ? own[key] : key in state ? state[key] : target[key]),
         set: (target, key, value) => { state[key] = value; return true; },
       });
     }
-    getContext() { return this.context; }
   };
 }
 
@@ -68,13 +63,14 @@ test('a plate reads the ship\'s name over its model, or its provider when no mod
 });
 
 test('the stock box holds the stock lettering on a turned, mirrored plate, inside the map', () => {
-  const plate = petrelPlate();
-  const box = loadShipModels().shipPlate.stockBox(plate, 1024);
+  const AUR = loadShipModels();
+  const plate = AUR.shipModels.model('petrel').plate;
+  const box = AUR.shipPlate.stockBox(plate, 1024);
   // Turned a quarter, the lines run down the map and stand across it, the model's line on the left of the name's.
   assert.ok(box.x < plate.frame.at[0] - plate.lines[1].y && box.x + box.width > plate.frame.at[0] + 17, 'both lines, across');
   assert.ok(box.y <= plate.frame.at[1] - 58 && box.y + box.height >= plate.frame.at[1] + 58, 'the longest line, along');
   assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 1024 && box.y + box.height <= 1024);
-  const half = loadShipModels().shipPlate.stockBox(plate, 512);
+  const half = AUR.shipPlate.stockBox(plate, 512);
   assert.ok(Math.abs(half.x - box.x / 2) <= 1 && Math.abs(half.width - box.width / 2) <= 1, 'measured in the map\'s own pixels');
 });
 
@@ -89,11 +85,13 @@ test('the hull a ship has apart in focus mode is lettered for it; the fleet keep
     const stock = fleet.subMaterials.find((finish) => finish.name.startsWith(plate.finish));
     const before = new Set(scene.textures);
 
-    globalThis.OffscreenCanvas = recordingCanvas();
+    const platedFinish = () => hullOf(root).sourceMesh.material.subMaterials.find((each) => each.name.startsWith(plate.finish));
+    const gone = (made) => !scene.materials.includes(made) && !scene.multiMaterials.includes(made) && !scene.textures.includes(made);
+    globalThis.OffscreenCanvas = recording(globalThis.OffscreenCanvas); // withCanvas puts its own back
     AUR.ships.fade(scene, FADED, { shipId: 'a', visibility: 1 });
     const worn = hullOf(root).sourceMesh.material;
     assert.notEqual(worn, fleet, 'a material of its own');
-    const finish = worn.subMaterials.find((each) => each.name.startsWith(plate.finish));
+    const finish = platedFinish();
     assert.notEqual(finish, stock);
     assert.ok(worn.subMaterials.every((each) => each === finish || fleet.subMaterials.includes(each)), 'every other finish the fleet\'s');
     for (const [slot, { ink }] of Object.entries(plate.maps)) {
@@ -102,13 +100,11 @@ test('the hull a ship has apart in focus mode is lettered for it; the fleet keep
       assert.deepEqual(lettered.map(({ text, ink: used }) => [text, used]), [['CLAUDE-7', ink], ['F A B L E', ink]], slot + ' lettered in its ink');
     }
     for (const slot of ['bumpTexture', 'emissiveTexture']) assert.equal(finish[slot], stock[slot], slot + ' shared');
-    assert.ok(stock.albedoTexture.getContext().canvas.lettered === undefined, 'the stock maps are not painted on');
+    assert.equal(stock.albedoTexture.getContext().canvas.lettered, undefined, 'the stock maps are not painted on');
 
     // Its model changes while it is apart: the plate is lettered again, and the old one goes.
     const first = [worn, finish, finish.albedoTexture, finish.metallicTexture];
-    const gone = (made) => !scene.materials.includes(made) && !scene.multiMaterials.includes(made) && !scene.textures.includes(made);
     await AUR.ships.refresh(scene, ship('a', 0, { name: 'Claude-7', model: 'opus' }));
-    const platedFinish = () => hullOf(root).sourceMesh.material.subMaterials.find((each) => each.name.startsWith(plate.finish));
     const again = platedFinish();
     assert.deepEqual(again.albedoTexture.getContext().canvas.lettered.map(({ text }) => text), ['CLAUDE-7', 'O P U S']);
     assert.ok(first.every(gone), 'the old plate went');
@@ -118,8 +114,7 @@ test('the hull a ship has apart in focus mode is lettered for it; the fleet keep
     const plated = [hullOf(root).sourceMesh.material, again, again.albedoTexture, again.metallicTexture];
     AUR.ships.fade(scene, 1);
     assert.equal(hullOf(root).sourceMesh.material, fleet, 'back on the fleet\'s template');
-    assert.ok(plated.every((made) => !scene.materials.includes(made) && !scene.multiMaterials.includes(made) && !scene.textures.includes(made)),
-      'the plate went with its hull');
+    assert.ok(plated.every(gone), 'the plate went with its hull');
     assert.ok(sameItems(scene.textures.filter((texture) => before.has(texture)), [...before]), 'nothing of the fleet\'s went with it');
   }));
 
