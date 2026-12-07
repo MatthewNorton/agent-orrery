@@ -154,6 +154,7 @@
 .agent-focus-actions kbd { margin-left: 4px; color: #746f64; font: inherit; font-size: 0.9em; }
 .agent-focus-actions p {
   position: absolute; left: 0; right: 0; bottom: -18px; min-height: 12px; margin: 0; color: #8f8879;
+  pointer-events: none; /* a long note that wraps up over a button never takes its click */
   font-size: clamp(7px, 0.46vw, 10px); text-align: center; letter-spacing: 0.04em;
 }
 .agent-focus-actions p[data-state='failure'] { color: #fca5a5; }

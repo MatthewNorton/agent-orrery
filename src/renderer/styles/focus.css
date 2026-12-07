@@ -62,16 +62,17 @@
 }
 .agent-focus[data-camera='exterior'] .agent-focus-telemetry div { grid-template-columns: 84px minmax(0, 1fr); padding: 8px 0; }
 .agent-focus[data-camera='exterior'] .agent-focus-telemetry dt { color: #8f897c; font-weight: 720; letter-spacing: 0.09em; }
+/* Its top keeps the buttons and a two-line status below them inside a short (or zoomed) window. */
 .agent-focus[data-camera='exterior'] .agent-focus-actions {
+  top: min(79%, calc(100% - 150px));
   width: clamp(170px, 10vw, 210px); height: auto; grid-template-rows: repeat(3, minmax(30px, auto));
 }
 .agent-focus[data-camera='exterior'] .agent-focus-actions button {
   padding-inline: 12px; font-size: var(--focus-text-label); font-weight: 720; letter-spacing: 0.09em;
 }
-/* The status line hangs below the buttons, wide enough that the longest note takes two lines, and never takes a click. */
+/* The status line hangs below the buttons, wide enough that the longest note takes two lines. */
 .agent-focus[data-camera='exterior'] .agent-focus-actions p {
-  top: calc(100% + 6px); bottom: auto; left: -60px; right: -60px;
-  font-size: var(--focus-text-label); pointer-events: none;
+  top: calc(100% + 6px); bottom: auto; left: 0; right: -120px; font-size: var(--focus-text-label); text-align: left;
 }
 .agent-focus-ident, .agent-focus-target, .agent-focus-telemetry,
 .agent-focus-actions { position: absolute; z-index: 2; }
