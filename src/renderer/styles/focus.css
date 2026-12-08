@@ -52,8 +52,8 @@
    enough for the bars to shrink. With no room to line up with, the stage is the window, and the
    ident and the two panels share one anchor: the panels' tops sit at 79% while a two-line status
    fits below them, then rise from the bottom; each stays at least 12px from the middle; the ident
-   sits above them. They stay apart and inside the smallest window up to 172.8% zoom (Ctrl+= four
-   times); past that the status line's overhang and the telemetry's left edge reach the window's sides. */
+   sits above them. Measured apart and inside the window at every Ctrl+= zoom step from 100% to
+   172.8% on the smallest window and on 1366x768. */
 .agent-focus[data-camera='exterior'] {
   --focus-text-label: 11px;
   --focus-text-value: 12px;
