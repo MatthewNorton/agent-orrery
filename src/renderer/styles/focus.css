@@ -49,23 +49,37 @@
 .agent-focus[data-camera='exterior'] .agent-focus-hologram { display: none; }
 /* The rooms size their text to the screens painted into them; outside, over open space, it reads at
    the focus bars' size (focus-rooms.css) on panels of its own, and keeps it on a window narrow
-   enough for the bars to shrink. */
+   enough for the bars to shrink. With no room to line up with, the stage is the window, and the
+   ident and the two panels share one anchor: the panels' tops sit at 79% while a two-line status
+   fits below them, then rise from the bottom; each stays at least 12px from the middle; the ident
+   sits above them. They stay apart on a small or zoomed window (Ctrl+=). */
 .agent-focus[data-camera='exterior'] {
   --focus-text-label: 11px;
   --focus-text-value: 12px;
+  --focus-panel-height: 102px;
+  --focus-panel-bottom: max(44px, calc(21% - var(--focus-panel-height)));
+  --focus-telemetry-width: clamp(260px, 17vw, 340px);
+  --focus-actions-width: clamp(170px, 10vw, 210px);
+}
+.agent-focus[data-camera='exterior'] .agent-focus-stage {
+  top: 0; left: 0; width: 100%; height: 100%; aspect-ratio: auto; transform: none;
+}
+.agent-focus[data-camera='exterior'] .agent-focus-ident {
+  top: auto; bottom: calc(var(--focus-panel-bottom) + var(--focus-panel-height) + 10px);
+  left: 12px; width: calc(100% - 24px); height: auto; padding: 0;
 }
 .agent-focus[data-camera='exterior'] .agent-focus-ident h2 { font-size: clamp(16px, 1.08vw, 20px); }
 .agent-focus[data-camera='exterior'] .agent-focus-target strong { font-size: var(--focus-text-label); }
 .agent-focus[data-camera='exterior'] .agent-focus-telemetry {
-  width: clamp(260px, 17vw, 340px); height: auto; padding: 2px 12px;
+  top: auto; bottom: var(--focus-panel-bottom); left: min(25.9%, calc(50% - 12px - var(--focus-telemetry-width)));
+  width: var(--focus-telemetry-width); height: var(--focus-panel-height); padding: 2px 12px;
   border: 1px solid rgba(245, 158, 11, 0.16); border-radius: 2px; background: rgba(10, 10, 9, 0.76);
 }
 .agent-focus[data-camera='exterior'] .agent-focus-telemetry div { grid-template-columns: 84px minmax(0, 1fr); padding: 8px 0; }
 .agent-focus[data-camera='exterior'] .agent-focus-telemetry dt { color: #8f897c; font-weight: 720; letter-spacing: 0.09em; }
-/* Its top keeps the buttons and a two-line status below them inside a short (or zoomed) window. */
 .agent-focus[data-camera='exterior'] .agent-focus-actions {
-  top: min(79%, calc(100% - 150px));
-  width: clamp(170px, 10vw, 210px); height: auto; grid-template-rows: repeat(3, minmax(30px, auto));
+  top: auto; bottom: var(--focus-panel-bottom); right: min(25.6%, calc(50% - 12px - var(--focus-actions-width)));
+  width: var(--focus-actions-width); height: var(--focus-panel-height); padding: 4px 5px;
 }
 .agent-focus[data-camera='exterior'] .agent-focus-actions button {
   padding-inline: 12px; font-size: var(--focus-text-label); font-weight: 720; letter-spacing: 0.09em;

@@ -78,3 +78,8 @@ test('the chase camera orbits with a left drag and zooms with the wheel, through
   assert.match(system, /if \(view\.shipFocus\) \{\s*leaveHover\(\);[^\n]*\s*view\.orbitShipFocus\(pi\);/, 'no planet opens or lights up while a ship is followed');
   assert.match(css, /\.agent-focus-vantages\s*\{[^}]*pointer-events:\s*auto;/, 'the button groups take the pointer back');
 });
+
+test('the action status line lets clicks through to the buttons under it', () => {
+  assert.match(styles(), /^\.agent-focus-actions p\s*\{[^}]*pointer-events:\s*none;/m,
+    'a long note that wraps over Exit View never takes its click, in any environment');
+});
