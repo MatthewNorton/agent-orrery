@@ -79,6 +79,18 @@ test('the chase camera orbits with a left drag and zooms with the wheel, through
   assert.match(css, /\.agent-focus-vantages\s*\{[^}]*pointer-events:\s*auto;/, 'the button groups take the pointer back');
 });
 
+test('the chase camera keeps its ident and panels on one window anchor', () => {
+  const css = styles();
+  const exterior = (part) => new RegExp(`\\.agent-focus\\[data-camera='exterior'\\] ${part}\\s*\\{([^}]*)\\}`).exec(css)?.[1] || '';
+
+  assert.match(exterior('\\.agent-focus-stage'), /transform:\s*none;/, 'outside, the stage is the window, not the cropped room');
+  for (const panel of ['\\.agent-focus-telemetry', '\\.agent-focus-actions']) {
+    assert.match(exterior(panel), /bottom:\s*var\(--focus-panel-bottom\);/, 'the panels share one bottom');
+    assert.match(exterior(panel), /height:\s*var\(--focus-panel-height\);/, 'and one height, so they line up');
+  }
+  assert.match(exterior('\\.agent-focus-ident'), /bottom:\s*calc\(var\(--focus-panel-bottom\) \+ var\(--focus-panel-height\)/, 'the ident sits above them');
+});
+
 test('the action status line lets clicks through to the buttons under it', () => {
   assert.match(styles(), /^\.agent-focus-actions p\s*\{[^}]*pointer-events:\s*none;/m,
     'a long note that wraps over Exit View never takes its click, in any environment');
