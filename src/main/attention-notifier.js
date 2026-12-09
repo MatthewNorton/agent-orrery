@@ -9,10 +9,11 @@
 
 const { NEEDS_YOU_LABELS, needsYou } = require('./shared/needs-you');
 const { errorText, plainLine } = require('./shared/values');
+const { showWindow } = require('./window');
 
 /**
  * @import { AUEvent, Ship } from '../types/contract'
- * @typedef {Pick<import('electron').BrowserWindow, 'isDestroyed' | 'isMinimized' | 'restore' | 'show' | 'focus'>} NotifiedWindow
+ * @import { ShownWindow as NotifiedWindow } from './window'
  * @typedef {{ id: string, name: string }} Shown
  */
 
@@ -74,11 +75,7 @@ function createAttentionNotifier({ Notification, isLive, getWindow, projectName,
     notification.on('click', () => {
       release();
       try {
-        const win = getWindow();
-        if (!win || win.isDestroyed()) return;
-        if (win.isMinimized()) win.restore();
-        win.show();
-        win.focus();
+        if (!showWindow(getWindow())) return;
         // History gets no answer: live batches do not reach the page there.
         if (answered || !isLive()) return;
         answered = true;

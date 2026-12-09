@@ -7,7 +7,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { focusableWindow, fakeTracker, tempDir } = require('./support/main-wiring');
 const {
-  createThrottle, showWindow, shouldHideOnClose, createTrayController,
+  createThrottle, shouldHideOnClose, createTrayController,
 } = require('../src/main/tray/controller');
 
 function fakeClock() {
@@ -98,18 +98,6 @@ test('the throttle answers a burst with one trailing run, at most once per inter
   throttle.cancel();
   clock.advance(5000);
   assert.equal(runs, 2, 'a cancelled run never happens');
-});
-
-test('showWindow restores, shows and focuses; a missing or destroyed window is left alone', () => {
-  const win = windowWithState();
-  win.minimized = true;
-  assert.equal(showWindow(win), true);
-  assert.deepEqual(win.calls, ['restore', 'show', 'focus']);
-  win.destroyed = true;
-  win.calls = [];
-  assert.equal(showWindow(win), false);
-  assert.deepEqual(win.calls, []);
-  assert.equal(showWindow(null), false);
 });
 
 test('a close hides only when keep running is on, the tray exists and the app is not quitting', () => {

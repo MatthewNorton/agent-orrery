@@ -9,6 +9,7 @@ const { SETTINGS_FILE, readTraySettings, writeTraySettings } = require('./settin
 const { countAgents, tooltipText, trayMenuTemplate } = require('./status');
 const { createTrayImage } = require('./icon');
 const { errorText } = require('../shared/values');
+const { showWindow } = require('../window');
 
 /** @import { TraySettings } from './settings' */
 
@@ -38,18 +39,6 @@ function createThrottle(run, intervalMs, { now = Date.now, setTimer = setTimeout
       pending = null;
     },
   };
-}
-
-/**
- * Brings the window back: restored, shown and focused. False when there is no window to show.
- * @param {Electron.BrowserWindow | null | undefined} win
- */
-function showWindow(win) {
-  if (!win || win.isDestroyed()) return false;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-  return true;
 }
 
 /**
@@ -145,4 +134,4 @@ function createTrayController(ctx, options = {}) {
   };
 }
 
-module.exports = { createThrottle, showWindow, shouldHideOnClose, createTrayController };
+module.exports = { createThrottle, shouldHideOnClose, createTrayController };

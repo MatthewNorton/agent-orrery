@@ -67,4 +67,21 @@ function createWindow(ctx, electron = require('electron')) {
   return win;
 }
 
-module.exports = { createWindow, RENDERER_ENTRY_URL };
+/**
+ * @typedef {Pick<import('electron').BrowserWindow, 'isDestroyed' | 'isMinimized' | 'restore' | 'show' | 'focus'>} ShownWindow
+ */
+
+/**
+ * Brings the window back: restored, shown and focused. False when there is no window to show.
+ * The tray, a second launch and a notification's click all bring it back through here.
+ * @param {ShownWindow | null | undefined} win
+ */
+function showWindow(win) {
+  if (!win || win.isDestroyed()) return false;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  return true;
+}
+
+module.exports = { createWindow, showWindow, RENDERER_ENTRY_URL };
