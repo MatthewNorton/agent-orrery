@@ -46,6 +46,9 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     projectVcsStatusController: null,
     taskRunSweepTimer: null,
     attentionNotifier: null,
+    // The tray controller (tray/controller.js), outside test modes; quitting is set on the way out.
+    tray: null,
+    quitting: false,
     streamEpoch: 1,
     harness: {
       rendererTestErrors: [],
@@ -228,6 +231,8 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
 
   function cleanup() {
     assertWired('cleanup');
+    if (ctx.tray) ctx.tray.dispose();
+    ctx.tray = null;
     ctx.replay.reset();
     ctx.ipc.projectPaths.reset();
     if (ctx.taskRunSweepTimer) clearInterval(ctx.taskRunSweepTimer);

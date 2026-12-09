@@ -27,6 +27,7 @@ const { createRootTasksIpc } = require('./ipc/root-tasks');
 const { createProjectPathsIpc } = require('./ipc/project-paths');
 const { createBackupIpc } = require('./ipc/backup');
 const { registerIpc } = require('./ipc/register');
+const { createTrayController } = require('./tray/controller');
 
 const flags = readFlags(process.argv);
 const ctx = createAppContext({ flags, fixtures });
@@ -54,6 +55,11 @@ app.whenReady().then(() => {
   installAppMenu();
   ctx.win = createWindow(ctx);
   ctx.start();
+  // Test modes stay without a tray so the gates see the same app every run.
+  if (!flags.testMode) ctx.tray = createTrayController(ctx);
 });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', ctx.cleanup);
+app.on('before-quit', () => {
+  ctx.quitting = true;
+  ctx.cleanup();
+});

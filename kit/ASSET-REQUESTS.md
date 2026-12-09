@@ -23,6 +23,15 @@ Format per entry:
   `New-AgentOrreryIcon`; until supplied, that function generates the
   deterministic orbit-glyph fallback outside the repository.
 
+## tray-icon
+- Purpose: The notification-area (Windows), menu-bar (macOS) and indicator
+  (Linux) icon of the tray.
+- Suggested spec: Transparent PNGs at 16, 24 and 32 px of the orbit glyph,
+  drawn to read at 16 px; plus a black-and-alpha macOS template image at
+  16 and 32 px (a file name ending in `Template`).
+- Plugs in at: `src/main/tray/icon.js` (`createTrayImage`); until supplied,
+  `glyphPixels` rasterizes the shortcut's orbit glyph in code.
+
 ## fleet-nozzle-markers
 - Purpose: Where each fleet hull's exhaust leaves it, for the system view's
   engine plumes.
