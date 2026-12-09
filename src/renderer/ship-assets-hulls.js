@@ -40,8 +40,9 @@
     return meshes;
   }
 
-  /** @param {Pick<HullTemplate, 'roots'>} template */
+  /** @param {Pick<HullTemplate, 'roots' | 'plated'>} template */
   function disposeTemplate(template) {
+    for (const made of template.plated) made.dispose(); // the plate made for its ship
     for (const root of template.roots) root.dispose(false, false); // its materials are the scene's
   }
 
@@ -113,7 +114,7 @@
         mesh.alphaIndex = Number.POSITIVE_INFINITY;
         writeInstancesOnce(mesh);
       }
-      return { roots, meshes };
+      return { roots, meshes, plated: [], words: null };
     } catch (error) {
       // The parts not reached yet would draw, in the file's materials.
       for (const root of roots) AUR.disposeLogged(root, 'Unmade template ' + name);
@@ -121,11 +122,25 @@
     }
   }
 
+  // A hull of its own reads the ship's name on its model's plate, or the stock plate when it cannot
+  // be lettered; `words` is what it was lettered for, so a ship that reads otherwise is lettered again.
+  /** @param {HullTemplate} template */
+  function plate(template, asset, ship) {
+    if (!asset.model || !asset.model.plate) return template;
+    template.words = AUR.shipPlate.reads(ship);
+    try {
+      template.plated = AUR.shipPlate.wear(template.meshes, asset.model, ship);
+    } catch (error) {
+      logFailure('The name plate of ' + String(ship && ship.name) + ' could not be lettered', error, 'its hull keeps the stock plate.');
+    }
+    return template;
+  }
+
   // The template a ship's hull is built on: its look's, one per hull file and palette at the
   // fleet's visibility, or one of its own while focus mode shows it apart (`own`).
   function templateFor(scene, state, asset, ship, own) {
     const key = asset.file + '|' + paletteKey(ship);
-    if (own !== null) return makeTemplate(scene, state, asset, ship, 'ship_template_' + key + '|' + ship.id, own);
+    if (own !== null) return plate(makeTemplate(scene, state, asset, ship, 'ship_template_' + key + '|' + ship.id, own), asset, ship);
     return AUR.memo(state.templates, key,
       () => makeTemplate(scene, state, asset, ship, 'ship_template_' + key, state.visibility));
   }

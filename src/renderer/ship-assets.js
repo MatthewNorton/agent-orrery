@@ -18,8 +18,10 @@
  *   triangles: number }} HullRecord
  * @typedef {{ file: string, lod: 'far' | 'near' | null, model?: ShipModel }} HullFile
  * @typedef {HullFile & { record: HullRecord }} HullAsset
- * @typedef {{ roots: BABYLON.TransformNode[], meshes: BABYLON.AbstractMesh[] }} HullTemplate a hidden
- *   copy of a hull that ships draw as instances of, and its meshes
+ * @typedef {{ roots: BABYLON.TransformNode[], meshes: BABYLON.AbstractMesh[], plated: { dispose(): void }[],
+ *   words: string | null }} HullTemplate a hidden copy of a hull that ships draw as instances of, its
+ *   meshes, and on a ship's own the name plate made for it (ships/plate.js), which goes with it, and
+ *   what that plate was lettered to read (null when its model has no plate)
  * @typedef {{ root: BABYLON.Mesh, correction: BABYLON.TransformNode, own: HullTemplate | null,
  *   hull: HullEntry, asset: HullAsset, ship: any, request: number, counted: boolean,
  *   fallback: BABYLON.AbstractMesh | null }} ShipEntry `hull`, `asset` and `ship` are what its hull

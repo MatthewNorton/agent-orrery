@@ -136,8 +136,10 @@
    * new hull lands as focus mode's fade shows the ship (fade). Every call is a
    * new request that ends the ones before it, so only the latest builds: a call
    * for the look already loading takes over from the one before, and the hull
-   * is built once; a call for the look the ship has builds nothing. Resolves to
-   * the root once the new hull is in place, else null (no model, the same look,
+   * is built once; a call for the look the ship has builds nothing, unless the ship
+   * has a hull apart whose name plate now reads otherwise: that hull is built again,
+   * lettered anew. Resolves to the root once the new hull is in place, else null
+   * (no model, the same look (whose ship is kept),
    * ended, no file of the hull within the triangle budget, or a throw; the last
    * two are logged). The new hull's provider evidence or a
    * label that cannot be written on the root or the dart is logged, and the
@@ -151,7 +153,14 @@
     if (!entry || isSceneDisposed(scene, state)) return Promise.resolve(null);
     const request = ++entry.request;
     const hull = selectHull(settledManifest(), ship);
-    if (!hull || lookOf(hull, ship) === lookOf(entry.hull, entry.ship)) return Promise.resolve(null);
+    if (!hull) return Promise.resolve(null);
+    if (lookOf(hull, ship) === lookOf(entry.hull, entry.ship)) {
+      // The same look: the ship as it is now, and a hull apart lettered again when its plate reads otherwise.
+      entry.ship = ship;
+      const { own } = entry;
+      if (own && own.words !== null && own.words !== AUR.shipPlate.reads(ship)) swapHull(scene, state, entry, entry.hull, entry.asset, ship);
+      return Promise.resolve(null);
+    }
     const live = () => entry.request === request && !AUR.isNodeDisposed(entry.root);
     return resolveAsset(scene, state, hull, () => entry.asset.record.triangles, live,
       (asset) => (swapHull(scene, state, entry, hull, asset, ship) ? entry.root : null))

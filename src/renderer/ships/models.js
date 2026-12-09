@@ -27,6 +27,8 @@
  *   lamps, painted in the color named) shows that color instead; `halos` when the map paints other
  *   colors around them as well, which it then shows in the ship color too
  * @property {() => Array<{ position: number[], radius: number }>} nozzles in the model's own units
+ * @property {import('./plate.js').ShipPlate} [plate] the stock plate its maps carry, which a ship's
+ *   hull apart in focus mode letters with the ship's own name (ships/plate.js)
  */
 
 (function () {
@@ -259,16 +261,25 @@
     }
   }
 
+  /**
+   * A new map the size of `map`, sampled as it is, with what `paint(ctx)` paints on it.
+   * @param {BABYLON.DynamicTexture} map @param {string} name @param {(ctx: any) => void} paint
+   */
+  function mapCopy(map, name, paint) {
+    const { width, height } = map.getSize();
+    return AUR.dressed(new BABYLON.DynamicTexture(name, { width, height }, map.getScene(), !map.noMipmap, map.samplingMode), (copy) => {
+      Object.assign(copy, sampling(map));
+      paint(copy.getContext());
+      copy.update();
+    });
+  }
+
   /** A painted map read in grey, sampled as the map is. @param {BABYLON.DynamicTexture} map @param {string} name */
   function greyMap(map, name) {
     const { width, height } = map.getSize();
     const image = map.getContext().getImageData(0, 0, width, height);
     greyPixels(image.data);
-    return AUR.dressed(new BABYLON.DynamicTexture(name, { width, height }, map.getScene(), true, map.samplingMode), (grey) => {
-      Object.assign(grey, sampling(map));
-      grey.getContext().putImageData(image, 0, 0);
-      grey.update();
-    });
+    return mapCopy(map, name, (ctx) => ctx.putImageData(image, 0, 0));
   }
 
   /**
@@ -375,5 +386,5 @@
     }));
   }
 
-  AUR.shipModels = { LAYER, TRIM_LIGHT, TRIM_PANEL, register, model: modelOf, inPlaceOf, container, material, trimLight, lights, nozzles };
+  AUR.shipModels = { LAYER, TRIM_LIGHT, TRIM_PANEL, register, model: modelOf, inPlaceOf, container, material, copyMaterial, mapCopy, trimLight, lights, nozzles };
 })();
