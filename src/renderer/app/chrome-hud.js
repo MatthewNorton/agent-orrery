@@ -49,6 +49,7 @@
     row.style.setProperty('--tint', meta ? meta.color : '');
     const follow = AUR.button('needs-follow', null, () => A.enterAgentFocus(ship.id));
     follow.setAttribute('aria-label', 'Open ' + ship.name + ' in agent focus');
+    follow.setAttribute('data-needs-control', 'follow');
     const name = AUR.el('span', 'needs-name', ship.name + ' · ');
     name.appendChild(AUR.el('em', null, meta ? meta.label : ''));
     follow.append(
@@ -61,6 +62,7 @@
     const terminal = AUR.button('btn btn--line needs-terminal', null, () => A.openShipTerminal(ship, 'row'));
     A.applyTerminalPresentation(terminal, A.terminalPresentation(ship.project, ship.id));
     terminal.setAttribute('aria-label', label);
+    terminal.setAttribute('data-needs-control', 'terminal');
     // Shift N opens the first row's terminal, so that row's title names the key.
     if (first) A.titleWithKeyOnce(terminal, label, 'needs-you-terminal');
     else terminal.title = label;
@@ -92,9 +94,43 @@
     if (count) count.textContent = pad(waiting.length);
     if (alarmCount) alarmCount.textContent = String(waiting.length);
     alarm.setAttribute('aria-label', waiting.length + ' agents need you; open the first');
+    const place = focusedPlace(list);
     AUR.clear(list);
     waiting.forEach((s, i) => list.appendChild(needsRow(s, i === 0)));
+    restoreFocus(list, place);
   };
+
+  /** @param {Element} row @param {string} kind */
+  const controlOf = (row, kind) => /** @type {HTMLElement | null} */ (row.querySelector('[data-needs-control="' + kind + '"]'));
+
+  /**
+   * The row and the control in it that has focus, for a redraw to give back; null when focus is
+   * elsewhere (app/ideas-list.js keeps the IDEAS rows' place the same way).
+   * @param {HTMLElement} list
+   */
+  function focusedPlace(list) {
+    for (const row of /** @type {HTMLElement[]} */ ([...list.children])) {
+      for (const kind of ['follow', 'terminal']) {
+        if (controlOf(row, kind) === document.activeElement) return { shipId: row.dataset.shipId, kind };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Focus back on the same control of the same row, or on its follow button when that control
+   * cannot take it (a terminal button is disabled while its request is out). A row gone takes none.
+   * @param {HTMLElement} list @param {{ shipId: string | undefined, kind: string } | null} place
+   */
+  function restoreFocus(list, place) {
+    if (!place) return;
+    const row = /** @type {HTMLElement[]} */ ([...list.children]).find((r) => r.dataset.shipId === place.shipId);
+    if (!row) return;
+    const control = controlOf(row, place.kind);
+    if (control) control.focus({ preventScroll: true });
+    const follow = controlOf(row, 'follow');
+    if (document.activeElement !== control && follow) follow.focus({ preventScroll: true });
+  }
 
   A.wireNeedsYou = function wireNeedsYou() {
     const alarm = document.getElementById('needs-you');

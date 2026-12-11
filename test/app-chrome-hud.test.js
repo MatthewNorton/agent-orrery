@@ -117,6 +117,63 @@ test('needs you: a request from the project card clears the row\'s earlier failu
   assert.deepEqual([page.asked.map((a) => a.id), page.rows()[0].note], [['Claude-3', 'p'], '']);
 });
 
+// ---------- the rows are drawn again, and keyboard focus keeps its place in them ----------
+
+/** Where focus is: on which control of which row of the list as drawn now, or elsewhere. */
+function focused(page) {
+  const active = page.document.activeElement;
+  for (const { id } of page.rows()) {
+    if (page.terminalOf(id) === active) return 'terminal ' + id;
+    if (page.followOf(id) === active) return 'follow ' + id;
+  }
+  return 'elsewhere';
+}
+
+test('needs you: focus on a row\'s Open Terminal stays on that row\'s new button through a redraw', () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  page.draw();
+  page.terminalOf('Codex-1').focus();
+  page.draw();
+  assert.equal(focused(page), 'terminal Codex-1');
+});
+
+test('needs you: pressing a row\'s Open Terminal leaves focus on that row, on its follow button while the button is disabled', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  page.draw();
+  const terminal = page.terminalOf('Codex-1');
+  terminal.focus();
+  terminal.fire('click'); // as Enter on it does
+  assert.deepEqual([page.terminalOf('Codex-1').disabled, focused(page)], [true, 'follow Codex-1']);
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  assert.equal(focused(page), 'follow Codex-1', 'still in the row once the request settles');
+});
+
+test('needs you: focus on a row\'s follow button stays through a ship event\'s redraw', () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  page.draw();
+  page.followOf('Codex-1').focus();
+  page.state.store.ships.set('Codex-1', { ...agent('Codex-1', 'q'), status: 'Gathering Resources' });
+  page.app.renderChromeNow(page.app.const.CHROME.AGENTS);
+  assert.equal(focused(page), 'follow Codex-1');
+});
+
+test('needs you: a redraw takes no focus from outside the list, and gives none when the focused row left', () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  page.draw();
+  const outside = page.document.createElement('input');
+  outside.focus();
+  page.draw();
+  assert.equal(page.document.activeElement === outside, true);
+
+  const left = page.terminalOf('Claude-3');
+  left.focus();
+  page.state.store.ships.set('Claude-3', agent('Claude-3', 'p', null));
+  page.draw();
+  assert.deepEqual([focused(page), page.document.activeElement === left], ['elsewhere', true], 'no control of the list took it');
+  assert.deepEqual(page.rows().map((r) => r.id), ['Codex-1']);
+});
+
 test('needs you: an agent that left between the draw and the click is not asked for; a toast says so', async () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
   page.draw();

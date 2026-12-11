@@ -55,6 +55,8 @@ function fakeElement(tag) {
     },
     scrolledIntoView: 0,
     scrollIntoView() { element.scrolledIntoView++; },
+    // As in a browser, a disabled control does not take focus.
+    focus() { if (!element.disabled && element.ownerDocument) element.ownerDocument.activeElement = element; },
     addEventListener(type, listener) { listeners.set(type, [...(listeners.get(type) || []), listener]); },
     /** Runs the `type` listeners with `event`, which gains counting preventDefault and stopPropagation. */
     fire(type, event = {}) {
@@ -79,12 +81,14 @@ function fakeElement(tag) {
  * the page holds those elements and no others.
  */
 function fakeDocument(ids) {
-  const byId = new Map((ids || []).map((id) => [id, fakeElement('div')]));
-  return Object.assign(fakeElement('#document'), {
-    createElement: fakeElement,
+  const document = fakeElement('#document');
+  const createElement = (tag) => Object.assign(fakeElement(tag), { ownerDocument: document });
+  const byId = new Map((ids || []).map((id) => [id, createElement('div')]));
+  return Object.assign(document, {
+    createElement,
     activeElement: null,
     getElementById(id) {
-      if (!ids && !byId.has(id)) byId.set(id, fakeElement('div'));
+      if (!ids && !byId.has(id)) byId.set(id, createElement('div'));
       return byId.get(id) || null;
     },
   });
