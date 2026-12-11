@@ -101,8 +101,22 @@
     return where.onButton && press.key === ' ' ? null : hit.row;
   }
 
+  /**
+   * The text of `el` when it is a text field (an input that takes text, a textarea, a select,
+   * editable content), or null when it is not one: `route`'s `field`.
+   * @param {any} el
+   * @returns {string | null}
+   */
+  function fieldText(el) {
+    if (!el || !el.tagName) return null;
+    if (el.isContentEditable) return el.textContent || '';
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return el.value;
+    if (el.tagName === 'INPUT') return /^(range|checkbox|radio|button|submit|reset|color|file)$/.test(el.type) ? null : el.value;
+    return null;
+  }
+
   /** A combination's keys as shown on this platform. @param {string[]} names @param {boolean} mac */
   const display = (names, mac) => names.map((n) => (n === 'Mod' ? (mac ? '⌘' : 'Ctrl') : n));
 
-  return { groups, index, route, display, singleKey };
+  return { groups, index, route, fieldText, display, singleKey };
 });

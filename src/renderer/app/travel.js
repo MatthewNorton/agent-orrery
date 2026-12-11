@@ -239,8 +239,8 @@
 
   /**
    * Ends the travel at once: the view it was going to, or else the one it left, shows at its own
-   * framing with the pointer. The view left goes in the next task, or at once if `now`, for a route
-   * that builds its own view next, so that no more than two scenes are alive.
+   * framing with the pointer. The view left is retired in the next task, or at once if `now`, for a
+   * route that builds its own view next (kit/SPEC.md §2 says when its scene then goes).
    * @param {boolean} [now]
    */
   A.endTravel = function endTravel(now = false) {
@@ -282,11 +282,7 @@
   function escapeTaken(target) {
     if (S.projectSettings.open || S.projectSearch.els?.dialog?.open || S.projectDirectory.open) return true;
     if (document.getElementById('panels-menu')?.hidden === false) return true;
-    const el = /** @type {HTMLInputElement | null} */ (target);
-    if (!el || !el.tagName) return false;
-    if (el.isContentEditable) return Boolean(el.textContent);
-    if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return Boolean(el.value);
-    return el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|color|file)$/.test(el.type) && Boolean(el.value);
+    return Boolean(window.AUR_SHORTCUTS.fieldText(target));
   }
 
   A.wireTravel = function wireTravel() {

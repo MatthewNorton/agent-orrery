@@ -40,7 +40,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   const clock = { now: 0 };
   const timers = { setTimeout: (fn, ms) => (ms ? waits.push(fn) : setTimeout(fn, ms)), performance: { now: () => clock.now } };
   runRenderer('util.js', { window, document });
-  runRenderer('travel-math.js', { window });
+  for (const file of ['travel-math.js', 'shortcuts.js']) runRenderer(file, { window });
   Object.assign(window.AUR, {
     log: (...args) => logged.push(args.join(' ')), ships: { dispose() {} },
     storedJson: (key, fallback) => (key === KEY && stored !== undefined ? stored : fallback), storeJson: (...args) => saved.push(args),
