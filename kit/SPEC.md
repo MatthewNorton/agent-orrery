@@ -438,7 +438,9 @@ Design tokens (put in `:root`):
   failure is told under the row in the card's words until the agent leaves the panel, the next
   terminal request from a row, the card or the cockpit, or history playback starts (it stays gone
   back in live); an agent that left, or stopped waiting, before the click is told in a toast, as is
-  a failure that comes back once history playback has started, and one that left is never asked for.
+  a failure that comes back once history playback has started or while the rows are off screen
+  (the module folded or hidden, or the left rail folded; no note then waits for their return), and
+  one that left is never asked for.
   A row's failure is also written into the panel's one lasting live region (`#needs-you-status`,
   visually hidden), whose text changes only with the note, so redraws do not repeat it. The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
   history command starts and settles and as the playback mode changes. A redraw keeps keyboard

@@ -188,6 +188,25 @@ test('needs you: a row\'s failure that comes back after history started is a toa
   assert.deepEqual([page.rows()[0].note, page.state.needsYouNote.text, page.toasts], ['', '', ['Claude-3 · ' + NOT_FOUND]]);
 });
 
+// The Needs you rows off screen: the module folded or hidden from the panels menu, or the left rail folded.
+const HIDERS = [['needs-you-panel', 'is-collapsed'], ['needs-you-panel', 'is-dismissed'], ['rail-left', 'is-collapsed']];
+
+for (const [id, cls] of HIDERS) {
+  test(`needs you: a row's failure that comes back while ${id} is ${cls} is a toast, and no note waits for its return`, async () => {
+    const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
+    page.draw();
+    page.terminalOf('Claude-3').fire('click');
+    page.document.getElementById(id).classList.add(cls);
+    page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+    await turns();
+    const region = page.document.getElementById('needs-you-status');
+    assert.deepEqual([page.toasts, page.state.needsYouNote.text, region.textContent], [['Claude-3 · ' + NOT_FOUND], '', '']);
+    page.document.getElementById(id).classList.remove(cls);
+    page.draw();
+    assert.deepEqual([page.rows()[0].note, region.textContent], ['', ''], 'told once, in the toast');
+  });
+}
+
 test('needs you: an agent whose project folder is gone gets no Open Terminal, as on the card, and Shift N asks nothing', async () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
   page.state.store.projects.get('p').exists = false;
