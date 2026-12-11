@@ -58,6 +58,14 @@ test('fake page: a dialog is dialog:modal from showModal() to close(), whose clo
   assert.deepEqual([shown, document.querySelector('dialog:modal'), dialog.open, heard], [true, null, false, ['capture', 'target']]);
 });
 
+test('fake page: given ids, getElementById finds an element placed under the body past a text child', () => {
+  const document = fakeDocument([]);
+  const box = document.body.appendChild(document.createElement('div'));
+  box.appendChild('a key hint');
+  const placed = Object.assign(box.appendChild(document.createElement('p')), { id: 'placed' });
+  assert.deepEqual([document.getElementById('placed') === placed, document.getElementById('missing')], [true, null]);
+});
+
 test('fake page: a selector the fake does not know throws, even where there is nothing to search', () => {
   assert.throws(() => fakeElement('div').querySelector('.x'), /fake selectors are/);
 });

@@ -202,7 +202,8 @@ function fakeDocument(ids) {
     styleOf: () => ({ display: 'block', opacity: 1 }),
     getElementById(id) {
       if (!ids && !byId.has(id)) byId.set(id, createElement('div'));
-      const placed = (node) => node.id === id ? node : node.children.map(placed).find(Boolean);
+      // A child may be text (a string), which holds no element.
+      const placed = (node) => node && typeof node === 'object' && (node.id === id ? node : node.children.map(placed).find(Boolean));
       return byId.get(id) || (ids && placed(body)) || null;
     },
   });
