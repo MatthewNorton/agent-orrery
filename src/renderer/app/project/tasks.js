@@ -243,8 +243,8 @@
         els.list.appendChild(row);
       });
     }
-    A.sayInRegion(els.status, S.taskPanel.status);
-    els.status.classList.toggle('error', S.taskPanel.error);
+    const error = S.taskPanel.error;
+    A.sayInRegion(els.status, S.taskPanel.status, () => els.status.classList.toggle('error', error));
     els.input.disabled = S.taskPanel.saving;
     els.add.disabled = S.taskPanel.saving;
     els.list.scrollTop = scrollTop;

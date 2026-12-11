@@ -507,9 +507,9 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `app/route.js` | 131 | Routes: `showUniverse`, `openSystem`, `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
 | `app/boot.js` | 278 | Boot, event routing, view switching (`A.setView`) |
 | `app/ideas.js` | 154 | IDEAS panel |
-| `app/ideas-list.js` | 264 | IDEAS list rendering |
+| `app/ideas-list.js` | 265 | IDEAS list rendering |
 | `app/chrome.js` | 260 | Command rail, project-name helpers, agent list, feed, summary, back button |
-| `app/agent-focus.js` | 318 | Cockpit overlay, hologram mini-map |
+| `app/agent-focus.js` | 317 | Cockpit overlay, hologram mini-map |
 | `app/project/settings.js` | 348 | Moved-project dialog |
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
 | `app/project/tasks.js` | 271 | TASKS panel |

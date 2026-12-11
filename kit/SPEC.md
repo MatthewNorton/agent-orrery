@@ -453,7 +453,8 @@ Design tokens (put in `:root`):
   `#needs-you-status`, the cockpit's status line, the project card's lasting
   `#project-card-status`, the IDEAS panel's `#ideas-status`, the Tasks panel's `#tasks-status` and
   the toast, what comes while a modal dialog (Settings, Go to) is open is said when it closes. A
-  region's text is written only when it changes; a toast told behind a dialog shows as it closes,
+  region's text is written only when it changes, and a visible status line's look (its state, its
+  error color) changes with its text, never apart. A toast told behind a dialog shows as it closes,
   its time starting then, and only the latest one waits; a dismissed one does not.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.

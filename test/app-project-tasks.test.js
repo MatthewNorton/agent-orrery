@@ -109,13 +109,17 @@ test('tasks: an edit the panel has moved on from leaves the flag to the next ses
 });
 
 test('tasks: an edit\'s answer that comes back behind a modal dialog is said in the status line once the dialog closes', async () => {
-  const { state, add, document } = setup();
+  const { state, add, document, answerWith } = setup();
+  const status = state.taskPanel.els.status;
   // Every write, the same text included.
-  const said = spyText(state.taskPanel.els.status);
-  const dialog = document.body.appendChild(document.createElement('dialog'));
-  dialog.showModal(); // Settings, opened while the edit is out
+  const said = spyText(status);
+  const red = () => status.classList.contains('error');
   await add('one');
-  assert.deepEqual(said, [], 'hidden behind it: not written');
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  dialog.showModal(); // Settings, opened while the next edit is out
+  answerWith(async () => ({ ok: false }));
+  await add('two');
+  assert.deepEqual([said, red()], [['Task added'], false], 'behind it neither its text nor its look changes');
   dialog.close();
-  assert.deepEqual(said, ['Task added'], 'written as it closes');
+  assert.deepEqual([said, red()], [['Task added', 'The task could not be updated.'], true], 'both as it closes');
 });

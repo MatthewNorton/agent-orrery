@@ -223,8 +223,7 @@
 
     const presentation = A.projectControlPresentation(ship.project, ship.id);
     A.applyTerminalPresentation(els.terminal, presentation);
-    A.sayInRegion(els.actionStatus, presentation.note);
-    els.actionStatus.dataset.state = presentation.phase;
+    A.sayInRegion(els.actionStatus, presentation.note, () => { els.actionStatus.dataset.state = presentation.phase; });
   };
 
   function renderAgentFocusHologram(project) {

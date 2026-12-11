@@ -29,10 +29,12 @@ test('ideas: a start\'s answer that comes back behind a modal dialog is said in 
   app.renderIdeas(); // a redraw
   const dialog = document.body.appendChild(document.createElement('dialog'));
   dialog.showModal();
-  state.ideaPanel.status = FAILED;
+  Object.assign(state.ideaPanel, { status: FAILED, error: true });
   app.renderIdeas();
-  assert.deepEqual(said, [STARTED], 'once, and not behind the dialog');
+  const red = () => els.status.classList.contains('error');
+  assert.deepEqual([said, red()], [[STARTED], false], 'once, and behind the dialog neither its text nor its look changes');
   dialog.close();
+  assert.deepEqual([said, red()], [[STARTED, FAILED], true], 'both as it closes');
   app.renderIdeas();
-  assert.deepEqual(said, [STARTED, FAILED], 'said as it closes, once');
+  assert.equal(said.length, 2, 'and once');
 });
