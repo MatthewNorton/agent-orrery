@@ -147,3 +147,15 @@ test('needs you: a row\'s failure that comes back while the cockpit follows the 
   const { page, cockpit, note, region } = await failedUnderCockpit('Codex-1');
   assert.deepEqual([cockpit, page.toasts, note, region], [NOT_FOUND, [], '', '']);
 });
+
+test('needs you: Shift N\'s failure for the agent the cockpit follows is told once, in the cockpit', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q', 'question')] });
+  page.draw();
+  page.followOf('Codex-1').fire('click'); // the first agent that needs you
+  await turns();
+  const pressed = page.app.openFirstNeedsYouTerminal();
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await pressed;
+  assert.deepEqual([page.asked.map((a) => a.id), page.document.getElementById('agent-focus-action-status').textContent, page.toasts],
+    [['Codex-1'], NOT_FOUND, []]);
+});
