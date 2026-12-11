@@ -8,11 +8,12 @@
 const fs = require('fs');
 const path = require('path');
 const { canonicalProjectPath } = require('../provider-adapters');
+const { isLocalDirectory } = require('../path-safety');
 const { liveProject } = require('../universe/public-shape');
 const { queue, pushFeed, flush } = require('./events');
 const { saveState, serializeState, writeState } = require('./state-file');
 const { projectHasShips } = require('./ships');
-const { isProjectDirectory, projectIdAtPath, takeProjectPath } = require('./projects');
+const { projectIdAtPath, takeProjectPath } = require('./projects');
 
 /**
  * @import { Project } from '../../types/contract'
@@ -60,7 +61,7 @@ function remapProjectPath(model, projectId, nextPath) {
     throw trackerPathError('IN_USE', 'project path is already assigned');
   }
   for (const other of model.projects.values()) {
-    if (!other || other.id === projectId || !isProjectDirectory(other.path)) continue;
+    if (!other || other.id === projectId || !isLocalDirectory(other.path)) continue;
     try {
       if (canonicalProjectPath(fs.realpathSync.native(other.path)) === key) {
         throw trackerPathError('IN_USE', 'project path is already assigned');

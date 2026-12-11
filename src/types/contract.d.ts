@@ -294,7 +294,7 @@ export interface AUBridge {
   snapshot(): Promise<Snapshot | null>;
   getSystem(projectId: string): Promise<SystemData | null>;
   getPlanet(projectId: string, name: string): Promise<PlanetData | null>;
-  /** Resolves `shell.openPath`'s error text: '' on success or when nothing opened. */
+  /** Resolves `shell.openPath`'s error text: '' on success or when main refused. Main opens a local folder only, as stat answers at the click. */
   openProject(projectId: string): Promise<string>;
   /** Only `https://github.com/<owner>/<repo>` URLs open. */
   openExternal(url: string): Promise<OpenExternalResult>;

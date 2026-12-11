@@ -37,7 +37,9 @@ especially welcome:
   opened as an archive. The planet read (`src/main/live/system-view.js`) goes by what each
   folder's listing calls a folder and never goes into a link. It accepts that a folder swapped
   for a link between its parent's listing and its own read is read through: that takes a process
-  already writing inside the project, on a local, single-user machine.
+  already writing inside the project, on a local, single-user machine. Open Folder checks the
+  path just before it hands it to the shell, and accepts on the same grounds that a folder
+  swapped for something else in between is opened as it then is.
 
 ## Supported versions
 

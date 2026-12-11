@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { registerIpc } = require('../src/main/ipc/register');
+const { openableFolder, registerIpc } = require('../src/main/ipc/register');
 const { createReplayControl } = require('../src/main/replay-control');
 const { createTerminalIpc } = require('../src/main/ipc/terminal');
 const { createTasksIpc } = require('../src/main/ipc/tasks');
@@ -14,6 +14,8 @@ const { createBackupIpc } = require('../src/main/ipc/backup');
 const {
   callNames, fakeCtx, fakeTracker, liveProject, tempDir, trustedEvent, untrustedEvent,
 } = require('./support/main-wiring');
+const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
+const { linkTo } = require('./support/system-view');
 
 const TASK_ID = '123e4567-e89b-42d3-a456-426614174000';
 const INVALID = { ok: false, code: 'INVALID' };
@@ -198,6 +200,93 @@ test('au:open opens a present local project folder; harness runs only record it'
     assert.deepEqual(harness.ctx.harness.openedProjects, ['alpha'], flag);
     assert.deepEqual(harness.electron.recorded.shell, [], flag);
   }
+});
+
+// A link to a file needs a privilege on Windows that a test run may not have; null when it cannot be made.
+function fileLink(file, link) {
+  try {
+    fs.symlinkSync(file, link, 'file');
+    return link;
+  } catch (error) {
+    if (error && error.code === 'EPERM') return null;
+    throw error;
+  }
+}
+
+test('au:open hands the shell a folder only, whatever says the project exists', async (t) => {
+  const { ctx, electron, invoke, dir } = wired(t);
+  const event = trustedEvent(ctx.win);
+  const file = path.join(dir, 'run.cmd');
+  fs.writeFileSync(file, 'x');
+  const folder = path.join(dir, 'folder');
+  fs.mkdirSync(folder);
+  linkTo(folder, path.join(dir, 'folder-link'));
+  const refused = {
+    file, 'file-slash': `${file}${path.sep}`, missing: path.join(dir, 'gone'),
+    unc: '\\\\server\\share\\project', relative: 'folder',
+  };
+  const linked = fileLink(file, path.join(dir, 'file-link'));
+  if (linked) refused['file-link'] = linked;
+  for (const [id, p] of Object.entries(refused)) ctx.tracker.projects.set(id, liveProject(id, p));
+  for (const id of Object.keys(refused)) assert.equal(await invoke('au:open', event, id), '', id);
+  assert.equal(electron.recorded.shell.length, 0, 'no file, missing path or network path reaches the shell');
+
+  const opened = { folder, 'folder-slash': `${folder}${path.sep}`, 'folder-link': path.join(dir, 'folder-link') };
+  for (const [id, p] of Object.entries(opened)) {
+    ctx.tracker.projects.set(id, liveProject(id, p));
+    await invoke('au:open', event, id);
+  }
+  assert.deepEqual(electron.recorded.shell.map(([, target]) => target), Object.values(opened));
+});
+
+test('au:open never opens a file that history calls a present project', async (t) => {
+  const { ctx, electron, invoke, dir } = wired(t);
+  const event = trustedEvent(ctx.win);
+  const file = path.join(dir, 'run.cmd');
+  fs.writeFileSync(file, 'x');
+  const projects = [liveProject('file', file), liveProject('folder', dir)];
+  ctx.activeSource = { snapshot: () => ({ projects, ships: [], feed: [], eventSequence: 0 }) };
+  assert.equal(await invoke('au:open', event, 'file'), '');
+  assert.equal(electron.recorded.shell.length, 0);
+  await invoke('au:open', event, 'folder');
+  assert.deepEqual(electron.recorded.shell, [['openPath', dir]]);
+});
+
+test('au:open never hands the shell a folder whose name Windows reads as another', WINDOWS_ONLY, async (t) => {
+  const { ctx, electron, invoke } = wired(t);
+  const event = trustedEvent(ctx.win);
+  const { dotted, spaced, plain } = windowsRenamed(t);
+  for (const p of [dotted, spaced, `${dotted}${path.sep}`]) {
+    assert.deepEqual(['win32', 'darwin', 'linux'].map((platform) => openableFolder(p, platform)), [false, false, false], p);
+    ctx.tracker.projects.set('renamed', liveProject('renamed', p));
+    assert.equal(await invoke('au:open', event, 'renamed'), '', p);
+  }
+  assert.equal(electron.recorded.shell.length, 0);
+  ctx.tracker.projects.set('plain', liveProject('plain', plain));
+  await invoke('au:open', event, 'plain');
+  assert.deepEqual(electron.recorded.shell, [['openPath', plain]]);
+});
+
+test('au:open on Windows never hands the shell a POSIX-spelled path, which Windows reads on the current drive', WINDOWS_ONLY, async (t) => {
+  const { ctx, electron, invoke } = wired(t);
+  const { dotted } = windowsRenamed(t);
+  const { root } = path.parse(dotted);
+  if (root.toLowerCase() !== path.parse(process.cwd()).root.toLowerCase()) return t.skip('the temp folder is on another drive');
+  // `/…/run.cmd.`: Node finds the folder as spelled; the shell would open the file `run.cmd`.
+  const posix = `/${path.relative(root, dotted).split(path.sep).join('/')}`;
+  assert.deepEqual([fs.statSync(posix).isDirectory(), openableFolder(posix, 'win32')], [true, false]);
+  ctx.tracker.projects.set('posix', liveProject('posix', posix));
+  assert.equal(await invoke('au:open', trustedEvent(ctx.win), 'posix'), '');
+  assert.equal(electron.recorded.shell.length, 0);
+});
+
+test('au:open on macOS opens no application bundle, nor a link to one', (t) => {
+  const dir = tempDir(t, 'au-open-bundle-');
+  const bundle = path.join(dir, 'Tool.APP');
+  fs.mkdirSync(bundle);
+  linkTo(bundle, path.join(dir, 'project'));
+  const answers = [bundle, path.join(dir, 'project'), dir].map((p) => [openableFolder(p, 'darwin'), openableFolder(p, 'linux')]);
+  assert.deepEqual(answers, [[false, true], [false, true], [true, true]]);
 });
 
 test('au:planet checks its arguments and reads the visible source', async (t) => {

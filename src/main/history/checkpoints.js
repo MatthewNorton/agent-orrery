@@ -9,7 +9,7 @@
 
 const { bareCopy } = require('../shared/values');
 const { MAX_CHECKPOINTS } = require('./checkpoint-plan');
-const { safeExists } = require('./model');
+const { isLocalDirectory } = require('../path-safety');
 
 /**
  * @import { HistoryModel, ModelState } from './model'
@@ -86,7 +86,7 @@ function cloneCursors(cursors) {
  */
 function restoreCheckpoint(checkpoint, model) {
   const state = cloneModelState(checkpoint.state);
-  for (const project of state.projects.values()) project.exists = safeExists(project.path);
+  for (const project of state.projects.values()) project.exists = isLocalDirectory(project.path);
   Object.assign(model.state, state);
   return cloneCursors(checkpoint.cursors);
 }

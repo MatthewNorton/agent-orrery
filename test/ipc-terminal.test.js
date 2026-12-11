@@ -8,6 +8,7 @@ const { createTerminalIpc } = require('../src/main/ipc/terminal');
 const {
   deferred, fakeCtx, fakeTracker, liveProject, setPlatform, tempDir, trustedEvent, untrustedEvent,
 } = require('./support/main-wiring');
+const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
 
 // `next` is called per launch when set, so a test can hand back a pending or failing outcome.
 function fakeLauncher() {
@@ -42,6 +43,17 @@ test('liveProjectCwd resolves a live project to its canonical directory', (t) =>
   fs.symlinkSync(real, link, 'junction');
   ctx.tracker.projects.set('linked', liveProject('linked', link));
   assert.equal(terminal.liveProjectCwd('linked'), real, 'links resolve to their target');
+});
+
+test('liveProjectCwd never hands out a folder whose name Windows reads as another', WINDOWS_ONLY, (t) => {
+  const { ctx, terminal } = terminalCtx(t);
+  const { dotted, spaced, plain } = windowsRenamed(t);
+  for (const p of [dotted, spaced]) {
+    ctx.tracker.projects.set('renamed', liveProject('renamed', p));
+    assert.equal(terminal.liveProjectCwd('renamed'), null, p);
+  }
+  ctx.tracker.projects.set('plain', liveProject('plain', plain));
+  assert.equal(terminal.liveProjectCwd('plain'), plain);
 });
 
 test('liveProjectCwd refuses anything that is not a present local directory', (t) => {

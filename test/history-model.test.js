@@ -2,9 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createHistoryModel, FEED_LIMIT } = require('../src/main/history/model');
+const { isLocalDirectory } = require('../src/main/path-safety');
+const { tempDir } = require('./support/main-wiring');
+const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
 
 const T0 = Date.UTC(2026, 6, 21, 12, 0, 0);
 const MIN = 60 * 1000;
@@ -130,4 +134,26 @@ test('history model: a folder named __proto__ is a bucket like any other, in a m
   const { buckets } = model.state.projects.get('demo');
   assert.deepEqual([Object.getPrototypeOf(buckets), Object.keys(buckets), buckets.__proto__], [null, ['__proto__'], 1]);
   assert.deepEqual(model.snapshot().projects[0].planets, ['__proto__']);
+});
+
+test('history model: a project is present only when its path is a local folder, as a live one is', (t) => {
+  const root = tempDir(t, 'au-history-folder-');
+  const file = path.join(root, 'run.cmd');
+  fs.writeFileSync(file, 'x');
+  const paths = {
+    folder: root, 'folder-slash': `${root}${path.sep}`, file, 'file-slash': `${file}${path.sep}`,
+    missing: path.join(root, 'gone'),
+  };
+  // A model each: a path and its spelling with a trailing separator are one project.
+  const present = Object.entries(paths).map(([name, p]) => [name, createModel().model.ensureProject(p, T0, false, name).exists]);
+  assert.deepEqual(present, [['folder', true], ['folder-slash', true], ['file', false], ['file-slash', false], ['missing', false]]);
+  // A checkpoint restores presence through the same check.
+  assert.deepEqual([isLocalDirectory(root), isLocalDirectory(file), isLocalDirectory('\\\\server\\share\\project')], [true, false, false]);
+});
+
+test('history model: a path Windows reads as another one makes no project, and is no folder', WINDOWS_ONLY, (t) => {
+  const { dotted, spaced } = windowsRenamed(t);
+  const { model } = createModel();
+  assert.deepEqual([model.ensureProject(dotted, T0, false, null), model.ensureProject(path.join(dotted, 'src'), T0, false, null)], [null, null]);
+  assert.deepEqual([isLocalDirectory(dotted), isLocalDirectory(spaced)], [false, false]);
 });

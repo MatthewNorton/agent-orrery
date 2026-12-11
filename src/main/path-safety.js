@@ -3,7 +3,9 @@
 
 // One shared local-path classifier for the main process (kit 13, task C).
 // Where the launchers' former private copies disagreed, the stricter rule wins.
+// isLocalDirectory is its one check that asks the disk.
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { isLocalProjectPath, canonicalProjectPath } = require('./path-rule');
 
@@ -70,6 +72,25 @@ function localAbsolutePath(value) {
   return isLocalProjectPath(normalized) && path.isAbsolute(normalized) ? normalized : null;
 }
 
+/**
+ * Whether a project path is a folder on a local disk now: local by its spelling and in this host's
+ * path syntax, and a folder by stat, which follows a link to one. A file, or a link to one, is none.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isLocalDirectory(value) {
+  // Security: never stat a UNC or device path (forced SMB authentication), see isLocalProjectPath.
+  // Only a path in this host's syntax: Windows reads `/p/run.cmd.` on the current drive, where the
+  // Windows-name rule, which holds drive paths only, never saw it.
+  if (typeof value !== 'string' || !isLocalProjectPath(value)) return false;
+  if (pathFlavor(value) !== (process.platform === 'win32' ? 'win32' : 'posix')) return false;
+  try {
+    return fs.statSync(value).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** candidate equals or lies beneath root; both canonical and of the same flavor. */
 function isInsidePath(root, candidate) {
   if (!isCanonicalPath(root) || !isCanonicalPath(candidate)) return false;
@@ -122,6 +143,7 @@ module.exports = {
   isCanonicalPathFor,
   isAbsolutePosixPath,
   localAbsolutePath,
+  isLocalDirectory,
   isInsidePath,
   relativeInside,
   // Re-exported unchanged from path-rule.js, which owns them.

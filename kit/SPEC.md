@@ -107,7 +107,10 @@ AU.snapshot()  -> Promise<{ projects: Project[], ships: Ship[], feed: FeedEntry[
                             warnings?: string[] }>  // LIVE: provider problems this run (format drift, providers.json)
 AU.getSystem(projectId)          -> Promise<SystemData | null>
 AU.getPlanet(projectId, name)    -> Promise<PlanetData | null>
-AU.openProject(projectId)        -> Promise<void>   // opens folder in Explorer
+AU.openProject(projectId)        -> Promise<string> // opens the folder in Explorer (Finder on macOS);
+                                   // resolves the shell's error text, '' when it opened or main refused.
+                                   // Main hands the shell only a path spelled local that stat calls a
+                                   // folder at the time of the click: never a file (nor, on macOS, an app bundle)
 AU.openExternal(url)             -> Promise          // only https://github.com/<owner>/<repo>
 AU.openTerminal(targetId)        -> Promise<{ok:Boolean, code?:String}>
                                    // LIVE-only project or ship ID (win32/darwin)
@@ -188,8 +191,9 @@ Shapes (all fields always present unless marked `?`):
 ```js
 Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBuilds,
             seed, galaxy: { key, label }, vcs? }   // vcs: LIVE snapshot/system only
-// id: slug string; path: absolute dir or null; exists: bool (false = deleted/temp
-// project -> render as dim "derelict" system); lastActivity: ms epoch;
+// id: slug string; path: absolute dir or null; exists: bool, true when path was a local
+// folder as of the last scan, in LIVE and history (false = deleted/temp project, or a path
+// that is no folder -> render as dim "derelict" system); lastActivity: ms epoch;
 // totalBytes: transcript bytes (proxy for historical activity); seed: uint32;
 // galaxy is derived portably from cwd (workspace/home/container/path) and
 // deleted paths use key `graveyard` with label `Graveyard`.

@@ -1,7 +1,9 @@
 // @ts-check
 'use strict';
 
-const { isLocalProjectPath } = require('../provider-adapters');
+const fs = require('fs');
+const path = require('path');
+const { isLocalDirectory } = require('../path-safety');
 const { githubIdentity } = require('../vcs-status/collector');
 const { isPlanetSegment } = require('../build-buckets');
 const guards = require('./guards');
@@ -75,10 +77,27 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
       ctx.harness.openedProjects.push(id);
       return '';
     }
-    // Security: only open local directories; a UNC path would force an SMB round-trip.
-    if (p && p.exists && isLocalProjectPath(p.path)) return shell.openPath(p.path);
+    // Security: `exists` can be a scan old, or set by any source, and the shell opens a file by
+    // its type, or runs it. The shell gets only a path spelled local (isLocalProjectPath) that
+    // stat calls a folder at the time of the click (openableFolder).
+    if (p && p.exists && openableFolder(p.path)) return shell.openPath(p.path);
     return '';
   });
 }
 
-module.exports = { registerIpc };
+/**
+ * Whether Open Folder may hand a project path to the shell: a local folder now (isLocalDirectory),
+ * and on macOS no application bundle, a folder the shell launches rather than shows.
+ * @param {unknown} value
+ */
+function openableFolder(value, platform = process.platform) {
+  if (!isLocalDirectory(value)) return false;
+  if (platform !== 'darwin') return true;
+  try {
+    return !/\.app$/i.test(path.basename(fs.realpathSync(/** @type {string} */ (value))));
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { registerIpc, openableFolder };

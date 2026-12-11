@@ -19,6 +19,7 @@ const { casedCounts, KEPT_APART, KEPT_AS_ONE, KEPT_LARGER } = require('./support
 const { newModel, record } = require('./support/live-model');
 const { projectsById } = require('./support/live-session');
 const { createWorld, hex8, readState, writeState } = require('./support/transcripts');
+const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
 
 test('live projects: a path keeps one id; a fallback id taken by another path gets a hash suffix', (t) => {
   const { model, take, dir } = newModel(t);
@@ -180,4 +181,13 @@ test('live projects: a state file with entries that are not project records star
     assert.deepEqual([shown.get('good').totalBuilds, shown.get('good').planets, shown.get('pathed').path], [3, ['src'], version ? null : kept]);
     assert.deepEqual(Object.keys(readState(statePath + '.bak').projects).length, version ? 11 : 10, 'the file it started from is kept as the backup');
   }
+});
+
+test('live projects: a path Windows reads as another one makes no project, and a remembered one is missing', WINDOWS_ONLY, (t) => {
+  const { dotted } = windowsRenamed(t);
+  const { model } = newModel(t);
+  assert.deepEqual([ensureProjectForPath(model, dotted, null, 1, 0), ensureProjectForPath(model, path.join(dotted, 'src'), null, 1, 0)], [null, null]);
+  model.projects.set('kept', record('kept', dotted, true));
+  refreshProjectExistence(model);
+  assert.equal(model.projects.get('kept').exists, false);
 });

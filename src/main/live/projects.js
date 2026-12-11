@@ -4,11 +4,10 @@
 // The live project registry: which id a project path maps to, which path a project shows, and
 // whether that folder still exists. What the owner does to a project by hand is project-edits.js.
 
-const fs = require('fs');
 const path = require('path');
 const { setProjectPath } = require('../build-buckets');
 const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapters');
-const { localAbsolutePath } = require('../path-safety');
+const { isLocalDirectory, localAbsolutePath } = require('../path-safety');
 const { hex8 } = require('../shared/hash');
 const { liveProject } = require('../universe/public-shape');
 const { queue } = require('./events');
@@ -16,17 +15,6 @@ const { stillForgotten } = require('./forgotten');
 const { savedProject } = require('./saved-project');
 
 /** @import { LiveModel, LiveProject, SavedProject } from '../../types/live-model' */
-
-function isProjectDirectory(projectPath) {
-  // Security: transcript-derived paths reach the filesystem here on every scan.
-  // Never stat a UNC or device path (forced SMB authentication), see isLocalProjectPath.
-  if (!isLocalProjectPath(projectPath) || !path.isAbsolute(projectPath)) return false;
-  try {
-    return fs.statSync(projectPath).isDirectory();
-  } catch {
-    return false;
-  }
-}
 
 /**
  * A new project record, announced. Build counts and first sight come from `fields` when an
@@ -90,7 +78,8 @@ function takeProjectPath(model, project, projPath) {
   const pathId = key && { had: Object.hasOwn(model.pathIds, key), id: model.pathIds[key] };
   setProjectPath(project, projPath);
   project.name = (projPath && path.basename(projPath)) || project.name;
-  project.exists = isProjectDirectory(projPath);
+  // Security: transcript-derived paths reach the disk here; isLocalDirectory is the one check.
+  project.exists = isLocalDirectory(projPath);
   indexProjectPath(model, project);
   return () => {
     setProjectPath(project, was.path);
@@ -149,7 +138,7 @@ function restoreProject(model, id, saved) {
  * @param {LiveProject} project
  */
 function updateProjectExists(model, project) {
-  const exists = isProjectDirectory(project.path);
+  const exists = isLocalDirectory(project.path);
   if (exists === project.exists) return;
   project.exists = exists;
   announceProjectUpdated(model, project);
@@ -235,7 +224,6 @@ function ensureProjectForPath(model, projectPath, fallbackId, activity, totalByt
 }
 
 module.exports = {
-  isProjectDirectory,
   createProject,
   adoptProjectPath,
   takeProjectPath,

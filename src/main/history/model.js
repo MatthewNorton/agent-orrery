@@ -4,12 +4,11 @@
 // The historical universe rebuilt from merged records: projects, ships, the feed, and the
 // numbered event batches a forward advance emits. A seek resets it and reduces silently.
 
-const fs = require('fs');
 const path = require('path');
-const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapters');
+const { canonicalProjectPath } = require('../provider-adapters');
 const { fnv1a, hex8, mulberry32 } = require('../shared/hash');
 const { bareCopy, wholeCount } = require('../shared/values');
-const { relativeInside } = require('../path-safety');
+const { isLocalDirectory, relativeInside } = require('../path-safety');
 const { bucketOf, bucketFor, countBuild, planetKey } = require('../build-buckets');
 const { safeId } = require('../transcripts/fields');
 const { proceduralSystem, systemData } = require('../universe/planets');
@@ -110,7 +109,8 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
         id,
         path: projectPath,
         name: path.basename(projectPath) || id,
-        exists: safeExists(projectPath),
+        // Present only when its path is a local folder, as a live project is (path-safety.js).
+        exists: isLocalDirectory(projectPath),
         firstSeen: ts,
         lastActivity: ts,
         totalBytes: 0,
@@ -302,12 +302,6 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
   return model;
 }
 
-function safeExists(value) {
-  // Security: never probe a UNC/device path derived from transcript content.
-  if (!isLocalProjectPath(value)) return false;
-  try { return fs.existsSync(value); } catch { return false; }
-}
-
 /** @typedef {ReturnType<typeof createHistoryModel>} HistoryModel */
 
-module.exports = { createHistoryModel, safeExists, FEED_LIMIT };
+module.exports = { createHistoryModel, FEED_LIMIT };

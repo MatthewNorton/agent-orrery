@@ -7,6 +7,7 @@ const path = require('node:path');
 const { createTerminalFocus, registryCandidates } = require('../src/main/terminal/focus');
 const { focusMacTerminal } = require('../src/main/terminal/macos');
 const { tempDir } = require('./support/main-wiring');
+const { WINDOWS_ONLY } = require('./support/windows-names');
 
 function fixture(t) {
   const cwd = tempDir(t, 'au-terminal-focus-');
@@ -108,4 +109,25 @@ test('macOS does not mistake a generic Node transcript reader for a Codex agent'
       return '/usr/local/bin/node';
     });
   assert.equal(result, 'NOT_FOUND');
+});
+
+test('a session whose folder or transcript Windows reads as another one is refused before any lookup', WINDOWS_ONLY, async () => {
+  const asked = [];
+  const fsImpl = {
+    statSync(p) { asked.push(p); return { isFile: () => true }; },
+    readdirSync(p) { asked.push(p); return []; },
+  };
+  const session = {
+    provider: 'claude', sessionId: 'exact-session', cwd: 'C:\\work\\proj',
+    transcriptPath: 'C:\\work\\proj\\s.jsonl', registryDirectory: 'C:\\work\\sessions',
+  };
+  const focus = createTerminalFocus({ platform: 'win32', env: { SystemRoot: 'C:\\Windows' }, fsImpl, run: async () => 'NOT_FOUND' });
+  for (const changed of [{ transcriptPath: `${session.transcriptPath}.` }, { cwd: `${session.cwd}\\x.` }, { cwd: `${session.cwd}:s` }]) {
+    assert.deepEqual(await focus.focus({ ...session, ...changed }), { ok: false, code: 'INVALID' }, JSON.stringify(changed));
+  }
+  assert.deepEqual(registryCandidates({ ...session, registryDirectory: `${session.registryDirectory}.` }, fsImpl), []);
+  assert.deepEqual(asked, []);
+  // The same session spelled plainly gets past the check and is looked up.
+  assert.notDeepEqual(await focus.focus(session), { ok: false, code: 'INVALID' });
+  assert.deepEqual(asked, [session.transcriptPath, session.registryDirectory]);
 });
