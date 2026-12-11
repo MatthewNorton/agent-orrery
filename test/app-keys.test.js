@@ -32,7 +32,8 @@ function keysPage(ships) {
 }
 
 test('keys: Shift N asks for the terminal of the first agent that needs you, in the panel\'s order', async () => {
-  const page = keysPage([agent('Calm', 'p', null), agent('Codex-1', 'q', 'question'), agent('Claude-3', 'p')]);
+  // The store holds the permission first; the panel puts the question first.
+  const page = keysPage([agent('Calm', 'p', null), agent('Claude-3', 'p'), agent('Codex-1', 'q', 'question')]);
   const pressed = page.press('N');
   await turns();
   assert.deepEqual([pressed.prevented, page.asked.map((a) => a.id), page.followed], [1, ['Codex-1'], []]);

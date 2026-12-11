@@ -9,8 +9,19 @@ const { runApp, runRenderer } = require('./renderer-source');
 const { fakeDocument, withClass } = require('./fake-dom');
 const { deferred } = require('./main-wiring');
 
-const CHROME = Object.fromEntries(['AGENTS', 'FEED', 'SUMMARY', 'PROJECT', 'PLANET', 'GALAXIES', 'SEARCH', 'SETTINGS',
-  'DIRECTORY', 'IDEAS', 'FOCUS', 'HISTORY', 'NEEDS_YOU'].map((name, bit) => [name, 1 << bit]));
+/** The chrome dirty bits as app/state.js defines them, on stubs of the two modules it calls at load. */
+function chromeBits() {
+  const window = { AUR: { ProjectVcsStatus: { FILTERS: { ALL: 'all' } }, worlds: { textures: { create: () => ({}) } } } };
+  runRenderer('app/state.js', { window });
+  return window.AUR.app.const.CHROME;
+}
+const CHROME = chromeBits();
+
+/** The Fleet's order (app/chrome.js `shipsSorted`: attention rank, then the store's), over `state`. */
+function fleetOrder(state) {
+  const window = { AUR_PANEL_LAYOUT: { panelsOn: () => [] } };
+  return runApp(['app/chrome.js'], { state, const: { CHROME } }, { window, document: fakeDocument() }).app.shipsSorted;
+}
 
 const TERMINAL_NOT_FOUND = 'The agent’s existing terminal could not be found. It may be closed or running without a terminal.';
 
@@ -19,7 +30,7 @@ const agent = (id, project, attention = 'permission') =>
   ({ id, name: id, project, attention, attentionSince: 0, lastEvent: 0, status: 'Building', kind: 'main' });
 
 /**
- * `ships` are the store's agents in the panel's order; the page shows `view` of `projectId` (its
+ * `ships` are the store's agents, in its order; the page shows `view` of `projectId` (its
  * card drawn when that is a system). `files` are more app modules to load and `more` what they need.
  */
 function needsYouPage({ ships = [], view = 'universe', projectId = null, files = [], more = {}, globals = {} } = {}) {
@@ -39,7 +50,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
   const app = {
     state,
     const: { CHROME },
-    shipsSorted: () => [...state.store.ships.values()],
+    shipsSorted: fleetOrder(state),
     shipsInProject: (id) => [...state.store.ships.values()].filter((s) => s.project === id),
     projectName: (id) => id,
     moduleHead: (card) => card.appendChild(document.createElement('h2')),

@@ -16,13 +16,15 @@ const IDLE = { text: 'Open Terminal', disabled: false, busy: 'false', note: '' }
 test('needs you: a row follows its agent, and its own Open Terminal asks for that agent\'s terminal', async () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q', 'question'), agent('Calm', 'p', null)] });
   page.draw();
-  assert.deepEqual(page.rows().map((r) => r.id), ['Claude-3', 'Codex-1'], 'only the agents that need you');
+  assert.deepEqual(page.rows().map((r) => r.id), ['Codex-1', 'Claude-3'],
+    'only the agents that need you, in the Fleet\'s order: a question before a permission');
   page.followOf('Codex-1').fire('click');
   assert.deepEqual([page.followed, page.asked.length], [['Codex-1'], 0], 'the row\'s own click only follows');
 
   const terminal = page.terminalOf('Claude-3');
   assert.equal(terminal.getAttribute('aria-label'), 'Open terminal for Claude-3');
-  assert.deepEqual(page.keyTitled, [terminal], 'the first row names Shift N in its title, the others do not');
+  assert.deepEqual(page.keyTitled.map((el) => el.getAttribute('aria-label')), ['Open terminal for Codex-1'],
+    'the first row names Shift N in its title, the others do not');
   terminal.fire('click');
   assert.deepEqual(page.asked.map((a) => a.id), ['Claude-3'], 'the ship\'s own ID, never its project\'s');
   assert.deepEqual(page.followed, ['Codex-1'], 'and Open Terminal does not follow');
