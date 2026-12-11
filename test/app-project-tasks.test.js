@@ -25,18 +25,20 @@ function setup() {
       owner: 0, request: 0, projectId: 'p', items: [], trusted: true, saving: false, refreshAfterSave: false,
       status: '', error: false, focusAfterRender: null, interval: null, els: null,
     },
+    unheard: new Map(),
   };
   const window = { AU: {} }, document = fakeDocument(), frames = [], logged = [];
   runRenderer('util.js', { window, document });
   window.AUR.app = { state };
   window.AUR.log = (...args) => logged.push(args.join(' '));
+  runRenderer('app/toast.js', { window, document });
   runRenderer('app/project/tasks.js', { window, document, requestAnimationFrame: (fn) => frames.push(fn) }, exposed);
   const app = window.AUR.app;
   app.wireTasksPanel();
   const asked = [];
   let answer = async (text) => ({ ok: true, items: [{ text, done: false, line: 0 }] });
   const add = (text) => app.mutateTasks(() => { asked.push(text); return answer(text); }, true, { successText: 'Task added' });
-  return { app, state, asked, add, frames, logged, answerWith: (next) => { answer = next; } };
+  return { app, state, asked, add, frames, logged, document, answerWith: (next) => { answer = next; } };
 }
 
 test('tasks: one edit at a time, and the panel takes the next once it is answered', async () => {
@@ -104,4 +106,17 @@ test('tasks: an edit the panel has moved on from leaves the flag to the next ses
   next.resolve({ ok: true, items: [{ text: 'new', done: false, line: 0 }] });
   await current;
   assert.deepEqual([state.taskPanel.saving, state.taskPanel.items.map((item) => item.text)], [false, ['new']]);
+});
+
+test('tasks: an edit\'s answer that comes back behind a modal dialog is said in the status line once the dialog closes', async () => {
+  const { state, add, document } = setup();
+  const said = [];
+  let text = '';
+  Object.defineProperty(state.taskPanel.els.status, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  dialog.showModal(); // Settings, opened while the edit is out
+  await add('one');
+  assert.deepEqual(said, [], 'hidden behind it: not written');
+  dialog.close();
+  assert.deepEqual(said, ['Task added'], 'written as it closes');
 });

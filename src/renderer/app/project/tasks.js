@@ -243,7 +243,7 @@
         els.list.appendChild(row);
       });
     }
-    els.status.textContent = S.taskPanel.status;
+    A.sayInRegion(els.status, S.taskPanel.status);
     els.status.classList.toggle('error', S.taskPanel.error);
     els.input.disabled = S.taskPanel.saving;
     els.add.disabled = S.taskPanel.saving;
