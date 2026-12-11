@@ -14,6 +14,7 @@ const {
   adoptProjectPath, createProject, ensureProjectForPath, preferredProjectPath, refreshProjectExistence, restoreProject, takeProjectPath,
 } = require('../src/main/live/projects');
 const { canonicalProjectPath } = require('../src/main/provider-adapters');
+const { isLocalDirectory } = require('../src/main/path-safety');
 const { savedProject } = require('../src/main/live/saved-project');
 const { casedCounts, KEPT_APART, KEPT_AS_ONE, KEPT_LARGER } = require('./support/bucket-cases');
 const { newModel, record } = require('./support/live-model');
@@ -60,6 +61,19 @@ test('live projects: a saved override wins over the discovered path; network pat
   assert.equal(preferredProjectPath(model, 'p1', '/elsewhere'), path.normalize(moved));
   assert.equal(preferredProjectPath(model, 'p2', '/elsewhere'), '/elsewhere', 'a relative override is dropped on load');
   assert.equal(preferredProjectPath(model, 'p3', '\\\\host\\share\\x'), null);
+});
+
+test('live projects: a transcript path spelled through a folder that mounts network shares makes no project and is never looked at', (t) => {
+  const { model, take } = newModel(t);
+  const asked = [];
+  for (const name of ['statSync', 'lstatSync', 'existsSync', 'readdirSync']) {
+    t.mock.method(fs, name, (p) => { asked.push([name, String(p)]); throw Object.assign(new Error('not here'), { code: 'ENOENT' }); });
+  }
+  for (const p of ['/net/host/proj', '/Network/Servers/host/Users/alice/proj', '/srv/../net/host/proj']) {
+    assert.equal(ensureProjectForPath(model, p, 'mounted', 1, 0), null, p);
+    assert.equal(isLocalDirectory(p), false, p);
+  }
+  assert.deepEqual([asked.length, take().length], [0, 0]);
 });
 
 test('live projects: refreshProjectExistence announces a folder that disappeared', (t) => {

@@ -62,3 +62,73 @@ test('a POSIX path is held to the POSIX rules alone: a colon, a trailing dot or 
   // canonicalProjectPath trims whitespace around a whole path, as on main; a name inside keeps its own.
   assert.deepEqual([isLocalProjectPath('/srv/proj '), canonicalProjectPath('/srv/proj ')], [true, 'posix:/srv/proj']);
 });
+
+test('isLocalProjectPath refuses a POSIX path spelled through a folder that mounts network shares', () => {
+  const kelvin = String.fromCharCode(0x212a); // the Kelvin sign, which is k in lower case
+  for (const bad of [
+    '/net', '/net/', '/net/host/export/proj', '/NET/host', '/Net/host/proj', '/./net/host', '/srv/../net/host',
+    '/net/host/../../Users/alice/proj', '/net/host/../..', '/Users/alice/../../net/host',
+    '/Network', '/Network/Servers/host/Users/alice/proj', '/network/servers/host', `/Networ${kelvin}/Servers/host`,
+    '/System/Volumes/Data/net/host', '/System/Volumes/Data/Network/Servers/host',
+  ]) {
+    assert.equal(isLocalProjectPath(bad), false, bad);
+    assert.equal(canonicalProjectPath(bad), null, bad);
+  }
+  for (const ok of ['/netx/proj', '/network2/proj', '/Users/alice/net/proj', '/srv/network/x', '/Volumes/Work/proj', '/srv/x/../net2']) {
+    assert.equal(isLocalProjectPath(ok), true, ok);
+  }
+});
+
+test('isLocalProjectPath refuses a POSIX path spelled through a top-level dot folder or Linux\'s process folders', () => {
+  for (const bad of [
+    '/.vol/1/2', '/.nofollow/net/host/x', '/.resolve/1/net/host', '/.file/id=1', '/./.vol/x', '/x/../.nofollow/net/host',
+    '/.hidden/proj', '/proc/self/cwd', '/proc/1/root/srv', '/proc', '/x/../proc/self/fd/3', '/PROC/self/cwd',
+  ]) {
+    assert.deepEqual([isLocalProjectPath(bad), canonicalProjectPath(bad)], [false, null], bad);
+  }
+  for (const ok of ['/Users/alice/.vol/x', '/srv/.hidden/proj', '/procs/x', '/srv/proc/x', '/home/alice/.config/x']) {
+    assert.equal(isLocalProjectPath(ok), true, ok);
+  }
+});
+
+test('isLocalProjectPath compares reserved folder names as a case-insensitive volume may match them', () => {
+  const longS = String.fromCharCode(0x17f); // long s, NFKC s
+  const kelvin = String.fromCharCode(0x212a); // Kelvin sign, NFKC K
+  const st = String.fromCharCode(0xfb06); // the st ligature, NFKC st
+  for (const bad of [
+    `/Sy${longS}tem/Volumes/Data/net/h`, `/Networ${kelvin}/Servers/h`, `/Sy${st}em/Volumes/Data/Network/h`,
+    `/${String.fromCharCode(0xff0e)}vol/1/2`,
+  ]) {
+    assert.deepEqual([isLocalProjectPath(bad), canonicalProjectPath(bad)], [false, null], JSON.stringify(bad));
+  }
+});
+
+test('the reserved folders a POSIX spelling passes through, pinned: what is refused and what is not', () => {
+  const fw = (text) => [...text].map((c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0)).join('');
+  const refused = [
+    '/net', '/net/h/x', '/NET/h', '/Network', '/network/Servers/h', '/System/Volumes/Data/net/h',
+    '/system/volumes/data/NETWORK/x', '/proc', '/proc/1/root', '/.vol/1/2', '/.nofollow/x', '/...', '/.x/y',
+    '/srv/../net/h', '/a/b/../../net/h', '/./net/x', '/a/../.hidden', `/${fw('net')}/h`, `/net${fw('/')}h`,
+    `/${fw('..')}`, '/a/b/c/../../../proc/self',
+  ];
+  const kept = [
+    '/netx', '/network2/x', '/srv/net/x', '/home/.config/x', '/proc2', '/System/Volumes/Data/Users/x',
+    '/a/b/c/d/net', '/System/Volumes/net', '/srv/..x/net', `/srv/${fw('..')}/net`, '/a/b/c/d/e/../../../../../srv',
+  ];
+  assert.deepEqual(refused.filter((p) => isLocalProjectPath(p)), []);
+  assert.deepEqual(kept.filter((p) => !isLocalProjectPath(p)), []);
+});
+
+test('a long POSIX path costs folds linear in its length, not one fold of each prefix', (t) => {
+  let folded = 0;
+  const normalize = String.prototype.normalize;
+  t.mock.method(String.prototype, 'normalize', function (...args) {
+    folded += this.length;
+    return normalize.apply(this, args);
+  });
+  for (const value of ['/' + 'ﷺ/'.repeat(2047), '/a' + '/b/..'.repeat(818), `/${'x'.repeat(4000)}/y`]) {
+    folded = 0;
+    assert.equal(isLocalProjectPath(value), true);
+    assert.ok(folded <= value.length, `${folded} characters folded for a path of ${value.length}`);
+  }
+});

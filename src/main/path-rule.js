@@ -8,6 +8,14 @@
 const path = require('node:path');
 const { MAX_PATH_LENGTH } = require('./transcripts/fields');
 
+// Folders whose lookup mounts a network share: macOS /net (autofs -hosts, often on Linux too) and
+// /Network/Servers, also by the Data volume's spelling.
+const AUTOMOUNTS = Object.freeze(['/net', '/network', '/system/volumes/data/net', '/system/volumes/data/network']);
+// Linux's process folders, whose links the kernel follows to an object, not to the text readlink gives.
+const PROCESS_FOLDERS = Object.freeze(['/proc']);
+// A reserved folder is at most this many names deep (/System/Volumes/Data/Network).
+const RESERVED_DEPTH = 4;
+
 /**
  * Produce a host-independent comparison key without consulting the host OS or
  * filesystem. Windows paths are case-folded; POSIX paths retain case.
@@ -49,14 +57,49 @@ function pathFromKey(key) {
  * stat/exists/realpath on a UNC (`\\host\share`), `//host/share`, or `\\?\`
  * device path would make the host open a network connection (SMB/NTLM
  * forced-authentication) without user interaction. Reject those at the boundary,
- * and a drive path Windows reads as another one (readsAsAnother).
+ * a drive path Windows reads as another one (readsAsAnother), and a POSIX path
+ * spelled through a folder no project lives in (throughReservedFolder).
  */
 function isLocalProjectPath(value) {
   if (typeof value !== 'string') return false;
   if (!value || value.length > MAX_PATH_LENGTH || /[\0\r\n]/.test(value)) return false;
   if (/^[\\/]{2}/.test(value)) return false;
   if (/^[A-Za-z]:[\\/]/.test(value)) return !/^[A-Za-z]:[\\/]{2}[?.]/.test(value) && !readsAsAnother(value.slice(2));
-  return value.startsWith('/') && !value.includes('\\');
+  return value.startsWith('/') && !value.includes('\\') && !throughReservedFolder(value);
+}
+
+/**
+ * Security: whether a POSIX path is spelled through a folder no project lives in: one that mounts
+ * a network share (AUTOMOUNTS), Linux's process folders (PROCESS_FOLDERS), or a top-level folder
+ * whose name starts with a dot, which macOS reads as another path (`/.vol/…`, `/.nofollow/…`).
+ * Each folder the spelling passes through counts, since `..` steps back only after it:
+ * `/net/host/../../srv` mounts host's shares. Names compare after NFKC and lower case, as a
+ * case-insensitive volume may match them. This reads the spelling only; a link along the path
+ * is not looked at here.
+ * @param {string} value
+ */
+function throughReservedFolder(value) {
+  /** @type {(string | null)[]} the names reached, each among the first RESERVED_DEPTH folded once */
+  const reached = [];
+  for (const name of value.split('/')) {
+    if (!name || name === '.') continue;
+    if (name === '..') {
+      reached.pop();
+      continue;
+    }
+    // Security: transcript text reaches here on every signal, so a name past the depth a reserved
+    // folder can have is counted, not folded: folds stay linear in the path's length.
+    if (reached.length >= RESERVED_DEPTH) {
+      reached.push(null);
+      continue;
+    }
+    reached.push(name.normalize('NFKC').toLowerCase());
+    const spelled = `/${reached.join('/')}`;
+    if (spelled.startsWith('/.')) return true;
+    const under = (/** @type {string} */ folder) => spelled === folder || spelled.startsWith(`${folder}/`);
+    if (AUTOMOUNTS.some(under) || PROCESS_FOLDERS.some(under)) return true;
+  }
+  return false;
 }
 
 // The DOS device names Win32 reads in any folder, compared without the extension, spaces after
