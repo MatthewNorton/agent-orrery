@@ -3,8 +3,9 @@
 How the codebase is structured **today**, written for someone who finds it confusing.
 
 - Snapshot: `main` after the 2026-10-07 cleanup (PRs #14–#22) and the fleet-v2 ships (2026-10-10).
-  PR #11 had already split the old 2,217-line `src/main/main.js` into small files. Older docs
-  still quote line numbers in the old `main.js`; §5.3 maps those to where the code lives now.
+  PR #11 had already split the old 2,217-line `src/main/main.js` into small files. Older
+  notes and commit messages still quote line numbers in the old `main.js`; §5.3 maps those to
+  where the code lives now.
   The October 2026 file split then turned `tracker.js` and `replay-source.js` into façades over
   `src/main/live/`, `src/main/history/` and the shared `src/main/universe/`, and split the large
   renderer files; every source file is now 400 lines or fewer.
