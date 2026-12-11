@@ -31,6 +31,20 @@ test('fake page: focus in a removed element falls back to the body, with focusou
   assert.deepEqual(heard, [['focusin', 'button', null], ['focusout', 'button', null], ['focusin', 'input', null]]);
 });
 
+test('fake page: a move sends focusout from the element that had focus, then focusin, each naming the other', () => {
+  const { button, input, heard } = page();
+  button.focus();
+  input.focus();
+  assert.deepEqual(heard, [['focusin', 'button', null], ['focusout', 'button', 'input'], ['focusin', 'input', 'button']]);
+});
+
+test('fake page: removing a node that is not a child throws, as a browser does, and leaves the children and focus alone', () => {
+  const { document, row, button, input } = page();
+  input.focus();
+  assert.throws(() => row.removeChild(input), /not a child/);
+  assert.deepEqual([row.children.length, button.parentNode === row, document.activeElement === input], [1, true, true]);
+});
+
 test('fake page: blur() sends focus to the body, with focusout and no focusin', () => {
   const { document, button, heard } = page();
   button.focus();

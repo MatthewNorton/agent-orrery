@@ -56,6 +56,9 @@ function fakeElement(tag) {
     insertBefore: (node, before) => place(node, before),
     replaceChild(node, old) { place(node, old); return element.removeChild(old); },
     removeChild(node) {
+      // As a browser does, a node that is not a child is refused.
+      const at = element.children.indexOf(node);
+      if (at < 0) throw new Error('fake removeChild: not a child of this ' + element.nodeName);
       // As in Chromium (seen in the app over CDP), focus in what leaves the page falls back to the
       // body, and the element that had it gets focusout, with no relatedTarget, before it goes.
       const document = node && typeof node === 'object' ? node.ownerDocument : null;
@@ -64,7 +67,7 @@ function fakeElement(tag) {
         document.activeElement = document.body;
         if (document.hasFocus()) bubble(active, 'focusout', { target: active, relatedTarget: null });
       }
-      element.children.splice(element.children.indexOf(node), 1);
+      element.children.splice(at, 1);
       if (node && typeof node === 'object') node.parentNode = null;
       return node;
     },
