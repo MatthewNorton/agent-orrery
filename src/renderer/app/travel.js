@@ -243,12 +243,28 @@
     A.endTravel();
   };
 
+  /**
+   * Whether Esc is for what is open over the view (Settings, the Go to palette, the panels menu, the
+   * directory) or for a focused text field with text, which app/keys.js leaves Esc to as well.
+   * @param {EventTarget | null} target
+   */
+  function escapeTaken(target) {
+    if (S.projectSettings.open || S.projectSearch.els?.dialog?.open || S.projectDirectory.open) return true;
+    if (document.getElementById('panels-menu')?.hidden === false) return true;
+    const el = /** @type {HTMLInputElement | null} */ (target);
+    if (!el || !el.tagName) return false;
+    if (el.isContentEditable) return Boolean(el.textContent);
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return Boolean(el.value);
+    return el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|color|file)$/.test(el.type) && Boolean(el.value);
+  }
+
   A.wireTravel = function wireTravel() {
     const stored = AUR.storedJson(C.TRAVEL_STORAGE_KEY, null);
     if (C.TRAVEL_CHOICES.some((choice) => choice.key === stored)) S.travel.mode = stored;
-    // Before every other key handler (the window, capturing): an Esc that ends a travel does nothing else.
+    // Esc goes to what escapeTaken names first, then to a travel, and the Esc that ends one does
+    // nothing else: this runs before every other key handler (the window, capturing) and stops it.
     window.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !S.travel.trip || AUR.composing(event)) return;
+      if (event.key !== 'Escape' || !S.travel.trip || AUR.composing(event) || escapeTaken(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
       A.endTravel();

@@ -118,7 +118,9 @@ Boot's first view, a rebuilt route, a fallback and the views of §8 cut as befor
 that Settings, agent focus or a test run turns off. Every route ends a travel under way that is not
 its own (`A.beginRoute` in `app/route.js`), and agent focus ends one before it takes the system's
 camera. Each of these ends the travel at once: Esc (which then does nothing else: the travel's key
-handler runs first and stops it), a second navigation, a rebuilt route, a lost
+handler runs first and stops it) unless Settings, the Go to palette, the panels menu or the
+directory is open or a text field with text has focus, which take that Esc first and leave the
+travel going; a second navigation, a rebuilt route, a lost
 WebGL context, the old scene's disposal, and an error in a travel's frame. Then the view shown is
 at rest and one scene is left. A travel that throws as it starts or books its view is logged, and
 the route still opens, as a cut.
@@ -487,7 +489,7 @@ Design tokens (put in `:root`):
   - **Go to and views.** `/` or Ctrl K opens the Go to palette (or returns to its field); Backspace goes back one level; N opens the first agent that needs you; Ctrl , opens Settings and ? opens it on Shortcuts. On macOS ⌘ stands in for Ctrl.
   - **Timeline.** Space plays or pauses history; L returns to live.
   - **Panels.** `[` and `]` fold or open the left and the right rail, `\` every panel, and Shift E expands the event feed or puts it back. A panel's `letter` in `panel-layout.js` hides or shows it: F Fleet, G Galaxies, E Event feed, I Ideas, S Summary, P Project, T Tasks. In a view without that panel, a toast says where it shows.
-  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
+  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. During a camera travel, an Escape none of the palette, Settings, the panels menu, the directory or such a field takes ends the travel and does nothing else (§2). While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
   - **Hints.** The panels menu and the At launch rows show each panel's key, the menu's actions theirs, the hiding toast says which key shows the panel again, the view hint ends with `? shortcuts`, and the search button, the panels button and the feed's expand button give theirs in their titles and `aria-keyshortcuts` (the title names the first key that works, `aria-keyshortcuts` every one: the search button says `/` and Ctrl K, or Ctrl K alone). Single-key hints go while single keys are off.
 - **Back control** (system + planet views, top-left under the project card or
   above it): `← Universe` / `← Orion System` style button.

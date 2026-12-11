@@ -31,7 +31,7 @@ const KEY = REAL.const.TRAVEL_STORAGE_KEY;
 async function load({ stored, reduced = false, settings = false, compiled = true } = {}) {
   BABYLON.PostProcess.prototype.isReady = () => compiled;
   const motion = { matches: reduced };
-  const document = Object.assign(fakeDocument([...(settings ? ['camera-travel', 'camera-travel-value'] : []), 'back-btn']), { body: fakeElement('body') });
+  const document = Object.assign(fakeDocument([...(settings ? ['camera-travel', 'camera-travel-value'] : []), 'back-btn', 'panels-menu']), { body: fakeElement('body') });
   const events = fakeElement('window'); // its key listeners, which page.window.fire runs
   const window = { AU: {}, matchMedia: () => motion, addEventListener: events.addEventListener, fire: events.fire };
   const logged = [], saved = [], waits = [];
@@ -54,7 +54,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     store: { projects: new Map([['p', { id: 'p' }], ['q', { id: 'q' }]]), ships: new Map([['s', { id: 's', project: 'p' }]]) },
     agentFocus: { shipId: null, pendingShipId: null, environment: 'exterior' }, planetSystem: {}, routeRequestGeneration: 0, streamEpoch: 1,
     retiredEpochs: new Set(), deferredEpochBatches: [], lastEventSequence: -Infinity, renderQuality: { key: 'high' },
-    travel: { ...REAL.state.travel },
+    travel: { ...REAL.state.travel }, projectSettings: { open: false }, projectSearch: { els: null }, projectDirectory: { open: false },
   };
   const none = () => {};
   window.AUR.app = {
