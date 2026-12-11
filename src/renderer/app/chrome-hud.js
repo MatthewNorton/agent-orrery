@@ -42,6 +42,9 @@
 
   // ---------- needs you: the alarm in the top bar and the module in the left rail ----------
   // Each row follows its agent on a click, and has its own Open Terminal under it.
+
+  /** Whether the ship's project still has its folder on disk. */
+  const hasFolder = (ship) => Boolean(S.store.projects.get(ship.project)?.exists);
   function needsRow(ship, first) {
     const meta = AUR.attentionMeta(ship.attention);
     const row = AUR.el('div', 'needs-row');
@@ -58,16 +61,19 @@
       AUR.el('span', 'needs-sub', A.projectName(ship.project) + ' · ' + ship.status)
     );
 
-    const label = 'Open terminal for ' + ship.name;
-    const terminal = AUR.button('btn btn--line needs-terminal', null, () => A.openShipTerminal(ship, 'row'));
-    A.applyTerminalPresentation(terminal, A.terminalPresentation(ship.project, ship.id));
-    terminal.setAttribute('aria-label', label);
-    terminal.setAttribute('data-needs-control', 'terminal');
-    // Shift N opens the first row's terminal, so that row's title names the key.
-    if (first) A.titleWithKeyOnce(terminal, label, 'needs-you-terminal');
-    else terminal.title = label;
     const actions = AUR.el('div', 'needs-actions');
-    actions.appendChild(terminal);
+    // As on the project card, a project whose folder is gone offers no terminal.
+    if (hasFolder(ship)) {
+      const label = 'Open terminal for ' + ship.name;
+      const terminal = AUR.button('btn btn--line needs-terminal', null, () => A.openShipTerminal(ship, 'row'));
+      A.applyTerminalPresentation(terminal, A.terminalPresentation(ship.project, ship.id));
+      terminal.setAttribute('aria-label', label);
+      terminal.setAttribute('data-needs-control', 'terminal');
+      // Shift N opens the first row's terminal, so that row's title names the key.
+      if (first) A.titleWithKeyOnce(terminal, label, 'needs-you-terminal');
+      else terminal.title = label;
+      actions.appendChild(terminal);
+    }
     const note = S.needsYouNote.shipId === ship.id ? S.needsYouNote.text : '';
     // Drawn afresh with each redraw, so the panel's lasting #needs-you-status announces it instead.
     if (note) actions.appendChild(AUR.el('div', 'project-control-status', note)).dataset.state = 'failure';
@@ -161,7 +167,7 @@
    */
   A.openShipTerminal = async function openShipTerminal(shown, via) {
     const ship = S.store.ships.get(shown.id);
-    if (!ship) return tell(shown, via, A.terminalFailureText('NOT_FOUND'));
+    if (!ship || !hasFolder(ship)) return tell(shown, via, A.terminalFailureText('NOT_FOUND'));
     const presentation = A.terminalPresentation(ship.project, ship.id);
     // A row's control shows itself disabled; the key says why.
     if (presentation.disabled) return via === 'row' ? undefined : tell(shown, via, presentation.note);

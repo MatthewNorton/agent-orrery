@@ -429,7 +429,8 @@ Design tokens (put in `:root`):
 - **Needs you** (left rail, `app/chrome-hud.js`; shown while an agent waits on a question or a
   permission, with the top bar's alarm, which follows the first). One row per waiting agent: its
   name, what it waits on, how long, and its project; a click on it follows the agent (agent focus).
-  Under it, the row's own `Open Terminal` (`Open terminal for <agent>`) asks `AU.openTerminal` for
+  Under it (unless the project's folder is gone, as on the card; Shift N then says the agent is
+  unavailable), the row's own `Open Terminal` (`Open terminal for <agent>`) asks `AU.openTerminal` for
   that agent's ship ID through the card's request path (`A.requestProjectTerminal`). While any
   terminal request is pending every terminal control is disabled and busy, and the requested one
   reads `Opening…`, also when the rows are drawn again; in history the control stays, disabled. A

@@ -290,6 +290,17 @@ test('needs you: a redraw takes no focus from outside the list, and gives none w
   assert.deepEqual(page.rows().map((r) => r.id), ['Codex-1']);
 });
 
+test('needs you: an agent whose project folder is gone gets no Open Terminal, as on the card, and Shift N asks nothing', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  page.state.store.projects.get('p').exists = false;
+  page.draw();
+  const list = page.document.getElementById('needs-you-list');
+  assert.deepEqual(withClass(list, 'needs-row').map((row) => [row.dataset.shipId, withClass(row, 'needs-terminal').length]),
+    [['Claude-3', 0], ['Codex-1', 1]]);
+  await page.app.openShipTerminal({ id: 'Claude-3', name: 'Claude-3' }, 'toast'); // as Shift N on the first row
+  assert.deepEqual([page.asked.length, page.toasts], [0, ['Claude-3 · This project or agent is unavailable.']]);
+});
+
 test('needs you: an agent that left between the draw and the click is not asked for; a toast says so', async () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
   page.draw();
