@@ -116,7 +116,7 @@ errors show the same way.
 
 What each adapter depends on, last confirmed against Claude Code 2.1 and
 Codex CLI 0.167 (November 2026), and Codex's `FileChange` edit record against
-Codex CLI 0.174 (December 2026):
+the pre-release Codex CLI 0.174.0-alpha.17 (December 2026):
 
 | Provider | Files | Fields read |
 |---|---|---|
