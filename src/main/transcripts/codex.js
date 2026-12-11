@@ -7,6 +7,7 @@ const { codexProviderIsLocal, modelName } = require('./model');
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_RE = new RegExp(UUID, 'ig');
 const LATER_ROLLOUT_RE = new RegExp(`^rollout-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-(${UUID})_(${UUID})\\.jsonl$`, 'i');
+const UUID_V7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_BUILD_FILES = 256;
 const TASK_MARKER_RE = /(?:^|\s)agent-universe:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?=\s|$)/i;
 const RECORD_TYPES = new Set(['session_meta', 'turn_context', 'response_item', 'event_msg']);
@@ -23,7 +24,24 @@ function codexSessionIdFromFilename(filename) {
   if (typeof filename !== 'string' || !filename) return null;
   const leaf = fileLeaf(filename);
   const later = LATER_ROLLOUT_RE.exec(leaf);
-  if (later) return later[1].toLowerCase();
+  return later ? later[1].toLowerCase() : lastUuid(leaf);
+}
+
+/**
+ * A rollout's own id, from its filename, when it is a UUIDv7: the thread id that names a thread's
+ * first rollout, or a later rollout's own id. Codex makes both with `Uuid::now_v7()`
+ * (`ThreadId::new`), whose first 48 bits are the UTC time in ms, so such ids sort by the time
+ * their rollouts were made. Null for any other id.
+ * @param {unknown} filename
+ * @returns {{ id: string, madeAt: number } | null}
+ */
+function codexRolloutV7Id(filename) {
+  const id = typeof filename === 'string' ? lastUuid(fileLeaf(filename)) : null;
+  return id && UUID_V7_RE.test(id) ? { id, madeAt: parseInt(id.slice(0, 8) + id.slice(9, 13), 16) } : null;
+}
+
+/** @param {string} leaf */
+function lastUuid(leaf) {
   let last = null;
   for (const match of leaf.matchAll(UUID_RE)) last = match[0];
   return last ? last.toLowerCase() : null;
@@ -294,6 +312,7 @@ function recordTimestamp(primary, secondary, fallback) {
 module.exports = {
   codexSessionIdFromFilename,
   codexLaterRolloutKey,
+  codexRolloutV7Id,
   codexRecordToSignals,
   codexRecordFacts,
   adaptCodexRecord,
