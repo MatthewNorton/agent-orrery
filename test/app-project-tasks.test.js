@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runRenderer, settled } = require('./support/renderer-source');
-const { fakeDocument, withClass } = require('./support/fake-dom');
+const { fakeDocument, spyText, withClass } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 
 // tasks.js with its edit function reachable as A.mutateTasks: the panel's buttons and form call it
@@ -110,9 +110,8 @@ test('tasks: an edit the panel has moved on from leaves the flag to the next ses
 
 test('tasks: an edit\'s answer that comes back behind a modal dialog is said in the status line once the dialog closes', async () => {
   const { state, add, document } = setup();
-  const said = [];
-  let text = '';
-  Object.defineProperty(state.taskPanel.els.status, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  // Every write, the same text included.
+  const said = spyText(state.taskPanel.els.status);
   const dialog = document.body.appendChild(document.createElement('dialog'));
   dialog.showModal(); // Settings, opened while the edit is out
   await add('one');

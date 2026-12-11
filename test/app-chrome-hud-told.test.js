@@ -11,7 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
 const { turns } = require('./support/renderer-source');
-const { withClass } = require('./support/fake-dom');
+const { spyText, withClass } = require('./support/fake-dom');
 
 test('needs you: the page has one lasting polite live region for a row\'s failure, in the panel', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
@@ -30,9 +30,7 @@ test('needs you: a row\'s failure is written once into the panel\'s live region;
   page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
   await turns();
   // Every write, the same text included.
-  const said = [];
-  let text = region.textContent;
-  Object.defineProperty(region, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  const said = spyText(region);
   page.draw(); // a ship event
   page.draw();
   const note = withClass(page.document.getElementById('needs-you-list'), 'project-control-status')[0];
@@ -51,9 +49,8 @@ test('needs you: a row\'s failure that comes back behind a modal dialog is drawn
   page.draw();
   page.terminalOf('Claude-3').fire('click');
   dialog.showModal(); // Settings, say
-  const said = [];
-  let text = region.textContent;
-  Object.defineProperty(region, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  // Every write, the same text included.
+  const said = spyText(region);
   page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
   await turns();
   page.draw(); // a ship event while it is open
@@ -102,9 +99,8 @@ test('project card: its status is said once in the card\'s lasting region, and b
   const page = needsYouPage({ view: 'system', projectId: 'p' });
   const dialog = page.document.body.appendChild(page.document.createElement('dialog'));
   const region = page.document.getElementById('project-card-status');
-  const said = [];
-  let text = region.textContent;
-  Object.defineProperty(region, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  // Every write, the same text included.
+  const said = spyText(region);
   page.draw();
   withClass(page.document.getElementById('project-card'), 'project-terminal')[0].fire('click');
   page.draw(); // the card is drawn afresh: the region is not

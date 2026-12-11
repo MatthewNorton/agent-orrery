@@ -244,10 +244,18 @@ function textOf(node) {
   return String(node.textContent || '') + node.children.map(textOf).join('');
 }
 
+/** Every text written into `el`, the same text included, from now on; `el` reads the last, or its text now. */
+function spyText(el) {
+  const said = [];
+  let text = el.textContent;
+  Object.defineProperty(el, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  return said;
+}
+
 /** Every element at or under `node` that has class `name`, in order. */
 function withClass(node, name) {
   if (node == null || typeof node !== 'object') return [];
   return [...(node.classList.contains(name) ? [node] : []), ...node.children.flatMap((child) => withClass(child, name))];
 }
 
-module.exports = { fakeDocument, fakeElement, textOf, withClass };
+module.exports = { fakeDocument, fakeElement, spyText, textOf, withClass };

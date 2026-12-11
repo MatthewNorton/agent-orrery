@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp } = require('./support/renderer-source');
-const { fakeDocument } = require('./support/fake-dom');
+const { fakeDocument, spyText } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
 
@@ -36,10 +36,9 @@ function cockpit() {
     aur: { providerMeta: () => ({ key: 'claude', label: 'Claude' }), attentionMeta: () => null, shipTint: () => '#fff', modelLabel: () => '' },
   });
   app.wireAgentFocus();
-  // Every write to the status line, the same text included.
-  const status = document.getElementById('agent-focus-action-status'), said = [];
-  let text = '';
-  Object.defineProperty(status, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  const status = document.getElementById('agent-focus-action-status');
+  // Every write, the same text included.
+  const said = spyText(status);
   return { app, asked, said, document };
 }
 

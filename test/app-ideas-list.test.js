@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp } = require('./support/renderer-source');
-const { fakeDocument } = require('./support/fake-dom');
+const { fakeDocument, spyText } = require('./support/fake-dom');
 
 // Any two status lines: a start that went up, then its failure.
 const STARTED = 'Started';
@@ -23,9 +23,8 @@ test('ideas: a start\'s answer that comes back behind a modal dialog is said in 
   };
   const app = { state, const: {}, setRailCount() {}, projectSubtitles: () => new Map(), ideaMutationsDisabled: () => false, byProjectName: () => 0 };
   runApp(['app/toast.js', 'app/ideas-list.js'], app, { document, window: {} });
-  const said = [];
-  let text = '';
-  Object.defineProperty(els.status, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  // Every write, the same text included.
+  const said = spyText(els.status);
   app.renderIdeas();
   app.renderIdeas(); // a redraw
   const dialog = document.body.appendChild(document.createElement('dialog'));
