@@ -111,7 +111,7 @@
   function maybeNotifyAttention(previousAttention, ship) {
     const entered = ship && AUR.needsYou(ship.attention);
     if (S.playback.mode !== 'live' || previousAttention != null || !entered ||
-        typeof window.Notification !== 'function') return;
+        typeof window.Notification !== 'function' || window.Notification.permission !== 'granted') return;
 
     const now = Date.now();
     const lastForShip = S.notificationByShip.get(ship.id) ?? -Infinity;
@@ -121,9 +121,15 @@
     const meta = AUR.attentionMeta(ship.attention);
     if (!meta) return;
     try {
-      new window.Notification(ship.name + ' needs you', {
+      const notification = new window.Notification(ship.name + ' needs you', {
         body: meta.label + ' · ' + A.projectName(ship.project),
       });
+      // A click asks for the window and for that agent's terminal (app/chrome-hud.js).
+      const shown = { id: ship.id, name: ship.name };
+      AUR.listen(notification, 'click', () => A.answerNeedsYouNotification(shown));
+      S.notificationShown.delete(ship.id);
+      S.notificationShown.set(ship.id, notification);
+      if (S.notificationShown.size > C.NOTIFICATIONS_KEPT) S.notificationShown.delete(S.notificationShown.keys().next().value);
       S.notificationByShip.set(ship.id, now);
       S.lastNotificationAt = now;
     } catch (e) { /* notifications are best-effort */ }

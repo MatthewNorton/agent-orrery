@@ -631,6 +631,14 @@ Design tokens (put in `:root`):
   with a screen reader. The toast is seen and heard in one element, so a toast told behind a dialog
   shows as it closes, its time starting then; only the latest one waits, the viewer's dismissal
   drops it, and the toast on screen running out does not.
+- **Desktop notifications** (`app/store.js`, in live, while notification permission is granted): an
+  agent that comes to need you raises `<agent> needs you`. A click on it (`app/chrome-hud.js`) asks
+  for the app's window to come forward, follows that agent unless it is already followed, then asks
+  for that agent's terminal as Shift N does, also when the follow fails. A refusal (the agent left,
+  history, a request pending) is a toast that names the agent; a failure is told in the cockpit's
+  own status when the cockpit follows that agent, otherwise in a toast that names it. The latest
+  20 notifications are kept referenced, so their click listeners stay wired while they can still be
+  clicked.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.
@@ -1035,7 +1043,7 @@ route logs that and shows the universe instead (`app/route.js`).
   button → `AU.openTerminal(id)` (both hidden when `exists` is false). History
   replay keeps the terminal action visible but disabled. The renderer supplies
   only the project ID, or the exact ship ID from the agent-focus overlay, a Needs
-  you row or Shift N; main
+  you row, Shift N or a notification; main
   resolves and revalidates the live working directory and session. A project with
   one live agent focuses that session, several agents require selecting a ship,
   and a dormant project opens a new shell. Unavailable session terminals report

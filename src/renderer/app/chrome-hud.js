@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 // HUD chrome: the view's name over the universe, the live clock, and the needs-you alarm and module,
-// whose rows and key (Shift N) open an agent's terminal.
+// whose rows, key (Shift N) and desktop notifications open an agent's terminal.
 (function () {
   const A = AUR.app;
   if (!A) throw new Error('app/state.js must load before app/chrome-hud.js');
@@ -189,7 +189,7 @@
    * Asks main for the terminal of the agent `shown` names, by the ship's own ID: main focuses that
    * session's terminal and never opens a new shell for it. A refusal or a failure is told in the
    * agent's Needs you row when the row asked and still shows in live; otherwise in a toast that names it.
-   * @param {{ id: string, name: string }} shown the agent as the row or the key knew it
+   * @param {{ id: string, name: string }} shown the agent as the row, the key or the notification knew it
    * @param {'row' | 'toast'} via
    */
   A.openShipTerminal = async function openShipTerminal(shown, via) {
@@ -234,6 +234,22 @@
       return Promise.resolve();
     }
     return A.openShipTerminal(first, 'toast');
+  };
+
+  /**
+   * A click on an agent's desktop notification (app/store.js): the window is asked to come forward
+   * while the click is still being handled, then the app follows the agent and asks for its terminal.
+   * @param {{ id: string, name: string }} shown
+   */
+  A.answerNeedsYouNotification = async function answerNeedsYouNotification(shown) {
+    window.focus();
+    try {
+      const ship = S.store.ships.get(shown.id);
+      // Agent focus toggles: a second follow would leave the cockpit.
+      if (ship && S.agentFocus.shipId !== ship.id) await A.enterAgentFocus(ship.id);
+    } finally {
+      await A.openShipTerminal(shown, 'toast');
+    }
   };
 
   // ---------- galaxies: one row per group, with its systems, agents and builds ----------

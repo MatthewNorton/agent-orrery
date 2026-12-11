@@ -111,7 +111,7 @@ Start here when you want to change something. Paths under "Main process" are rel
 | **Claude / Codex / Signal / local providers** | `provider-adapters.js`, `live/claude-source.js`, `live/codex-source.js`, `live/codex-startup.js` (what the Codex startup scan could not see), `live/signal-source.js`, `live/ollama-source.js` (models loaded in the loopback Ollama server), `live/claude-records.js`, `live/provider-records.js`, `live/drift.js` (format canary) | push `events`, `snapshot.warnings` | `util.js` (`PROVIDERS`, colours), `app/panels/feed.js` (pinned warnings), `ship-assets*.js` (hulls) | `providers.json` (Signal config, read-only) | `grade-providers.mjs` |
 | **Needs-attention + desktop notifications** | `live/attention.js` `classifyAttention` | `ship-updated` events | `app/store.js` `maybeNotifyAttention`, `app/chrome.js` agent list, `app/chrome-hud.js` Needs you panel, halos in scenes | — | `grade-attention.mjs` |
 | **History playback (scrubber)** | `replay-source.js` façade over `history/`, `replay-control.js` | `replay`, push `replay-state` | `app/playback.js` (history bar), `app/replay.js` (epochs, `issueReplay`), `app/history-metrics.js` (test metrics) | nothing (index in memory) | `grade-history.mjs`, `replay-source.test.js` |
-| **Open Terminal** (LIVE only) | `ipc/terminal.js` → `terminal/` (target, focus, launcher), `path-safety.js` | `open-terminal` | `app/project/control.js`, `app/agent-focus.js`, `app/chrome-hud.js` (Needs you rows, Shift N) | — | `grade-control.mjs`, `terminal-*.test.js`, `ipc-terminal.test.js` |
+| **Open Terminal** (LIVE only) | `ipc/terminal.js` → `terminal/` (target, focus, launcher), `path-safety.js` | `open-terminal` | `app/project/control.js`, `app/agent-focus.js`, `app/chrome-hud.js` (Needs you rows, Shift N, notification clicks) | — | `grade-control.mjs`, `terminal-*.test.js`, `ipc-terminal.test.js` |
 | **Open folder / GitHub link** | `ipc/register.js` (inline handlers) | `open`, `open-external` | `app/project/control.js` | — | `ipc-register.test.js` |
 | **Per-project TASKS panel** (`GOALS.md`) | `ipc/tasks.js` → `goals.js` | `tasks-get`, `task-add`, `task-set-done`, `task-remove`, push `tasks-changed` | `app/project/tasks.js` | `<project>/GOALS.md` | `grade-tasks.mjs`, `task-runs.test.js` |
 | **IDEAS queue → start Codex** (LIVE only) | `ipc/root-tasks.js` → `root-task-coordinator.js`, `root-tasks.js`, `task-runs.js`, `agent-launcher.js`, `goals.js` | `root-tasks-get`, `root-task-create/remove/assign/retry`, push `root-tasks-changed` | `app/ideas.js`, `app/ideas-list.js` | `root-tasks.json`, `task-runs.json`, `GOALS.md` | 4 unit test files |
@@ -517,8 +517,8 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/system/ships.js` | 218 | Ships: build / remove, patrols, fly-to-planet builds, `refetchPlanets`, the view's `update` |
 | `scene/system/worlds.js` | 100 | The planets' generated worlds, lit from the sun: maps placeholder, then system size, and the hovered planet's detail map fetched ahead for the planet view; the sun's photosphere and billboards |
 | `scene/planet/view.js` | 213 | Planet close-up |
-| `app/state.js` | 261 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
-| `app/store.js` | 131 | `seedStore`, `applyEvent`, `maybeNotifyAttention`, `refreshShipHulls`, `workedShipIds` |
+| `app/state.js` | 265 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
+| `app/store.js` | 137 | `seedStore`, `applyEvent`, `maybeNotifyAttention` (a click asks for the agent's terminal), `refreshShipHulls`, `workedShipIds` |
 | `app/chrome-queue.js` | 78 | `chromeMaskFor`, `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
 | `app/playback.js` | 237 | History bar |
 | `app/replay.js` | 176 | Stream epochs, playback state, `issueReplay` |

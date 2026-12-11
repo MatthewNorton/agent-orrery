@@ -8,9 +8,11 @@ Only a dormant project, with no live agents, opens a fresh shell at its director
 
 An agent that needs you is one step from its terminal. Each row of the Needs you
 panel has its own `Open Terminal` under the agent (a click on the row itself
-still follows the agent), and Shift N opens the terminal of the first agent that
-needs you. Both target the agent's own ship, so an agent whose terminal cannot
-be found reports so; neither opens a new shell.
+still follows the agent), Shift N opens the terminal of the first agent that
+needs you, and a click on an agent's desktop notification asks for the app's
+window to come forward, follows that agent, then asks for its terminal. All three
+target the agent's own ship, so an agent whose terminal cannot be found reports
+so; none of them opens a new shell.
 
 The action is available only in **LIVE** mode for a project that still exists.
 During history replay it stays visible but disabled; return to LIVE before
@@ -18,11 +20,12 @@ opening a terminal. Main handles one request at a time, so while one is pending
 every Open Terminal control waits. A failed or unavailable terminal request is
 reported where it was asked for, in the project card, the cockpit or the Needs
 you row (in a toast if history playback has started by then, or if the row is
-not on screen), and in a toast for Shift N; a failure for the agent the cockpit
-follows is told in the cockpit alone. A terminal request's failure that comes
-back while a dialog (Settings, Go to) is open shows at once where it was asked
-for, and a screen reader hears it when the dialog closes; a failure told in a
-toast shows then. None exposes paths or operating-system details.
+not on screen), and in a toast that names the agent for Shift N and a
+notification; a failure for the agent the cockpit follows is told in the cockpit
+alone. A terminal request's failure that comes back while a dialog (Settings,
+Go to) is open shows at once where it was asked for, and a screen reader hears
+it when the dialog closes; a failure told in a toast shows then. None exposes
+paths or operating-system details.
 
 On Windows, a fixed PowerShell helper uses the local Claude session registry or
 the OS's open-file ownership for a Codex rollout to identify the running process.

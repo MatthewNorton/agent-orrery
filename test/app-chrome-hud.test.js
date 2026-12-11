@@ -2,7 +2,8 @@
 
 // src/renderer/app/chrome-hud.js: the Needs you panel. Each row follows its agent on a click and has
 // its own Open Terminal, which asks main for that exact agent's terminal (app/project/control.js).
-// Where a row's failure is told is in app-chrome-hud-told.test.js, focus in app-chrome-hud-focus.test.js.
+// Where a row's failure is told is in app-chrome-hud-told.test.js, focus in app-chrome-hud-focus.test.js,
+// and a click on an agent's desktop notification in app-chrome-hud-notification.test.js.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
