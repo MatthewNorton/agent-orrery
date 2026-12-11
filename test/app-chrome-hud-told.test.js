@@ -90,6 +90,26 @@ test('needs you: a toast that a newer one replaces behind a modal dialog does no
   assert.deepEqual(page.toasts, ['Every run now starts with this layout']);
 });
 
+test('project card: its status is said once in the card\'s lasting region, and behind a modal dialog as the dialog closes', async () => {
+  const page = needsYouPage({ view: 'system', projectId: 'p' });
+  const dialog = page.document.body.appendChild(page.document.createElement('dialog'));
+  const region = page.document.getElementById('project-card-status');
+  const said = [];
+  let text = region.textContent;
+  Object.defineProperty(region, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  page.draw();
+  withClass(page.document.getElementById('project-card'), 'project-terminal')[0].fire('click');
+  page.draw(); // the card is drawn afresh: the region is not
+  dialog.showModal();
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  page.draw();
+  assert.deepEqual(said, ['Opening terminal…'], 'not written behind the dialog');
+  dialog.close();
+  page.draw();
+  assert.deepEqual(said, ['Opening terminal…', NOT_FOUND], 'written as it closes, once');
+});
+
 /** A page whose row for Claude-3 (project p, shown) told a failure. */
 async function rowFailed() {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p')], view: 'system', projectId: 'p' });

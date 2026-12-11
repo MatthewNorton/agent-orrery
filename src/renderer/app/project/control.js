@@ -142,6 +142,24 @@
   };
 
   // ---------- project card rendering ----------
+  /**
+   * Empties the card but for its status for screen readers: one live region, kept on the card as
+   * the card is drawn afresh, so it says only what changed and is hidden wherever the card is.
+   */
+  function clearCard(/** @type {HTMLElement} */ card) {
+    let region = document.getElementById('project-card-status');
+    if (!region) {
+      region = AUR.el('p', 'sr-status');
+      region.id = 'project-card-status';
+      region.setAttribute('role', 'status');
+      region.setAttribute('aria-live', 'polite');
+      region.setAttribute('aria-atomic', 'true');
+    }
+    for (const child of [...card.childNodes]) if (child !== region) card.removeChild(child);
+    if (region.parentNode !== card) card.appendChild(region);
+    return region;
+  }
+
   A.renderProjectCard = function renderProjectCard() {
     const card = document.getElementById('project-card');
     if (S.current.view === 'universe' || !S.current.projectId) { card.classList.add('hidden'); return; }
@@ -149,7 +167,7 @@
     if (!p) { card.classList.add('hidden'); return; }
     card.classList.remove('hidden');
     card.dataset.view = S.current.view;
-    AUR.clear(card);
+    const region = clearCard(card);
 
     const mark = document.createElement('span');
     mark.innerHTML = projectMarkSvg();
@@ -195,13 +213,11 @@
       const status = AUR.el('div', 'project-control-status', forgetNote || presentation.note);
       status.id = 'project-control-status';
       status.dataset.state = forgetNote ? 'failure' : presentation.phase;
-      status.setAttribute('role', 'status');
-      status.setAttribute('aria-live', 'polite');
-      status.setAttribute('aria-atomic', 'true');
+      A.sayInRegion(region, forgetNote || presentation.note);
       foot.appendChild(status);
       if (S.current.view === 'system') foot.appendChild(forgetButton(p, ships, presentation));
       card.appendChild(foot);
-    }
+    } else A.sayInRegion(region, '');
   };
 
   function forgetButton(p, ships, presentation) {

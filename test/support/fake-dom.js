@@ -185,8 +185,8 @@ function fakeElement(tag) {
 
 /**
  * A document whose getElementById makes each element the first time it is asked for. Given `ids`,
- * the page holds those elements and no others. They are not on the page (under `body`) until
- * placed there. Its window is `defaultView`.
+ * the page holds those elements and the ones code puts under `body` with an id, no others. They are
+ * not on the page (under `body`) until placed there. Its window is `defaultView`.
  */
 function fakeDocument(ids) {
   const document = fakeElement('#document');
@@ -202,7 +202,8 @@ function fakeDocument(ids) {
     styleOf: () => ({ display: 'block', opacity: 1 }),
     getElementById(id) {
       if (!ids && !byId.has(id)) byId.set(id, createElement('div'));
-      return byId.get(id) || null;
+      const placed = (node) => node.id === id ? node : node.children.map(placed).find(Boolean);
+      return byId.get(id) || (ids && placed(body)) || null;
     },
   });
   return Object.defineProperty(document, 'defaultView', { value: fakeWindow(document) });

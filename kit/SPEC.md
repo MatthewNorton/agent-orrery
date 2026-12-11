@@ -450,8 +450,8 @@ Design tokens (put in `:root`):
   never takes focus from outside the list, nor moves focus the viewer put on a follow button (the
   window going away and coming back is not the viewer's move).
 - **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). Where a terminal request's
-  outcome is said (the Needs you panel's `#needs-you-status`, the cockpit's status line and the
-  toast), what comes while a modal dialog
+  outcome is said (the Needs you panel's `#needs-you-status`, the cockpit's status line, the
+  project card's lasting `#project-card-status` and the toast), what comes while a modal dialog
   (Settings, Go to) is open is said when it closes. A region's text is written only when it
   changes; a toast told behind a dialog shows as it closes, its time starting then, and only the
   latest one waits.
