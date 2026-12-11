@@ -213,6 +213,8 @@ AU.universeImport()                    -> Promise<{ok, canceled, added, merged, 
    // One JSON file: universe-state.json as the model stands plus the IDEAS queue's texts.
    // Import merges (larger build counts, earlier firstSeen, later lastActivity) and never
    // removes; new projects arrive as project-added events, imported ideas as new items.
+   // A project the model already has keeps its folder, missing or not: the file's folder (or
+   // folder override) goes only to a project the import adds, or to one with no folder.
    // A project is kept under its id when the id is plain text, not blank and 256 characters at
    // most (`validProjectId`), `__proto__` and `constructor` included. A folder keeps one
    // bucket, by the rule of the path the project ends with (its own, else the one the file gives

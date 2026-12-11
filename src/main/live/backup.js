@@ -81,8 +81,8 @@ function parseBackup(text) {
 
 /**
  * Adds the backup's projects the model lacks. One it already has, by id or by folder, keeps
- * the larger build count of each planet, the earlier first sight and the later activity.
- * An imported project is no longer forgotten.
+ * its folder, the larger build count of each planet, the earlier first sight and the later
+ * activity. An imported project is no longer forgotten.
  * @param {LiveModel} model
  * @param {ParsedBackup} backup
  * @returns {{ added: number, merged: number }}
@@ -97,7 +97,12 @@ function importProjects(model, backup) {
     const existing = model.projects.get(id) || (owner && model.projects.get(owner)) || null;
     const target = existing ? existing.id : id;
     targets.set(id, target);
-    if (saved.override && !model.pathOverrides[target]) model.pathOverrides[target] = saved.override;
+    // Security: a file from anywhere never moves a project that has a folder, missing or not: an
+    // override is preferred to the transcripts' folder on every restore, and the terminal and the
+    // IDEAS queue follow it. A folder comes only to a project the import adds, or to one with none.
+    if (saved.override && !(existing && existing.path) && !model.pathOverrides[target]) {
+      model.pathOverrides[target] = saved.override;
+    }
     if (!existing) {
       restoreProject(model, id, saved);
       added++;

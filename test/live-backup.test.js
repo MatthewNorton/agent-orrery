@@ -12,6 +12,8 @@ const { parseBackup } = require('../src/main/live/backup');
 const { adoptProjectPath } = require('../src/main/live/projects');
 const { CASED_COUNTS, own, KEPT_APART, KEPT_AS_ONE, KEPT_LARGER } = require('./support/bucket-cases');
 const { projectsById } = require('./support/live-session');
+const { fakeCtx } = require('./support/main-wiring');
+const { createTerminalIpc } = require('../src/main/ipc/terminal');
 const { MIN, T0, appendJsonl, claude, createWorld, readState, writeState } = require('./support/transcripts');
 
 test('an export imported into an empty universe brings back every project, path and build count', (t) => {
@@ -107,6 +109,48 @@ test('a folder named __proto__, constructor or prototype keeps its builds throug
   empty.importBackup(parseBackup(exported));
   assert.deepEqual(Object.entries(empty.model.projects.get('fresh').buckets), [['__proto__', 5]]);
   assert.equal({}.polluted, undefined);
+});
+
+const backupOf = (projects, pathOverrides = {}) => parseBackup(JSON.stringify({
+  format: 'agent-orrery-backup', version: 1, universe: { projects, pathOverrides },
+}));
+
+test('an import never moves a project that has a folder, by id or by folder, then or after a restart', (t) => {
+  const w = createWorld(t);
+  const [elsewhere, gone] = ['elsewhere', 'gone'].map((name) => path.join(w.root, 'workspace', name));
+  fs.mkdirSync(elsewhere);
+  writeState(w.statePath, { version: 2, projects: {
+    kept: { path: w.projectDir, name: 'demo', totalBuilds: 1, firstSeen: T0 },
+    // A missing folder is still the project's own: Locate, not a backup, moves it.
+    lost: { path: gone, name: 'gone', totalBuilds: 1, firstSeen: T0 },
+  } });
+  const first = w.live().tracker;
+  assert.deepEqual(first.importBackup(backupOf({
+    kept: { path: elsewhere, totalBuilds: 2 },
+    alias: { path: w.projectDir, totalBuilds: 3 },
+    lost: { totalBuilds: 2 },
+  }, { kept: elsewhere, alias: elsewhere, lost: elsewhere })), { added: 0, merged: 3 });
+  assert.deepEqual(Object.keys(readState(w.statePath).pathOverrides || {}), [], 'no override is saved');
+
+  const second = w.live().tracker;
+  const folders = ['kept', 'lost'].map((id) => second.model.projects.get(id).path);
+  assert.deepEqual(folders, [w.projectDir, gone], 'a restart reads back the folders the projects had');
+  const ctx = fakeCtx({ tracker: second });
+  assert.equal(createTerminalIpc(ctx).liveProjectCwd('kept'), fs.realpathSync.native(w.projectDir), 'a terminal opens where it did');
+});
+
+test('an import gives a folder to a project it adds, or to one that has none', (t) => {
+  const w = createWorld(t);
+  const moved = path.join(w.root, 'workspace', 'moved');
+  fs.mkdirSync(moved);
+  writeState(w.statePath, { version: 2, projects: { loose: { name: 'loose', totalBuilds: 1, firstSeen: T0 } } });
+  const { tracker } = w.live();
+  assert.deepEqual(tracker.importBackup(backupOf({
+    fresh: { path: path.join(w.root, 'workspace', 'old'), totalBuilds: 1 },
+    loose: { totalBuilds: 1 },
+  }, { fresh: moved, loose: w.projectDir })), { added: 1, merged: 1 });
+  assert.deepEqual(['fresh', 'loose'].map((id) => tracker.model.projects.get(id).path), [moved, w.projectDir]);
+  assert.deepEqual({ ...readState(w.statePath).pathOverrides }, { fresh: moved, loose: w.projectDir });
 });
 
 test('a file that is not a backup is refused', () => {
