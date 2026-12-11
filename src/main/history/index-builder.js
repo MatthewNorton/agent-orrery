@@ -13,7 +13,7 @@ const {
 } = require('../provider-adapters');
 const { fnv1a } = require('../shared/hash');
 const { safeId, safePath } = require('../transcripts/fields');
-const { codexParentSessionId } = require('../transcripts/codex');
+const { codexParentSessionId, codexLaterRolloutKey } = require('../transcripts/codex');
 const { completeLines, parseJsonLine } = require('./jsonl');
 const { compareIndexEntries, providerRank } = require('./order');
 
@@ -42,8 +42,8 @@ const INDEX_BLOCK_BYTES = 256 * 1024;
  */
 
 /**
- * Inspect every transcript under the roots. Codex sessions found in several roots keep the
- * copy from the earliest root.
+ * Inspect every transcript under the roots. A Codex rollout found in several roots keeps the copy
+ * from the earliest root; a thread's later rollout is a source of its own, in the same session.
  * @param {{ claudeProjectsDir: string, codexSessionDirs: string[],
  *   safeTimestamp: TimestampGuard, assertCurrent: () => void }} options
  * @returns {Promise<IndexEntry[]>}
@@ -60,7 +60,7 @@ async function collectIndexEntries({ claudeProjectsDir, codexSessionDirs, safeTi
     if (inspectedCount % 32 === 0) await new Promise((resolve) => setImmediate(resolve));
   }
 
-  const codexBySession = new Map();
+  const codexBySource = new Map();
   for (let priority = 0; priority < codexSessionDirs.length; priority++) {
     for await (const filePath of iterateFilesRecursive(
       codexSessionDirs[priority], '.jsonl', assertCurrent
@@ -70,14 +70,14 @@ async function collectIndexEntries({ claudeProjectsDir, codexSessionDirs, safeTi
       inspectedCount++;
       if (inspectedCount % 32 === 0) await new Promise((resolve) => setImmediate(resolve));
       if (!entry) continue;
-      const previous = codexBySession.get(entry.sessionId);
+      const previous = codexBySource.get(entry.sourceKey);
       if (!previous || priority < previous.priority ||
           (priority === previous.priority && filePath.localeCompare(previous.filePath) < 0)) {
-        codexBySession.set(entry.sessionId, entry);
+        codexBySource.set(entry.sourceKey, entry);
       }
     }
   }
-  entries.push(...codexBySession.values());
+  entries.push(...codexBySource.values());
   return entries;
 }
 
@@ -199,7 +199,7 @@ async function inspectCodexFile(filePath, priority, safeTimestamp) {
   }
   return {
     provider: 'codex',
-    sourceKey: `codex:${metadata.sessionId}`,
+    sourceKey: `codex:${codexLaterRolloutKey(filePath) || metadata.sessionId}`,
     filePath,
     sessionId: metadata.sessionId,
     projectPath: metadata.cwd,

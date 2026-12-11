@@ -5,7 +5,7 @@
 'use strict';
 
 const path = require('path');
-const { MAX_PATH_LENGTH, plainObject, safeId, safePath, firstTrimmed } = require('./transcripts/fields');
+const { MAX_PATH_LENGTH, plainObject, safeId, safePath, firstTrimmed, fileLeaf } = require('./transcripts/fields');
 const {
   codexSessionIdFromFilename,
   codexRecordToSignals,
@@ -341,9 +341,7 @@ function validState(value, provider) {
 
 function safeFilenameId(filename) {
   if (typeof filename !== 'string') return null;
-  const leaf = filename.split(/[\\/]/).pop() || '';
-  const stem = leaf.replace(/\.[^.]*$/, '');
-  return safeId(stem);
+  return safeId(fileLeaf(filename).replace(/\.[^.]*$/, ''));
 }
 
 function absolutePathSyntax(value) {

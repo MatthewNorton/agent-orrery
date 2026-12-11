@@ -1,25 +1,44 @@
 // @ts-check
 'use strict';
 
-const { plainObject, safeId, safePath, firstTrimmed } = require('./fields');
+const { plainObject, safeId, safePath, firstTrimmed, fileLeaf } = require('./fields');
 const { codexProviderIsLocal, modelName } = require('./model');
 
-const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ig;
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const UUID_RE = new RegExp(UUID, 'ig');
+const LATER_ROLLOUT_RE = new RegExp(`^rollout-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-(${UUID})_(${UUID})\\.jsonl$`, 'i');
 const MAX_BUILD_FILES = 256;
 const TASK_MARKER_RE = /(?:^|\s)agent-universe:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?=\s|$)/i;
 const RECORD_TYPES = new Set(['session_meta', 'turn_context', 'response_item', 'event_msg']);
 
 /**
- * The rollout UUID from either a POSIX or Windows Codex filename: the last one in the leaf.
+ * The session id a Codex rollout's POSIX or Windows filename gives. Codex names a thread's rollout
+ * `rollout-<time>-<thread id>.jsonl` and a later rollout of the same thread (thread/revert writes
+ * one) `rollout-<time>-<thread id>_<rollout id>.jsonl`; the thread id is the session. Any other
+ * name gives the last UUID in its leaf.
  * @param {unknown} filename
  * @returns {string | null}
  */
 function codexSessionIdFromFilename(filename) {
   if (typeof filename !== 'string' || !filename) return null;
-  const leaf = filename.split(/[\\/]/).pop() || '';
+  const leaf = fileLeaf(filename);
+  const later = LATER_ROLLOUT_RE.exec(leaf);
+  if (later) return later[1].toLowerCase();
   let last = null;
   for (const match of leaf.matchAll(UUID_RE)) last = match[0];
   return last ? last.toLowerCase() : null;
+}
+
+/**
+ * A key of its own for a thread's later rollout, which shares its session with the thread's other
+ * rollouts; null for any other name, whose session id is its key. The slash keeps the key apart
+ * from every session id, which a file's content chooses when its name holds no UUID.
+ * @param {unknown} filename
+ * @returns {string | null}
+ */
+function codexLaterRolloutKey(filename) {
+  const later = typeof filename === 'string' ? LATER_ROLLOUT_RE.exec(fileLeaf(filename)) : null;
+  return later ? `${later[1]}/${later[2]}`.toLowerCase() : null;
 }
 
 /**
@@ -274,6 +293,7 @@ function recordTimestamp(primary, secondary, fallback) {
 
 module.exports = {
   codexSessionIdFromFilename,
+  codexLaterRolloutKey,
   codexRecordToSignals,
   codexRecordFacts,
   adaptCodexRecord,

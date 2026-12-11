@@ -1,8 +1,9 @@
 // @ts-check
 'use strict';
 
-// Discovers Codex rollouts under the session folders and keeps one tail per session, even when
-// a rollout moves from sessions/ to archived_sessions/.
+// Discovers Codex rollouts under the session folders and keeps one tail per rollout, even when
+// it moves from sessions/ to archived_sessions/. A thread's later rollout is tailed beside its
+// first, under the same ship.
 
 const fs = require('fs');
 const path = require('path');
@@ -13,7 +14,7 @@ const {
   createAdapterState,
   adaptLine,
 } = require('../provider-adapters');
-const { codexParentSessionId, codexRecordFacts } = require('../transcripts/codex');
+const { codexParentSessionId, codexRecordFacts, codexLaterRolloutKey } = require('../transcripts/codex');
 const { hex8 } = require('../shared/hash');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS } = require('./model');
 const { ensureProjectForPath } = require('./projects');
@@ -42,7 +43,7 @@ function scanCodex(model, isStartup) {
   candidates.sort((a, b) => a.priority - b.priority || a.fp.localeCompare(b.fp));
   const candidatePaths = new Set(candidates.map((item) => item.fp));
 
-  const seenSessions = new Set();
+  const seenRollouts = new Set();
   const totals = new Map();
   for (const { fp } of candidates) {
     const filenameSessionId = codexSessionIdFromFilename(fp) || path.basename(fp, '.jsonl');
@@ -60,8 +61,9 @@ function scanCodex(model, isStartup) {
     const projectKey = canonicalProjectPath(meta.cwd);
     if (!projectKey) continue;
     const sessionId = meta.sessionId || filenameSessionId;
-    if (seenSessions.has(sessionId)) continue;
-    seenSessions.add(sessionId);
+    const rolloutKey = codexLaterRolloutKey(fp) || sessionId;
+    if (seenRollouts.has(rolloutKey)) continue;
+    seenRollouts.add(rolloutKey);
 
     const fallbackId = `project:${hex8(projectKey)}`;
     const project = ensureProjectForPath(model, meta.cwd, fallbackId, st.mtimeMs, 0);
@@ -70,7 +72,7 @@ function scanCodex(model, isStartup) {
     if (st.mtimeMs > project.lastActivity) project.lastActivity = st.mtimeMs;
 
     if (!hot) continue;
-    let tail = model.codexTailsBySession.get(sessionId);
+    let tail = model.codexTailsByRollout.get(rolloutKey);
     if (tail && tail.path !== fp) {
       model.files.delete(tail.path);
       tail.path = fp;
@@ -89,8 +91,9 @@ function scanCodex(model, isStartup) {
       tail = newCodexTail(fp, project.id, sessionId, meta, st, isStartup);
       // Tailed from its end, the head stands in for what the tail skipped; from zero, it reads its own.
       if (!tail.catchup) tail.drift = { ...head };
+      tail.seenSignals = sessionSeenSignals(model, sessionId);
       model.files.set(fp, tail);
-      model.codexTailsBySession.set(sessionId, tail);
+      model.codexTailsByRollout.set(rolloutKey, tail);
       if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
         setModel(model, ensureProviderShip(
           model, 'codex', project.id, sessionId, meta.kind, st.mtimeMs, meta.parentSessionId
@@ -111,7 +114,7 @@ function scanCodex(model, isStartup) {
   for (const fp of model.codexMetaCache.keys()) {
     if (!candidatePaths.has(fp)) model.codexMetaCache.delete(fp);
   }
-  for (const [sessionId, tail] of model.codexTailsBySession) {
+  for (const [rolloutKey, tail] of model.codexTailsByRollout) {
     if (candidatePaths.has(tail.path)) {
       tail.missingScans = 0;
       continue;
@@ -119,8 +122,22 @@ function scanCodex(model, isStartup) {
     tail.missingScans = (tail.missingScans || 0) + 1;
     if (tail.missingScans < MISSING_SCANS_LIMIT) continue;
     model.files.delete(tail.path);
-    model.codexTailsBySession.delete(sessionId);
+    model.codexTailsByRollout.delete(rolloutKey);
   }
+}
+
+/**
+ * The builds a session has counted: one set for the tails of all its rollouts, so that a patch
+ * counts once in the session, as in replay.
+ * @param {LiveModel} model
+ * @param {string} sessionId
+ * @returns {Set<string>}
+ */
+function sessionSeenSignals(model, sessionId) {
+  for (const tail of model.codexTailsByRollout.values()) {
+    if (tail.session === sessionId && tail.seenSignals) return tail.seenSignals;
+  }
+  return new Set();
 }
 
 /**
