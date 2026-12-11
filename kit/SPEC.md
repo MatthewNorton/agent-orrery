@@ -111,8 +111,11 @@ it was built (`START_BY` in `travel-math.js`), ready or not. The swap waits for 
 1 s at most, and a mesh added before the swap is drawn under again until it is compiled. A
 travel whose clock has not started 1.2 s after the click ends where it stands, and the view opens
 as a cut (once its data comes, if it has not). The view left stays on screen until the
-travel's swap and is disposed in the task after the travel ends: two scenes are alive from the
-moment the next view is built until then (§9).
+travel's swap and is disposed in the task after the travel ends, or, when a route or agent focus
+ends the travel to build a view of its own, before that view is built (`A.endTravel(true)`; as at
+any view switch, a scene whose environment texture is still decoding goes once it is ready, 4 s at
+most): two
+scenes are alive from the moment the next view is built until then (§9).
 
 Boot's first view, a rebuilt route, a fallback and the views of §8 cut as before. So does a travel
 that Settings, agent focus or a test run turns off. Every route ends a travel under way that is not
@@ -1013,7 +1016,8 @@ targeting and safe Windows Terminal fallback arguments, and writes two screensho
   (`scene.dispose()` and drop references).
 - A camera travel keeps two scenes alive, each with its meshes, textures, GUI layer and glow
   layer (a system's sky cube beside the universe's galaxy volumes), from the moment the next view
-  is built until the task after the travel ends. Planet-map requests are not doubled: the universe makes
+  is built until the task after the travel ends, or only until it ends when a route or agent focus
+  ends it to build a view of its own (§2). Planet-map requests are not doubled: the universe makes
   none, and a system's epoch closes with its scene. On the synthetic profile the overlap lasted
   1.03–1.30 s out of a system and 1.64–1.93 s into one, and the camera started moving 0.17–0.37 s
   after the click out of a system and 0.41–0.62 s into one. The new view's build, first draws and

@@ -238,6 +238,25 @@ test('travel: the scene left disposed by anything but the travel ends it, and th
   assert.deepEqual([now.view, now.pointer, now.effects], ['system', true, 0]);
 });
 
+test('travel: a route that ends a travel builds its view with two scenes alive at most', async () => {
+  // Back to the universe before the swap or after it, a jump to another system, focus on its ship
+  // and a rebuilt route: the view the travel left goes before the route's view is built.
+  for (const [phase, how] of [['depart', 'back'], ['arrive', 'back'], ['arrive', 'jump'], ['arrive', 'focus'], ['arrive', 'rebuild']]) {
+    const page = await load();
+    page.app.goSystem('p');
+    await page.turns();
+    page.frame(phase === 'depart' ? 5 : 50);
+    assert.equal(page.state.travel.trip.phase, phase, how);
+    page.state.store.ships.set('t', { id: 't', project: 'q' });
+    if (how === 'back') page.app.goUniverse();
+    else if (how === 'jump') page.app.jumpToProject('q');
+    else if (how === 'focus') page.app.enterAgentFocus('t');
+    else page.app.rebuildRoute({ view: 'universe', projectId: null, planetName: null });
+    await page.turns();
+    assert.deepEqual([page.views.length, page.views[2].alive], [3, 2], `${phase} ${how}`);
+  }
+});
+
 test('travel: a route rebuilt (a replay seek, a new stream), a step to a planet and agent focus end a travel at once', async () => {
   for (const phase of ['wait', 'depart', 'arrive']) {
     const page = await load();

@@ -27,7 +27,7 @@
    * @param {object | null} [trip]
    */
   A.beginRoute = function beginRoute(trip) {
-    if (!trip || S.travel.trip !== trip) A.endTravel();
+    if (!trip || S.travel.trip !== trip) A.endTravel(true);
     return ++S.routeRequestGeneration;
   };
 

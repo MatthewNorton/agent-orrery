@@ -22,7 +22,7 @@
   }
 
   function go(route, open) {
-    A.endTravel();
+    A.endTravel(true);
     let trip = null;
     try {
       if (on()) trip = depart(route);
@@ -222,19 +222,27 @@
     undo(() => leg.view.setTravelFade(0));
   }
 
-  /** Ends the travel at once: the view it was going to, or else the one it left, shows at its own framing with the pointer. */
-  A.endTravel = function endTravel() {
+  /**
+   * Ends the travel at once: the view it was going to, or else the one it left, shows at its own
+   * framing with the pointer. The view left goes in the next task, or at once if `now`, for a route
+   * that builds its own view next, so that no more than two scenes are alive.
+   * @param {boolean} [now]
+   */
+  A.endTravel = function endTravel(now = false) {
     const trip = S.travel.trip;
     if (!trip) return;
     S.travel.trip = null;
     const { leg, next } = trip;
     if (leg) undo(() => leg.scene.onBeforeRenderObservable.remove(trip.observer));
-    if (trip.retire) setTimeout(trip.retire);
     if (next) {
       undo(() => leg.scene.onDisposeObservable.remove(leg.gone));
       undo(() => next.scene.attachControl());
       rest(next);
     } else if (leg) rest(leg);
+    if (trip.retire) {
+      if (now) undo(trip.retire);
+      else setTimeout(trip.retire);
+    }
   };
 
   /** For the harness's test runs (kit/SPEC.md §8): cuts for the page's life, whatever the setting. */

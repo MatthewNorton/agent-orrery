@@ -78,7 +78,8 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     const scene = new BABYLON.Scene(eng);
     const camera = new BABYLON.ArcRotateCamera(`${name}-camera`, -Math.PI / 2, beta, radius, BABYLON.Vector3.Zero(), scene);
     camera.attachControl(null, true);
-    const record = { name, data, ctx, scene, camera, batches: [], fades: [], ready: true, anchors: anchors(scene, data) };
+    // `alive`: the scenes alive once this one is made.
+    const record = { name, data, ctx, scene, camera, batches: [], fades: [], ready: true, anchors: anchors(scene, data), alive: eng.scenes.length };
     scene.getWaitingItemsCount = () => (record.ready ? 0 : 1); // as a texture still loading would
     views.push(record);
     return {
