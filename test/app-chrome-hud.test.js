@@ -153,6 +153,13 @@ test('needs you: a request from the project card clears the row\'s earlier failu
 
 // ---------- the rows are drawn again, and keyboard focus keeps its place in them ----------
 
+test('test page: an element knows its document without listing it, so a failing assertion does not print the document through it', () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
+  page.draw();
+  const terminal = page.terminalOf('Claude-3');
+  assert.deepEqual([terminal.ownerDocument === page.document, Object.keys(terminal).includes('ownerDocument')], [true, false]);
+});
+
 /** Where focus is: on which control of which row of the list as drawn now, or elsewhere. */
 function focused(page) {
   const active = page.document.activeElement;

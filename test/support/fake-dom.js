@@ -3,7 +3,8 @@
 // A document with just enough of the DOM for the renderer's row and card builders: elements that
 // keep their class, text, children, attributes and listeners, to be read back by the tests. A
 // child has one parent: placing it again moves it. `id`, `className` and `dataset` are plain
-// fields, not attributes.
+// fields, not attributes. Assert on what elements hold (ids, text, flags), never on elements:
+// a failing assertion prints everything an element reaches.
 
 function fakeElement(tag) {
   const attributes = new Map();
@@ -88,7 +89,8 @@ function fakeElement(tag) {
  */
 function fakeDocument(ids) {
   const document = fakeElement('#document');
-  const createElement = (tag) => Object.assign(fakeElement(tag), { ownerDocument: document });
+  // Not enumerable, so an inspected element does not take the whole page with it.
+  const createElement = (tag) => Object.defineProperty(fakeElement(tag), 'ownerDocument', { value: document });
   const byId = new Map((ids || []).map((id) => [id, createElement('div')]));
   return Object.assign(document, {
     createElement,
