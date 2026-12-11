@@ -121,18 +121,19 @@ test('needs you: a row\'s failure is written once into the panel\'s live region;
   page.terminalOf('Codex-1').fire('click');
   page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
   await turns();
+  // Every write, the same text included.
   const said = [];
-  const write = Object.getOwnPropertyDescriptor(region, 'textContent');
-  Object.defineProperty(region, 'textContent', {
-    get: () => write.value, set: (text) => { if (text !== write.value) said.push(text); write.value = text; },
-  });
+  let text = region.textContent;
+  Object.defineProperty(region, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
   page.draw(); // a ship event
   page.draw();
   const note = withClass(page.document.getElementById('needs-you-list'), 'project-control-status')[0];
   assert.deepEqual([region.textContent, said, note.textContent, note.getAttribute('role')],
-    ['Codex-1 · ' + NOT_FOUND, [], NOT_FOUND, null], 'redraws leave the region as it is');
+    ['Codex-1 · ' + NOT_FOUND, [], NOT_FOUND, null], 'redraws do not write the region');
   page.terminalOf('Codex-1').fire('click');
-  assert.deepEqual(said, [''], 'the next request empties it, so the same failure is told again');
+  page.asked[1].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  assert.deepEqual(said, ['', 'Codex-1 · ' + NOT_FOUND], 'the next request empties it, and the same failure is written again');
 });
 
 /** A page whose row for Claude-3 (project p, shown) told a failure. */

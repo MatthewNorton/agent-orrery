@@ -95,9 +95,10 @@
     // A row's note goes with its row, and with live: history cannot make the request it tells of.
     const noted = waiting.find((s) => s.id === S.needsYouNote.shipId);
     if (S.playback.mode !== 'live' || !noted) A.clearNeedsYouNote();
-    // Its text changes only when the note does, so a redraw does not announce it again.
+    // Written only when the note changes, so a redraw does not announce it again.
     const status = document.getElementById('needs-you-status');
-    if (status) status.textContent = noted && S.needsYouNote.text ? noted.name + ' · ' + S.needsYouNote.text : '';
+    const said = noted && S.needsYouNote.text ? noted.name + ' · ' + S.needsYouNote.text : '';
+    if (status && status.textContent !== said) status.textContent = said;
     panel.classList.toggle('hidden', waiting.length === 0);
     alarm.classList.toggle('hidden', waiting.length === 0);
     if (count) count.textContent = pad(waiting.length);
