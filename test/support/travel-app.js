@@ -35,12 +35,13 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   const events = fakeElement('window'); // its key listeners, which page.window.fire runs
   const window = { AU: {}, matchMedia: () => motion, addEventListener: events.addEventListener, fire: events.fire };
   const logged = [], saved = [], waits = [];
-  // travel.js's timers with a delay (the wait for a view, the end of a travel's clock) run when a test
-  // says (page.waitOut); its others as usual. Its wall clock moves a frame's time with each frame drawn.
+  // travel.js's timers with a delay (the one that ends a travel) run when a test says (page.waitOut, or
+  // page.waitDue for those due by its wall clock); its others as usual. Its wall clock moves a frame's
+  // time with each frame drawn.
   const clock = { now: 0 };
-  let serial = 0;
+  let serial = 0, step = FRAME;
   const timers = {
-    setTimeout: (fn, ms) => (ms ? waits.push({ id: ++serial, fn }) && serial : setTimeout(fn, ms)),
+    setTimeout: (fn, ms, ...args) => (ms ? waits.push({ id: ++serial, fn: () => fn(...args), due: clock.now + ms }) && serial : setTimeout(fn, ms, ...args)),
     clearTimeout(id) {
       const at = waits.findIndex((wait) => wait.id === id);
       if (at >= 0) waits.splice(at, 1);
@@ -57,7 +58,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   runRenderer('scene/common.js', { window, document, BABYLON });
   runRenderer('scene/travel.js', { window, BABYLON });
   const engine = new BABYLON.NullEngine({ renderWidth: 1200, renderHeight: 720, textureSize: 256, deterministicLockstep: false, lockstepMaxSteps: 1 });
-  engine.getDeltaTime = () => FRAME;
+  engine.getDeltaTime = () => step;
   const state = {
     engine, activeView: null, activeScene: null, frameErrors: new WeakMap(), current: { view: 'universe', projectId: null, planetName: null },
     store: { projects: new Map([['p', { id: 'p' }], ['q', { id: 'q' }]]), ships: new Map([['s', { id: 's', project: 'p' }]]) },
@@ -142,7 +143,12 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   let answer = (id) => ({ project: { id }, planets: [{ name: 'src' }] });
   window.AU.getSystem = async (id) => answer(id);
 
-  const frame = (count = 1) => { for (let i = 0; i < count; i++) { clock.now += FRAME; app.drawFrame(); } };
+  // `count` frames, each `ms` of wall time after the one before.
+  const frame = (count = 1, ms = FRAME) => {
+    step = ms;
+    for (let i = 0; i < count; i++) { clock.now += ms; app.drawFrame(); }
+    step = FRAME;
+  };
   // Lets the routes' answers and the timers they start come in.
   const turns = async (count = 4) => { for (let i = 0; i < count; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
   // Frames until the travel is over, at most `limit`; returns how many it took.
@@ -159,6 +165,9 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     answerWith: (fn) => { answer = fn; },
     failBuilding: (name) => { failing = name; },
     waitOut: () => { for (const { fn } of waits.splice(0)) fn(); },
+    waitDue: () => {
+      for (const wait of waits.filter(({ due }) => due <= clock.now)) { waits.splice(waits.indexOf(wait), 1); wait.fn(); }
+    },
     queued: () => waits.length, // the timers waitOut would run
     // AUR.travelRig, or with `fn` given, replaced by it.
     rig: (fn) => (fn ? (window.AUR.travelRig = fn) : window.AUR.travelRig),

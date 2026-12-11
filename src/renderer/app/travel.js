@@ -38,7 +38,8 @@
   A.goPlanet = (projectId, name, system) => A.openPlanet(projectId, name, system);
 
   // One level in or out, at the object both views draw; null when there is none. It waits, still,
-  // for A.setView to book the route's view (A.travelBook), WAIT seconds at most.
+  // for A.setView to book the route's view (A.travelBook), WAIT seconds at most; once its clock runs,
+  // it ends when none of its frames has run for WAIT seconds (tick re-arms `lapse`).
   function depart(route) {
     const from = S.current;
     const step = DEPTH[route.view] - DEPTH[from.view];
@@ -47,9 +48,10 @@
     if (!S.activeView.travelAnchor(deep)) return null;
     const trip = { deep, timing: step > 0 ? M.TIMING.in : M.TIMING.out, phase: 'wait', leg: null, next: null, observer: null, booked: 0 };
     S.travel.trip = trip;
-    setTimeout(() => { if (S.travel.trip === trip && trip.phase === 'wait') A.endTravel(); }, M.WAIT * 1000);
+    trip.deadline = setTimeout(lapse, M.WAIT * 1000, trip);
     return trip;
   }
+  const lapse = (trip) => { if (S.travel.trip === trip) A.endTravel(); };
 
   // The view's camera keeps its pose and loses the pointer while the travel's draws the scene. The
   // leg goes on `made` as its rig is made, so a throw after leaves it to rest.
@@ -143,9 +145,7 @@
     return leg.rig.prepare() && kept === 0 && leg.scene.getWaitingItemsCount() === 0;
   }
 
-  // The clock starts at the view's own framing, toward the new view's. A scene that stops running the
-  // travel (a frame that throws first) cannot keep it: it ends, in wall-clock seconds, by the longest
-  // its clock runs, the swap's wait and the slowest arrival each overshot by a frame's step.
+  // The clock starts at the view's own framing, toward the new view's.
   function begin(trip) {
     const { leg, next } = trip;
     const camera = leg.camera;
@@ -155,8 +155,6 @@
       course: M.glide(w, 0, M.wOf(next.radius, next.camera.radius), trip.timing.total),
       pose: { w, rate: 0, level: 0, alpha: camera.alpha, beta: camera.beta, target: camera.target.clone() },
     });
-    const longest = Math.max(trip.timing.total, trip.timing.swap + M.TIMING.ready + M.TIMING.arrive.max) + 2 * M.MAX_STEP;
-    trip.deadline = setTimeout(() => { if (S.travel.trip === trip) A.endTravel(); }, longest * 1000);
   }
 
   // This frame is the old scene's last.
@@ -200,6 +198,8 @@
       if (!next.ready && !(next.drawn && performance.now() - trip.booked >= M.START_BY * 1000)) return;
       begin(trip);
     }
+    clearTimeout(trip.deadline);
+    trip.deadline = setTimeout(lapse, M.WAIT * 1000, trip);
     const pose = trip.pose;
     const dt = trip.fresh ? 0 : M.advance(leg.scene.getEngine().getDeltaTime() / 1000);
     trip.fresh = false;

@@ -6,6 +6,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { BABYLON, FRAME, load, atRest, settledState } = require('./support/travel-app');
+const M = require('../src/renderer/travel-math.js');
 
 test('travel: a system whose data has not come by the wait ends the travel still, then opens as a cut; one with none falls back as a cut', async () => {
   const page = await load();
@@ -68,14 +69,33 @@ test('travel: a scene that throws each frame before the travel runs in it, once 
     const now = settledState(page);
     assert.deepEqual([ended, now.view, now.pointer, now.cameras, now.effects], [true, 'system', true, ['system-camera'], 0], phase);
   }
-  // A travel ended any other way takes its timer with it; the wait's stays, and does nothing once the clock runs.
+  // A travel ended any other way takes its timer with it.
   const page = await load();
   page.app.goSystem('p');
   await page.turns();
   page.frame(5);
   const armed = page.queued();
   page.app.endTravel();
-  assert.deepEqual([armed, page.queued()], [2, 1]);
+  assert.deepEqual([armed, page.queued()], [1, 0]);
+  await atRest(page);
+});
+
+test('travel: a travel whose frames each take longer than its clock steps, but come within the wait of each other, runs to its own end', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  page.frame(5);
+  const trip = page.state.travel.trip;
+  assert.equal(trip.phase, 'depart');
+  const ms = 300; // each frame's wall time: more than the clock's step, less than the wait
+  let frames = 0;
+  for (; page.state.travel.trip && frames < 100; frames++) {
+    page.frame(1, ms);
+    page.waitDue(); // its timers due by now
+  }
+  // Its whole run takes over 2.6 s of wall time, longer than its clock can run into a system.
+  assert.deepEqual([ms > M.MAX_STEP * 1000, ms < M.WAIT * 1000, frames * ms > 2600, trip.phase, trip.t - trip.start >= trip.course.d],
+    [true, true, true, 'arrive', true]);
   await atRest(page);
 });
 

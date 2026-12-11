@@ -110,12 +110,8 @@ travel's clock starts when it is ready, or, once it has been drawn, 0.6 s of wal
 it was built (`START_BY` in `travel-math.js`), ready or not. The swap waits for it to be ready,
 1 s at most, and a mesh added before the swap is drawn under again until it is compiled. A
 travel whose clock has not started 1.2 s after the click ends where it stands, and the view opens
-as a cut (once its data comes, if it has not). One whose clock has started ends at once if it is
-still going, in wall-clock time, after the longest its clock can run (the swap's wait and the
-slowest arrival, each overshot by a frame's step: 2.6 s into a system, 2.45 s out of one), so a
-scene whose frame throws before the travel's turn in it cannot keep it; a travel whose frames take
-longer than 0.1 s, so its clock runs slower than wall-clock time, can reach that bound too, and
-then ends there. The view left stays on screen until the
+as a cut (once its data comes, if it has not). One whose clock has started ends once none of its
+frames has run for 1.2 s. The view left stays on screen until the
 travel's swap and is disposed in the task after the travel ends, or, when a route or agent focus
 ends the travel to build a view of its own, before that view is built (`A.endTravel(true)`; as at
 any view switch, a scene whose environment texture is still decoding goes once it is ready, 4 s at
@@ -1033,8 +1029,8 @@ targeting and safe Windows Terminal fallback arguments, and writes two screensho
   most 0.1 s a frame, so a slow frame stretches a travel rather than jump it; its timings are in
   that clock. The swap waits for the new scene to be ready to draw (its sky loaded, its meshes
   compiled) at most 1 s past the swap point, then swaps anyway. A travel whose clock has not
-  started 1.2 s after the click ends where it stands, and one whose clock has run past its longest
-  in wall-clock time ends at once (§2). A travel adds one camera and one
+  started 1.2 s after the click ends where it stands, and one whose clock has started ends once none
+  of its frames has run for 1.2 s (§2). A travel adds one camera and one
   post-process to the scene it flies in; its radial streak samples less below High. From the
   first travel on, the engine keeps one streak for the graphics tier that is never drawn
   (`AUR.keepTravelStreak`), so the streak's shader stays compiled: Babylon frees a shader once the
