@@ -51,6 +51,34 @@ test('travel: a view built but never drawn ends the travel at the wait, as a cut
   assert.deepEqual([settledState(page).view, settledState(page).pointer, page.logged], ['system', true, ['frame failed: Error: no frame', 'frame failed: Error: no map']]);
 });
 
+test('travel: a scene that throws each frame before the travel runs in it, once the clock runs, ends the travel by its timer, at rest; one ended otherwise takes its timer', async () => {
+  for (const phase of ['depart', 'arrive']) {
+    const page = await load();
+    page.app.goSystem('p');
+    await page.turns();
+    page.frame(phase === 'depart' ? 5 : 50);
+    assert.equal(page.state.travel.trip.phase, phase);
+    const scene = page.state.travel.trip.leg.scene; // the scene whose frame runs the travel
+    scene.render = () => { throw new TypeError('no frame'); };
+    page.frame(60);
+    page.waitOut();
+    const ended = !page.state.travel.trip;
+    scene.render = BABYLON.Scene.prototype.render;
+    await atRest(page, phase);
+    const now = settledState(page);
+    assert.deepEqual([ended, now.view, now.pointer, now.cameras, now.effects], [true, 'system', true, ['system-camera'], 0], phase);
+  }
+  // A travel ended any other way takes its timer with it; the wait's stays, and does nothing once the clock runs.
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  page.frame(5);
+  const armed = page.queued();
+  page.app.endTravel();
+  assert.deepEqual([armed, page.queued()], [2, 1]);
+  await atRest(page);
+});
+
 test('travel: a scene that throws each frame logs its error once, again when the error changes, and five at most', async () => {
   const page = await load();
   let message = 'same';

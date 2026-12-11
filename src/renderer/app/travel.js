@@ -143,7 +143,9 @@
     return leg.rig.prepare() && kept === 0 && leg.scene.getWaitingItemsCount() === 0;
   }
 
-  // The clock starts at the view's own framing, toward the new view's.
+  // The clock starts at the view's own framing, toward the new view's. A scene that stops running the
+  // travel (a frame that throws first) cannot keep it: it ends, in wall-clock seconds, by the longest
+  // its clock runs, the swap's wait and the slowest arrival each overshot by a frame's step.
   function begin(trip) {
     const { leg, next } = trip;
     const camera = leg.camera;
@@ -153,6 +155,8 @@
       course: M.glide(w, 0, M.wOf(next.radius, next.camera.radius), trip.timing.total),
       pose: { w, rate: 0, level: 0, alpha: camera.alpha, beta: camera.beta, target: camera.target.clone() },
     });
+    const longest = Math.max(trip.timing.total, trip.timing.swap + M.TIMING.ready + M.TIMING.arrive.max) + 2 * M.MAX_STEP;
+    trip.deadline = setTimeout(() => { if (S.travel.trip === trip) A.endTravel(); }, longest * 1000);
   }
 
   // This frame is the old scene's last.
@@ -246,6 +250,7 @@
     const trip = S.travel.trip;
     if (!trip) return;
     S.travel.trip = null;
+    clearTimeout(trip.deadline);
     const { leg, next } = trip;
     if (leg) undo(() => leg.scene.onBeforeRenderObservable.remove(trip.observer));
     if (next) {

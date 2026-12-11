@@ -35,10 +35,19 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   const events = fakeElement('window'); // its key listeners, which page.window.fire runs
   const window = { AU: {}, matchMedia: () => motion, addEventListener: events.addEventListener, fire: events.fire };
   const logged = [], saved = [], waits = [];
-  // travel.js's wait for a view runs when a test says (page.waitOut); its other timers as usual. Its
-  // wall clock moves a frame's time with each frame drawn.
+  // travel.js's timers with a delay (the wait for a view, the end of a travel's clock) run when a test
+  // says (page.waitOut); its others as usual. Its wall clock moves a frame's time with each frame drawn.
   const clock = { now: 0 };
-  const timers = { setTimeout: (fn, ms) => (ms ? waits.push(fn) : setTimeout(fn, ms)), performance: { now: () => clock.now } };
+  let serial = 0;
+  const timers = {
+    setTimeout: (fn, ms) => (ms ? waits.push({ id: ++serial, fn }) && serial : setTimeout(fn, ms)),
+    clearTimeout(id) {
+      const at = waits.findIndex((wait) => wait.id === id);
+      if (at >= 0) waits.splice(at, 1);
+      else clearTimeout(id);
+    },
+    performance: { now: () => clock.now },
+  };
   runRenderer('util.js', { window, document });
   for (const file of ['travel-math.js', 'shortcuts.js']) runRenderer(file, { window });
   Object.assign(window.AUR, {
@@ -147,7 +156,8 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     app, state, engine, views, logged, saved, document, window, motion, frame, turns, travelOut, shown,
     answerWith: (fn) => { answer = fn; },
     failBuilding: (name) => { failing = name; },
-    waitOut: () => { for (const fn of waits.splice(0)) fn(); },
+    waitOut: () => { for (const { fn } of waits.splice(0)) fn(); },
+    queued: () => waits.length, // the timers waitOut would run
     // AUR.travelRig, or with `fn` given, replaced by it.
     rig: (fn) => (fn ? (window.AUR.travelRig = fn) : window.AUR.travelRig),
   };
