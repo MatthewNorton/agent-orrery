@@ -150,7 +150,7 @@
   /**
    * Asks main for the terminal of the agent `shown` names, by the ship's own ID: main focuses that
    * session's terminal and never opens a new shell for it. A refusal or a failure is told in the
-   * agent's Needs you row when the row asked and still shows; otherwise in a toast that names it.
+   * agent's Needs you row when the row asked and still shows in live; otherwise in a toast that names it.
    * @param {{ id: string, name: string }} shown the agent as the row or the key knew it
    * @param {'row' | 'toast'} via
    */
@@ -167,7 +167,8 @@
   /** @param {{ id: string, name: string }} shown @param {'row' | 'toast'} via @param {string} text */
   function tell(shown, via, text) {
     const ship = S.store.ships.get(shown.id);
-    if (via === 'row' && ship && AUR.needsYou(ship.attention)) {
+    // A row's note lives in live only (renderNeedsYou), so an answer that lands in history is a toast.
+    if (via === 'row' && S.playback.mode === 'live' && ship && AUR.needsYou(ship.attention)) {
       S.needsYouNote = { shipId: ship.id, text };
       A.renderChromeNow(C.CHROME.NEEDS_YOU);
     } else {

@@ -435,8 +435,8 @@ Design tokens (put in `:root`):
   reads `Opening…`, also when the rows are drawn again; in history the control stays, disabled. A
   failure is told under the row in the card's words until the agent leaves the panel, the next
   terminal request from a row, the card or the cockpit, or history playback starts (it stays gone
-  back in live); an agent that left, or stopped waiting, before the click is told in a toast, and
-  one that left is never asked for. The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
+  back in live); an agent that left, or stopped waiting, before the click is told in a toast, as is
+  a failure that comes back once history playback has started, and one that left is never asked for. The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
   history command starts and settles and as the playback mode changes. A redraw keeps keyboard
   focus in its row: on the same control, or on the row's follow button while its `Open Terminal` is
   disabled, and back on `Open Terminal` once it is enabled again, unless focus has moved on; it

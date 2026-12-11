@@ -199,6 +199,17 @@ test('needs you: a row\'s failure is dropped in history and stays gone back in l
   assert.equal(page.rows()[0].note, '');
 });
 
+test('needs you: a row\'s failure that comes back after history started is a toast', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
+  page.draw();
+  page.terminalOf('Claude-3').fire('click');
+  page.state.playback.mode = 'replay';
+  page.draw();
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  assert.deepEqual([page.rows()[0].note, page.state.needsYouNote.text, page.toasts], ['', '', ['Claude-3 · ' + NOT_FOUND]]);
+});
+
 test('needs you: focus on a row\'s follow button stays through a ship event\'s redraw', () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
   page.draw();
