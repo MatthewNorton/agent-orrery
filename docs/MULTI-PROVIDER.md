@@ -124,8 +124,12 @@ name of a thread's later rollout against the pre-release Codex CLI
 | Claude Code | `~/.claude/projects/<slug>/<session>.jsonl` | `type` (`user`, `assistant`, `system` with `subtype: turn_duration`), `cwd`, `isSidechain`, `timestamp`, `version`; `message.role`, `message.model`, and in `message.content[]` the block `type` (`text`, `tool_use`, `tool_result`), `id`, `name`, `input.file_path` / `pattern` / `description`, `tool_use_id`; recognised and skipped: the bookkeeping kinds listed in `claudeRecordFacts` |
 | Codex | `~/.codex/sessions/**/rollout-<time>-<thread>.jsonl`, and `rollout-<time>-<thread>_<rollout>.jsonl` for a later rollout of a thread (`thread/revert` writes one), plus `~/.codex/archived_sessions/**`; the thread id in the name is the session | `type` (`session_meta`, `turn_context`, `response_item`, `event_msg`), `timestamp`; in `payload`: `id`, `session_id`, `cwd`, `thread_source`, `source`, `parent_thread_id`, `forked_from_id`, `agent_path`, `model`, `model_provider`, `cli_version`, `type` (`message`, `function_call`, `custom_tool_call`, their `_output` forms, `patch_apply_end`, `item_completed`, `task_started`, `task_complete`, `turn_aborted`), `call_id`, `name`, `role`, `content[].text`, `changes`, `success`; in an `item_completed` payload's `item`: `type` (`FileChange`), `status` (`completed`), `id`, `changes`. An applied patch is a `patch_apply_end` with `success: true` (a rollout in Codex's legacy history mode) or a completed `FileChange` item (one in its paginated history mode); either counts the paths its `changes` name |
 
-A Codex rollout is read from its own `session_meta`, the one whose `id` is the
-thread its name gives. A thread's later rollout is read beside its other
+A Codex rollout is read from its own `session_meta`: the first whose `id` is the
+thread its name gives (in either case; the session keeps the name's lower-case
+id), or the first in a file whose name gives none, which Codex's own reader takes
+as the rollout's (later ones are copied from fork history). A session id or
+parent reference that is a
+UUID is kept in lower case. A thread's later rollout is read beside its other
 rollouts, under the same ship, and a patch that more than one of them records
 counts once.
 

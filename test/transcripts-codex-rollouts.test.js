@@ -9,7 +9,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { codexSessionIdFromFilename, codexLaterRolloutKey } = require('../src/main/transcripts/codex');
+const {
+  codexSessionIdFromFilename, codexLaterRolloutKey, codexOwnMeta, codexParentSessionId,
+} = require('../src/main/transcripts/codex');
 const { resolveTerminalTarget } = require('../src/main/terminal/target');
 const {
   SEC, MIN, T0, CODEX_SESSION, CODEX_SHIP_ID, codexShipId, appendJsonl, createWorld, ofType, codex,
@@ -52,6 +54,18 @@ test('codex rollout names: a later rollout names its thread; any other name give
     assert.equal(codexLaterRolloutKey(leaf), null, leaf);
   }
   assert.equal(codexLaterRolloutKey(null), null);
+});
+
+test('codex: a session id or parent reference that is a UUID is kept in lower case, any other as written', () => {
+  const upper = PARENT.toUpperCase();
+  assert.equal(codexParentSessionId({ parent_thread_id: upper }), PARENT);
+  assert.equal(codexParentSessionId({ source: { subagent: { thread_spawn: { parent_thread_id: upper } } } }), PARENT);
+  assert.equal(codexParentSessionId({ forked_from_id: 'Parent-X' }), 'Parent-X');
+  const meta = (id) => ({ type: 'session_meta', payload: { id, cwd: '/work/demo' } });
+  assert.equal(codexOwnMeta([meta(upper)], null).sessionId, PARENT);
+  assert.equal(codexOwnMeta([meta('Some-Session')], null).sessionId, 'Some-Session');
+  assert.equal(codexOwnMeta([meta(OTHER), meta(upper)], PARENT).sessionId, PARENT);
+  assert.equal(codexOwnMeta([meta(OTHER)], PARENT), null);
 });
 
 test('codex: a later rollout whose thread has no other rollout on disk is that thread, in both models', async (t) => {
@@ -157,6 +171,59 @@ test('codex: a rollout named as a thread\'s later rollout but whose session_meta
   }
 });
 
+test('codex: a session_meta id in capitals reads as the id in the rollout\'s name, so a thread whose metas differ in case is one ship in both models', async (t) => {
+  const upper = THREAD.toUpperCase();
+  const { live, replay } = await runBoth(t, {
+    files: (dir, world) => [
+      { file: world.codexFile(), records: [codex.meta(T0, upper, dir), codex.fileChanged(T0 + 1 * SEC, 'item-first', edit(dir, 'first.js'))] },
+      { file: laterFile(world), records: [laterMeta(T0, dir), codex.fileChanged(T0 + 2 * SEC, 'item-later', edit(dir, 'later.js'))] },
+    ],
+  });
+  for (const side of [live, replay]) {
+    assert.deepEqual(builds(side), [[CODEX_SHIP_ID, 'src/first.js'], [CODEX_SHIP_ID, 'src/later.js']]);
+    assert.deepEqual(ships(side.snapshot), [[CODEX_SHIP_ID, 2]]);
+  }
+});
+
+test('codex: a rollout named with no UUID keeps its session_meta\'s id, in both models', async (t) => {
+  const { live, replay } = await runBoth(t, {
+    files: (dir, world) => [{ file: path.join(path.dirname(world.codexFile()), 'Some-Session.jsonl'), records: [
+      codex.meta(T0, 'some-session', dir), codex.fileChanged(T0 + 1 * SEC, 'item-1', edit(dir, 'a.js')),
+    ] }],
+  });
+  for (const side of [live, replay]) assert.deepEqual(builds(side), [[codexShipId('some-session'), 'src/a.js']]);
+});
+
+test('codex: a rollout named with no UUID is the session of its first session_meta, which Codex writes first, in both models', async (t) => {
+  const { live, replay } = await runBoth(t, {
+    files: (dir, world) => [{ file: path.join(path.dirname(world.codexFile()), 'Some-Session.jsonl'), atStartup: 2, records: [
+      codex.meta(T0, 'parent-x', dir), codex.meta(T0, 'Some-Session', dir),
+      codex.fileChanged(T0 + 1 * SEC, 'item-1', edit(dir, 'a.js')),
+    ] }],
+  });
+  for (const side of [live, replay]) assert.deepEqual(builds(side), [[codexShipId('parent-x'), 'src/a.js']]);
+});
+
+test('codex: a subagent whose ids are in capitals is its parent\'s drone in both models, and Open Terminal on it asks about the parent', async (t) => {
+  const child = '019f0000-0000-7000-8000-000000000555';
+  const run = await runBoth(t, {
+    files: (dir, world) => [
+      { file: world.codexFile(PARENT), records: [
+        codex.meta(T0, PARENT.toUpperCase(), dir), codex.fileChanged(T0 + 1 * SEC, 'item-parent', edit(dir, 'parent.js')),
+      ] },
+      { file: world.codexFile(child), records: [
+        codex.meta(T0 + 2 * SEC, child.toUpperCase(), dir, { thread_source: 'subagent', parent_thread_id: PARENT.toUpperCase() }),
+        codex.fileChanged(T0 + 3 * SEC, 'item-child', edit(dir, 'child.js')),
+      ] },
+    ],
+  });
+  for (const shipsById of [run.live.tracker.ships, run.replay.source._model.state.ships]) {
+    const drone = shipsById.get(codexShipId(child));
+    assert.deepEqual([drone.kind, drone.parentName], ['drone', shipsById.get(codexShipId(PARENT)).name]);
+  }
+  assert.equal(resolveTerminalTarget(run.live.tracker, codexShipId(child)).session.transcriptPath, run.world.codexFile(PARENT));
+});
+
 test('codex: a file whose content names an id shaped like a later rollout\'s key does not take that rollout\'s place, in both models', async (t) => {
   const lookalike = `${THREAD}_${LATER}`;
   const { live, replay } = await runBoth(t, {
@@ -226,6 +293,24 @@ test('codex: a later rollout found mid-run is read from its own session_meta on,
   await source.index();
   await source.seek(T0 + 5 * SEC);
   assert.deepEqual(ships(source.snapshot()), [[codexShipId(PARENT), 0], [CODEX_SHIP_ID, 1]]);
+});
+
+test('codex: a later rollout found mid-run whose session_meta id is in capitals is read from zero under its thread', async (t) => {
+  const world = createWorld(t);
+  const dir = world.projectDir;
+  appendJsonl(world.codexFile(), [codex.meta(T0, THREAD, dir)], T0);
+  const { tracker, take } = world.live();
+  tracker.scan(true);
+  take();
+
+  world.clock.set(T0 + 5 * SEC);
+  appendJsonl(laterFile(world), [
+    codex.meta(T0 + 1 * SEC, THREAD.toUpperCase(), dir, { forked_from_id: PARENT }),
+    codex.fileChanged(T0 + 2 * SEC, 'item-later', edit(dir, 'later.js')),
+  ], T0 + 5 * SEC);
+  tracker.scan(false);
+  tracker.pollFiles();
+  assert.deepEqual(ships(tracker.snapshot()), [[CODEX_SHIP_ID, 1]]);
 });
 
 test('codex: a resumed later rollout goes on from where live left it, and replay reads it whole', async (t) => {

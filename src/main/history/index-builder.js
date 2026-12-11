@@ -8,12 +8,11 @@ const fs = require('fs');
 const path = require('path');
 const {
   canonicalProjectPath,
-  codexRecordToSignals,
   codexSessionIdFromFilename,
 } = require('../provider-adapters');
 const { fnv1a } = require('../shared/hash');
 const { safeId, safePath } = require('../transcripts/fields');
-const { codexParentSessionId, codexLaterRolloutKey } = require('../transcripts/codex');
+const { codexLaterRolloutKey, codexOwnMeta } = require('../transcripts/codex');
 const { completeLines, parseJsonLine } = require('./jsonl');
 const { compareIndexEntries, providerRank } = require('./order');
 
@@ -168,28 +167,18 @@ async function inspectClaudeFile(filePath, slug, safeTimestamp) {
 async function inspectCodexFile(filePath, priority, safeTimestamp) {
   const inspected = await inspectBlocks(filePath);
   if (!inspected) return null;
-  const filenameId = codexSessionIdFromFilename(filePath);
-  let metadata = null;
   let startMs = null;
-  for (const line of inspected.headLines) {
-    const record = parseJsonLine(line);
-    if (!record) continue;
-    const ts = safeTimestamp(record.timestamp);
-    if (ts !== null && startMs === null) startMs = ts;
-    if (record.type !== 'session_meta') continue;
-    const signal = codexRecordToSignals(record).find((item) => item.type === 'session');
-    if (!signal) continue;
-    if (filenameId && signal.sessionId.toLowerCase() !== filenameId.toLowerCase()) continue;
-    metadata = {
-      sessionId: signal.sessionId,
-      cwd: signal.cwd,
-      kind: signal.kind,
-      parentSessionId: codexParentSessionId(record.payload),
-      local: signal.local === true,
-      model: signal.model || null,
-    };
-    break;
+  // Parsed only as far as the rollout's own session_meta; the first time stamped so far starts it.
+  function* headRecords() {
+    for (const line of inspected.headLines) {
+      const record = parseJsonLine(line);
+      if (!record) continue;
+      const ts = safeTimestamp(record.timestamp);
+      if (ts !== null && startMs === null) startMs = ts;
+      yield record;
+    }
   }
+  const metadata = codexOwnMeta(headRecords(), codexSessionIdFromFilename(filePath));
   if (!metadata || startMs === null) return null;
   let endMs = startMs;
   for (const line of inspected.tailLines) {
@@ -207,7 +196,7 @@ async function inspectCodexFile(filePath, priority, safeTimestamp) {
     projectIdHint: null,
     kind: metadata.kind === 'drone' ? 'drone' : 'main',
     parentSessionId: metadata.parentSessionId,
-    local: metadata.local,
+    local: metadata.local === true,
     model: metadata.model,
     startMs,
     endMs,

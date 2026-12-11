@@ -10,11 +10,10 @@ const path = require('path');
 const {
   canonicalProjectPath,
   codexSessionIdFromFilename,
-  codexRecordToSignals,
   createAdapterState,
   adaptLine,
 } = require('../provider-adapters');
-const { codexParentSessionId, codexRecordFacts, codexLaterRolloutKey } = require('../transcripts/codex');
+const { codexRecordFacts, codexLaterRolloutKey, codexOwnMeta } = require('../transcripts/codex');
 const { hex8 } = require('../shared/hash');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS } = require('./model');
 const { ensureProjectForPath } = require('./projects');
@@ -26,7 +25,6 @@ const { completeLines, readHead } = require('../history/jsonl');
 
 const META_HEAD_BYTES = 256 * 1024;
 const MISSING_SCANS_LIMIT = 3;
-const STRICT_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * @param {LiveModel} model
@@ -46,10 +44,9 @@ function scanCodex(model, isStartup) {
   const seenRollouts = new Set();
   const totals = new Map();
   for (const { fp } of candidates) {
-    const filenameSessionId = codexSessionIdFromFilename(fp) || path.basename(fp, '.jsonl');
     let st;
     try { st = fs.statSync(fp); } catch { continue; }
-    const read = readCodexMetadata(model, fp, filenameSessionId, st);
+    const read = readCodexMetadata(model, fp, codexSessionIdFromFilename(fp), st);
     if (read === null) continue;
     const { meta, head } = read;
     const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
@@ -60,7 +57,7 @@ function scanCodex(model, isStartup) {
     }
     const projectKey = canonicalProjectPath(meta.cwd);
     if (!projectKey) continue;
-    const sessionId = meta.sessionId || filenameSessionId;
+    const sessionId = meta.sessionId;
     const rolloutKey = codexLaterRolloutKey(fp) || sessionId;
     if (seenRollouts.has(rolloutKey)) continue;
     seenRollouts.add(rolloutKey);
@@ -186,13 +183,13 @@ function newCodexTail(fp, projectId, sessionId, meta, st, isStartup) {
  * read just now, which is not cached, so the next scan reads it again.
  * @param {LiveModel} model
  * @param {string} fp
- * @param {string} sessionId
+ * @param {string | null} filenameId the session id the rollout's name gives, if it gives one
  * @param {import('fs').Stats} stat
  */
-function readCodexMetadata(model, fp, sessionId, stat) {
+function readCodexMetadata(model, fp, filenameId, stat) {
   const cached = model.codexMetaCache.get(fp);
   if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) return cached;
-  const own = readCodexOwnMetadata(fp, sessionId);
+  const own = readCodexOwnMetadata(fp, filenameId);
   if (own === null) return null;
   const entry = { size: stat.size, mtimeMs: stat.mtimeMs, ...own };
   model.codexMetaCache.set(fp, entry);
@@ -215,36 +212,16 @@ function listFilesRecursive(root, extension) {
   return out;
 }
 
-// The rollout's own session_meta (a forked child's head also holds its parent's), and what the head
-// showed the format canary: its complete lines, how many were of a kind the adapter reads, and the
-// CLI version it names. Null when the file cannot be read.
-function readCodexOwnMetadata(file, sessionId) {
+// The rollout's own session_meta (codexOwnMeta), and what the head showed the format canary: its
+// complete lines, how many were of a kind the adapter reads, and the CLI version it names. Null
+// when the file cannot be read.
+function readCodexOwnMetadata(file, filenameId) {
   const head = /** @type {DriftCount} */ ({ lines: 0, recognised: 0, version: null });
   const probe = { drift: head };
   const bytes = readHead(file, META_HEAD_BYTES);
   if (bytes === null) return null;
   try {
-    let fallback = null;
-    for (const record of noteHead(probe, completeLines(bytes, false), codexRecordFacts)) {
-      const payload = record && record.payload;
-      if (!payload || record.type !== 'session_meta') continue;
-      const session = codexRecordToSignals(record).find((item) => item.type === 'session');
-      if (!session) continue;
-      const recordSessionId = session.sessionId;
-      const result = {
-        sessionId: recordSessionId,
-        cwd: session.cwd,
-        parentSessionId: codexParentSessionId(payload),
-        kind: session.kind,
-        local: session.local,
-        model: session.model || null,
-        timestamp: session.ts || 0,
-      };
-      if (recordSessionId === sessionId) return { meta: result, head };
-      if (!fallback) fallback = result;
-    }
-    const strictFilenameId = STRICT_SESSION_ID.test(sessionId);
-    return { meta: strictFilenameId ? null : fallback, head };
+    return { meta: codexOwnMeta(noteHead(probe, completeLines(bytes, false), codexRecordFacts), filenameId), head };
   } catch { /* a head the adapter cannot digest is no metadata */ }
   return { meta: null, head };
 }
