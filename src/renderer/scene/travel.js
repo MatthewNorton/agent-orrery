@@ -60,11 +60,22 @@
    */
   AUR.travelRig = function travelRig(scene, from, tier) {
     const camera = new BABYLON.TargetCamera('travel-camera', from.position.clone(), scene);
-    Object.assign(camera, { fov: from.fov, minZ: from.minZ, maxZ: from.maxZ, layerMask: from.layerMask });
     const fx = { strength: 0, reach: 0, x: 0.5, y: 0.5, clear: 0, veil: 0 };
     const engine = scene.getEngine();
-    const pass = streakPass(engine, tier);
-    pass.samples = Math.min(4, engine.getCaps().maxMSAASamples || 1); // edges as smooth as the canvas's
+    /** @type {BABYLON.PostProcess} */
+    let pass;
+    try {
+      Object.assign(camera, { fov: from.fov, minZ: from.minZ, maxZ: from.maxZ, layerMask: from.layerMask });
+      pass = streakPass(engine, tier);
+      pass.samples = Math.min(4, engine.getCaps().maxMSAASamples || 1); // edges as smooth as the canvas's
+    } catch (error) {
+      // What was made goes, so a rig that fails leaves the scene as it found it; the error passed on
+      // is the one the rig failed with.
+      for (const release of [() => pass && pass.dispose(camera), () => camera.dispose()]) {
+        try { release(); } catch (_) { /* the rig's own error follows */ }
+      }
+      throw error;
+    }
     let attached = false;
     // Until attached the pass is the engine's, so it goes with the scene however the travel ends.
     const gone = scene.onDisposeObservable.addOnce(() => pass.dispose(camera));
@@ -109,8 +120,7 @@
       },
       dispose() {
         scene.onDisposeObservable.remove(gone);
-        pass.dispose(camera);
-        camera.dispose();
+        try { pass.dispose(camera); } finally { camera.dispose(); }
       },
     };
   };

@@ -115,7 +115,7 @@
     S.travel.streak = { tier, pass: AUR.keepTravelStreak(S.engine, tier) };
   }
 
-  // One step of putting a view back; a throw in it is logged, and the next step still runs.
+  // One step of putting a view back or ending a travel; a throw in it is logged, and the next step still runs.
   function undo(step) {
     try { step(); } catch (error) { AUR.log('camera travel undo failed:', AUR.errorText(error)); }
   }
@@ -212,14 +212,14 @@
 
   // A leg's view, at its own framing again: its camera and pointer, its overlays, and no travel left on it.
   function rest(leg) {
-    leg.scene.onDisposeObservable.remove(leg.gone);
-    if (leg.scene.isDisposed) return;
-    if (leg.scene.activeCamera === leg.rig.camera) {
-      leg.scene.activeCamera = leg.camera;
-      if (leg.input) leg.camera.attachControl(leg.scene.getEngine().getRenderingCanvas(), true);
-    }
-    leg.rig.dispose();
-    leg.view.setTravelFade(0);
+    const { scene, rig } = leg;
+    undo(() => scene.onDisposeObservable.remove(leg.gone));
+    if (scene.isDisposed) return;
+    const flown = scene.activeCamera === rig.camera;
+    undo(() => { if (flown) scene.activeCamera = leg.camera; });
+    undo(() => { if (flown && leg.input) leg.camera.attachControl(scene.getEngine().getRenderingCanvas(), true); });
+    undo(() => rig.dispose());
+    undo(() => leg.view.setTravelFade(0));
   }
 
   /** Ends the travel at once: the view it was going to, or else the one it left, shows at its own framing with the pointer. */
@@ -228,11 +228,11 @@
     if (!trip) return;
     S.travel.trip = null;
     const { leg, next } = trip;
-    if (leg) leg.scene.onBeforeRenderObservable.remove(trip.observer);
+    if (leg) undo(() => leg.scene.onBeforeRenderObservable.remove(trip.observer));
     if (trip.retire) setTimeout(trip.retire);
     if (next) {
-      leg.scene.onDisposeObservable.remove(leg.gone);
-      next.scene.attachControl();
+      undo(() => leg.scene.onDisposeObservable.remove(leg.gone));
+      undo(() => next.scene.attachControl());
       rest(next);
     } else if (leg) rest(leg);
   };
