@@ -50,8 +50,23 @@ function world(t) {
 
 const closeServer = (server) => new Promise((resolve) => { server.closeAllConnections(); server.close(() => resolve()); });
 
+// The Fetch standard's bad ports from 1024 up, which fetch refuses and an OS can hand to listen(0).
+const FETCH_BAD_PORTS = new Set([
+  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+]);
+
+// Listens on a loopback port that fetch will connect to, and returns it.
+async function listenFetchable(server) {
+  for (;;) {
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    if (!FETCH_BAD_PORTS.has(port)) return port;
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
 // A throwaway Ollama: serves `payload` at /api/ps, records every request.
-function fakeOllama(t) {
+async function fakeOllama(t) {
   const server = { payload: { models: [] }, hits: [], port: 0, http: null };
   server.http = http.createServer((req, res) => {
     server.hits.push(`${req.method} ${req.url}`);
@@ -60,10 +75,8 @@ function fakeOllama(t) {
     res.end(JSON.stringify(server.payload));
   });
   t.after(() => closeServer(server.http));
-  return new Promise((resolve) => server.http.listen(0, '127.0.0.1', () => {
-    server.port = server.http.address().port;
-    resolve(server);
-  }));
+  server.port = await listenFetchable(server.http);
+  return server;
 }
 
 const psModel = (name, size, sizeVram, expiresAt) => ({ name, size, size_vram: sizeVram, expires_at: new Date(expiresAt).toISOString() });
@@ -318,9 +331,9 @@ test('ollama poll: stop() aborts a poll in flight, and a Tracker without the opt
   t.mock.method(console, 'warn', () => {});
   const w = world(t);
   const hanging = http.createServer(() => { /* never answers */ });
-  await new Promise((resolve) => hanging.listen(0, '127.0.0.1', resolve));
+  const hangingPort = await listenFetchable(hanging);
   t.after(() => closeServer(hanging));
-  const tracker = w.tracker({ ollama: { host: `127.0.0.1:${hanging.address().port}`, home: w.home } });
+  const tracker = w.tracker({ ollama: { host: `127.0.0.1:${hangingPort}`, home: w.home } });
   const pending = tracker.pollOllama();
   assert.deepEqual(await tracker.pollOllama(), { polled: false, reachable: null }, 'one request at a time');
   const stopAt = Date.now();
@@ -350,9 +363,9 @@ test('ollama poll: a body past the byte cap is a failed poll, cut off as it stre
     // Valid JSON were it ever finished, and never finished: the cap, not the parser or the timeout, must stop it.
     res.write(`{"pad":"${'x'.repeat(300 * 1024)}","models":[`);
   });
-  await new Promise((resolve) => endless.listen(0, '127.0.0.1', resolve));
+  const endlessPort = await listenFetchable(endless);
   t.after(() => closeServer(endless));
-  const tracker = w.tracker({ ollama: { host: `127.0.0.1:${endless.address().port}`, home: w.home } });
+  const tracker = w.tracker({ ollama: { host: `127.0.0.1:${endlessPort}`, home: w.home } });
   const startedAt = Date.now();
   assert.deepEqual(await tracker.pollOllama(), { polled: true, reachable: null });
   assert.ok(Date.now() - startedAt < 2500, 'cut off at the cap, not by the timeout');
