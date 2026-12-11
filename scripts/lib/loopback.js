@@ -1,7 +1,5 @@
 'use strict';
 
-// A loopback server for a test or a gate that fetches from it.
-
 // The Fetch standard's bad ports from 1024 up, which fetch refuses and an OS can hand to listen(0).
 const FETCH_BAD_PORTS = new Set([
   1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
@@ -17,4 +15,4 @@ async function listenFetchable(server) {
   }
 }
 
-module.exports = { FETCH_BAD_PORTS, listenFetchable };
+module.exports = { listenFetchable };

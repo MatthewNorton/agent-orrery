@@ -196,8 +196,7 @@ test('launcher confirms spawn, unreferences the child, and passes the fixed safe
     call = { command, args, options };
     const child = new EventEmitter();
     child.unref = () => { unrefCount += 1; };
-    // Next tick, not setImmediate: the launcher's 50 ms confirm timer is real, and on a busy machine it
-    // can be due before a setImmediate callback runs. A tick always runs first.
+    // nextTick, not setImmediate: a busy machine can fire the real 50 ms confirm timer before setImmediate runs.
     process.nextTick(() => child.emit('spawn'));
     return child;
   };

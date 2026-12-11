@@ -369,7 +369,7 @@ async function sockets() {
     } else { res.statusCode = 404; res.end(); }
   });
   const hanging = http.createServer(() => { /* never answers */ });
-  const { listenFetchable } = require(path.join(root, 'test', 'support', 'loopback.js'));
+  const { listenFetchable } = require(path.join(root, 'scripts', 'lib', 'loopback.js'));
   const port = await listenFetchable(server);
   const hangPort = await listenFetchable(hanging);
   const warns = [];
