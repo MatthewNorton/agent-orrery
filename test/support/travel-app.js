@@ -101,12 +101,14 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     return mesh;
   };
   Object.assign(window.AUR.views, {
-    // Each sun under a root still growing in, which the anchor settles at full size, as the universe view's do.
+    // Each sun under a root still growing in, which the anchor settles at full size, and tilted with
+    // its galaxy, as the universe view's are.
     universe: build('universe', 175, 0.82, (scene) => {
       const suns = new Map(Object.entries(SUNS).map(([id, at]) => {
         const root = new BABYLON.TransformNode(`g_${id}`, scene);
         root.position.fromArray(at);
         root.scaling.setAll(GROWING);
+        root.rotation.set(0.3, 0, -0.2);
         const sun = sphere(scene, `sun_${id}`, 1.65, [0, 0, 0]);
         sun.parent = root;
         sun.computeWorldMatrix(true);
@@ -120,6 +122,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     }),
     system: build('system', 94.5, 0.92, (scene, data) => {
       const sun = sphere(scene, 'sun', 4.5, [0, 0, 0]);
+      sun.rotation.y = 0.6; // it spins
       return (route) => (route.view === 'system' && route.projectId === data.projectId ? sun : null);
     }),
   });

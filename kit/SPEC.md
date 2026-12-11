@@ -94,7 +94,8 @@ always had, as a step to or from a planet does. To travel, a view needs:
   during a travel, and it is the scene's camera again, with the pointer, once the travel ends;
 - per-frame code that reads `scene.activeCamera`, not its own camera, for what is drawn (the
   travel's camera has the scene meanwhile);
-- `travelAnchor(route)`;
+- `travelAnchor(route)`: a sphere whose parents are each scaled the same on every axis. Its
+  radius is its bounding box's half size times its largest world scale, read at booking;
 - `setTravelFade(level)`, which fades what it draws over the scene: from 0 at rest to 1 at full
   speed, and 0 again once its own camera has the scene back. The universe also hides its repository
   markers and holds its label layout while a travel's camera has the scene, and lays the labels out

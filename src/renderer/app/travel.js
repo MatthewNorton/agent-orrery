@@ -13,12 +13,12 @@
 
   const on = () => !S.travel.testHold && !S.agentFocus.shipId && !S.agentFocus.pendingShipId &&
     (S.travel.mode === 'always' || (S.travel.mode === 'system' && !AUR.reducedMotion()));
+  // The bounding sphere's world radius grows as a mesh turns, so the scale is read from the world matrix.
   /** @param {BABYLON.AbstractMesh} mesh a sphere */
   function radiusOf(mesh) {
     mesh.computeWorldMatrix(true);
-    const { boundingBox: box, boundingSphere: sphere } = mesh.getBoundingInfo();
-    const half = box.extendSize;
-    return Math.max(half.x, half.y, half.z) * sphere.radiusWorld / Math.max(1e-9, sphere.radius);
+    const [half, scale] = [mesh.getBoundingInfo().boundingBox.extendSize, mesh.absoluteScaling];
+    return Math.max(half.x, half.y, half.z) * Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
   }
 
   function go(route, open) {

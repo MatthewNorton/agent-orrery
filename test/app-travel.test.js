@@ -75,17 +75,17 @@ test('travel: the sun keeps its size and place on screen across the swap, and th
   }
 });
 
-test('travel: a sun whose root the anchor has just settled from growing in is measured at its full size', async () => {
+test('travel: each sun is measured at its true size: turned, or just settled from growing in', async () => {
   const page = await load();
   page.frame(3); // the universe's world matrices, at the roots' grow-in scale
   page.app.goSystem('p');
   await page.turns();
-  const radii = [page.state.travel.trip.leg.radius];
+  const radii = [page.state.travel.trip.leg.radius, page.state.travel.trip.next.radius];
   await atRest(page);
   page.app.goUniverse(); // built and booked before it draws a frame
-  radii.push(page.state.travel.trip.next.radius);
+  radii.push(page.state.travel.trip.leg.radius, page.state.travel.trip.next.radius);
   await atRest(page);
-  assert.deepEqual(radii.map((radius) => Math.round(radius * 1000) / 1000), [1.65, 1.65]);
+  assert.deepEqual(radii.map((radius) => Math.round(radius * 1000) / 1000), [1.65, 4.5, 4.5, 1.65]);
 });
 
 test('travel: Back, a sun opened in the universe and a jump to a project each fly', async () => {
