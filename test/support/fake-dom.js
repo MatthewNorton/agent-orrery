@@ -32,6 +32,14 @@ function bubble(node, type, event) {
   for (let at = node; at; at = at.parentNode) at.fire(type, event);
 }
 
+/** The attribute `[name="value"]` picks, or none for `dialog:modal`; any other selector throws. */
+function parseSelector(selector) {
+  if (selector === 'dialog:modal') return {};
+  const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(selector) || [];
+  if (!name) throw new Error('fake selectors are [name="value"] and dialog:modal only: ' + selector);
+  return { name, value };
+}
+
 /** Whether `node` is `inner` or holds it. */
 function holds(node, inner) {
   for (let at = inner; at; at = at.parentNode) if (at === node) return true;
@@ -111,13 +119,12 @@ function fakeElement(tag) {
     },
     /** Whether `[name="value"]` or `dialog:modal` picks this element; no other selector is known. */
     matches(selector) {
-      if (selector === 'dialog:modal') return modal;
-      const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(selector) || [];
-      if (!name) throw new Error('fake selectors are [name="value"] and dialog:modal only: ' + selector);
-      return element.getAttribute(name) === value;
+      const { name, value } = parseSelector(selector);
+      return name ? element.getAttribute(name) === value : modal;
     },
     /** The first element below this one that `selector` picks (see matches). */
     querySelector(selector) {
+      parseSelector(selector);
       for (const child of element.children) {
         if (!child || typeof child !== 'object') continue;
         if (child.matches(selector)) return child;

@@ -5,7 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { fakeDocument } = require('./support/fake-dom');
+const { fakeDocument, fakeElement } = require('./support/fake-dom');
 
 /** A page with a row holding a button, and an input beside it; every focus event recorded. */
 function page() {
@@ -56,6 +56,10 @@ test('fake page: a dialog is dialog:modal from showModal() to close(), whose clo
   const shown = document.querySelector('dialog:modal') === dialog;
   dialog.close();
   assert.deepEqual([shown, document.querySelector('dialog:modal'), dialog.open, heard], [true, null, false, ['capture', 'target']]);
+});
+
+test('fake page: a selector the fake does not know throws, even where there is nothing to search', () => {
+  assert.throws(() => fakeElement('div').querySelector('.x'), /fake selectors are/);
 });
 
 test('fake page: blur() sends focus to the body, with focusout and no focusin', () => {
