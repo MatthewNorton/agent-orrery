@@ -48,7 +48,7 @@ function fakeElement(tag) {
     ...listening(),
     tagName: String(tag).toUpperCase(), nodeName: String(tag).toUpperCase(), nodeType: 1,
     className: '', textContent: '', title: '', tabIndex: 0,
-    children: [], parentNode: null, dataset: {},
+    children: [], dataset: {},
     // A custom property is kept under its own name.
     style: { setProperty(name, value) { this[name] = value; } },
     append(...nodes) { for (const node of nodes) place(node); },
@@ -139,7 +139,8 @@ function fakeElement(tag) {
       toggle(name, on = !this.contains(name)) { if (on) this.add(name); else this.remove(name); },
     },
   };
-  return element;
+  // Not enumerable, so an inspected element lists what it holds and not the page above it.
+  return Object.defineProperty(element, 'parentNode', { value: null, writable: true });
 }
 
 /**
@@ -164,8 +165,7 @@ function fakeDocument(ids) {
       return byId.get(id) || null;
     },
   });
-  document.defaultView = fakeWindow(document);
-  return document;
+  return Object.defineProperty(document, 'defaultView', { value: fakeWindow(document) });
 }
 
 /**

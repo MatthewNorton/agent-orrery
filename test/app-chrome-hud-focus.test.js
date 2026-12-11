@@ -8,11 +8,15 @@ const assert = require('node:assert/strict');
 const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
 const { turns } = require('./support/renderer-source');
 
-test('test page: an element knows its document without listing it, so a failing assertion does not print the document through it', () => {
+test('test page: an element knows its document, its parent and the window without listing them, so a failing assertion does not print the page through it', () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
   page.draw();
   const terminal = page.terminalOf('Claude-3');
-  assert.deepEqual([terminal.ownerDocument === page.document, Object.keys(terminal).includes('ownerDocument')], [true, false]);
+  const listed = (object, key) => Object.keys(object).includes(key);
+  assert.deepEqual([terminal.ownerDocument === page.document, Boolean(terminal.parentNode), page.document.defaultView === page.window],
+    [true, true, true]);
+  assert.deepEqual([listed(terminal, 'ownerDocument'), listed(terminal, 'parentNode'), listed(page.document, 'defaultView')],
+    [false, false, false]);
 });
 
 /** Where focus is: on which control of which row of the list as drawn now, or elsewhere. */
