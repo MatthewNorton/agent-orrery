@@ -2,9 +2,8 @@
 
 // src/renderer/app/chrome-hud.js: the Needs you panel. Each row follows its agent on a click and has
 // its own Open Terminal, which asks main for that exact agent's terminal (app/project/control.js).
+// Where a row's failure is told is in app-chrome-hud-told.test.js, focus in app-chrome-hud-focus.test.js.
 
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
@@ -113,142 +112,6 @@ test('needs you: a row\'s note goes when its agent stops needing you, and with t
   page.state.store.ships.set('Claude-3', agent('Claude-3', 'p'));
   page.draw();
   assert.equal(page.rows()[0].note, '', 'a later wait starts clean');
-});
-
-test('needs you: the page has one lasting polite live region for a row\'s failure, in the panel', () => {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
-  const panel = /<section[^>]*id="needs-you-panel"[\s\S]*?<\/section>/.exec(html)[0];
-  const region = /<p[^>]*id="needs-you-status"[^>]*>/.exec(panel);
-  assert.deepEqual([Boolean(region), / role="status"/.test(region?.[0]), / aria-live="polite"/.test(region?.[0]),
-    html.split('id="needs-you-status"').length - 1], [true, true, true, 1]);
-});
-
-test('needs you: a row\'s failure is written once into the panel\'s live region; the row\'s own note is not a second one', async () => {
-  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
-  const region = page.document.getElementById('needs-you-status');
-  page.draw();
-  assert.equal(region.textContent, '');
-  page.terminalOf('Codex-1').fire('click');
-  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
-  await turns();
-  // Every write, the same text included.
-  const said = [];
-  let text = region.textContent;
-  Object.defineProperty(region, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
-  page.draw(); // a ship event
-  page.draw();
-  const note = withClass(page.document.getElementById('needs-you-list'), 'project-control-status')[0];
-  assert.deepEqual([region.textContent, said, note.textContent, note.getAttribute('role')],
-    ['Codex-1 · ' + NOT_FOUND, [], NOT_FOUND, null], 'redraws do not write the region');
-  page.terminalOf('Codex-1').fire('click');
-  page.asked[1].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
-  await turns();
-  assert.deepEqual(said, ['', 'Codex-1 · ' + NOT_FOUND], 'the next request empties it, and the same failure is written again');
-});
-
-/** A page whose row for Claude-3 (project p, shown) told a failure. */
-async function rowFailed() {
-  const page = needsYouPage({ ships: [agent('Claude-3', 'p')], view: 'system', projectId: 'p' });
-  page.draw();
-  page.terminalOf('Claude-3').fire('click');
-  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
-  await turns();
-  assert.equal(page.rows()[0].note, NOT_FOUND);
-  return page;
-}
-
-test('needs you: a request from the cockpit clears the row\'s earlier failure', async () => {
-  const page = await rowFailed();
-  const cockpit = page.app.requestProjectTerminal('p', 'Claude-3'); // as the cockpit's Open Terminal asks
-  assert.equal(page.rows()[0].note, '', 'gone as the request starts');
-  page.asked[1].held.resolve({ ok: true });
-  await cockpit;
-  assert.equal(page.rows()[0].note, '');
-});
-
-test('needs you: a request from the project card clears the row\'s earlier failure', async () => {
-  const page = await rowFailed();
-  page.draw();
-  withClass(page.document.getElementById('project-card'), 'project-terminal')[0].fire('click');
-  assert.deepEqual([page.asked.map((a) => a.id), page.rows()[0].note], [['Claude-3', 'p'], '']);
-});
-
-test('needs you: a row\'s failure is dropped in history and stays gone back in live', async () => {
-  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
-  page.draw();
-  page.terminalOf('Claude-3').fire('click');
-  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
-  await turns();
-  assert.equal(page.rows()[0].note, NOT_FOUND);
-  page.state.playback.mode = 'replay'; // the agent still waits at the time sought
-  page.draw();
-  assert.deepEqual(page.rows().map(({ id, disabled, note }) => [id, disabled, note]), [['Claude-3', true, '']]);
-  page.state.playback.mode = 'live';
-  page.draw();
-  assert.equal(page.rows()[0].note, '');
-});
-
-test('needs you: a row\'s failure that comes back after history started is a toast', async () => {
-  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
-  page.draw();
-  page.terminalOf('Claude-3').fire('click');
-  page.state.playback.mode = 'replay';
-  page.draw();
-  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
-  await turns();
-  assert.deepEqual([page.rows()[0].note, page.state.needsYouNote.text, page.toasts], ['', '', ['Claude-3 · ' + NOT_FOUND]]);
-});
-
-// The Needs you rows off screen: the module folded, or the left rail folded. The panels menu cannot hide them.
-const HIDERS = [['needs-you-panel', 'is-collapsed'], ['rail-left', 'is-collapsed']];
-
-for (const [id, cls] of HIDERS) {
-  test(`needs you: a row's failure that comes back while ${id} is ${cls} is a toast, and no note waits for its return`, async () => {
-    const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
-    page.draw();
-    page.terminalOf('Claude-3').fire('click');
-    page.document.getElementById(id).classList.add(cls);
-    page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
-    await turns();
-    const region = page.document.getElementById('needs-you-status');
-    assert.deepEqual([page.toasts, page.state.needsYouNote.text, region.textContent], [['Claude-3 · ' + NOT_FOUND], '', '']);
-    page.document.getElementById(id).classList.remove(cls);
-    page.draw();
-    assert.deepEqual([page.rows()[0].note, region.textContent], ['', ''], 'told once, in the toast');
-  });
-}
-
-/** Two rows waiting, Codex-1's Open Terminal pressed, then the cockpit opened on `followed` while the request is out. */
-async function failedUnderCockpit(followed) {
-  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
-  page.draw();
-  page.terminalOf('Codex-1').fire('click');
-  page.followOf(followed).fire('click');
-  await turns();
-  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
-  await turns();
-  const cockpit = page.document.getElementById('agent-focus-action-status').textContent;
-  return { page, cockpit, note: page.state.needsYouNote.text, region: page.document.getElementById('needs-you-status').textContent };
-}
-
-test('needs you: a row\'s failure that comes back while the cockpit follows another agent is a toast: the rail is faded out', async () => {
-  const { page, note, region } = await failedUnderCockpit('Claude-3');
-  assert.deepEqual([page.toasts, note, region], [['Codex-1 · ' + NOT_FOUND], '', '']);
-});
-
-test('needs you: a row\'s failure that comes back while the inert rail is still fading out is a toast', async () => {
-  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
-  page.draw();
-  page.terminalOf('Claude-3').fire('click');
-  page.document.getElementById('rail-left').inert = true; // the fade's first frame: not at opacity 0 yet
-  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
-  await turns();
-  assert.deepEqual([page.toasts, page.state.needsYouNote.text], [['Claude-3 · ' + NOT_FOUND], '']);
-});
-
-test('needs you: a row\'s failure that comes back while the cockpit follows the same agent is told once, in the cockpit', async () => {
-  const { page, cockpit, note, region } = await failedUnderCockpit('Codex-1');
-  assert.deepEqual([cockpit, page.toasts, note, region], [NOT_FOUND, [], '', '']);
 });
 
 test('needs you: an agent whose project folder is gone gets no Open Terminal, as on the card, and Shift N asks nothing', async () => {
