@@ -69,11 +69,8 @@
     const actions = AUR.el('div', 'needs-actions');
     actions.appendChild(terminal);
     const note = S.needsYouNote.shipId === ship.id ? S.needsYouNote.text : '';
-    if (note) {
-      const status = actions.appendChild(AUR.el('div', 'project-control-status', note));
-      status.dataset.state = 'failure';
-      status.setAttribute('role', 'status');
-    }
+    // Drawn afresh with each redraw, so the panel's lasting #needs-you-status announces it instead.
+    if (note) actions.appendChild(AUR.el('div', 'project-control-status', note)).dataset.state = 'failure';
     row.append(follow, actions);
     return row;
   }
@@ -88,7 +85,11 @@
     if (!panel || !list || !alarm) return;
     const waiting = ships.filter((s) => AUR.needsYou(s.attention));
     // A row's note goes with its row, and with live: history cannot make the request it tells of.
-    if (S.playback.mode !== 'live' || !waiting.some((s) => s.id === S.needsYouNote.shipId)) A.clearNeedsYouNote();
+    const noted = waiting.find((s) => s.id === S.needsYouNote.shipId);
+    if (S.playback.mode !== 'live' || !noted) A.clearNeedsYouNote();
+    // Its text changes only when the note does, so a redraw does not announce it again.
+    const status = document.getElementById('needs-you-status');
+    if (status) status.textContent = noted && S.needsYouNote.text ? noted.name + ' · ' + S.needsYouNote.text : '';
     panel.classList.toggle('hidden', waiting.length === 0);
     alarm.classList.toggle('hidden', waiting.length === 0);
     if (count) count.textContent = pad(waiting.length);

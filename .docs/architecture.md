@@ -514,8 +514,8 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
 | `app/project/tasks.js` | 271 | TASKS panel |
 | `app/project/control.js` | 363 | Project card, the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
-| `index.html` | 608 | All panels exist in the HTML up front; modules show / hide them |
-| `styles/*.css` | 2,041 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (445) are the cockpit |
+| `index.html` | 610 | All panels exist in the HTML up front; modules show / hide them |
+| `styles/*.css` | 2,090 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (445) are the cockpit |
 
 ### 6.3 Shared state and routing
 

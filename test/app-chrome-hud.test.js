@@ -3,6 +3,8 @@
 // src/renderer/app/chrome-hud.js: the Needs you panel. Each row follows its agent on a click and has
 // its own Open Terminal, which asks main for that exact agent's terminal (app/project/control.js).
 
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
@@ -88,6 +90,36 @@ test('needs you: a row\'s note goes when its agent stops needing you, and with t
   page.state.store.ships.set('Claude-3', agent('Claude-3', 'p'));
   page.draw();
   assert.equal(page.rows()[0].note, '', 'a later wait starts clean');
+});
+
+test('needs you: the page has one lasting polite live region for a row\'s failure, in the panel', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
+  const panel = /<section[^>]*id="needs-you-panel"[\s\S]*?<\/section>/.exec(html)[0];
+  const region = /<p[^>]*id="needs-you-status"[^>]*>/.exec(panel);
+  assert.deepEqual([Boolean(region), / role="status"/.test(region?.[0]), / aria-live="polite"/.test(region?.[0]),
+    html.split('id="needs-you-status"').length - 1], [true, true, true, 1]);
+});
+
+test('needs you: a row\'s failure is written once into the panel\'s live region; the row\'s own note is not a second one', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  const region = page.document.getElementById('needs-you-status');
+  page.draw();
+  assert.equal(region.textContent, '');
+  page.terminalOf('Codex-1').fire('click');
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  const said = [];
+  const write = Object.getOwnPropertyDescriptor(region, 'textContent');
+  Object.defineProperty(region, 'textContent', {
+    get: () => write.value, set: (text) => { if (text !== write.value) said.push(text); write.value = text; },
+  });
+  page.draw(); // a ship event
+  page.draw();
+  const note = withClass(page.document.getElementById('needs-you-list'), 'project-control-status')[0];
+  assert.deepEqual([region.textContent, said, note.textContent, note.getAttribute('role')],
+    ['Codex-1 · ' + NOT_FOUND, [], NOT_FOUND, null], 'redraws leave the region as it is');
+  page.terminalOf('Codex-1').fire('click');
+  assert.deepEqual(said, [''], 'the next request empties it, so the same failure is told again');
 });
 
 /** A page whose row for Claude-3 (project p, shown) told a failure. */
