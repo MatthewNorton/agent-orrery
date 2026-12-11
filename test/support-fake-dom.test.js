@@ -45,6 +45,19 @@ test('fake page: removing a node that is not a child throws, as a browser does, 
   assert.deepEqual([row.children.length, button.parentNode === row, document.activeElement === input], [1, true, true]);
 });
 
+test('fake page: a dialog is dialog:modal from showModal() to close(), whose close event only capture listeners above it hear', () => {
+  const { document } = page();
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  const heard = [];
+  document.addEventListener('close', () => heard.push('capture'), true);
+  document.addEventListener('close', () => heard.push('bubble'));
+  dialog.addEventListener('close', () => heard.push('target'));
+  dialog.showModal();
+  const shown = document.querySelector('dialog:modal') === dialog;
+  dialog.close();
+  assert.deepEqual([shown, document.querySelector('dialog:modal'), dialog.open, heard], [true, null, false, ['capture', 'target']]);
+});
+
 test('fake page: blur() sends focus to the body, with focusout and no focusin', () => {
   const { document, button, heard } = page();
   button.focus();

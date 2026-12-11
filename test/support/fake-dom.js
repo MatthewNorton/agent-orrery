@@ -6,16 +6,22 @@
 // fields, not attributes. Assert on what elements hold (ids, text, flags), never on elements:
 // a failing assertion prints everything an element reaches.
 
-/** Listeners by event type; `fire` runs them with `event`, which gains counting preventDefault and stopPropagation. */
+/**
+ * Listeners by event type; `fire` runs them with `event`, which gains counting preventDefault and
+ * stopPropagation: all of them, or with `phase` 'capture' only those added for the capture phase.
+ */
 function listening() {
   const listeners = new Map();
   return {
-    addEventListener(type, listener) { listeners.set(type, [...(listeners.get(type) || []), listener]); },
-    fire(type, event = {}) {
+    addEventListener(type, listener, options) {
+      const capture = options === true || Boolean(options && options.capture);
+      listeners.set(type, [...(listeners.get(type) || []), { listener, capture }]);
+    },
+    fire(type, event = {}, phase) {
       const sent = { prevented: 0, stopped: 0, ...event };
       sent.preventDefault = () => { sent.prevented++; };
       sent.stopPropagation = () => { sent.stopped++; };
-      for (const listener of listeners.get(type) || []) listener(sent);
+      for (const { listener, capture } of listeners.get(type) || []) if (phase !== 'capture' || capture) listener(sent);
       return sent;
     },
   };
@@ -34,6 +40,7 @@ function holds(node, inner) {
 
 function fakeElement(tag) {
   const attributes = new Map();
+  let modal = false;
   // Puts `node` among the children before `before` (at the end without one), out of where it was.
   const place = (node, before = null) => {
     if (node && typeof node === 'object') {
@@ -102,13 +109,18 @@ function fakeElement(tag) {
       }
       return true;
     },
-    /** The first element below this one that `[name="value"]` picks; no other selector is known. */
-    querySelector(selector) {
+    /** Whether `[name="value"]` or `dialog:modal` picks this element; no other selector is known. */
+    matches(selector) {
+      if (selector === 'dialog:modal') return modal;
       const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(selector) || [];
-      if (!name) throw new Error('fake querySelector knows [name="value"] only: ' + selector);
+      if (!name) throw new Error('fake selectors are [name="value"] and dialog:modal only: ' + selector);
+      return element.getAttribute(name) === value;
+    },
+    /** The first element below this one that `selector` picks (see matches). */
+    querySelector(selector) {
       for (const child of element.children) {
         if (!child || typeof child !== 'object') continue;
-        if (child.getAttribute(name) === value) return child;
+        if (child.matches(selector)) return child;
         const below = child.querySelector(selector);
         if (below) return below;
       }
@@ -142,6 +154,24 @@ function fakeElement(tag) {
       toggle(name, on = !this.contains(name)) { if (on) this.add(name); else this.remove(name); },
     },
   };
+  // A dialog shown with showModal() is `dialog:modal` until close(), which sends `close`: it does not
+  // bubble, so its ancestors' capture listeners hear it, then its own. A browser queues the event;
+  // here it comes at once.
+  if (element.tagName === 'DIALOG') {
+    Object.assign(element, {
+      open: false,
+      showModal() { element.open = true; modal = true; },
+      close() {
+        if (!element.open) return;
+        element.open = false;
+        modal = false;
+        const path = [];
+        for (let node = element.parentNode; node; node = node.parentNode) path.unshift(node);
+        for (const node of path) node.fire('close', { target: element }, 'capture');
+        element.fire('close', { target: element });
+      },
+    });
+  }
   // Not enumerable, so an inspected element lists what it holds and not the page above it.
   return Object.defineProperty(element, 'parentNode', { value: null, writable: true });
 }

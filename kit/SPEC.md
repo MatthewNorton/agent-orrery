@@ -443,7 +443,9 @@ Design tokens (put in `:root`):
   then waits for their return), and one that left is never asked for. A failure for the agent the
   cockpit follows, from a row or Shift N, is told only in the cockpit's own status.
   A row's failure is also written into the panel's one lasting live region (`#needs-you-status`,
-  visually hidden), whose text changes only with the note, so redraws do not repeat it. The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
+  visually hidden), whose text changes only with the note, so redraws do not repeat it; behind a
+  modal dialog (Settings, Go to), which hides it from assistive technology, it is written as the
+  dialog closes. The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
   history command starts and settles and as the playback mode changes. A redraw keeps keyboard
   focus in its row: on the same control, or on the row's follow button while its `Open Terminal` is
   disabled, and back on `Open Terminal` once it is enabled again, unless focus has moved on; it

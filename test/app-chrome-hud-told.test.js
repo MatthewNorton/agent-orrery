@@ -43,6 +43,26 @@ test('needs you: a row\'s failure is written once into the panel\'s live region;
   assert.deepEqual(said, ['', 'Codex-1 · ' + NOT_FOUND], 'the next request empties it, and the same failure is written again');
 });
 
+test('needs you: a row\'s failure that comes back behind a modal dialog is drawn under the row, and said once the dialog closes', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
+  const dialog = page.document.body.appendChild(page.document.createElement('dialog'));
+  const region = page.document.getElementById('needs-you-status');
+  page.draw();
+  page.terminalOf('Claude-3').fire('click');
+  dialog.showModal(); // Settings, say
+  const said = [];
+  let text = region.textContent;
+  Object.defineProperty(region, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  page.draw(); // a ship event while it is open
+  assert.deepEqual([page.rows()[0].note, said, page.toasts], [NOT_FOUND, [], []], 'the region is hidden behind it: not written');
+  dialog.close();
+  assert.deepEqual(said, ['Claude-3 · ' + NOT_FOUND], 'written as the dialog closes, with no ship event');
+  page.draw();
+  assert.equal(said.length, 1, 'and once');
+});
+
 /** A page whose row for Claude-3 (project p, shown) told a failure. */
 async function rowFailed() {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p')], view: 'system', projectId: 'p' });
