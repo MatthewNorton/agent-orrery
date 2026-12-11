@@ -48,6 +48,7 @@
       Object.freeze({ key: 'never', label: 'Never' }),
     ]),
     FRAME_ERRORS: 5, // the most errors logged for one scene (app/boot.js)
+    FRAME_ERROR_CHARS: 200, // the most of a frame error's text logged
     // Settings › Panels (app/panels/look.js): the panels' fill opacity in percent, and the text
     // size of the chrome as a zoom factor.
     PANEL_OPACITY_STORAGE_KEY: 'agent-universe.panel-opacity.v1',

@@ -67,6 +67,18 @@ test('travel: a scene that throws each frame logs its error once, again when the
     [1, 2, 5, 'frame failed: Error: other', 'frame failed: Error: flood 2']);
 });
 
+test('travel: a frame error is logged by its name and message, cut where it names a path and at a fixed length', async () => {
+  const page = await load();
+  const errors = [new Error('Unable to load C:\\Users\\alice\\orrery\\sky.webp'), new TypeError('Failed to fetch file:///C:/Users/alice/x.glb'),
+    new Error('ENOENT: no such file, open:/home/alice/state.json'), new Error('Shared at \\\\server\\alice\\x'), new Error('x'.repeat(500))];
+  for (const error of errors) {
+    page.views[0].scene.render = () => { throw error; };
+    page.frame();
+  }
+  assert.deepEqual([...page.logged.slice(0, 4), page.logged[4].length], ['frame failed: Error: Unable to load (path)', 'frame failed: TypeError: Failed to fetch (path)',
+    'frame failed: Error: ENOENT: no such file, open: (path)', 'frame failed: Error: Shared at (path)', 'frame failed: '.length + 200]);
+});
+
 // Frames from the travel's start to its swap; NaN if it has not started 2 s after the click.
 function framesToSwap(page) {
   for (let i = 0; i < 120 && page.state.travel.trip.phase === 'wait'; i++) page.frame();

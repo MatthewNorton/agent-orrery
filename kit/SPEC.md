@@ -969,10 +969,11 @@ out. The view and the route take the planet's name from the answer
 Also: `app/boot.js` must catch and `console.error` any async boot failure — renderer
 console is forwarded to stdout in shots mode and scanned by the grader.
 
-A frame that throws is dropped and logged with its error's name (`frame failed: TypeError: …`): a
-scene's first error, then each that differs from the last one logged, five per scene at most. A
-test mode counts each renderer line its error scan matches (`RENDERER_ERRORS` in
-`src/main/window.js`, which names `TypeError` and `ReferenceError` among others) as a renderer
+A frame that throws is dropped and logged with its error's name (`frame failed: TypeError: …`). The
+log is a bounded sample to find the fault by, not a record of every error: a scene's first error,
+then each whose text differs from the last one logged, five per scene at most. Its text is cut
+where the message starts to name an absolute path or a URL, and at 200 characters. A test mode
+counts each renderer line its error scan matches (`RENDERER_ERRORS` in `src/main/window.js`, which names `TypeError` and `ReferenceError` among others) as a renderer
 error, so a frame that throws such an error fails that mode, on purpose.
 
 Every test mode starts only after the driver's `prepare` step (`src/main/harness/driver.js`) has

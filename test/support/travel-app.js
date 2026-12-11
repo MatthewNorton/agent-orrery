@@ -58,7 +58,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   };
   const none = () => {};
   window.AUR.app = {
-    state, const: { CHROME: {}, TRAVEL_STORAGE_KEY: KEY, TRAVEL_CHOICES: REAL.const.TRAVEL_CHOICES, FRAME_ERRORS: REAL.const.FRAME_ERRORS,
+    state, const: { CHROME: {}, TRAVEL_STORAGE_KEY: KEY, TRAVEL_CHOICES: REAL.const.TRAVEL_CHOICES, FRAME_ERRORS: REAL.const.FRAME_ERRORS, FRAME_ERROR_CHARS: REAL.const.FRAME_ERROR_CHARS,
       AGENT_FOCUS_ENVIRONMENTS: { exterior: { camera: 'exterior' } } },
     clearProjectSearch: none, exitAgentFocus: none, stopTasksView: none, renderChrome: none, startTasksView: none,
     refreshProjectSearchFromStore: none, applyEvent: none, chromeMaskFor: () => 0, refreshShipHulls: none, workedShipIds: () => [],
