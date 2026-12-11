@@ -140,7 +140,11 @@
 
   A.wireNeedsYou = function wireNeedsYou() {
     const alarm = document.getElementById('needs-you');
-    if (!alarm) return;
+    const list = document.getElementById('needs-you-list');
+    if (!alarm || !list) return;
+    // Focus the viewer moves into the list is theirs: no later redraw moves it back to Open Terminal.
+    // restoreFocus sets the wish after its own focus() call, so that call's focusin drops nothing.
+    list.addEventListener('focusin', () => { S.needsYouFocusBack = null; });
     alarm.addEventListener('click', () => {
       const first = /** @type {HTMLElement | null} */ (document.querySelector('#needs-you-list .needs-follow'));
       if (first) first.click();

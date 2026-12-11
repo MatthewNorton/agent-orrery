@@ -68,6 +68,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
   });
   // chrome-hud.js reads the page's global AUR.
   runRenderer('app/chrome-hud.js', { window, document, AUR });
+  app.wireNeedsYou();
 
   const list = () => document.getElementById('needs-you-list');
   /** The panel as drawn now: each row's ship id, its Open Terminal's text, disabled and busy, and its note. */

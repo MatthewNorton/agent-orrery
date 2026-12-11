@@ -55,8 +55,14 @@ function fakeElement(tag) {
     },
     scrolledIntoView: 0,
     scrollIntoView() { element.scrolledIntoView++; },
-    // As in a browser, a disabled control does not take focus.
-    focus() { if (!element.disabled && element.ownerDocument) element.ownerDocument.activeElement = element; },
+    // As in a browser, a disabled control does not take focus, and a focus change sends `focusin`
+    // up through the element's ancestors.
+    focus() {
+      const document = element.ownerDocument;
+      if (element.disabled || !document || document.activeElement === element) return;
+      document.activeElement = element;
+      for (let node = element; node; node = node.parentNode) node.fire('focusin', { target: element });
+    },
     addEventListener(type, listener) { listeners.set(type, [...(listeners.get(type) || []), listener]); },
     /** Runs the `type` listeners with `event`, which gains counting preventDefault and stopPropagation. */
     fire(type, event = {}) {

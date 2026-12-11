@@ -184,6 +184,29 @@ test('needs you: focus moved during the request, to another row or out of the li
   assert.equal(focused(page), 'follow Codex-1');
 });
 
+test('needs you: a follow button the viewer tabs back to with no redraw between keeps focus when the request settles', async () => {
+  const page = pressed();
+  page.document.createElement('input').focus();
+  page.followOf('Codex-1').focus();
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  assert.equal(focused(page), 'follow Codex-1');
+});
+
+test('needs you: a follow button the viewer chose during history keeps focus back in live', async () => {
+  const page = pressed();
+  page.state.playback.mode = 'replay';
+  page.draw();
+  page.asked[0].held.resolve({ ok: true }); // settles in history, where the button stays disabled
+  await turns();
+  assert.equal(focused(page), 'follow Codex-1');
+  page.document.createElement('input').focus(); // to the timeline, say, and back
+  page.followOf('Codex-1').focus();
+  page.state.playback.mode = 'live';
+  page.draw();
+  assert.equal(focused(page), 'follow Codex-1');
+});
+
 test('needs you: a row\'s failure is dropped in history and stays gone back in live', async () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
   page.draw();
@@ -326,7 +349,6 @@ test('needs you: the alarm in the top bar follows the first agent, as before', (
     const follow = page.followOf('Claude-3');
     return { click: () => follow.fire('click') };
   };
-  page.app.wireNeedsYou();
   page.document.getElementById('needs-you').fire('click');
   assert.deepEqual([page.followed, page.asked.length], [['Claude-3'], 0]);
 });
