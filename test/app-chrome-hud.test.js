@@ -47,6 +47,17 @@ test('needs you: a request out keeps every row busy through a redraw, and two fa
   assert.deepEqual(page.rows().map(({ text, disabled }) => [text, disabled]), [['Open Terminal', false], ['Open Terminal', false]]);
 });
 
+test('needs you: the requested row\'s accessible name says Opening while the request is out, as its button does', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  page.draw();
+  page.terminalOf('Codex-1').fire('click');
+  const names = () => page.rows().map((r) => [r.text, page.terminalOf(r.id).getAttribute('aria-label')]);
+  assert.deepEqual(names(), [['Open Terminal', 'Open terminal for Claude-3'], ['Opening…', 'Opening terminal for Codex-1']]);
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  assert.deepEqual(names(), [['Open Terminal', 'Open terminal for Claude-3'], ['Open Terminal', 'Open terminal for Codex-1']]);
+});
+
 test('needs you: a request from another project\'s card keeps the rows busy, and its answer still lands', async () => {
   const page = needsYouPage({ ships: [agent('Codex-1', 'q')], view: 'system', projectId: 'p' });
   page.draw();
