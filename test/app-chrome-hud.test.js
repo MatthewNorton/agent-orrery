@@ -58,6 +58,16 @@ test('needs you: the requested row\'s accessible name says Opening while the req
   assert.deepEqual(names(), [['Open Terminal', 'Open terminal for Claude-3'], ['Open Terminal', 'Open terminal for Codex-1']]);
 });
 
+test('needs you: the requested row\'s accessible name follows the request, not the button\'s wording', () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  const shown = page.app.terminalPresentation;
+  page.app.terminalPresentation = (...args) => ({ ...shown(...args), buttonText: shown(...args).requested ? 'Working…' : 'Terminal' });
+  page.draw();
+  page.terminalOf('Codex-1').fire('click');
+  assert.deepEqual(page.rows().map((r) => [r.text, page.terminalOf(r.id).getAttribute('aria-label')]),
+    [['Terminal', 'Open terminal for Claude-3'], ['Working…', 'Opening terminal for Codex-1']]);
+});
+
 test('needs you: a request from another project\'s card keeps the rows busy, and its answer still lands', async () => {
   const page = needsYouPage({ ships: [agent('Codex-1', 'q')], view: 'system', projectId: 'p' });
   page.draw();

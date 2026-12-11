@@ -65,8 +65,8 @@
     // As on the project card, a project whose folder is gone offers no terminal.
     if (hasFolder(ship)) {
       const presentation = A.terminalPresentation(ship.project, ship.id);
-      // The name holds the visible text, Open Terminal or Opening…, and says whose terminal.
-      const label = (presentation.buttonText === 'Opening…' ? 'Opening' : 'Open') + ' terminal for ' + ship.name;
+      // The name says what the visible text does, Open Terminal or Opening…, and whose terminal.
+      const label = (presentation.requested ? 'Opening' : 'Open') + ' terminal for ' + ship.name;
       const terminal = AUR.button('btn btn--line needs-terminal', null, () => A.openShipTerminal(ship, 'row'));
       A.applyTerminalPresentation(terminal, presentation);
       terminal.setAttribute('aria-label', label);

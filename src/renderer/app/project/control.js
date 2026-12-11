@@ -74,9 +74,11 @@
           : matches && ['success', 'failure'].includes(state.phase) ? state.phase : 'idle';
     const busy = phase === 'transition' || phase === 'pending';
     const elsewhere = phase === 'pending' && !matches;
+    // This control's own request is out.
+    const requested = phase === 'pending' && matches;
     return {
-      phase, disabled: busy || phase === 'replay', busy,
-      buttonText: phase === 'pending' && matches ? 'Opening\u2026' : 'Open Terminal',
+      phase, disabled: busy || phase === 'replay', busy, requested,
+      buttonText: requested ? 'Opening\u2026' : 'Open Terminal',
       note: phase === 'failure' ? terminalFailureText(state.code)
         : elsewhere ? TERMINAL_FAILURES.get('BUSY') : CONTROL_NOTES.get(phase),
     };
