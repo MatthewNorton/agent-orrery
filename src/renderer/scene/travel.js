@@ -54,6 +54,13 @@
    */
   AUR.keepTravelStreak = (engine, tier) => streakPass(engine, tier);
 
+  // One step of releasing a rig; a throw in it is logged, as app/travel.js logs one of its own,
+  // and the next step still runs.
+  /** @param {() => void} step */
+  function release(step) {
+    try { step(); } catch (error) { AUR.log('camera travel undo failed:', AUR.errorText(error)); }
+  }
+
   /**
    * A camera in `scene` that sees as `from` does, with its streak at graphics tier `tier`.
    * @param {BABYLON.Scene} scene @param {BABYLON.Camera} from @param {string} tier
@@ -71,9 +78,8 @@
     } catch (error) {
       // What was made goes, so a rig that fails leaves the scene as it found it; the error passed on
       // is the one the rig failed with.
-      for (const release of [() => pass && pass.dispose(camera), () => camera.dispose()]) {
-        try { release(); } catch (_) { /* the rig's own error follows */ }
-      }
+      release(() => { if (pass) pass.dispose(camera); });
+      release(() => camera.dispose());
       throw error;
     }
     let attached = false;
@@ -120,7 +126,8 @@
       },
       dispose() {
         scene.onDisposeObservable.remove(gone);
-        try { pass.dispose(camera); } finally { camera.dispose(); }
+        release(() => pass.dispose(camera));
+        release(() => camera.dispose());
       },
     };
   };

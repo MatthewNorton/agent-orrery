@@ -85,7 +85,7 @@ test('travel: a step that throws as a travel ends, before or after its swap, lea
   }
 });
 
-test('travel: a streak pass whose disposal throws still takes its camera with it', async () => {
+test('travel: a streak pass whose disposal throws still takes its camera with it, and each error is logged', async () => {
   const page = await load();
   page.app.goSystem('p');
   await page.turns();
@@ -94,10 +94,25 @@ test('travel: a streak pass whose disposal throws still takes its camera with it
   failOnce(pass, 'dispose', 'pass');
   page.app.endTravel();
   await assertRested(page, 'pass');
+
+  // Its camera's disposal throws too, once it has gone: both are logged, in turn.
+  const both = await load();
+  both.app.goSystem('p');
+  await both.turns();
+  both.frame(5);
+  const camera = both.state.travel.trip.next.rig.camera;
+  failOnce(camera._postProcesses.find(Boolean), 'dispose', 'pass');
+  const dispose = camera.dispose;
+  camera.dispose = function (...args) { dispose.apply(this, args); throw new Error('camera'); };
+  both.app.endTravel();
+  await atRest(both);
+  const now = settledState(both);
+  assert.deepEqual([now.view, now.cameras, now.effects, both.logged.filter((line) => line.startsWith('camera travel undo failed'))],
+    ['system', ['system-camera'], 0, ['camera travel undo failed: Error: pass', 'camera travel undo failed: Error: camera']]);
 });
 
 test('travel: a rig that throws as it is made, before or after its streak exists, leaves its scene without its camera or streak', async () => {
-  // Last, its streak's disposal throws too: the error passed on is still the rig's own.
+  // Last, its streak's disposal throws too: that is logged, and the error passed on is still the rig's own.
   for (const where of ['streak', 'samples', 'released']) {
     const page = await load();
     const [Real, samples] = [BABYLON.PostProcess, Object.getOwnPropertyDescriptor(BABYLON.PostProcess.prototype, 'samples')];
@@ -121,7 +136,9 @@ test('travel: a rig that throws as it is made, before or after its streak exists
     }
     await atRest(page, where);
     const now = settledState(page);
-    assert.deepEqual([now.view, now.cameras, now.effects, page.logged], ['system', ['system-camera'], 0, [`camera travel failed: Error: ${where === 'streak' ? 'streak' : 'samples'}`]], where);
+    const failed = `camera travel failed: Error: ${where === 'streak' ? 'streak' : 'samples'}`;
+    assert.deepEqual([now.view, now.cameras, now.effects, page.logged],
+      ['system', ['system-camera'], 0, where === 'released' ? ['camera travel undo failed: Error: released', failed] : [failed]], where);
   }
 });
 
