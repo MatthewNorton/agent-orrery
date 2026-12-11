@@ -42,18 +42,28 @@
       gl_FragColor = vec4(color, base.a);
     }`;
 
+  /** The streak at graphics tier `tier`, the engine's until a camera takes it. @param {BABYLON.AbstractEngine} engine @param {string} tier */
+  function streakPass(engine, tier) {
+    if (!BABYLON.Effect.ShadersStore[STORED]) BABYLON.Effect.ShadersStore[STORED] = FRAGMENT;
+    return new BABYLON.PostProcess('travel-streak', SHADER, ['strength', 'reach', 'center', 'clear', 'aspect', 'veil'], null, 1,
+      null, BABYLON.Texture.BILINEAR_SAMPLINGMODE, engine, false, '#define TAPS ' + (TAPS[tier] || TAPS.high));
+  }
+  /**
+   * A streak never drawn: while it lives, the streak's shader at `tier` stays compiled, which Babylon
+   * would otherwise free with the last travel's. @param {BABYLON.AbstractEngine} engine @param {string} tier
+   */
+  AUR.keepTravelStreak = (engine, tier) => streakPass(engine, tier);
+
   /**
    * A camera in `scene` that sees as `from` does, with its streak at graphics tier `tier`.
    * @param {BABYLON.Scene} scene @param {BABYLON.Camera} from @param {string} tier
    */
   AUR.travelRig = function travelRig(scene, from, tier) {
-    if (!BABYLON.Effect.ShadersStore[STORED]) BABYLON.Effect.ShadersStore[STORED] = FRAGMENT;
     const camera = new BABYLON.TargetCamera('travel-camera', from.position.clone(), scene);
     Object.assign(camera, { fov: from.fov, minZ: from.minZ, maxZ: from.maxZ, layerMask: from.layerMask });
     const fx = { strength: 0, reach: 0, x: 0.5, y: 0.5, clear: 0, veil: 0 };
     const engine = scene.getEngine();
-    const pass = new BABYLON.PostProcess('travel-streak', SHADER, ['strength', 'reach', 'center', 'clear', 'aspect', 'veil'], null, 1,
-      null, BABYLON.Texture.BILINEAR_SAMPLINGMODE, engine, false, '#define TAPS ' + (TAPS[tier] || TAPS.high));
+    const pass = streakPass(engine, tier);
     pass.samples = Math.min(4, engine.getCaps().maxMSAASamples || 1); // edges as smooth as the canvas's
     let attached = false;
     // Until attached the pass is the engine's, so it goes with the scene however the travel ends.

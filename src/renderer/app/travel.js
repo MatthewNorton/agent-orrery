@@ -90,6 +90,7 @@
     const made = [];
     let primed;
     try {
+      keepStreak();
       enter(view, camera, anchor, made);
       enter(next, nextCamera, nextAnchor, made);
       primed = prime({ ...made[1], counted: 0 });
@@ -105,6 +106,14 @@
     Object.assign(trip, { booked: performance.now(), leg: made[0], next: primed, retire });
     return true;
   };
+
+  // The streak kept for the graphics tier, its shader compiled from the first travel on.
+  function keepStreak() {
+    const tier = S.renderQuality.key;
+    if (S.travel.streak && S.travel.streak.tier === tier) return;
+    if (S.travel.streak) S.travel.streak.pass.dispose();
+    S.travel.streak = { tier, pass: AUR.keepTravelStreak(S.engine, tier) };
+  }
 
   // One step of putting a view back; a throw in it is logged, and the next step still runs.
   function undo(step) {

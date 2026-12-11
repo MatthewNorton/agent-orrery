@@ -47,6 +47,27 @@ test('travel: the view left goes once the travel is over, not at its swap', asyn
   assert.deepEqual([...arriving, universe.scene.isDisposed], [true, false, true]);
 });
 
+// Babylon frees a shader once the last pass using it goes, as each travel's streaks do at its end.
+test('travel: a streak is kept for the graphics tier, never drawn, so each travel\'s streak finds its shader compiled', async () => {
+  const page = await load();
+  // The shader of the streak drawn now, once the travel has started.
+  const shader = async (go) => {
+    go();
+    await page.turns();
+    page.frame(3);
+    const pass = page.shown().activeCamera._postProcesses.find(Boolean);
+    await atRest(page);
+    return pass.getEffect();
+  };
+  await shader(() => page.app.goSystem('p'));
+  const kept = page.state.travel.streak.pass;
+  const second = await shader(() => page.app.goUniverse());
+  page.state.renderQuality.key = 'low';
+  await shader(() => page.app.goSystem('p'));
+  assert.deepEqual([second === kept.getEffect(), page.engine.postProcesses.includes(kept), page.engine.postProcesses.length, page.state.travel.streak.tier],
+    [true, false, 1, 'low']);
+});
+
 test('travel: the sun keeps its size and place on screen across the swap, and the camera its speed', async () => {
   for (const go of ['in', 'out']) {
     const page = await load();

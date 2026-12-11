@@ -126,7 +126,7 @@
     planetSystem: { data: null, loading: false, stale: false, awaited: null, missed: false },
     routeRequestGeneration: 0,
     // Camera travel (app/travel.js): the Settings choice, the test runs' hold, and the travel under way.
-    travel: { mode: 'system', testHold: false, trip: null },
+    travel: { mode: 'system', testHold: false, trip: null, streak: null },
     booting: true,
     bootEventQueue: [],
     bootVcsQueue: [],

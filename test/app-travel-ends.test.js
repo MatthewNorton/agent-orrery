@@ -92,7 +92,7 @@ test('travel: a streak not yet compiled, so on no camera, holds the swap a secon
   page.app.goSystem('p');
   await page.turns();
   page.frame();
-  assert.equal(page.engine.postProcesses.length, 2, 'one for each scene');
+  assert.equal(page.engine.postProcesses.length, 3, 'one for each scene, and the one kept');
   const frames = framesToSwap(page);
   assert.ok(frames * FRAME >= 1000 * (0.55 + 1) - FRAME && frames * FRAME <= 1000 * 1.6, `${frames} frames`);
   await atRest(page);

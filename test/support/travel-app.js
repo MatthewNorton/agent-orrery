@@ -153,11 +153,14 @@ async function load({ stored, reduced = false, settings = false, compiled = true
 }
 
 // Once the travel is over and the timers it set have run, one scene is alive and nothing of the
-// travel is left. Assertions compare flags, never a travel itself: printing one prints Babylon.
+// travel is left but the streak kept. Assertions compare flags, never a travel itself: printing one
+// prints Babylon.
 async function atRest(page, label) {
   page.travelOut();
   await page.turns();
-  assert.deepEqual([page.engine.scenes.length, Boolean(page.state.travel.trip), page.engine.postProcesses.length], [1, false, 0], label);
+  const kept = page.state.travel.streak && page.state.travel.streak.pass;
+  assert.deepEqual([page.engine.scenes.length, Boolean(page.state.travel.trip), page.engine.postProcesses.filter((pass) => pass !== kept).length],
+    [1, false, 0], label);
 }
 
 // Where the view shown stands once nothing moves: its camera's pose, the scenes alive, and what

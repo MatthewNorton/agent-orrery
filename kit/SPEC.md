@@ -1022,8 +1022,10 @@ targeting and safe Windows Terminal fallback arguments, and writes two screensho
   that clock. The swap waits for the new scene to be ready to draw (its sky loaded, its meshes
   compiled) at most 1 s past the swap point, then swaps anyway. A travel whose clock has not
   started 1.2 s after the click ends where it stands (§2). A travel adds one camera and one
-  post-process to the scene it flies in and nothing while no travel runs; its radial streak
-  samples less below High.
+  post-process to the scene it flies in; its radial streak samples less below High. From the
+  first travel on, the engine keeps one streak for the graphics tier that is never drawn
+  (`AUR.keepTravelStreak`), so the streak's shader stays compiled: Babylon frees a shader once the
+  last pass using it goes, and compiling it again took 4–15 ms each travel on the development machine.
 - Graphics tiers trade frame rate for detail: each sets the share of the display's
   pixels the engine renders (`setHardwareScalingLevel`), the galaxy volume's raymarch
   steps (a `STEPS` define), the share of resolved stars and the face size of the system and
