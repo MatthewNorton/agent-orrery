@@ -103,8 +103,8 @@
 
   /**
    * The text of `el` when it is a text field (an input that takes text, a textarea, a select,
-   * editable content), or null when it is not one: `route`'s `field`.
-   * @param {any} el
+   * editable content), or null when it is not one: `route`'s `field`. An element, or what a test stands in for one.
+   * @param {{ tagName?: string, isContentEditable?: boolean, textContent?: string | null, value?: string, type?: string } | null | undefined} el
    * @returns {string | null}
    */
   function fieldText(el) {

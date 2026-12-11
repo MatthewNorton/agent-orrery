@@ -286,7 +286,7 @@
   function escapeTaken(target) {
     if (S.projectSettings.open || S.projectSearch.els?.dialog?.open || S.projectDirectory.open) return true;
     if (document.getElementById('panels-menu')?.hidden === false) return true;
-    return Boolean(window.AUR_SHORTCUTS.fieldText(target));
+    return Boolean(window.AUR_SHORTCUTS.fieldText(target instanceof Element ? target : null));
   }
 
   A.wireTravel = function wireTravel() {
