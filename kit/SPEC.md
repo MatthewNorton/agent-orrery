@@ -450,11 +450,12 @@ Design tokens (put in `:root`):
   never takes focus from outside the list, nor moves focus the viewer put on a follow button (the
   window going away and coming back is not the viewer's move).
 - **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). Where a terminal request's
-  outcome is said (the Needs you panel's `#needs-you-status`, the cockpit's status line, the
-  project card's lasting `#project-card-status` and the toast), what comes while a modal dialog
-  (Settings, Go to) is open is said when it closes. A region's text is written only when it
-  changes; a toast told behind a dialog shows as it closes, its time starting then, and only the
-  latest one waits.
+  outcome or an IDEAS start's is said (the Needs you panel's `#needs-you-status`, the cockpit's
+  status line, the project card's lasting `#project-card-status`, the IDEAS panel's
+  `#ideas-status` and the toast), what comes while a modal dialog (Settings, Go to) is open is
+  said when it closes. A region's text is written only when it changes; a toast told behind a
+  dialog shows as it closes, its time starting then, and only the latest one waits; a dismissed
+  one does not.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.

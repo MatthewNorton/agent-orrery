@@ -90,6 +90,13 @@ test('needs you: a toast that a newer one replaces behind a modal dialog does no
   assert.deepEqual(page.toasts, ['Every run now starts with this layout']);
 });
 
+test('needs you: a toast dismissed behind a modal dialog does not come back when it closes', async () => {
+  const { page, dialog } = await shiftNUnderModal();
+  page.app.dismissToast();
+  dialog.close();
+  assert.deepEqual(page.toasts, []);
+});
+
 test('project card: its status is said once in the card\'s lasting region, and behind a modal dialog as the dialog closes', async () => {
   const page = needsYouPage({ view: 'system', projectId: 'p' });
   const dialog = page.document.body.appendChild(page.document.createElement('dialog'));

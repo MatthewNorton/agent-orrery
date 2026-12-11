@@ -63,10 +63,11 @@
     });
   };
 
-  /** Whether a toast was showing. */
+  /** Whether a toast was showing. One waiting for a dialog to close goes too. */
   A.dismissToast = function dismissToast() {
     clearTimeout(timer);
     const toast = document.getElementById('toast');
+    if (toast) S.unheard.delete(toast);
     if (!toast || !toast.firstChild) return false;
     AUR.clear(toast);
     return true;
