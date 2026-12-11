@@ -127,3 +127,16 @@ test('toast: its action button dismisses it and runs the action', () => {
   withClass(t.toast, 'btn')[0].fire('click');
   assert.deepEqual([t.shown(), t.running(), ran], ['', 0, ['undo']]);
 });
+
+test('toast: shown with one waiting while a second dialog opens as the first closes: both stay until the second closes', () => {
+  const t = page();
+  t.app.showToast('A');
+  const first = t.dialog(), second = t.dialog();
+  first.showModal();
+  t.app.showToast('B');
+  second.showModal();
+  first.close();
+  assert.deepEqual([t.shown(), t.running()], ['A', 1]);
+  second.close();
+  assert.deepEqual([t.shown(), t.running()], ['B', 1]);
+});
