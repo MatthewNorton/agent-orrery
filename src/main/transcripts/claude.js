@@ -14,10 +14,10 @@ const TOOL_STATUS = Object.freeze({
 });
 const BUILD_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 const SPAWN_TOOLS = new Set(['Agent', 'Task']);
-// Records Claude Code writes beside a session's messages. The adapter reads only their session
-// envelope, never a message they carry: an api-request-blob repeats one message of an API request,
-// tool calls included, with no timestamp. The format canary counts them as recognised. Seen in
-// Claude Code 2.1 transcripts (November 2026), where about half of the records are of these kinds.
+// Records Claude Code writes beside a session's messages, which the format canary counts as
+// recognised. Seen in Claude Code 2.1 transcripts (November 2026), where about half of the records
+// are of these kinds. Only api-request-blob carries a message: a copy of one message of an API
+// request, tool calls included, which the adapter never reads (it reads user and assistant only).
 const BOOKKEEPING_KINDS = new Set([
   'agent-name', 'ai-title', 'api-request', 'api-request-blob', 'api-request-shape', 'artifact-autoreact-ledger',
   'artifact-comment-monitor', 'atis-latch', 'attachment', 'continued-in', 'cost-state', 'custom-title',
@@ -38,8 +38,8 @@ const BOOKKEEPING_KINDS = new Set([
  * @typedef {object} ClaudeMessage The shape of the record's message; each model decides
  *   which shapes start a turn.
  * @property {'message'} type
- * @property {boolean} assistant The record or its message is the assistant's.
- * @property {boolean} user The record or its message is the user's.
+ * @property {boolean} assistant An `assistant` record.
+ * @property {boolean} user A `user` record.
  * @property {boolean} prompt The content is a plain string.
  * @property {boolean} blocks The content is an array of blocks.
  * @property {boolean} text A block is text.
@@ -66,8 +66,8 @@ const BOOKKEEPING_KINDS = new Set([
 /**
  * The structural facts in one parsed Claude Code transcript record, in record order: the
  * session first, then a turn end, the message shape, and one signal per tool call or result.
- * A bookkeeping record gives its session alone. Any JSON value is accepted; a non-object is an
- * empty record.
+ * A message is read only from a user or assistant record; any other gives its session alone (and a
+ * turn end). Any JSON value is accepted; a non-object is an empty record.
  * @param {unknown} value
  * @returns {ClaudeSignal[]}
  */
@@ -80,17 +80,17 @@ function claudeRecordToSignals(value) {
     kind: record.isSidechain === true ? 'drone' : 'main',
   }];
   if (record.type === 'system' && record.subtype === 'turn_duration') signals.push({ type: 'turn-end' });
-  if (BOOKKEEPING_KINDS.has(record.type)) return signals;
+  if (record.type !== 'user' && record.type !== 'assistant') return signals;
 
   const message = record.message;
   if (!message || typeof message !== 'object') return signals;
   const content = message.content;
   const blocks = Array.isArray(content) ? content.filter(plainObject) : [];
-  const assistant = record.type === 'assistant' || message.role === 'assistant';
+  const assistant = record.type === 'assistant';
   signals.push({
     type: 'message',
     assistant,
-    user: record.type === 'user' || message.role === 'user',
+    user: !assistant,
     prompt: typeof content === 'string',
     blocks: Array.isArray(content),
     text: blocks.some((block) => block.type === 'text'),
@@ -106,16 +106,16 @@ function claudeRecordToSignals(value) {
 
 /**
  * What the format canary (live/drift.js) asks of a record: whether it is of a kind this adapter
- * recognises, a message or a system record it reads or a bookkeeping record it skips, and the
- * Claude Code version it names.
+ * recognises (a user or assistant message, a system record, or a bookkeeping record it skips), and
+ * the Claude Code version it names. A record of any other kind is unknown, a message or not.
  * @param {unknown} value
  * @returns {{ known: boolean, version: string | null }}
  */
 function claudeRecordFacts(value) {
   const record = plainObject(value) ? value : {};
   return {
-    known: plainObject(record.message) || record.type === 'system' ||
-      (typeof record.type === 'string' && BOOKKEEPING_KINDS.has(record.type)),
+    known: ((record.type === 'user' || record.type === 'assistant') && plainObject(record.message)) ||
+      record.type === 'system' || (typeof record.type === 'string' && BOOKKEEPING_KINDS.has(record.type)),
     version: typeof record.version === 'string' ? record.version : null,
   };
 }

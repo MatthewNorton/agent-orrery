@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { claudeRecordToSignals } = require('../src/main/transcripts/claude');
+const { claudeRecordToSignals, claudeRecordFacts } = require('../src/main/transcripts/claude');
 const { SEC, T0, ofType, claude } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
@@ -59,4 +59,16 @@ test('claude adapter: an api-request-blob copy of a tool call, before or after i
   assert.deepEqual([live.snapshot.projects[0].totalBuilds, replay.snapshot.projects[0].totalBuilds], [1, 1]);
   assert.deepEqual([ofType(live.events, 'build').length, ofType(replay.events, 'build').length], [1, 1]);
   assert.deepEqual(ofType(live.events, 'activity').map((event) => [event.tool, event.ts]), [['Read', T0 + 3 * SEC]]);
+});
+
+test('claude adapter: a message is read from a user or assistant record only; the canary counts another kind with one as unknown', () => {
+  const call = claude.tool('/work/demo', T0, 'toolu_1', 'Edit', { file_path: '/work/demo/a.js' });
+  const kinds = (record) => claudeRecordToSignals(record).map((signal) => signal.type);
+  assert.deepEqual(kinds(call), ['session', 'message', 'tool-start']);
+  assert.deepEqual(kinds({ ...call, type: 'assistant-copy' }), ['session']);
+  assert.deepEqual(kinds(claude.blob(call)), ['session']);
+  assert.deepEqual(claudeRecordToSignals({ ...call, type: 'user' }).filter((signal) => signal.type === 'message')
+    .map((signal) => [signal.user, signal.assistant]), [[true, false]], 'the record kind, not the role, says who wrote it');
+  assert.deepEqual([call, { ...call, type: 'assistant-copy' }, claude.blob(call), { type: 'user' }, { type: 'system' }]
+    .map((record) => claudeRecordFacts(record).known), [true, false, true, false, true]);
 });
