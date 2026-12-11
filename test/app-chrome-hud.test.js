@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
 const { turns } = require('./support/renderer-source');
+const { withClass } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const IDLE = { text: 'Open Terminal', disabled: false, busy: 'false', note: '' };
 
@@ -87,6 +88,33 @@ test('needs you: a row\'s note goes when its agent stops needing you, and with t
   page.state.store.ships.set('Claude-3', agent('Claude-3', 'p'));
   page.draw();
   assert.equal(page.rows()[0].note, '', 'a later wait starts clean');
+});
+
+/** A page whose row for Claude-3 (project p, shown) told a failure. */
+async function rowFailed() {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')], view: 'system', projectId: 'p' });
+  page.draw();
+  page.terminalOf('Claude-3').fire('click');
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  assert.equal(page.rows()[0].note, NOT_FOUND);
+  return page;
+}
+
+test('needs you: a request from the cockpit clears the row\'s earlier failure', async () => {
+  const page = await rowFailed();
+  const cockpit = page.app.requestProjectTerminal('p', 'Claude-3'); // as the cockpit's Open Terminal asks
+  assert.equal(page.rows()[0].note, '', 'gone as the request starts');
+  page.asked[1].held.resolve({ ok: true });
+  await cockpit;
+  assert.equal(page.rows()[0].note, '');
+});
+
+test('needs you: a request from the project card clears the row\'s earlier failure', async () => {
+  const page = await rowFailed();
+  page.draw();
+  withClass(page.document.getElementById('project-card'), 'project-terminal')[0].fire('click');
+  assert.deepEqual([page.asked.map((a) => a.id), page.rows()[0].note], [['Claude-3', 'p'], '']);
 });
 
 test('needs you: an agent that left between the draw and the click is not asked for; a toast says so', async () => {

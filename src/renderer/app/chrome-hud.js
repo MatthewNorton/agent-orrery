@@ -76,8 +76,6 @@
     return row;
   }
 
-  const clearNote = () => { S.needsYouNote = { shipId: null, text: '' }; };
-
   /** The rows of the agents in `ships` that need you, in that order (the Fleet's, A.shipsSorted). */
   A.renderNeedsYou = function renderNeedsYou(ships = A.shipsSorted()) {
     const panel = document.getElementById('needs-you-panel');
@@ -88,7 +86,7 @@
     if (!panel || !list || !alarm) return;
     const waiting = ships.filter((s) => AUR.needsYou(s.attention));
     // A row's note goes with its row.
-    if (!waiting.some((s) => s.id === S.needsYouNote.shipId)) clearNote();
+    if (!waiting.some((s) => s.id === S.needsYouNote.shipId)) A.clearNeedsYouNote();
     panel.classList.toggle('hidden', waiting.length === 0);
     alarm.classList.toggle('hidden', waiting.length === 0);
     if (count) count.textContent = pad(waiting.length);
@@ -120,7 +118,6 @@
     const presentation = A.terminalPresentation(ship.project, ship.id);
     // A row's control shows itself disabled; the key says why.
     if (presentation.disabled) return via === 'row' ? undefined : tell(shown, via, presentation.note);
-    clearNote();
     const result = await A.requestProjectTerminal(ship.project, ship.id);
     if (result && !result.ok) tell(shown, via, A.terminalFailureText(result.code));
   };

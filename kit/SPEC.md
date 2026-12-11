@@ -434,7 +434,7 @@ Design tokens (put in `:root`):
   terminal request is pending every terminal control is disabled and busy, and the requested one
   reads `Opening…`, also when the rows are drawn again; in history the control stays, disabled. A
   failure is told under the row in the card's words until the agent leaves the panel or the next
-  request; an agent that left, or stopped waiting, before the click is told in a toast, and one that
+  terminal request from a row, the card or the cockpit; an agent that left, or stopped waiting, before the click is told in a toast, and one that
   left is never asked for. The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a history
   command starts and settles and as the playback mode changes.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).

@@ -96,7 +96,8 @@
     },
 
     notificationByShip: new Map(),
-    // A failure told in an agent's Needs you row, until it leaves the panel or the next request (app/chrome-hud.js).
+    // A failure told in an agent's Needs you row (app/chrome-hud.js), until it leaves the panel or any
+    // control's next terminal request (app/project/control.js).
     needsYouNote: { shipId: null, text: '' },
     liveProjectEvents: new Map(),
     galaxyFields: new Map(), // per galaxy key: its emission atlas and star samples (scene/universe/stars.js)

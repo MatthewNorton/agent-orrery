@@ -100,6 +100,8 @@
   };
 
   A.terminalFailureText = terminalFailureText;
+  /** Drops the failure told under a Needs you row (app/chrome-hud.js). */
+  A.clearNeedsYouNote = () => { S.needsYouNote = { shipId: null, text: '' }; };
 
   /**
    * Asks main for a terminal. Resolves to main's answer, or to null when nothing was asked (the
@@ -117,6 +119,8 @@
     const result = await AUR.settleBusy({
       raise() {
         S.projectControl = { projectId, targetId, requestId, phase: 'pending', code: null };
+        // Any request, from a row, the card or the cockpit, replaces a row's earlier failure.
+        A.clearNeedsYouNote();
         A.renderChromeNow(TERMINAL_CHROME);
       },
       // Scheduled, not drawn here: a render that threw in raise() is not masked by a second one.
