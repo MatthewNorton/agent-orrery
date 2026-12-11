@@ -61,13 +61,17 @@ test('travel: a scene that throws each frame before the travel runs in it, once 
     assert.equal(page.state.travel.trip.phase, phase);
     const scene = page.state.travel.trip.leg.scene; // the scene whose frame runs the travel
     scene.render = () => { throw new TypeError('no frame'); };
-    page.frame(60);
-    page.waitOut();
+    // Its timer runs from the travel's last frame: it holds until the wait is over, and ends the travel then.
+    page.frame(Math.floor(M.WAIT * 1000 / FRAME) - 1);
+    page.waitDue();
+    const held = Boolean(page.state.travel.trip);
+    page.frame(3);
+    page.waitDue();
     const ended = !page.state.travel.trip;
     scene.render = BABYLON.Scene.prototype.render;
     await atRest(page, phase);
     const now = settledState(page);
-    assert.deepEqual([ended, now.view, now.pointer, now.cameras, now.effects], [true, 'system', true, ['system-camera'], 0], phase);
+    assert.deepEqual([held, ended, now.view, now.pointer, now.cameras, now.effects], [true, true, 'system', true, ['system-camera'], 0], phase);
   }
   // A travel ended any other way takes its timer with it.
   const page = await load();
