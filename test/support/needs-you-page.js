@@ -32,7 +32,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     projectControl: { projectId: null }, terminalRequestSerial: 0, projectForget: { projectId: null, pending: false, note: '' },
     playback: { mode: 'live' }, replayTransitionPending: false, replayBusy: false, replayRequest: 0,
     historyPreviewTs: null, transitionEventQueue: [], streamEpoch: 1,
-    needsYouNote: { shipId: null, text: '' }, agentFocus: { shipId: null },
+    needsYouNote: { shipId: null, text: '' }, needsYouFocusBack: null, agentFocus: { shipId: null },
     ...more.state,
   };
   const none = () => {};

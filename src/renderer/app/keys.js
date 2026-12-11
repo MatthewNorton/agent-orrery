@@ -98,7 +98,7 @@
     'needs-you': () => clickShown('needs-you') || A.showToast('No agent needs you right now'),
     'needs-you-terminal': () => {
       A.openFirstNeedsYouTerminal().then(undefined, (/** @type {unknown} */ error) =>
-        AUR.log('needs-you-terminal key failed:', AUR.errorText(error)));
+        AUR.log('needs-you-terminal handler failed:', AUR.errorText(error)));
     },
     settings: () => A.openProjectSettings(),
     shortcuts: () => {

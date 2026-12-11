@@ -433,13 +433,14 @@ Design tokens (put in `:root`):
   that agent's ship ID through the card's request path (`A.requestProjectTerminal`). While any
   terminal request is pending every terminal control is disabled and busy, and the requested one
   reads `Opening…`, also when the rows are drawn again; in history the control stays, disabled. A
-  failure is told under the row in the card's words until the agent leaves the panel or the next
-  terminal request from a row, the card or the cockpit; an agent that left, or stopped waiting,
-  before the click is told in a toast, and one that left is never asked for. The rows are drawn
-  again on their own (`CHROME.NEEDS_YOU`) as a history command starts and settles and as the
-  playback mode changes. A redraw keeps keyboard focus in its row: on the same control, or on the
-  row's follow button while its `Open Terminal` is disabled; it never takes focus from outside the
-  list.
+  failure is told under the row in the card's words until the agent leaves the panel, the next
+  terminal request from a row, the card or the cockpit, or history playback starts (it stays gone
+  back in live); an agent that left, or stopped waiting, before the click is told in a toast, and
+  one that left is never asked for. The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
+  history command starts and settles and as the playback mode changes. A redraw keeps keyboard
+  focus in its row: on the same control, or on the row's follow button while its `Open Terminal` is
+  disabled, and back on `Open Terminal` once it is enabled again, unless focus has moved on; it
+  never takes focus from outside the list, nor moves focus the viewer put on a follow button.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.

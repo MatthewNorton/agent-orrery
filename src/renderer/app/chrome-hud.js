@@ -87,17 +87,20 @@
     const alarmCount = document.getElementById('needs-you-count');
     if (!panel || !list || !alarm) return;
     const waiting = ships.filter((s) => AUR.needsYou(s.attention));
-    // A row's note goes with its row.
-    if (!waiting.some((s) => s.id === S.needsYouNote.shipId)) A.clearNeedsYouNote();
+    // A row's note goes with its row, and with live: history cannot make the request it tells of.
+    if (S.playback.mode !== 'live' || !waiting.some((s) => s.id === S.needsYouNote.shipId)) A.clearNeedsYouNote();
     panel.classList.toggle('hidden', waiting.length === 0);
     alarm.classList.toggle('hidden', waiting.length === 0);
     if (count) count.textContent = pad(waiting.length);
     if (alarmCount) alarmCount.textContent = String(waiting.length);
     alarm.setAttribute('aria-label', waiting.length + ' agents need you; open the first');
     const place = focusedPlace(list);
+    // Focus that fell back to a follow button goes back to Open Terminal if it is still there.
+    const back = place && place.kind === 'follow' && place.shipId === S.needsYouFocusBack;
+    S.needsYouFocusBack = null;
     AUR.clear(list);
     waiting.forEach((s, i) => list.appendChild(needsRow(s, i === 0)));
-    restoreFocus(list, place);
+    restoreFocus(list, back ? { ...place, kind: 'terminal' } : place);
   };
 
   /** @param {Element} row @param {string} kind */
@@ -119,7 +122,8 @@
 
   /**
    * Focus back on the same control of the same row, or on its follow button when that control
-   * cannot take it (a terminal button is disabled while its request is out). A row gone takes none.
+   * cannot take it (a terminal button is disabled while its request is out), until a later redraw
+   * finds the terminal button enabled. A row gone takes none.
    * @param {HTMLElement} list @param {{ shipId: string | undefined, kind: string } | null} place
    */
   function restoreFocus(list, place) {
@@ -129,7 +133,9 @@
     const control = controlOf(row, place.kind);
     if (control) control.focus({ preventScroll: true });
     const follow = controlOf(row, 'follow');
-    if (document.activeElement !== control && follow) follow.focus({ preventScroll: true });
+    if (document.activeElement === control || !follow) return;
+    follow.focus({ preventScroll: true });
+    if (place.kind === 'terminal') S.needsYouFocusBack = place.shipId || null;
   }
 
   A.wireNeedsYou = function wireNeedsYou() {

@@ -137,16 +137,66 @@ test('needs you: focus on a row\'s Open Terminal stays on that row\'s new button
   assert.equal(focused(page), 'terminal Codex-1');
 });
 
-test('needs you: pressing a row\'s Open Terminal leaves focus on that row, on its follow button while the button is disabled', async () => {
+/** Two rows drawn, and Codex-1's Open Terminal pressed from the keyboard: its request is out. */
+function pressed() {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
   page.draw();
   const terminal = page.terminalOf('Codex-1');
   terminal.focus();
   terminal.fire('click'); // as Enter on it does
+  return page;
+}
+
+test('needs you: pressing a row\'s Open Terminal keeps focus in the row, and gives it back to the button once it is enabled', async () => {
+  const page = pressed();
   assert.deepEqual([page.terminalOf('Codex-1').disabled, focused(page)], [true, 'follow Codex-1']);
+  page.draw(); // a ship event while the request is out
+  assert.equal(focused(page), 'follow Codex-1');
   page.asked[0].held.resolve({ ok: true });
   await turns();
-  assert.equal(focused(page), 'follow Codex-1', 'still in the row once the request settles');
+  assert.equal(focused(page), 'terminal Codex-1');
+  page.draw();
+  assert.equal(focused(page), 'terminal Codex-1');
+});
+
+test('needs you: a failed request ends with focus on Open Terminal, ready to try again', async () => {
+  const page = pressed();
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  assert.deepEqual([focused(page), page.rows()[1].note], ['terminal Codex-1', NOT_FOUND]);
+});
+
+test('needs you: focus moved during the request, to another row or out of the list, stays where it was put', async () => {
+  const page = pressed();
+  page.followOf('Claude-3').focus();
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  assert.equal(focused(page), 'follow Claude-3');
+
+  page.terminalOf('Codex-1').focus();
+  page.terminalOf('Codex-1').fire('click');
+  page.document.createElement('input').focus();
+  page.asked[1].held.resolve({ ok: true });
+  await turns();
+  assert.equal(focused(page), 'elsewhere', 'not pulled back into the list');
+  page.followOf('Codex-1').focus(); // the viewer's own choice, after the fallback was dropped
+  page.draw();
+  assert.equal(focused(page), 'follow Codex-1');
+});
+
+test('needs you: a row\'s failure is dropped in history and stays gone back in live', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
+  page.draw();
+  page.terminalOf('Claude-3').fire('click');
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  assert.equal(page.rows()[0].note, NOT_FOUND);
+  page.state.playback.mode = 'replay'; // the agent still waits at the time sought
+  page.draw();
+  assert.deepEqual(page.rows().map(({ id, disabled, note }) => [id, disabled, note]), [['Claude-3', true, '']]);
+  page.state.playback.mode = 'live';
+  page.draw();
+  assert.equal(page.rows()[0].note, '');
 });
 
 test('needs you: focus on a row\'s follow button stays through a ship event\'s redraw', () => {
