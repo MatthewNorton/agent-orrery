@@ -17,8 +17,8 @@ During history replay it stays visible but disabled; return to LIVE before
 opening a terminal. Main handles one request at a time, so while one is pending
 every Open Terminal control waits. A failed or unavailable terminal request is
 reported where it was asked for, in the project card, the cockpit or the Needs
-you row, and in a toast for Shift N, without exposing paths or operating-system
-details.
+you row (in a toast if history playback has started by then), and in a toast for
+Shift N, without exposing paths or operating-system details.
 
 On Windows, a fixed PowerShell helper uses the local Claude session registry or
 the OS's open-file ownership for a Codex rollout to identify the running process.
