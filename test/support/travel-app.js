@@ -32,7 +32,8 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   BABYLON.PostProcess.prototype.isReady = () => compiled;
   const motion = { matches: reduced };
   const document = Object.assign(fakeDocument([...(settings ? ['camera-travel', 'camera-travel-value'] : []), 'back-btn']), { body: fakeElement('body') });
-  const window = { AU: {}, matchMedia: () => motion };
+  const events = fakeElement('window'); // its key listeners, which page.window.fire runs
+  const window = { AU: {}, matchMedia: () => motion, addEventListener: events.addEventListener, fire: events.fire };
   const logged = [], saved = [], waits = [];
   // travel.js's wait for a view runs when a test says (page.waitOut); its other timers as usual. Its
   // wall clock moves a frame's time with each frame drawn.
@@ -142,7 +143,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   const shown = () => (state.travel.trip && state.travel.trip.next ? state.travel.trip.leg.scene : state.activeScene);
   app.showUniverse();
   return {
-    app, state, engine, views, logged, saved, document, motion, frame, turns, travelOut, shown,
+    app, state, engine, views, logged, saved, document, window, motion, frame, turns, travelOut, shown,
     answerWith: (fn) => { answer = fn; },
     failBuilding: (name) => { failing = name; },
     waitOut: () => { for (const fn of waits.splice(0)) fn(); },

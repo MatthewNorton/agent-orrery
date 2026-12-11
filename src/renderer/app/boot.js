@@ -244,7 +244,7 @@
 
   /**
    * View `name` built from `data` takes the place of the one shown, with its route, or falls back (kit/SPEC.md view contract).
-   * With the route's camera travel, `trip` (app/travel.js), the old view goes after that travel's swap.
+   * With the route's camera travel, `trip` (app/travel.js), the old view goes once that travel is over.
    * @param {string} name @param {object} data @param {object} [trip]
    */
   A.setView = function setView(name, data, trip) {

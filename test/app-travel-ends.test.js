@@ -269,18 +269,22 @@ test('travel: a route rebuilt (a replay seek, a new stream), a step to a planet 
 });
 
 test('travel: Esc, a resize and a camera taken mid-travel each leave the view as a cut would', async () => {
-  // Esc ends the travel at once: built or not, the view shown is at rest.
+  // Esc ends the travel at once: built or not, the view shown is at rest, and no other key handler
+  // gets that Esc. With no travel, or while an input method composes, it is not the travel's.
   for (const built of [false, true]) {
     const page = await load();
     page.app.goSystem('p');
     if (built) await page.turns();
     page.frame(5);
-    page.document.fire('keydown', { key: 'Escape' });
-    assert.equal(Boolean(page.state.travel.trip), false, `built ${built}`);
+    const composing = page.window.fire('keydown', { key: 'Escape', isComposing: true });
+    const ended = page.window.fire('keydown', { key: 'Escape' });
+    assert.deepEqual([Boolean(page.state.travel.trip), composing.prevented, composing.stopped, ended.prevented, ended.stopped],
+      [false, 0, 0, 1, 1], `built ${built}`);
     await page.turns();
     await atRest(page, `built ${built}`);
     const now = settledState(page);
-    assert.deepEqual([now.view, now.pointer, now.effects], ['system', true, 0], `built ${built}`);
+    const after = page.window.fire('keydown', { key: 'Escape' });
+    assert.deepEqual([now.view, now.pointer, now.effects, after.prevented, after.stopped], ['system', true, 0, 0, 0], `built ${built}`);
   }
   // A resize while arriving: the travel ends at the view's new framing.
   {

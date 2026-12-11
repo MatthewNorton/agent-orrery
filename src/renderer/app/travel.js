@@ -78,8 +78,8 @@
   }
 
   /**
-   * From A.setView: `next`, built for `trip`'s route, takes over at the swap, after which `retire`
-   * disposes the view shown. False if the travel is over or either view has nothing to fly at.
+   * From A.setView: `next`, built for `trip`'s route, takes over at the swap, and `retire` disposes
+   * the view shown once the travel is over. False if the travel is over or either view has nothing to fly at.
    */
   A.travelBook = function travelBook(trip, next, retire) {
     if (S.travel.trip !== trip || trip.phase !== 'wait' || trip.leg) return false;
@@ -92,7 +92,7 @@
     try {
       enter(view, camera, anchor, made);
       enter(next, nextCamera, nextAnchor, made);
-      primed = prime({ ...made[1], retire, counted: 0 });
+      primed = prime({ ...made[1], counted: 0 });
       view.scene.detachControl();
       next.scene.detachControl();
       watch(trip, view.scene);
@@ -102,7 +102,7 @@
       undo(() => next.scene.attachControl());
       throw error;
     }
-    Object.assign(trip, { booked: performance.now(), leg: made[0], next: primed });
+    Object.assign(trip, { booked: performance.now(), leg: made[0], next: primed, retire });
     return true;
   };
 
@@ -148,7 +148,6 @@
     const { leg, next, pose, t } = trip;
     leg.scene.onBeforeRenderObservable.remove(trip.observer);
     leg.scene.onDisposeObservable.remove(leg.gone);
-    setTimeout(next.retire);
     if (trip.start + trip.course.d - t < M.TIMING.arrive.min) {
       trip.course = M.arrival(pose.w, pose.rate, M.wOf(next.radius, next.camera.radius));
       trip.start = t;
@@ -221,9 +220,9 @@
     S.travel.trip = null;
     const { leg, next } = trip;
     if (leg) leg.scene.onBeforeRenderObservable.remove(trip.observer);
+    if (trip.retire) setTimeout(trip.retire);
     if (next) {
       leg.scene.onDisposeObservable.remove(leg.gone);
-      setTimeout(next.retire);
       next.scene.attachControl();
       rest(next);
     } else if (leg) rest(leg);
@@ -238,7 +237,13 @@
   A.wireTravel = function wireTravel() {
     const stored = AUR.storedJson(C.TRAVEL_STORAGE_KEY, null);
     if (C.TRAVEL_CHOICES.some((choice) => choice.key === stored)) S.travel.mode = stored;
-    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') A.endTravel(); });
+    // Before every other key handler (the window, capturing): an Esc that ends a travel does nothing else.
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !S.travel.trip || AUR.composing(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      A.endTravel();
+    }, true);
     S.engine.onContextLostObservable.add(() => A.endTravel());
     const group = document.getElementById('camera-travel');
     const value = document.getElementById('camera-travel-value');

@@ -34,6 +34,19 @@ test('travel: a system and back again end where the cuts end, with one scene, th
   assert.deepEqual([travelled.logged, cut.logged], [[], []]);
 });
 
+test('travel: the view left goes once the travel is over, not at its swap', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  const universe = page.views[0];
+  while (page.shown() === universe.scene) page.frame();
+  page.frame(3);
+  await page.turns();
+  const arriving = [Boolean(page.state.travel.trip), universe.scene.isDisposed];
+  await atRest(page);
+  assert.deepEqual([...arriving, universe.scene.isDisposed], [true, false, true]);
+});
+
 test('travel: the sun keeps its size and place on screen across the swap, and the camera its speed', async () => {
   for (const go of ['in', 'out']) {
     const page = await load();
@@ -128,12 +141,12 @@ test('travel: the camera stays still until the next view is built, drawn under t
   assert.deepEqual([under, page.state.travel.trip.phase, rig.position.equalsWithEpsilon(start, 1e-9)], [1, 'depart', true]);
   page.frame();
   assert.equal(rig.position.equalsWithEpsilon(start, 1e-9), false, 'moving from the next frame');
-  // Ready at once, so it is not drawn under again; two scenes until the task after the swap.
+  // Ready at once, so it is not drawn under again; the universe drawn until the swap.
   let both = 2;
   while (page.shown() !== system.scene) { page.frame(); both++; }
   await page.turns();
-  assert.deepEqual([under, page.engine.scenes.length], [1, 1]);
-  assert.ok(both * FRAME <= 1000 * 0.55 + 3 * FRAME, `two scenes for ${both} frames`);
+  assert.equal(under, 1);
+  assert.ok(both * FRAME <= 1000 * 0.55 + 3 * FRAME, `the universe drawn for ${both} frames`);
   page.app.handleSequencedEvents([{ type: 'ship-spawned' }], { streamEpoch: 1 });
   assert.equal(system.batches.length, 2);
   await atRest(page);
@@ -214,9 +227,8 @@ test('travel: a second navigation before the build, while both scenes are alive 
     page.app.goSystem('p');
     if (when !== 'waiting') await page.turns();
     page.frame(when === 'arriving' ? 50 : 5);
-    if (when === 'arriving') await page.turns(); // the scene left at the swap goes in the task after it
     assert.equal(page.state.travel.trip.phase, { waiting: 'wait', overlapping: 'depart', arriving: 'arrive' }[when], when);
-    assert.equal(page.engine.scenes.length, when === 'overlapping' ? 2 : 1, when);
+    assert.equal(page.engine.scenes.length, when === 'waiting' ? 1 : 2, when); // the view left goes as the travel ends
     page.app.goSystem('q');
     await page.turns();
     await atRest(page, when);
@@ -237,7 +249,7 @@ test('travel: the view flown from and to fade their overlays, and get 0 once the
   page.app.goUniverse();
   await page.turns();
   page.frame(5);
-  page.document.fire('keydown', { key: 'Escape' });
+  page.window.fire('keydown', { key: 'Escape' });
   assert.deepEqual(page.views[2].fades.at(-1), [0, true], 'a travel ended early: the view it went to');
 });
 

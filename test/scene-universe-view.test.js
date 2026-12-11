@@ -14,7 +14,11 @@ const { loadView } = require('./support/scene-fakes');
 function loadUniverse(ids = []) {
   let labels = null;
   const glyphs = [];
-  const camera = { name: 'ucam', radius: 175, alpha: 0, beta: 0.82, target: { x: 0, y: 0, z: 0 }, viewport: { toGlobal: () => ({}) } };
+  // `asked` counts the layouts that read its view matrix.
+  const camera = {
+    name: 'ucam', radius: 175, alpha: 0, beta: 0.82, target: { x: 0, y: 0, z: 0 }, viewport: { toGlobal: () => ({}) }, asked: 0,
+    getViewMatrix: () => ({ multiplyToRef() { camera.asked++; } }), getProjectionMatrix: () => ({}),
+  };
   const gui = { rootContainer: { alpha: 1 }, dispose() {} };
   const loaded = loadView('scene/universe/view.js', {
     partFiles: ['scene/universe/labels.js'],
@@ -47,30 +51,31 @@ function loadUniverse(ids = []) {
 test('universe: while a travel\'s camera draws it the labels fade and the repository markers hide; both come back with its own camera', () => {
   const page = loadUniverse();
   page.atRest();
+  const markers = () => [page.markers.style.visibility, page.markers.style.opacity];
   page.scene.activeCamera = { name: 'travel-camera' };
+  assert.deepEqual(markers(), ['hidden', '0'], 'hidden as the travel\'s camera takes the map');
   page.view.setTravelFade(0.6);
-  assert.deepEqual([page.gui.rootContainer.alpha, page.markers.style.visibility], [0.4, 'hidden']);
+  assert.deepEqual([page.gui.rootContainer.alpha, ...markers()], [0.4, 'hidden', '0']);
   page.view.setTravelFade(0);
-  assert.deepEqual([page.gui.rootContainer.alpha, page.markers.style.visibility], [1, 'hidden'], 'still the travel\'s camera');
+  assert.deepEqual([page.gui.rootContainer.alpha, ...markers()], [1, 'hidden', '0'], 'still the travel\'s camera');
   page.scene.activeCamera = page.camera;
-  page.view.setTravelFade(0);
-  assert.deepEqual([page.gui.rootContainer.alpha, page.markers.style.visibility], [1, '']);
+  assert.deepEqual(markers(), ['', ''], 'back, to fade in');
 });
 
-test('universe: a label layout due while a travel\'s camera draws the map waits, and is done once the view\'s own camera is back', () => {
+test('universe: the labels are laid out at the view\'s own framing, also while a travel\'s camera draws the map', () => {
   const page = loadUniverse();
   page.atRest();
   const first = page.layout();
   assert.ok(first, 'laid out once built');
   page.scene.activeCamera = { name: 'travel-camera' };
   page.view.setTravelFade(0.5);
+  const asked = page.camera.asked;
   page.view.setSearchMatches(new Set()); // a search typed mid-flight marks the layout dirty
   page.timers.run();
-  assert.equal(page.layout(), first, 'not laid out for the travel\'s camera');
+  assert.deepEqual([page.layout() !== first, page.camera.asked - asked], [true, 1], 'laid out with the view\'s own camera');
   page.scene.activeCamera = page.camera;
-  page.view.setTravelFade(0);
   page.timers.run();
-  assert.notEqual(page.layout(), first, 'laid out again at the end');
+  assert.notEqual(page.layout(), first, 'laid out again once it is back');
 });
 
 test('universe: the sun a travel flies at is at its full size, even while its glyph is still growing in', () => {

@@ -17,6 +17,7 @@
       tx: NaN, ty: NaN, tz: NaN, width: 0, height: 0,
     };
     const projected = new BABYLON.Vector3();
+    const transform = new BABYLON.Matrix(); // the view's own camera's, which may not be the scene's
 
     function markLabelLayoutDirty() {
       labelLayoutDirty = true;
@@ -109,18 +110,19 @@
       return points.every(([x, y]) => mapShowsAt(x, y));
     }
 
+    // At the view's own framing, also while a travel's camera draws the map: the labels placed
+    // follow their projects under that camera, fading in with the travel.
     function updateLabelLayout() {
-      if (scene.activeCamera !== camera) return; // a travel's: laid out when it ends (setTravelFade)
       const { searchMatchIds, hoveredProjectId } = view;
       labelLayoutDirty = false;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const bounds = AUR.chromeBounds(canvas);
       const renderEngine = scene.getEngine();
-      const activeCamera = scene.activeCamera;
       const renderWidth = renderEngine.getRenderWidth();
       const renderHeight = renderEngine.getRenderHeight();
-      const viewport = activeCamera.viewport.toGlobal(renderWidth, renderHeight);
+      const viewport = camera.viewport.toGlobal(renderWidth, renderHeight);
+      camera.getViewMatrix().multiplyToRef(camera.getProjectionMatrix(), transform);
       const recentLimit = camera.radius < 105 ? Number.MAX_SAFE_INTEGER
         : camera.radius < 150 ? 12
           : camera.radius < 220 ? 8 : 6;
@@ -132,7 +134,7 @@
       function screenLabel(item, worldCenter) {
         BABYLON.Vector3.ProjectToRef(
           worldCenter, BABYLON.Matrix.IdentityReadOnly,
-          scene.getTransformMatrix(), viewport, projected);
+          transform, viewport, projected);
         const x = projected.x * width / renderWidth;
         const y = projected.y * height / renderHeight;
         if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(projected.z)) {
