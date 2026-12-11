@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { fnv1a, mulberry32 } = require('../shared/hash');
+const { exactName, isLocalDirectory } = require('../path-safety');
 const { wholeCount } = require('../shared/values');
 const { bucketBuilds, bucketFor, isPlanetSegment, matchingEntry, planetKey } = require('../build-buckets');
 const { isStandInName, proceduralSystem, systemData } = require('../universe/planets');
@@ -38,6 +39,25 @@ const unread = (folderRead) => ({ files: 0, sizeKb: 0, subdirs: 0, resources: []
 // folder's files, and every entry in its folders not ignored, stopping past 400); the card's counts
 // files down the folder's tree (readFolder).
 const isPlanetFile = (/** @type {fs.Dirent} */ entry) => !entry.isDirectory();
+
+/**
+ * Security: a folder's listing by the names the disk holds, read as bytes. An entry whose name
+ * gives other bytes back as text (exactName: invalid UTF-8, a lone surrogate) is left out, since
+ * that text names another entry (a link beside it, say) than the one the listing typed.
+ * @param {fs.Dirent<Buffer>[]} listed
+ * @returns {fs.Dirent[]}
+ */
+function exactEntries(listed) {
+  /** @type {fs.Dirent[]} */
+  const entries = [];
+  for (const entry of listed) {
+    const name = exactName(entry.name);
+    if (name !== null) entries.push(/** @type {any} */ (Object.assign(entry, { name })));
+  }
+  return entries;
+}
+const listSync = (/** @type {string} */ dir) => exactEntries(fs.readdirSync(dir, { withFileTypes: true, encoding: 'buffer' }));
+const list = async (/** @type {string} */ dir) => exactEntries(await fs.promises.readdir(dir, { withFileTypes: true, encoding: 'buffer' }));
 
 /**
  * The one definition of a planet folder, over a project folder's listing (`entries`; null when the
@@ -85,9 +105,11 @@ function getSystem(model, projectId) {
 
   let planets = [];
   let beltDensity = 0;
-  if (project.path && project.exists) {
+  // Security: `exists` is as old as the last scan, so the links along the root are read and their
+  // targets checked again, and the walk must end at a folder, before the listing (isLocalDirectory).
+  if (project.path && project.exists && isLocalDirectory(project.path)) {
     try {
-      const entries = fs.readdirSync(project.path, { withFileTypes: true });
+      const entries = listSync(project.path);
       beltDensity = entries.filter(isPlanetFile).length;
       const dirs = planetFolders(entries, project.path).all.filter((e) => !ignored(e.name));
       planets = dirs.map((d) => ({
@@ -126,10 +148,12 @@ async function getPlanet(model, projectId, planetName) {
   if (!isPlanetSegment(planetName)) return null;
   const folderOf = () => (project.path && project.exists ? project.path : null);
   const root = planetName === '(root)';
-  // A project without a folder has stand-in planets only.
+  // A project without a folder has stand-in planets only. Security: as in getSystem, the links along
+  // the root are read and their targets checked before the folder is.
   const readNow = async () => {
     const projectPath = folderOf();
-    return { projectPath, folder: projectPath ? await readPlanet(projectPath, planetName, root) : null };
+    const folder = projectPath && isLocalDirectory(projectPath) ? await readPlanet(projectPath, planetName, root) : null;
+    return { projectPath, folder };
   };
   const current = () => model.projects.get(projectId) === project;
   let { projectPath, folder } = await readNow();
@@ -163,7 +187,7 @@ async function readPlanet(projectPath, planetName, root) {
   let entries = null;
   /** @type {'gone' | 'none'} */
   let failure = 'none';
-  try { entries = await fs.promises.readdir(projectPath, { withFileTypes: true }); } catch (error) { failure = isGone(error) ? 'gone' : 'none'; }
+  try { entries = await list(projectPath); } catch (error) { failure = isGone(error) ? 'gone' : 'none'; }
   // Security: only a planet folder is read (planetFolders), so no link is ever gone into.
   const { name, folder, missing, standIn } = planetFolders(entries, projectPath).named(planetName);
   let read;
@@ -175,7 +199,7 @@ async function readPlanet(projectPath, planetName, root) {
 /**
  * A planet's folder counts. '(root)' (`root`) stands for the top-level files alone, so it reads no
  * folder below them. Security: a folder is read only when its parent's listing calls it a folder,
- * so the walk never goes into a link; one swapped for a link after that listing can still be
+ * by the name that listing holds (exactEntries), so the walk never goes into a link; one swapped for a link after that listing can still be
  * followed, which takes a process already writing inside the project. getSystem and shallowCount
  * read by the listing's type too, and the same holds for them.
  * @param {string} dir
@@ -196,7 +220,7 @@ async function readFolder(dir, root) {
     if (peeks >= READ_PEEKS) return true;
     peeks++;
     let entries;
-    try { entries = await fs.promises.readdir(d, { withFileTypes: true }); } catch { return true; }
+    try { entries = await list(d); } catch { return true; }
     if (entries.some(isPlanetFile)) return true;
     for (const e of entries) {
       if (!ignored(e.name) && await holdsFiles(path.join(d, e.name))) return true;
@@ -212,7 +236,7 @@ async function readFolder(dir, root) {
     folders++;
     let entries;
     try {
-      entries = await fs.promises.readdir(d, { withFileTypes: true });
+      entries = await list(d);
     } catch (error) {
       if (depth > 0) partial = true;
       else failed = isGone(error) ? 'gone' : 'none';
@@ -253,7 +277,7 @@ async function readFolder(dir, root) {
 function shallowCount(dir) {
   let count = 0;
   try {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    const entries = listSync(dir);
     for (const e of entries) {
       if (count > 400) break;
       if (isPlanetFile(e)) count++;

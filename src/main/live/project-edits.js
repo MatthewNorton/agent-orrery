@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { canonicalProjectPath } = require('../provider-adapters');
-const { isLocalDirectory } = require('../path-safety');
+const { followRoot, isLocalDirectory } = require('../path-safety');
 const { liveProject } = require('../universe/public-shape');
 const { queue, pushFeed, flush } = require('./events');
 const { saveState, serializeState, writeState } = require('./state-file');
@@ -42,6 +42,12 @@ function remapProjectPath(model, projectId, nextPath) {
   if (typeof nextPath !== 'string' || !path.isAbsolute(nextPath)) {
     throw trackerPathError('INVALID', 'project path must be absolute');
   }
+  // Security: realpath opens the chosen folder, so only after the links along it are read and their
+  // targets checked, and the walk ends at a folder (followRoot); one that leads to a network path is
+  // refused, as such a path is.
+  const walked = followRoot(nextPath);
+  if (walked === 'absent') throw trackerPathError('NOT_FOUND', 'project directory is unavailable');
+  if (walked !== 'folder') throw trackerPathError('INVALID', 'project path is invalid');
 
   let real;
   try {
@@ -60,8 +66,9 @@ function remapProjectPath(model, projectId, nextPath) {
   if (owner && owner !== projectId && model.projects.has(owner)) {
     throw trackerPathError('IN_USE', 'project path is already assigned');
   }
+  const folders = new Map(); // each folder along the roots is looked at once in this pass
   for (const other of model.projects.values()) {
-    if (!other || other.id === projectId || !isLocalDirectory(other.path)) continue;
+    if (!other || other.id === projectId || !isLocalDirectory(other.path, { folders })) continue;
     try {
       if (canonicalProjectPath(fs.realpathSync.native(other.path)) === key) {
         throw trackerPathError('IN_USE', 'project path is already assigned');

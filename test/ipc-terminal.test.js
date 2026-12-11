@@ -9,6 +9,7 @@ const {
   deferred, fakeCtx, fakeTracker, liveProject, setPlatform, tempDir, trustedEvent, untrustedEvent,
 } = require('./support/main-wiring');
 const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
 
 // `next` is called per launch when set, so a test can hand back a pending or failing outcome.
 function fakeLauncher() {
@@ -54,6 +55,34 @@ test('liveProjectCwd never hands out a folder whose name Windows reads as anothe
   }
   ctx.tracker.projects.set('plain', liveProject('plain', plain));
   assert.equal(terminal.liveProjectCwd('plain'), plain);
+});
+
+test('liveProjectCwd never hands out, nor realpaths, a folder whose path holds a link to a share', (t) => {
+  const { ctx, terminal, dir } = terminalCtx(t);
+  const shared = path.join(dir, 'share-link');
+  fakeLinks(t, { [shared]: SHARE });
+  const asked = watchPaths(t, fs.realpathSync, 'native');
+  for (const p of [shared, path.join(shared, 'proj')]) {
+    ctx.tracker.projects.set('linked', liveProject('linked', p));
+    assert.equal(terminal.liveProjectCwd('linked'), null, p);
+  }
+  assert.deepEqual(under(asked, shared), []);
+  assert.equal(terminal.liveProjectCwd('alpha'), dir, 'a local folder still resolves');
+});
+
+test('liveProjectCwd never realpaths a root whose walk ends at no folder, though the kernel would reach one', (t) => {
+  const { terminal, dir } = terminalCtx(t);
+  fakeLinks(t, { [dir]: `${dir}-gone` });
+  const asked = watchPaths(t, fs.realpathSync, 'native');
+  assert.equal(terminal.liveProjectCwd('alpha'), null);
+  assert.deepEqual(under(asked, dir), []);
+});
+
+test('liveProjectCwd refuses a folder whose realpath is a network path', (t) => {
+  const { terminal, dir } = terminalCtx(t);
+  const realpath = fs.realpathSync.native;
+  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => (String(p) === dir ? `${SHARE}${path.sep}alpha` : realpath(p, ...rest)));
+  assert.equal(terminal.liveProjectCwd('alpha'), null);
 });
 
 test('liveProjectCwd refuses anything that is not a present local directory', (t) => {

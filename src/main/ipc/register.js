@@ -78,8 +78,8 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
       return '';
     }
     // Security: `exists` can be a scan old, or set by any source, and the shell opens a file by
-    // its type, or runs it. The shell gets only a path spelled local (isLocalProjectPath) that
-    // stat calls a folder at the time of the click (openableFolder).
+    // its type, or runs it. The shell gets only a path spelled local whose lstat walk, each link
+    // read and its target checked, ends at a folder at the time of the click (openableFolder).
     if (p && p.exists && openableFolder(p.path)) return shell.openPath(p.path);
     return '';
   });

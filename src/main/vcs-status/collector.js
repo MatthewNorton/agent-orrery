@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { boundedInteger, bufferValue } = require('../shared/values');
 const { runBoundedProcess } = require('../shared/bounded-process');
+const { isLocalDirectory } = require('../path-safety');
 
 /** @import { ProcessLimits } from '../shared/bounded-process' */
 
@@ -224,11 +225,15 @@ function createLocalGitStatusCollector(options = {}) {
       const projectPath = normalizedProjectPath(inputPath);
       if (!projectPath) return failure('INVALID_PATH');
 
+      // Security: realpath opens the root and git starts in it, so the links along the root are read
+      // and their targets checked first, and the folder realpath answers is held to the same rule.
+      // Each walk looks afresh: a folders map shared across the refresh's reads, or over an await,
+      // would answer from a look taken before it.
+      if (!isLocalDirectory(projectPath, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
       let realPath;
       try {
         realPath = path.normalize(await fsImpl.promises.realpath(projectPath));
-        const stat = await fsImpl.promises.stat(realPath);
-        if (!stat.isDirectory()) return failure('PROJECT_UNAVAILABLE');
+        if (!isLocalDirectory(realPath, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
       } catch {
         return failure('PROJECT_UNAVAILABLE');
       }

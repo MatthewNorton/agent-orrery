@@ -41,7 +41,7 @@ test('every write of a project\'s path in src/main goes through setProjectPath',
     'build-buckets.js: project.path = projectPath;',
     // Not a project: a transcript tail's file, and a state file's entry before it is one.
     'live/codex-source.js: tail.path = fp;',
-    'live/state-file.js: try { saved.path = path.normalize(fs.realpathSync.native(p)); } catch { saved.path = p; }',
+    'live/state-file.js: try { saved.path = isLocalDirectory(p) ? path.normalize(fs.realpathSync.native(p)) : p; } catch { saved.path = p; }',
   ]);
   const seen = (source) => pathWrites(source).map(([line]) => line);
   for (const line of ['project.path = next;', 'existing.path ??= saved.path;', 'model.projects.get(id).path = real', 'project[\'path\'] = next;', 'project["path"] ||= next',

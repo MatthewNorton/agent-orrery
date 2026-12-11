@@ -16,6 +16,7 @@ const {
 } = require('./support/main-wiring');
 const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
 const { linkTo } = require('./support/system-view');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
 
 const TASK_ID = '123e4567-e89b-42d3-a456-426614174000';
 const INVALID = { ok: false, code: 'INVALID' };
@@ -287,6 +288,25 @@ test('au:open on macOS opens no application bundle, nor a link to one', (t) => {
   linkTo(bundle, path.join(dir, 'project'));
   const answers = [bundle, path.join(dir, 'project'), dir].map((p) => [openableFolder(p, 'darwin'), openableFolder(p, 'linux')]);
   assert.deepEqual(answers, [[false, true], [false, true], [true, true]]);
+});
+
+test('au:open never opens, nor stats, a folder whose path holds a link to a share', async (t) => {
+  const { ctx, electron, invoke, dir } = wired(t);
+  const shared = path.join(dir, 'share-link');
+  fakeLinks(t, { [shared]: SHARE });
+  const asked = ['statSync', 'realpathSync'].map((name) => watchPaths(t, fs, name));
+  for (const p of [shared, path.join(shared, 'proj')]) {
+    ctx.tracker.projects.set('linked', liveProject('linked', p));
+    assert.equal(await invoke('au:open', trustedEvent(ctx.win), 'linked'), '', p);
+  }
+  assert.deepEqual([electron.recorded.shell.length, under(asked.flat(), shared).length], [0, 0]);
+});
+
+test('the path watcher sees realpath and realpath.native alike, and both still answer', (t) => {
+  const dir = tempDir(t, 'au-watch-');
+  const asked = watchPaths(t, fs, 'realpathSync');
+  assert.deepEqual([fs.realpathSync(dir), fs.realpathSync.native(dir)].map((p) => path.normalize(p)), [dir, dir]);
+  assert.deepEqual(asked, [dir, dir]);
 });
 
 test('au:planet checks its arguments and reads the visible source', async (t) => {

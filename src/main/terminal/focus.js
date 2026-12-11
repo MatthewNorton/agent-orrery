@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapters');
+const { rootSpelling } = require('../path-rule');
 const { runHelper } = require('./process');
 const { focusMacTerminal } = require('./macos');
 
@@ -59,14 +60,16 @@ function missing() { return { ok: false, code: 'TERMINAL_NOT_FOUND' }; }
 function validSession(session) {
   return session && ['claude', 'codex'].includes(session.provider) &&
     typeof session.sessionId === 'string' && /^[\w-]{1,160}$/.test(session.sessionId) &&
-    [session.cwd, session.transcriptPath].every((p) => isLocalProjectPath(p) && path.isAbsolute(p));
+    // Security: spelled local and fully qualified as this host's disk reads it (rootSpelling), so a
+    // POSIX spelling never reaches Windows' parser.
+    [session.cwd, session.transcriptPath].every((p) => rootSpelling(p, process.platform));
 }
 
 // Claude closes transcripts between writes; its own live-session registry supplies the PID.
 // Codex holds its rollout open, so the OS can identify the exact owner of that file.
 function registryCandidates(session, fsImpl) {
   const directory = session.registryDirectory;
-  if (session.provider !== 'claude' || !isLocalProjectPath(directory) || !path.isAbsolute(directory)) return [];
+  if (session.provider !== 'claude' || !rootSpelling(directory, process.platform)) return [];
   try {
     const candidates = [];
     for (const name of fsImpl.readdirSync(directory).slice(0, 4096)) {

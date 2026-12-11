@@ -109,7 +109,10 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
         id,
         path: projectPath,
         name: path.basename(projectPath) || id,
-        // Present only when its path is a local folder, as a live project is (path-safety.js).
+        // Security: present only when its path is a local folder, as a live project is: the root
+        // walk reads its links before anything follows them (isLocalDirectory). Each
+        // project's walk looks afresh: a seek reads records across awaits, so a folders map shared
+        // over it would answer a later project from a look taken before one.
         exists: isLocalDirectory(projectPath),
         firstSeen: ts,
         lastActivity: ts,

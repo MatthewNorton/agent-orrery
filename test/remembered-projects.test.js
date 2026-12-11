@@ -8,8 +8,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadState } = require('../src/main/live/state-file');
-const { canonicalProjectPath } = require('../src/main/provider-adapters');
+const { canonicalProjectPath, pathFromKey } = require('../src/main/provider-adapters');
 const { createWorld, readState, writeState } = require('./support/transcripts');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
+const { tempDir } = require('./support/main-wiring');
 
 test('a version 1 file with no transcripts left still yields its projects, folder casing restored', (t) => {
   const w = createWorld(t);
@@ -59,6 +61,31 @@ test('migration never touches a UNC or device path from a state file key', (t) =
   assert.equal(path.win32.normalize(String(state.projects.local.path)), 'c:\\no\\such\\dir');
 });
 
+test('migration never realpaths a state file key whose path holds a link to a share', (t) => {
+  const w = createWorld(t);
+  const key = canonicalProjectPath(path.join(tempDir(t, 'au-migrate-links-'), 'share-link', 'proj'));
+  // The link where the migration reads the path, as the key spells it: in lower case on Windows.
+  const proj = String(pathFromKey(key));
+  const shared = path.dirname(proj);
+  fakeLinks(t, { [shared]: SHARE });
+  const asked = watchPaths(t, fs.realpathSync, 'native');
+  writeState(w.statePath, { projects: { linked: { totalBuilds: 1 } }, pathIds: { [key]: 'linked' } });
+  assert.equal(loadState(w.statePath).projects.linked.path, proj, 'the path as the key spells it');
+  assert.deepEqual(under(asked, shared), []);
+});
+
+test('migration never realpaths a state file key whose walk ends at no folder, though the kernel would reach one', (t) => {
+  const w = createWorld(t);
+  const key = canonicalProjectPath(path.join(tempDir(t, 'au-migrate-gone-'), 'proj'));
+  const proj = String(pathFromKey(key));
+  fs.mkdirSync(proj);
+  fakeLinks(t, { [proj]: `${proj}-gone` });
+  const asked = watchPaths(t, fs.realpathSync, 'native');
+  writeState(w.statePath, { projects: { kept: { totalBuilds: 1 } }, pathIds: { [key]: 'kept' } });
+  assert.equal(loadState(w.statePath).projects.kept.path, proj, 'the path as the key spells it');
+  assert.deepEqual(under(asked, proj), []);
+});
+
 test('loading keeps the file it found as the backup for the whole run', (t) => {
   const w = createWorld(t);
   writeState(w.statePath, { version: 2, projects: { kept: { totalBuilds: 3, firstSeen: 1 } } });
@@ -77,4 +104,18 @@ test('an unreadable file falls back to its backup; a missing one starts empty', 
   fs.writeFileSync(w.statePath, '{"projects": {');
   assert.deepEqual(Object.keys(loadState(w.statePath).projects), ['fromBackup']);
   assert.deepEqual(loadState(path.join(w.root, 'none.json')), { version: 2, projects: {} });
+});
+
+test('restoring remembered projects looks at each folder along their roots once', (t) => {
+  const w = createWorld(t);
+  const parent = path.join(w.root, 'workspace');
+  const projects = {};
+  for (const name of ['a', 'b', 'c']) {
+    fs.mkdirSync(path.join(parent, name), { recursive: true });
+    projects[name] = { path: path.join(parent, name), totalBuilds: 1, firstSeen: 1 };
+  }
+  writeState(w.statePath, { version: 2, projects });
+  const looked = watchPaths(t, fs, 'lstatSync');
+  w.live();
+  assert.equal(looked.filter((p) => p === parent).length, 1);
 });

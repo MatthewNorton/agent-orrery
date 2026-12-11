@@ -9,6 +9,7 @@ const { createHistoryModel, FEED_LIMIT } = require('../src/main/history/model');
 const { isLocalDirectory } = require('../src/main/path-safety');
 const { tempDir } = require('./support/main-wiring');
 const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
 
 const T0 = Date.UTC(2026, 6, 21, 12, 0, 0);
 const MIN = 60 * 1000;
@@ -156,4 +157,14 @@ test('history model: a path Windows reads as another one makes no project, and i
   const { model } = createModel();
   assert.deepEqual([model.ensureProject(dotted, T0, false, null), model.ensureProject(path.join(dotted, 'src'), T0, false, null)], [null, null]);
   assert.deepEqual([isLocalDirectory(dotted), isLocalDirectory(spaced)], [false, false]);
+});
+
+test('history model: a project whose root is, or sits under, a link to a share is missing and never probed', (t) => {
+  const base = tempDir(t, 'au-history-links-');
+  const shared = path.join(base, 'share-link');
+  fakeLinks(t, { [shared]: SHARE });
+  const asked = ['statSync', 'existsSync'].map((name) => watchPaths(t, fs, name));
+  const present = [shared, path.join(shared, 'proj')].map((p) => createModel().model.ensureProject(p, T0, false, null).exists);
+  assert.deepEqual(present, [false, false]);
+  assert.deepEqual(under(asked.flat(), shared), []);
 });

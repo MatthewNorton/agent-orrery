@@ -6,8 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createTerminalFocus, registryCandidates } = require('../src/main/terminal/focus');
 const { focusMacTerminal } = require('../src/main/terminal/macos');
-const { tempDir } = require('./support/main-wiring');
-const { WINDOWS_ONLY } = require('./support/windows-names');
+const { setPlatform, tempDir } = require('./support/main-wiring');
 
 function fixture(t) {
   const cwd = tempDir(t, 'au-terminal-focus-');
@@ -111,12 +110,19 @@ test('macOS does not mistake a generic Node transcript reader for a Codex agent'
   assert.equal(result, 'NOT_FOUND');
 });
 
-test('a session whose folder or transcript Windows reads as another one is refused before any lookup', WINDOWS_ONLY, async () => {
+// A disk that records each path it is asked about: a transcript that is no file, an empty folder.
+function diskSpy() {
   const asked = [];
   const fsImpl = {
-    statSync(p) { asked.push(p); return { isFile: () => true }; },
+    statSync(p) { asked.push(p); return { isFile: () => false }; },
     readdirSync(p) { asked.push(p); return []; },
   };
+  return { asked, fsImpl };
+}
+
+test('a session whose folder or transcript Windows reads as another one is refused before any lookup', async (t) => {
+  setPlatform(t, 'win32');
+  const { asked, fsImpl } = diskSpy();
   const session = {
     provider: 'claude', sessionId: 'exact-session', cwd: 'C:\\work\\proj',
     transcriptPath: 'C:\\work\\proj\\s.jsonl', registryDirectory: 'C:\\work\\sessions',
@@ -128,6 +134,31 @@ test('a session whose folder or transcript Windows reads as another one is refus
   assert.deepEqual(registryCandidates({ ...session, registryDirectory: `${session.registryDirectory}.` }, fsImpl), []);
   assert.deepEqual(asked, []);
   // The same session spelled plainly gets past the check and is looked up.
-  assert.notDeepEqual(await focus.focus(session), { ok: false, code: 'INVALID' });
+  assert.deepEqual(await focus.focus(session), { ok: false, code: 'TERMINAL_NOT_FOUND' });
+  assert.deepEqual(registryCandidates(session, fsImpl), []);
   assert.deepEqual(asked, [session.transcriptPath, session.registryDirectory]);
+});
+
+// A colon, a trailing dot and a trailing space: ordinary names on macOS and Linux.
+const POSIX_SESSION = {
+  provider: 'claude', sessionId: 'exact-session', cwd: '/home/alice/notes:2024/app',
+  transcriptPath: '/Users/sam/v1./s.jsonl', registryDirectory: '/srv/a /sessions',
+};
+
+test('on a Windows host a POSIX-spelled session is refused before any lookup', async (t) => {
+  setPlatform(t, 'win32');
+  const { asked, fsImpl } = diskSpy();
+  const focus = createTerminalFocus({ platform: 'win32', env: { SystemRoot: 'C:\\Windows' }, fsImpl, run: async () => 'NOT_FOUND' });
+  assert.deepEqual(await focus.focus(POSIX_SESSION), { ok: false, code: 'INVALID' });
+  assert.deepEqual(registryCandidates(POSIX_SESSION, fsImpl), []);
+  assert.deepEqual(asked, []);
+});
+
+test('on macOS a session under a colon, a trailing dot or a trailing space is looked up as spelled', async (t) => {
+  setPlatform(t, 'darwin');
+  const { asked, fsImpl } = diskSpy();
+  const focus = createTerminalFocus({ platform: 'darwin', fsImpl, run: async () => 'NOT_FOUND' });
+  assert.deepEqual(await focus.focus(POSIX_SESSION), { ok: false, code: 'TERMINAL_NOT_FOUND' });
+  assert.deepEqual(registryCandidates(POSIX_SESSION, fsImpl), []);
+  assert.deepEqual(asked, [POSIX_SESSION.transcriptPath, POSIX_SESSION.registryDirectory]);
 });

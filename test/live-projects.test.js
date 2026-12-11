@@ -14,13 +14,16 @@ const {
   adoptProjectPath, createProject, ensureProjectForPath, preferredProjectPath, refreshProjectExistence, restoreProject, takeProjectPath,
 } = require('../src/main/live/projects');
 const { canonicalProjectPath } = require('../src/main/provider-adapters');
-const { isLocalDirectory } = require('../src/main/path-safety');
+const { followRoot, isLocalDirectory } = require('../src/main/path-safety');
 const { savedProject } = require('../src/main/live/saved-project');
 const { casedCounts, KEPT_APART, KEPT_AS_ONE, KEPT_LARGER } = require('./support/bucket-cases');
 const { newModel, record } = require('./support/live-model');
 const { projectsById } = require('./support/live-session');
-const { createWorld, hex8, readState, writeState } = require('./support/transcripts');
+const { T0, appendJsonl, claude, createWorld, hex8, readState, writeState } = require('./support/transcripts');
 const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
+const { tempDir } = require('./support/main-wiring');
+const { linkTo } = require('./support/system-view');
 
 test('live projects: a path keeps one id; a fallback id taken by another path gets a hash suffix', (t) => {
   const { model, take, dir } = newModel(t);
@@ -205,3 +208,35 @@ test('live projects: a path Windows reads as another one makes no project, and a
   refreshProjectExistence(model);
   assert.equal(model.projects.get('kept').exists, false);
 });
+
+test('live projects: a root that is, or sits under, a link to a share is missing and never stat\'d; a link to a local folder is found', (t) => {
+  const base = tempDir(t, 'au-live-links-');
+  const shared = path.join(base, 'share-link');
+  fakeLinks(t, { [shared]: SHARE });
+  fs.mkdirSync(path.join(base, 'real'));
+  linkTo(path.join(base, 'real'), path.join(base, 'local-link'));
+  const stat = watchPaths(t, fs, 'statSync');
+  const { model } = newModel(t);
+  const present = [shared, path.join(shared, 'proj'), path.join(base, 'local-link')]
+    .map((p) => ensureProjectForPath(model, p, null, 1, 0).exists);
+  refreshProjectExistence(model);
+  assert.deepEqual(present, [false, false, true]);
+  assert.deepEqual(under(stat, shared), [], 'nothing past the link is stat\'d');
+  assert.equal(followRoot(path.join(shared, 'proj')), 'refused', 'refused for the link, not found missing');
+});
+
+test('live projects: a scan looks at each folder along its project roots once', (t) => {
+  const w = createWorld(t);
+  const parent = path.join(w.root, 'workspace');
+  for (const name of ['a', 'b', 'c']) {
+    fs.mkdirSync(path.join(parent, name));
+    appendJsonl(w.claudeFile(`slug-${name}`), [claude.prompt(path.join(parent, name), T0)], T0);
+  }
+  const { tracker } = w.live();
+  tracker.scan(true);
+  const looked = watchPaths(t, fs, 'lstatSync');
+  tracker.scan(false);
+  assert.deepEqual([...projectsById(tracker).values()].filter((p) => p.exists).map((p) => path.basename(p.path)).sort(), ['a', 'b', 'c']);
+  assert.equal(looked.filter((p) => p === parent).length, 1);
+});
+

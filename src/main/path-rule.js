@@ -17,6 +17,22 @@ const PROCESS_FOLDERS = Object.freeze(['/proc']);
 const RESERVED_DEPTH = 4;
 
 /**
+ * Path syntax from the value itself: 'win32' for a drive-rooted `X:\…` / `X:/…`,
+ * 'posix' for `/…`, otherwise null. UNC (`\\host\share`) and `//host/share` are null.
+ */
+function pathFlavor(value) {
+  if (typeof value !== 'string' || value.length === 0) return null;
+  if (/^[A-Za-z]:[\\/]/.test(value)) return 'win32';
+  if (value.startsWith('/') && !value.startsWith('//')) return 'posix';
+  return null;
+}
+
+/** Whether the path's syntax (pathFlavor) is the platform's: a drive path on Windows, `/…` elsewhere. */
+function flavorFor(value, platform) {
+  return pathFlavor(value) === (platform === 'win32' ? 'win32' : 'posix');
+}
+
+/**
  * Produce a host-independent comparison key without consulting the host OS or
  * filesystem. Windows paths are case-folded; POSIX paths retain case.
  */
@@ -64,6 +80,8 @@ function isLocalProjectPath(value) {
   if (typeof value !== 'string') return false;
   if (!value || value.length > MAX_PATH_LENGTH || /[\0\r\n]/.test(value)) return false;
   if (/^[\\/]{2}/.test(value)) return false;
+  // Security: a drive path is held to the Windows-name rule and a POSIX one to the reserved
+  // folders, on every host, so a spelling is no local path anywhere it reads as another one.
   if (/^[A-Za-z]:[\\/]/.test(value)) return !/^[A-Za-z]:[\\/]{2}[?.]/.test(value) && !readsAsAnother(value.slice(2));
   return value.startsWith('/') && !value.includes('\\') && !throughReservedFolder(value);
 }
@@ -113,7 +131,7 @@ const DEVICE_NAMES = /^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9
  * is the folder to one and the file to the other. It also reads a DOS device name (`NUL`, `CON`,
  * `COM1`, with an extension or spaces before it too) as that device wherever its folder exists. It
  * goes by the spelling, so every host agrees. A POSIX path is not held to it: on macOS and Linux
- * those are ordinary names.
+ * those are ordinary names, and on Windows no POSIX spelling is a root (rootSpelling).
  * @param {string} rest
  */
 function readsAsAnother(rest) {
@@ -121,4 +139,16 @@ function readsAsAnother(rest) {
     (/[. ]$/.test(name) || DEVICE_NAMES.test(name.split('.')[0])));
 }
 
-module.exports = { isLocalProjectPath, canonicalProjectPath, pathFromKey };
+/**
+ * A project root's spelling, before the disk is asked: local (isLocalProjectPath) and fully
+ * qualified for the platform, a drive path on Windows, where `/x` and `\x` resolve against the
+ * current drive, and a single-slash path elsewhere.
+ * @param {unknown} value
+ * @param {string} platform
+ * @returns {value is string}
+ */
+function rootSpelling(value, platform) {
+  return typeof value === 'string' && isLocalProjectPath(value) && flavorFor(value, platform);
+}
+
+module.exports = { isLocalProjectPath, canonicalProjectPath, pathFromKey, pathFlavor, flavorFor, rootSpelling };

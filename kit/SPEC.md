@@ -109,8 +109,9 @@ AU.getSystem(projectId)          -> Promise<SystemData | null>
 AU.getPlanet(projectId, name)    -> Promise<PlanetData | null>
 AU.openProject(projectId)        -> Promise<string> // opens the folder in Explorer (Finder on macOS);
                                    // resolves the shell's error text, '' when it opened or main refused.
-                                   // Main hands the shell only a path spelled local that stat calls a
-                                   // folder at the time of the click: never a file (nor, on macOS, an app bundle)
+                                   // Main hands the shell only a path spelled local whose lstat walk
+                                   // (each link read and its target checked) ends at a folder at the
+                                   // time of the click: never a file (nor, on macOS, an app bundle)
 AU.openExternal(url)             -> Promise          // only https://github.com/<owner>/<repo>
 AU.openTerminal(targetId)        -> Promise<{ok:Boolean, code?:String}>
                                    // LIVE-only project or ship ID (win32/darwin)
@@ -138,7 +139,8 @@ AU.onRootTasksChanged(cb)              // cb({taskId, phase})
 
 // Moved-project recovery (settings dialog), LIVE only
 AU.projectPathsScan()                  -> Promise<{ok, root, matches, truncated, …}>
-AU.projectPathLocate(projectId)        -> Promise<…>
+AU.projectPathLocate(projectId)        -> Promise<…>   // a folder main does not read, or one under a
+                                                       // folder it cannot read, answers INVALID
 AU.projectPathApply(projectId, token)  -> Promise<…>   // token from scan/locate
 
 // Forgetting a project (settings dialog, system-view project card), LIVE only
@@ -192,8 +194,13 @@ Shapes (all fields always present unless marked `?`):
 Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBuilds,
             seed, galaxy: { key, label }, vcs? }   // vcs: LIVE snapshot/system only
 // id: slug string; path: absolute dir or null; exists: bool, true when path was a local
-// folder as of the last scan, in LIVE and history (false = deleted/temp project, or a path
-// that is no folder -> render as dim "derelict" system); lastActivity: ms epoch;
+// folder as of the last scan, in LIVE and history: fully qualified for the platform, with every
+// link along it read and its target held to the same rule (false = deleted/temp project, a path
+// that is no folder, or one main does not read: a share or a link to one, `\\wsl.localhost\…`
+// included, a POSIX path on Windows, a Windows symlink to `\\?\Volume{…}` -> render as dim
+// "derelict" system). A drive-letter path is local by its spelling, a mapped network drive or a
+// `subst` drive included; one whose real path is a share gets no terminal, agent or git status
+// (vcs unavailable). lastActivity: ms epoch;
 // totalBytes: transcript bytes (proxy for historical activity); seed: uint32;
 // galaxy is derived portably from cwd (workspace/home/container/path) and
 // deleted paths use key `graveyard` with label `Graveyard`.

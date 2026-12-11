@@ -6,7 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHistoryModel } = require('../src/main/history/model');
 const { planCheckpointTimes } = require('../src/main/history/checkpoint-plan');
-const { createCheckpointStore } = require('../src/main/history/checkpoints');
+const { createCheckpointStore, restoreCheckpoint } = require('../src/main/history/checkpoints');
+const { watchPaths } = require('./support/fake-links');
+const { tempDir } = require('./support/main-wiring');
 const {
   SEC, MIN, T0, SLUG, CLAUDE_SESSION, iso, appendJsonl, createWorld, claude, codex,
 } = require('./support/transcripts');
@@ -304,4 +306,16 @@ test('checkpoints: a capturing pass cancelled midway stores nothing it did not f
   await both([warm, cold], (source) => source.seek(maxTs));
   assertSame(warm, cold, 'seek end after the cancelled pass');
   assert.equal(store.stats().count, store.stats().planned);
+});
+
+test('checkpoints: a restore looks at each folder along the project roots once', (t) => {
+  const parent = path.join(tempDir(t, 'au-checkpoint-roots-'), 'workspace');
+  const model = createHistoryModel({ batchSize: () => 3, onBatch: () => {}, preferredProjectId: () => undefined });
+  for (const name of ['a', 'b', 'c']) {
+    fs.mkdirSync(path.join(parent, name), { recursive: true });
+    model.ensureProject(path.join(parent, name), 1, false, null);
+  }
+  const looked = watchPaths(t, fs, 'lstatSync');
+  restoreCheckpoint({ state: model.state, cursors: new Map() }, model);
+  assert.deepEqual([[...model.state.projects.values()].every((p) => p.exists), looked.filter((p) => p === parent).length], [true, 1]);
 });

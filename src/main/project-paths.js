@@ -3,6 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { exactName } = require('./path-safety');
 const { boundedInteger } = require('./shared/values');
 
 const DEFAULT_MAX_DEPTH = 6;
@@ -120,19 +121,22 @@ async function scanProjectCandidates(rootPath, projects, options = {}) {
     }
     const children = [];
     try {
-      const directory = await fs.promises.opendir(item.directory);
+      // Security: names as the bytes the disk holds; one no text gives back (exactName) would offer
+      // a folder other than the one found, so it is skipped.
+      const directory = await fs.promises.opendir(item.directory, { encoding: /** @type {any} */ ('buffer') });
       for await (const entry of directory) {
         if (Date.now() >= deadline || (options.signal && options.signal.aborted)) {
           truncated = true;
           break;
         }
-        if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
-        if (SKIP_DIRECTORIES.has(entry.name.toLocaleLowerCase()) || entry.name.startsWith('.')) continue;
+        const name = exactName(/** @type {string | Buffer} */ (entry.name));
+        if (name === null || !entry.isDirectory() || entry.isSymbolicLink()) continue;
+        if (SKIP_DIRECTORIES.has(name.toLocaleLowerCase()) || name.startsWith('.')) continue;
         if (children.length >= remainingCapacity) {
           truncated = true;
           break;
         }
-        children.push(entry.name);
+        children.push(name);
       }
     } catch {
       continue;

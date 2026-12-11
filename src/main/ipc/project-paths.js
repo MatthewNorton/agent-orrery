@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { scanProjectCandidates, isPathInside } = require('../project-paths');
+const { followRoot, isLocalDirectory } = require('../path-safety');
 const { projectHasShips } = require('../live/ships');
 const guards = require('./guards');
 const { validProjectId } = guards;
@@ -47,20 +48,15 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
   function nearestExistingDirectory(inputPath) {
     let candidate = typeof inputPath === 'string' && path.isAbsolute(inputPath)
       ? path.normalize(inputPath) : null;
-    if (candidate) {
-      try {
-        if (!fs.statSync(candidate).isDirectory()) candidate = path.dirname(candidate);
-      } catch {
-        candidate = path.dirname(candidate);
-      }
-      while (candidate && path.isAbsolute(candidate)) {
-        try {
-          if (fs.statSync(candidate).isDirectory()) return candidate;
-        } catch { /* keep walking toward the filesystem root */ }
-        const parent = path.dirname(candidate);
-        if (parent === candidate) break;
-        candidate = parent;
-      }
+    // One walk's answers serve every ancestor: each folder is looked at once.
+    const folders = new Map();
+    while (candidate && path.isAbsolute(candidate)) {
+      // Security: a missing project's path comes from a transcript. Each folder tried is looked at
+      // by its links first (isLocalDirectory), so the walk passes over one that leads elsewhere.
+      if (isLocalDirectory(candidate, { folders })) return candidate;
+      const parent = path.dirname(candidate);
+      if (parent === candidate) break;
+      candidate = parent;
     }
     try {
       const documents = app.getPath('documents');
@@ -209,6 +205,11 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
     if (!candidate || candidate.projectId !== projectId) return projectPathFailure('EXPIRED');
 
     try {
+      // Security: a candidate can become a link in the ten minutes its token lives, so the links
+      // along it, the scan root's included, are read and their targets checked, and the walk must end
+      // at a folder, before realpath opens it (followRoot).
+      const walked = followRoot(candidate.path);
+      if (walked !== 'folder') return projectPathFailure(walked === 'absent' ? 'FAILED' : 'INVALID');
       const realRoot = path.normalize(fs.realpathSync.native(candidate.root));
       const realCandidate = path.normalize(fs.realpathSync.native(candidate.path));
       if (!sameFilesystemPath(realRoot, candidate.root) ||

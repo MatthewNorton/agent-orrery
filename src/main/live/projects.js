@@ -15,6 +15,7 @@ const { stillForgotten } = require('./forgotten');
 const { savedProject } = require('./saved-project');
 
 /** @import { LiveModel, LiveProject, SavedProject } from '../../types/live-model' */
+/** @import { RootFolders } from '../path-safety' */
 
 /**
  * A new project record, announced. Build counts and first sight come from `fields` when an
@@ -25,9 +26,10 @@ const { savedProject } = require('./saved-project');
  * @param {string} id
  * @param {string | null} projPath
  * @param {Partial<LiveProject>} fields
+ * @param {RootFolders} [folders] the folders this pass has looked at (path-safety.js followRoot)
  * @returns {LiveProject}
  */
-function createProject(model, id, projPath, fields) {
+function createProject(model, id, projPath, fields, folders) {
   /** @type {LiveProject} */
   const project = {
     id,
@@ -43,7 +45,7 @@ function createProject(model, id, projPath, fields) {
     totalBuilds: fields.totalBuilds || 0,
     firstSeen: fields.firstSeen || Date.now(),
   };
-  takeProjectPath(model, project, projPath);
+  takeProjectPath(model, project, projPath, folders);
   model.projects.set(id, project);
   queue(model, { type: 'project-added', project: liveProject(project) });
   return project;
@@ -67,9 +69,10 @@ function adoptProjectPath(model, project, projPath) {
  * @param {LiveModel} model
  * @param {LiveProject} project
  * @param {string | null} projPath
+ * @param {RootFolders} [folders] the folders this pass has looked at
  * @returns {() => void} gives the path back: each of those as it was before
  */
-function takeProjectPath(model, project, projPath) {
+function takeProjectPath(model, project, projPath, folders) {
   const key = canonicalProjectPath(projPath);
   const was = {
     path: project.path, buckets: project.buckets, bucketsCounted: project.bucketsCounted, name: project.name, exists: project.exists,
@@ -79,7 +82,7 @@ function takeProjectPath(model, project, projPath) {
   setProjectPath(project, projPath);
   project.name = (projPath && path.basename(projPath)) || project.name;
   // Security: transcript-derived paths reach the disk here; isLocalDirectory is the one check.
-  project.exists = isLocalDirectory(projPath);
+  project.exists = isLocalDirectory(projPath, { folders });
   indexProjectPath(model, project);
   return () => {
     setProjectPath(project, was.path);
@@ -110,10 +113,11 @@ function announceProjectUpdated(model, project) {
  * @param {LiveModel} model
  */
 function restoreRememberedProjects(model) {
+  const folders = new Map(); // each folder along the roots is looked at once in this pass
   for (const [id, entry] of Object.entries(model.persisted.projects)) {
     // A state file is read as it is: an entry that is not a project record is passed over.
     const saved = savedProject(entry);
-    if (saved && !model.projects.has(id)) restoreProject(model, id, saved);
+    if (saved && !model.projects.has(id)) restoreProject(model, id, saved, folders);
   }
 }
 
@@ -123,30 +127,29 @@ function restoreRememberedProjects(model) {
  * @param {LiveModel} model
  * @param {string} id
  * @param {SavedProject} saved
+ * @param {RootFolders} [folders] the folders this pass has looked at
  * @returns {LiveProject}
  */
-function restoreProject(model, id, saved) {
+function restoreProject(model, id, saved, folders) {
   return createProject(model, id, preferredProjectPath(model, id, saved.path), {
     name: saved.name, lastActivity: saved.lastActivity || saved.firstSeen,
     buckets: saved.buckets, bucketsCounted: saved.bucketsCounted, totalBuilds: saved.totalBuilds, firstSeen: saved.firstSeen,
-  });
+  }, folders);
 }
 
 /**
- * Re-checks the project folder and announces a change.
+ * Re-checks every project folder, once a scan, and announces each change. Roots share their
+ * parent folders, and each folder is looked at once in the pass (followRoot).
  * @param {LiveModel} model
- * @param {LiveProject} project
  */
-function updateProjectExists(model, project) {
-  const exists = isLocalDirectory(project.path);
-  if (exists === project.exists) return;
-  project.exists = exists;
-  announceProjectUpdated(model, project);
-}
-
-/** @param {LiveModel} model */
 function refreshProjectExistence(model) {
-  for (const project of model.projects.values()) updateProjectExists(model, project);
+  const folders = new Map();
+  for (const project of model.projects.values()) {
+    const exists = isLocalDirectory(project.path, { folders });
+    if (exists === project.exists) continue;
+    project.exists = exists;
+    announceProjectUpdated(model, project);
+  }
 }
 
 /**
@@ -230,7 +233,6 @@ module.exports = {
   announceProjectUpdated,
   restoreRememberedProjects,
   restoreProject,
-  updateProjectExists,
   refreshProjectExistence,
   indexProjectPath,
   projectIdAtPath,

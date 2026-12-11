@@ -10,7 +10,7 @@ const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapte
 const { pushFeed } = require('./events');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS, HEAD_BYTES } = require('./model');
 const {
-  createProject, adoptProjectPath, updateProjectExists, preferredProjectPath, projectIdAtPath,
+  createProject, adoptProjectPath, preferredProjectPath, projectIdAtPath,
 } = require('./projects');
 const { ensureShip } = require('./ships');
 const { stillForgotten } = require('./forgotten');
@@ -84,7 +84,6 @@ function scanClaude(model, isStartup) {
     project.claudeBytes = totalBytes;
     project.totalBytes = totalBytes + (project.codexBytes || 0);
     if (newest > project.lastActivity) project.lastActivity = newest;
-    if (project.path) updateProjectExists(model, project);
 
     // Tail any file fresh enough to matter; at startup, note where every file ends.
     for (const { fp, st } of stats) {

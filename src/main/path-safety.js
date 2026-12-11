@@ -3,26 +3,23 @@
 
 // One shared local-path classifier for the main process (kit 13, task C).
 // Where the launchers' former private copies disagreed, the stricter rule wins.
-// isLocalDirectory is its one check that asks the disk.
+// followRoot and the checks built on it ask the disk with lstat and readlink, which do not follow a
+// link they can read. On Windows libuv's lstat stats a reparse point it cannot read as a link (a
+// junction to a volume, among others) again, following it (followRoot).
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { isLocalProjectPath, canonicalProjectPath } = require('./path-rule');
+const { canonicalProjectPath, flavorFor, isLocalProjectPath, pathFlavor, rootSpelling } = require('./path-rule');
 
 const MAX_PATH_LENGTH = 4096;
 // NUL and every other C0 control character, plus DEL.
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
-
-/**
- * Path syntax from the value itself: 'win32' for a drive-rooted `X:\…` / `X:/…`,
- * 'posix' for `/…`, otherwise null. UNC (`\\host\share`) and `//host/share` are null.
- */
-function pathFlavor(value) {
-  if (typeof value !== 'string' || value.length === 0) return null;
-  if (/^[A-Za-z]:[\\/]/.test(value)) return 'win32';
-  if (value.startsWith('/') && !value.startsWith('//')) return 'posix';
-  return null;
-}
+// Security: the links one path may pass through, as many as Linux follows.
+const MAX_LINKS = 40;
+// Security: the folders one walk may step through, links' targets included. A real root takes
+// tens; each step is an lstat on the main thread, so a path a transcript spells costs at most this
+// many, whatever its links re-expand to.
+const MAX_STEPS = 256;
 
 /** Non-empty string of at most 4096 characters without NUL or other control characters. */
 function validPathString(value) {
@@ -49,9 +46,12 @@ function isCanonicalPath(value) {
   return !segments.some((segment) => segment === '.' || segment === '..');
 }
 
-/** isCanonicalPath and the flavor matches the platform (`win32` ↔ 'win32', else 'posix'). */
+/**
+ * isCanonicalPath and the flavor matches the platform. Unlike rootSpelling, it takes a path only
+ * in its normal form: the launchers pass and compare paths as they are, so one is refused, not fixed.
+ */
 function isCanonicalPathFor(value, platform) {
-  return isCanonicalPath(value) && pathFlavor(value) === (platform === 'win32' ? 'win32' : 'posix');
+  return isCanonicalPath(value) && flavorFor(value, platform);
 }
 
 /** A normalized POSIX-flavored absolute path (`//host/share` is not POSIX-flavored). */
@@ -61,34 +61,189 @@ function isAbsolutePosixPath(value) {
 }
 
 /**
- * A path the app may stat or open, normalized: absolute and on a local disk. Null for UNC and
- * device paths (see isLocalProjectPath), relative paths and non-strings.
+ * A path the app may stat or open, normalized: spelled local and fully qualified for this host
+ * (rootSpelling). Null for UNC and device paths, relative paths and non-strings.
  * @param {unknown} value
  * @returns {string | null}
  */
 function localAbsolutePath(value) {
-  if (typeof value !== 'string' || !isLocalProjectPath(value)) return null;
+  if (!rootSpelling(value, process.platform)) return null;
   const normalized = path.normalize(value);
-  return isLocalProjectPath(normalized) && path.isAbsolute(normalized) ? normalized : null;
+  return rootSpelling(normalized, process.platform) ? normalized : null;
 }
 
 /**
- * Whether a project path is a folder on a local disk now: local by its spelling and in this host's
- * path syntax, and a folder by stat, which follows a link to one. A file, or a link to one, is none.
+ * @typedef {({ kind: 'absent' | 'refused' | 'folder' | 'other' } | { kind: 'link', target: string }) & { dev?: number }} FolderLook
+ *   `dev`, lstat's volume, for a folder or a file.
+ * @typedef {Map<string, FolderLook>} RootFolders what one walk, or one pass over many roots, has seen
+ * @typedef {{ platform?: string, fsImpl?: Pick<typeof fs, 'lstatSync' | 'readlinkSync' | 'realpathSync'>, folders?: RootFolders }} RootOptions
+ */
+
+/**
+ * Security: a name the disk gives as bytes, as text only when the text gives the same bytes back.
+ * A lossy decoding (invalid UTF-8 on POSIX, a lone surrogate on Windows) names another file than
+ * the one the kernel follows, so it is none (null). A string, as a test's disk gives, is taken as is.
+ * @param {string | Buffer} raw
+ * @returns {string | null}
+ */
+function exactName(raw) {
+  if (typeof raw === 'string') return raw;
+  const text = raw.toString('utf8');
+  return Buffer.from(text, 'utf8').equals(raw) ? text : null;
+}
+
+/**
+ * What lstat finds at `at`, and readlink for a link, asked once per `folders`.
+ * Security: neither follows a link at `at` it can read (on Windows libuv's lstat follows a reparse
+ * point it cannot read as a link, as followRoot says), and a link's target is read as the bytes the
+ * kernel follows (exactName); one no text gives back is refused.
+ * @param {string} at
+ * @param {NonNullable<RootOptions['fsImpl']>} fsImpl
+ * @param {RootFolders} folders
+ * @returns {FolderLook}
+ */
+function lookAt(at, fsImpl, folders) {
+  let seen = folders.get(at);
+  if (seen) return seen;
+  try {
+    const stats = fsImpl.lstatSync(at, { throwIfNoEntry: false });
+    if (!stats) seen = { kind: 'absent' };
+    else if (!stats.isSymbolicLink()) seen = { kind: stats.isDirectory() ? 'folder' : 'other', dev: stats.dev };
+    else {
+      const target = exactName(fsImpl.readlinkSync(at, { encoding: 'buffer' }));
+      seen = target === null ? { kind: 'refused' } : { kind: 'link', target };
+    }
+  } catch (error) {
+    seen = { kind: error && (error.code === 'ENOENT' || error.code === 'ENOTDIR') ? 'absent' : 'refused' };
+  }
+  folders.set(at, seen);
+  return seen;
+}
+
+/**
+ * Where a project root leads: 'refused' when its spelling, or a link target's along it, fails
+ * rootSpelling, a folder on the way cannot be read, or the walk passes MAX_LINKS links or
+ * MAX_STEPS steps; 'absent' when it stops at a missing folder; otherwise 'folder' or 'other', as
+ * lstat answers for the folder it ends at.
+ * Security: each folder on the way is looked at with lstat, and a link's target read with readlink;
+ * neither follows a link it can read (on Windows each opens the link itself), and a target is
+ * checked before anything past the link is looked at, where stat and realpath would reach the
+ * target first. Windows resolves `..` by the spelling, POSIX at the folder reached. On Windows
+ * libuv's lstat stats a reparse point it cannot read as a link (a junction to a volume, among
+ * others) again, following it, so it reports what the point leads to, a folder for a volume, and
+ * the walk goes through it as one: where such a point leads rests on the kernel, not on the rule.
+ * A relative link is read from realpath of the folder walked, which is where Windows reads it
+ * from, and realpath opens only folders the walk has looked at; past a mount point no name of the
+ * target may take it above the mount folder, even on its way back below it (climbsAboveMount).
  * @param {unknown} value
+ * @param {RootOptions} [options]
+ * @returns {'refused' | 'absent' | 'folder' | 'other'}
+ */
+function followRoot(value, { platform = process.platform, fsImpl = fs, folders = new Map() } = {}) {
+  const windows = platform === 'win32';
+  const flavor = windows ? path.win32 : path.posix;
+  if (!rootSpelling(value, platform)) return 'refused';
+  let reached = '';
+  /** @type {string[]} */
+  let pending = [];
+  const walk = (/** @type {string} */ start) => {
+    const spelled = windows ? flavor.normalize(start) : start;
+    reached = flavor.parse(spelled).root;
+    pending = spelled.slice(reached.length).split(flavor.sep).filter((name) => name && name !== '.');
+  };
+  walk(value);
+  for (let links = 0, steps = 0; pending.length > 0;) {
+    if (++steps > MAX_STEPS) return 'refused';
+    const name = /** @type {string} */ (pending.shift());
+    if (name === '..') {
+      reached = flavor.dirname(reached);
+      continue;
+    }
+    const at = reached.endsWith(flavor.sep) ? reached + name : reached + flavor.sep + name;
+    const seen = lookAt(at, fsImpl, folders);
+    if (seen.kind === 'absent' || seen.kind === 'refused') return seen.kind;
+    if (seen.kind !== 'link') {
+      // A file has nothing under it.
+      if (seen.kind === 'other' && pending.length > 0) return 'absent';
+      reached = at;
+      continue;
+    }
+    if (++links > MAX_LINKS) return 'refused';
+    // The rest of the path, now under the target; a relative target is read from the link's folder.
+    const { target } = seen;
+    let next;
+    if (windows) {
+      const folder = flavor.isAbsolute(target) ? '' : realFolder(reached, fsImpl);
+      if (folder === null || (folder && climbsAboveMount(reached, target, fsImpl, folders))) return 'refused';
+      next = flavor.join(folder ? flavor.join(folder, target) : target, ...pending);
+    } else {
+      const base = target.startsWith('/') ? target : `${reached.replace(/\/$/, '')}/${target}`;
+      // Security: the trailing slashes go by one pattern anchored at both ends, one pass however many.
+      next = [base.replace(/^(.*[^/])?\/*$/s, '$1'), ...pending].join('/') || '/';
+    }
+    if (!rootSpelling(next, platform)) return 'refused';
+    walk(next);
+  }
+  const end = lookAt(reached, fsImpl, folders);
+  return end.kind === 'link' ? 'refused' : end.kind;
+}
+
+/**
+ * Where Windows holds a folder the walk has reached, or null when realpath fails.
+ * @param {string} folder
+ * @param {NonNullable<RootOptions['fsImpl']>} fsImpl
+ * @returns {string | null}
+ */
+function realFolder(folder, fsImpl) {
+  try {
+    // Security: the answer as the bytes Windows holds (exactName); one no text gives back is none.
+    return exactName(fsImpl.realpathSync.native(folder, { encoding: 'buffer' }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Security: whether a relative link target in the Windows folder `reached` goes above the deepest
+ * mount point along it, a folder on another volume than its parent's (lstat follows one it cannot
+ * read as a link), at any of its names, even to come back below it: the depth below the mount
+ * starts at the names `reached` has past it, and each `..` takes one off, each other name adds one.
+ * Windows reads the target's `..` on the mounted volume, while realpath may answer the mount
+ * folder's path, whose `..` is on the volume above.
+ * @param {string} reached
+ * @param {string} target
+ * @param {NonNullable<RootOptions['fsImpl']>} fsImpl
+ * @param {RootFolders} folders
+ */
+function climbsAboveMount(reached, target, fsImpl, folders) {
+  // depth -1: no mount point along `reached`.
+  let at = path.win32.parse(reached).root, dev = lookAt(at, fsImpl, folders).dev, depth = -1;
+  for (const name of reached.slice(at.length).split('\\').filter(Boolean)) {
+    at = path.win32.join(at, name);
+    const here = lookAt(at, fsImpl, folders).dev;
+    if (here !== dev) [depth, dev] = [0, here];
+    else if (depth >= 0) depth++;
+  }
+  if (depth < 0) return false;
+  for (const name of target.split(/[\\/]/)) {
+    depth += name === '..' ? -1 : name && name !== '.' ? 1 : 0;
+    if (depth < 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether a project path is a folder on a local disk now, so the main process may stat, list or
+ * open it, or start a shell, a terminal or git in it: its spelling, and every link target along it,
+ * pass rootSpelling, and the walk ends at a folder (followRoot). A file, a link to one, or a
+ * missing folder is none: realpath and readdir would open the spelling the walk did not finish.
+ * @param {unknown} value
+ * @param {RootOptions} [options]
  * @returns {boolean}
  */
-function isLocalDirectory(value) {
-  // Security: never stat a UNC or device path (forced SMB authentication), see isLocalProjectPath.
-  // Only a path in this host's syntax: Windows reads `/p/run.cmd.` on the current drive, where the
-  // Windows-name rule, which holds drive paths only, never saw it.
-  if (typeof value !== 'string' || !isLocalProjectPath(value)) return false;
-  if (pathFlavor(value) !== (process.platform === 'win32' ? 'win32' : 'posix')) return false;
-  try {
-    return fs.statSync(value).isDirectory();
-  } catch {
-    return false;
-  }
+function isLocalDirectory(value, options) {
+  // Security: the one check before a project folder is stat'd, listed, opened or started in.
+  return followRoot(value, options) === 'folder';
 }
 
 /** candidate equals or lies beneath root; both canonical and of the same flavor. */
@@ -137,16 +292,18 @@ function relativeInside(root, file, { separator = path.sep } = {}) {
 }
 
 module.exports = {
-  pathFlavor,
   validPathString,
   isCanonicalPath,
   isCanonicalPathFor,
   isAbsolutePosixPath,
   localAbsolutePath,
+  followRoot,
   isLocalDirectory,
+  exactName,
   isInsidePath,
   relativeInside,
   // Re-exported unchanged from path-rule.js, which owns them.
+  pathFlavor,
   isLocalProjectPath,
   canonicalProjectPath,
 };

@@ -8,6 +8,7 @@ const { createProjectPathsIpc } = require('../src/main/ipc/project-paths');
 const {
   deferred, fakeCtx, fakeTracker, liveProject, tempDir, trustedEvent, untrustedEvent,
 } = require('./support/main-wiring');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
 
 // `next` answers each folder dialog; by default the user picks the search root. `confirm`
 // answers the forget confirmation; by default the user forgets.
@@ -248,6 +249,41 @@ test('the dialog falls back to Documents when the old path has no usable ancesto
   electron.next = async () => ({ canceled: true, filePaths: [] });
   await paths.handleProjectPathLocate(event, 'alpha');
   assert.equal(electron.dialogs[0].options.defaultPath, documents);
+});
+
+test('locate starts above a link to a share, and apply refuses a candidate that became one, before either is opened', async (t) => {
+  const { paths, electron, tracker, dir, search, event } = pathsCtx(t);
+  const scan = await paths.handleProjectPathsScan(event);
+  const shared = path.join(dir, 'share-link');
+  const beta = path.join(search, 'beta');
+  fakeLinks(t, { [shared]: SHARE, [beta]: SHARE });
+  const asked = ['statSync', 'existsSync'].map((name) => watchPaths(t, fs, name)).concat([watchPaths(t, fs.realpathSync, 'native')]);
+  tracker.projects.set('alpha', liveProject('alpha', path.join(shared, 'old', 'alpha'), { exists: false }));
+  electron.next = async () => ({ canceled: true, filePaths: [] });
+  await paths.handleProjectPathLocate(event, 'alpha');
+  assert.equal(electron.dialogs.at(-1).options.defaultPath, dir, 'the nearest folder above the link');
+  assert.deepEqual(paths.handleProjectPathApply(event, 'beta', tokenFor(scan, 'beta')), { ok: false, code: 'INVALID' });
+  assert.deepEqual([under(asked.flat(), shared), under(asked.flat(), beta), tracker.remapped], [[], [], []]);
+});
+
+test('apply never realpaths a candidate whose walk ends at no folder, though the kernel would reach one', async (t) => {
+  const { paths, tracker, search, event } = pathsCtx(t);
+  const scan = await paths.handleProjectPathsScan(event);
+  const beta = path.join(search, 'beta');
+  fakeLinks(t, { [beta]: `${beta}-gone` });
+  const asked = watchPaths(t, fs.realpathSync, 'native');
+  assert.deepEqual(paths.handleProjectPathApply(event, 'beta', tokenFor(scan, 'beta')), { ok: false, code: 'FAILED' });
+  assert.deepEqual([under(asked, beta), tracker.remapped], [[], []]);
+});
+
+test('locate looks at each folder above a missing project once while it finds the nearest one', async (t) => {
+  const { paths, electron, tracker, dir, event } = pathsCtx(t);
+  tracker.projects.set('alpha', liveProject('alpha', path.join(dir, 'old', 'a', 'b', 'c'), { exists: false }));
+  electron.next = async () => ({ canceled: true, filePaths: [] });
+  const looked = watchPaths(t, fs, 'lstatSync');
+  await paths.handleProjectPathLocate(event, 'alpha');
+  assert.equal(electron.dialogs.at(-1).options.defaultPath, dir);
+  assert.equal(looked.filter((p) => p === dir).length, 1);
 });
 
 test('forget asks first, then forgets the project and restarts the LIVE stream', async (t) => {

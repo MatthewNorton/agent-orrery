@@ -10,6 +10,8 @@ const path = require('node:path');
 const { remapProjectPath } = require('../src/main/live/project-edits');
 const { newModel, record } = require('./support/live-model');
 const { readState } = require('./support/transcripts');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
+const { tempDir } = require('./support/main-wiring');
 
 test('live projects: remapProjectPath refuses with a code, then recovers and saves the new path', (t) => {
   const { root, file, model, take, dir } = newModel(t);
@@ -52,5 +54,52 @@ test('live projects: remapProjectPath rolls everything back when the state file 
   assert.equal(project.buckets, buckets, 'the counts as they were');
   assert.deepEqual(Object.entries(buckets), [['Docs', 5], ['docs', 7]]);
   assert.deepEqual([{ ...model.pathOverrides }, model.projectPathIndex.size, { ...model.pathIds }], [{}, 0, {}]);
+  assert.deepEqual(take(), []);
+});
+
+test('live projects: remapProjectPath refuses a chosen folder whose path holds a link to a share before realpath opens it', (t) => {
+  const { root, model } = newModel(t);
+  const shared = path.join(tempDir(t, 'au-remap-links-'), 'share-link');
+  fakeLinks(t, { [shared]: SHARE });
+  const asked = watchPaths(t, fs.realpathSync, 'native');
+  model.projects.set('missing', record('missing', path.join(root, 'gone'), false));
+  for (const p of [shared, path.join(shared, 'proj')]) {
+    assert.throws(() => remapProjectPath(model, 'missing', p), { code: 'INVALID' }, p);
+  }
+  assert.deepEqual(under(asked, shared), []);
+});
+
+test('live projects: remapProjectPath never realpaths a chosen folder whose walk ends at no folder', (t) => {
+  const { root, model, dir } = newModel(t);
+  const chosen = dir('chosen');
+  fakeLinks(t, { [chosen]: `${chosen}-gone` });
+  const asked = watchPaths(t, fs.realpathSync, 'native');
+  model.projects.set('missing', record('missing', path.join(root, 'gone'), false));
+  assert.throws(() => remapProjectPath(model, 'missing', chosen), { code: 'NOT_FOUND' });
+  assert.deepEqual(under(asked, chosen), []);
+});
+
+test('live projects: remapProjectPath looks at each folder along the other projects\' roots once', (t) => {
+  const { root, model, dir } = newModel(t);
+  const others = path.join(root, 'others');
+  for (const name of ['a', 'b', 'c']) model.projects.set(name, record(name, dir(path.join('others', name)), true));
+  model.projects.set('missing', record('missing', path.join(root, 'gone'), false));
+  const moved = dir('moved');
+  const looked = watchPaths(t, fs, 'lstatSync');
+  remapProjectPath(model, 'missing', moved);
+  assert.equal(looked.filter((p) => p === others).length, 1);
+});
+
+test('live projects: remapProjectPath refuses a chosen folder under a folder it cannot read', (t) => {
+  const { root, model, dir, take } = newModel(t);
+  model.projects.set('missing', record('missing', path.join(root, 'gone'), false));
+  const locked = dir('locked');
+  const chosen = dir(path.join('locked', 'proj'));
+  const lstat = fs.lstatSync;
+  t.mock.method(fs, 'lstatSync', function (p, ...rest) {
+    if (p === locked) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+    return lstat.call(this, p, ...rest);
+  });
+  assert.throws(() => remapProjectPath(model, 'missing', chosen), { code: 'INVALID' });
   assert.deepEqual(take(), []);
 });

@@ -33,15 +33,27 @@ especially welcome:
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
 - Electron web-contents hardening (CSP, navigation, permissions).
-- Reads of a project folder by the main process. It turns Electron's asar handling off
-  (`process.noAsar`, first thing in `src/main/main.js` and in each file under `scripts/` that
-  Electron is started with), so every read sees plain files and a file named `*.asar` is never
-  opened as an archive. The planet read (`src/main/live/system-view.js`) goes by what each
-  folder's listing calls a folder and never goes into a link. It accepts that a folder swapped
-  for a link between its parent's listing and its own read is read through: that takes a process
-  already writing inside the project, on a local, single-user machine. Open Folder checks the
-  path just before it hands it to the shell, and accepts on the same grounds that a folder
-  swapped for something else in between is opened as it then is.
+- Reads of a project folder by the main process. Before it stats, lists, realpaths or opens a
+  project root, or starts a terminal, an agent or git in it, it walks the root's own path
+  (`followRoot` in `src/main/path-safety.js`): each folder on the way with lstat, and each link's
+  target with readlink, which never follow the last link (on Windows each opens the link itself,
+  and lstat calls a junction to a volume a folder, which the walk goes through as one), and it
+  holds every target to the same local-path rule. The terminal, an agent and git start only in a
+  folder whose real path is local too, so a project on a mapped network drive gets none of them.
+  A drive-letter path counts as local by its spelling: a mapped network drive or a `subst` drive
+  is read as a local one. The walk holds the root's own path only; a program started there reads
+  what it reads. Git, for one, follows a `.git` file's `gitdir:`, a `commondir`, object
+  alternates and configuration includes, looks for `.git` in the folders above the root, and
+  runs the filters a repository's configuration names. The main process turns Electron's asar
+  handling off (`process.noAsar`, first thing in `src/main/main.js` and in each file under
+  `scripts/` that Electron is started with), so every read sees plain files and a file named
+  `*.asar` is never opened as an archive. The planet read (`src/main/live/system-view.js`) goes
+  by what each folder's listing calls a folder, by the name the disk holds (an entry whose name is
+  no text is skipped), and never goes into a link. It accepts that a
+  folder swapped for a link, or for anything else, between a check and the read after it (the
+  root walk and the read, a parent's listing and a planet folder's own read, or Open Folder's
+  check and the shell's open) is read or opened through: that takes a process already writing
+  inside the project, the observed agents among them, on a local, single-user machine.
 
 ## Supported versions
 

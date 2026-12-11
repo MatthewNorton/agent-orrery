@@ -13,9 +13,16 @@ const {
   githubIdentity,
   selectGithubRemote,
 } = require('../src/main/vcs-status/collector');
+const { SHARE } = require('./support/fake-links');
 
-function fakeFs(realPath = path.resolve('C:\\workspace\\project'), isDirectory = true) {
+// A path this host reads as local: C:\workspace\... on Windows, /workspace/... elsewhere.
+const hostPath = (...names) => path.join(path.parse(process.cwd()).root, 'workspace', ...names);
+
+function fakeFs(realPath = hostPath('project'), isDirectory = true) {
   return {
+    // The root walk (path-safety.js) asks these: no link anywhere, and every folder but a file project is one.
+    lstatSync: (at) => ({ isSymbolicLink: () => false, isDirectory: () => at !== realPath || isDirectory }),
+    readlinkSync() { throw new Error('no link here'); },
     promises: {
       async realpath() { return realPath; },
       async stat() { return { isDirectory: () => isDirectory }; },
@@ -110,7 +117,7 @@ test('builds read-only Git commands with a separate project path argument and no
 });
 
 test('collects branch, worktree, and sanitized GitHub remote in two bounded commands', async () => {
-  const projectPath = path.resolve('C:\\workspace\\project');
+  const projectPath = hostPath('project');
   const calls = [];
   const results = [
     gitResult('# branch.oid abc\0# branch.head main\0? new.txt\0'),
@@ -145,7 +152,7 @@ test('collects branch, worktree, and sanitized GitHub remote in two bounded comm
 });
 
 test('treats missing remotes as a valid local-only repository', async () => {
-  const projectPath = path.resolve('C:\\workspace\\local-only');
+  const projectPath = hostPath('local-only');
   const results = [
     gitResult('# branch.oid abc\0# branch.head main\0'),
     { ok: false, code: 'GIT_FAILED', exitCode: 1, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) },
@@ -164,7 +171,7 @@ test('treats missing remotes as a valid local-only repository', async () => {
 
 test('fails closed for invalid, unavailable, non-repository, timed-out, and oversized projects', async () => {
   let runs = 0;
-  const unavailableFs = { promises: { async realpath() { throw new Error('missing'); } } };
+  const unavailableFs = { ...fakeFs(), promises: { async realpath() { throw new Error('missing'); } } };
   const unavailable = createLocalGitStatusCollector({
     fsImpl: unavailableFs,
     async runGit() { runs++; return gitResult(''); },
@@ -186,6 +193,47 @@ test('fails closed for invalid, unavailable, non-repository, timed-out, and over
     });
     assert.deepEqual(await collector.read(path.resolve('project')), { ok: false, code: expected });
   }
+});
+
+test('a project folder on a share, or whose path holds a link to one, is unavailable before realpath or git reach it', async () => {
+  const projectPath = hostPath('linked', 'project');
+  const linkAt = path.dirname(projectPath);
+  const asked = [];
+  let runs = 0;
+  const fsImpl = {
+    ...fakeFs(projectPath),
+    lstatSync: (at) => ({ isSymbolicLink: () => at === linkAt, isDirectory: () => true }),
+    readlinkSync: () => SHARE,
+    promises: { async realpath(p) { asked.push(p); return p; }, async stat() { return { isDirectory: () => true }; } },
+  };
+  const collector = createLocalGitStatusCollector({ fsImpl, async runGit() { runs++; return gitResult(''); } });
+  for (const p of [linkAt, projectPath, `${SHARE}${path.sep}project`]) {
+    assert.deepEqual(await collector.read(p), { ok: false, code: 'PROJECT_UNAVAILABLE' }, p);
+  }
+  assert.deepEqual([asked.length, runs], [0, 0]);
+});
+
+test('a project folder whose walk ends at no folder is unavailable before realpath or git reach it', async () => {
+  const projectPath = hostPath('gone');
+  const asked = [];
+  let runs = 0;
+  const fsImpl = {
+    ...fakeFs(projectPath),
+    lstatSync: (at) => (at === projectPath ? undefined : { isSymbolicLink: () => false, isDirectory: () => true }),
+    promises: { async realpath(p) { asked.push(p); return p; }, async stat() { return { isDirectory: () => true }; } },
+  };
+  const collector = createLocalGitStatusCollector({ fsImpl, async runGit() { runs++; return gitResult(''); } });
+  assert.deepEqual(await collector.read(projectPath), { ok: false, code: 'PROJECT_UNAVAILABLE' });
+  assert.deepEqual([asked, runs], [[], 0]);
+});
+
+test('a project folder whose realpath is a network path is unavailable, and git never starts', async () => {
+  const projectPath = hostPath('mapped');
+  let runs = 0;
+  const fsImpl = { ...fakeFs(projectPath), promises: { async realpath() { return `${SHARE}${path.sep}mapped`; }, async stat() { return { isDirectory: () => true }; } } };
+  const collector = createLocalGitStatusCollector({ fsImpl, async runGit() { runs++; return gitResult(''); } });
+  assert.deepEqual(await collector.read(projectPath), { ok: false, code: 'PROJECT_UNAVAILABLE' });
+  assert.equal(runs, 0);
 });
 
 test('runner enforces the output limit and kills the Git child without waiting for close', async () => {

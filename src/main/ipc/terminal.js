@@ -3,7 +3,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { isLocalProjectPath } = require('../provider-adapters');
+const { isLocalDirectory } = require('../path-safety');
 const guards = require('./guards');
 const { validProjectId } = guards;
 const { resolveTerminalTarget } = require('../terminal/target');
@@ -18,17 +18,14 @@ function createTerminalIpc(ctx) {
   function liveProjectCwd(projectId) {
     if (!ctx.tracker || !(ctx.tracker.projects instanceof Map)) return null;
     const project = ctx.tracker.projects.get(projectId);
-    // Security: project.path originates in transcript content. Refuse UNC/device paths
-    // before any filesystem call so no network authentication can be forced.
-    if (!project || project.exists !== true || !isLocalProjectPath(project.path) ||
-        !path.isAbsolute(project.path)) return null;
+    // Security: project.path originates in transcript content. Refuse UNC/device paths, and a
+    // root whose links lead to one, before realpath opens it, so no network authentication can be
+    // forced, and only once the walk ends at a folder (isLocalDirectory); the folder realpath answers
+    // is held to the same rule.
+    if (!project || project.exists !== true || !isLocalDirectory(project.path)) return null;
     try {
-      const real = fs.realpathSync.native(project.path);
-      const cwd = path.normalize(real);
-      if (!isLocalProjectPath(cwd) || !path.isAbsolute(cwd) || !fs.statSync(cwd).isDirectory()) {
-        return null;
-      }
-      return cwd;
+      const cwd = path.normalize(fs.realpathSync.native(project.path));
+      return isLocalDirectory(cwd) ? cwd : null;
     } catch {
       return null;
     }
