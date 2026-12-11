@@ -1,0 +1,58 @@
+'use strict';
+
+// src/renderer/app/agent-focus.js: the cockpit's status line, a live region that tells the followed
+// agent's terminal request.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { runApp } = require('./support/renderer-source');
+const { fakeDocument } = require('./support/fake-dom');
+const { deferred } = require('./support/main-wiring');
+const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
+
+const IDS = ['agent-focus', 'agent-focus-frame', 'agent-focus-exit', 'agent-focus-folder', 'agent-focus-terminal',
+  'agent-focus-name', 'agent-focus-context', 'agent-focus-provider', 'agent-focus-status', 'agent-focus-project',
+  'agent-focus-action-status'];
+
+/** The cockpit following ship `s` of project `p`, with main holding each terminal request in `asked`. */
+function cockpit() {
+  const document = fakeDocument(IDS), asked = [];
+  const C = {
+    CHROME: { PROJECT: 1, FOCUS: 2, AGENTS: 4, NEEDS_YOU: 8 }, AGENT_FOCUS_VANTAGES: { forward: {} },
+    AGENT_FOCUS_ENVIRONMENTS: { exterior: { camera: 'exterior', label: 'Exterior', asset: null } },
+  };
+  const state = {
+    current: { view: 'system', projectId: 'p' }, activeView: { setShipFocus() {} },
+    store: { projects: new Map([['p', { id: 'p', name: 'p', exists: true }]]), ships: new Map([['s', { id: 's', project: 'p', status: 'Building' }]]) },
+    projectControl: { projectId: null }, terminalRequestSerial: 0, playback: { mode: 'live' }, replayTransitionPending: false,
+    agentFocus: { shipId: 's' },
+  };
+  const app = {
+    state, const: C, projectName: (id) => id, scheduleChrome() {}, clearNeedsYouNote() {},
+    renderChromeNow() { app.renderAgentFocus(); },
+  };
+  runApp(['app/project/control.js', 'app/agent-focus.js'], app, {
+    document, window: { AU: { openTerminal() { const held = deferred(); asked.push(held); return held.promise; } }, matchMedia: () => ({ matches: false }) },
+    aur: { providerMeta: () => ({ key: 'claude', label: 'Claude' }), attentionMeta: () => null, shipTint: () => '#fff', modelLabel: () => '' },
+  });
+  app.wireAgentFocus();
+  // Every write to the status line, the same text included.
+  const status = document.getElementById('agent-focus-action-status'), said = [];
+  let text = '';
+  Object.defineProperty(status, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
+  return { app, asked, said };
+}
+
+test('cockpit: the status line is written only when its note changes, so redraws do not announce it again', async () => {
+  const { app, asked, said } = cockpit();
+  app.renderAgentFocus();
+  app.renderAgentFocus(); // a ship event
+  assert.deepEqual(said, []);
+  const request = app.requestProjectTerminal('p', 's');
+  asked[0].resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await request;
+  app.renderAgentFocus();
+  app.renderAgentFocus();
+  assert.deepEqual(said, ['Opening terminal…', NOT_FOUND],
+    'the request and its failure, once each');
+});
