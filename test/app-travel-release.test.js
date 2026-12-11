@@ -124,3 +124,17 @@ test('travel: a rig that throws as it is made, before or after its streak exists
     assert.deepEqual([now.view, now.cameras, now.effects, page.logged], ['system', ['system-camera'], 0, [`camera travel failed: Error: ${where === 'streak' ? 'streak' : 'samples'}`]], where);
   }
 });
+
+test('travel: the streak kept goes when Settings turns travel off, at a test run\'s hold, and at a new graphics tier', async () => {
+  for (const how of ['never', 'hold', 'tier']) {
+    const page = await load({ settings: true });
+    page.app.goSystem('p');
+    await page.turns();
+    await atRest(page, how);
+    const kept = page.state.travel.streak.pass;
+    if (how === 'never') page.document.getElementById('camera-travel').children[2].fire('click');
+    else if (how === 'hold') page.app.holdTravel();
+    else page.app.dropTravelStreak(); // what app/render-quality.js calls for a new tier
+    assert.deepEqual([Boolean(page.state.travel.streak), page.engine.postProcesses.includes(kept), page.engine.postProcesses.length], [false, false, 0], how);
+  }
+});

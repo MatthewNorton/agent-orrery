@@ -1029,6 +1029,8 @@ targeting and safe Windows Terminal fallback arguments, and writes two screensho
   first travel on, the engine keeps one streak for the graphics tier that is never drawn
   (`AUR.keepTravelStreak`), so the streak's shader stays compiled: Babylon frees a shader once the
   last pass using it goes, and compiling it again took 4–15 ms each travel on the development machine.
+  It is disposed when Settings picks a new graphics tier or a Camera travel choice that turns
+  travel off, and at a test run's hold; the next travel keeps a new one.
 - Graphics tiers trade frame rate for detail: each sets the share of the display's
   pixels the engine renders (`setHardwareScalingLevel`), the galaxy volume's raymarch
   steps (a `STEPS` define), the share of resolved stars and the face size of the system and

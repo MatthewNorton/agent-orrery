@@ -241,6 +241,14 @@
   A.holdTravel = function holdTravel() {
     S.travel.testHold = true;
     A.endTravel();
+    A.dropTravelStreak();
+  };
+
+  /** Disposes the streak kept (keepStreak), which no travel uses once the graphics tier changes or travel is turned off. */
+  A.dropTravelStreak = function dropTravelStreak() {
+    const kept = S.travel.streak;
+    S.travel.streak = null;
+    if (kept) kept.pass.dispose();
   };
 
   /**
@@ -277,7 +285,10 @@
     const press = AUR.choiceButtons(pairs, (key) => {
       S.travel.mode = key;
       AUR.storeJson(C.TRAVEL_STORAGE_KEY, key);
-      if (!on()) A.endTravel();
+      if (!on()) {
+        A.endTravel();
+        A.dropTravelStreak();
+      }
       show();
     });
     const show = () => {
