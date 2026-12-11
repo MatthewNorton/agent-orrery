@@ -36,17 +36,35 @@ test('travel: a system whose data has not come by the wait ends the travel still
   assert.deepEqual(page.logged, ['no system data for q']);
 });
 
-test('travel: a view built but never drawn ends the travel at the wait, as a cut', async () => {
+test('travel: a view built but never drawn ends the travel at the wait, as a cut, and each scene that throws is logged', async () => {
   const page = await load();
   page.app.goSystem('p');
   await page.turns();
   page.views[1].scene.render = () => { throw new Error('no frame'); };
   page.frame(60); // past START_BY: a view never drawn does not start the clock
   assert.equal(page.state.travel.trip.phase, 'wait');
+  page.views[0].scene.render = () => { throw new Error('no map'); };
+  page.frame(10);
   page.waitOut();
   page.views[1].scene.render = BABYLON.Scene.prototype.render;
   await atRest(page);
-  assert.deepEqual([settledState(page).view, settledState(page).pointer], ['system', true]);
+  assert.deepEqual([settledState(page).view, settledState(page).pointer, page.logged], ['system', true, ['frame failed: Error: no frame', 'frame failed: Error: no map']]);
+});
+
+test('travel: a scene that throws each frame logs its error once, again when the error changes, and five at most', async () => {
+  const page = await load();
+  let message = 'same';
+  page.views[0].scene.render = () => { throw new Error(message); };
+  page.frame(60);
+  const once = page.logged.length;
+  message = 'other';
+  page.frame(10);
+  const twice = page.logged.length;
+  let flood = 0;
+  page.views[0].scene.render = () => { throw new Error(`flood ${flood++}`); };
+  page.frame(60);
+  assert.deepEqual([once, twice, page.logged.length, page.logged[1], page.logged[4]],
+    [1, 2, 5, 'frame failed: Error: other', 'frame failed: Error: flood 2']);
 });
 
 // Frames from the travel's start to its swap; NaN if it has not started 2 s after the click.
@@ -145,6 +163,54 @@ test('travel: a travel that throws as it starts or as it books the new view open
     await atRest(page, where);
     const now = settledState(page);
     assert.deepEqual([now.view, now.pointer, now.effects, page.logged], ['system', true, 0, [`camera travel failed: Error: ${where === 'depart' ? 'no anchor' : 'no rig'}`]], where);
+  }
+});
+
+test('travel: a booking that throws partway leaves both views at rest and disposes the one left once', async () => {
+  const throws = (message) => () => { throw new Error(message); };
+  // Each case: what goes wrong in the old view's leg, then in the new view's, and the lines logged.
+  // In the old view's leg: as its rig is placed. In the new view's: as its rig is placed, once the
+  // travel's camera has its scene, as its own camera lets go of the pointer, as the travel watches
+  // its first frame; after both legs, as the new scene lets go of the pointer, and once both have
+  // let go of it. Last, a booking that throws and an undo that throws too: the rest still runs.
+  const cases = {
+    first: [(rig) => { rig.place = throws('first'); }, null],
+    place: [null, (rig) => { rig.place = throws('place'); }],
+    taken: [null, (rig, scene, from) => { scene.onActiveCameraChanged.add(() => { if (scene.activeCamera !== from) throw new Error('taken'); }); }],
+    pointer: [null, (rig, scene, from) => { from.detachControl = throws('pointer'); }],
+    primed: [null, (rig, scene) => { scene.onAfterRenderObservable.addOnce = throws('primed'); }],
+    scene: [null, (rig, scene) => { scene.detachControl = throws('scene'); }],
+    watch: [null, (rig, scene, from, left) => { left.onBeforeRenderObservable.add = throws('watch'); }],
+    undo: [(rig) => { const dispose = rig.dispose; rig.dispose = () => { dispose(); throw new Error('rest'); }; },
+      (rig, scene, from, left) => { left.onBeforeRenderObservable.add = throws('undo'); }],
+  };
+  for (const [name, fails] of Object.entries(cases)) {
+    const page = await load();
+    const universe = page.views[0];
+    const view = page.state.activeView;
+    let disposed = 0;
+    const dispose = view.dispose;
+    view.dispose = () => { disposed++; dispose(); };
+    const real = page.rig();
+    let [rigs, control] = [0, true]; // whether the new scene has the pointer
+    page.rig((scene, from, tier) => {
+      const rig = real(scene, from, tier);
+      const fail = fails[rigs++];
+      if (rigs === 2) {
+        const [detach, attach] = [scene.detachControl, scene.attachControl];
+        scene.detachControl = () => { detach.call(scene); control = false; };
+        scene.attachControl = (...args) => { attach.apply(scene, args); control = true; };
+      }
+      if (fail) fail(rig, scene, from, universe.scene);
+      return rig;
+    });
+    page.app.goSystem('p');
+    await page.turns();
+    await atRest(page, name);
+    const now = settledState(page);
+    const logged = [...(name === 'undo' ? ['camera travel undo failed: Error: rest'] : []), `camera travel failed: Error: ${name}`];
+    assert.deepEqual([disposed, universe.left, now.view, now.camera, now.pointer, control, now.cameras, now.effects, page.logged],
+      [1, [true, true], 'system', 'system-camera', true, true, ['system-camera'], 0, logged], name);
   }
 });
 

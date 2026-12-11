@@ -967,6 +967,11 @@ out. The view and the route take the planet's name from the answer
 Also: `app/boot.js` must catch and `console.error` any async boot failure — renderer
 console is forwarded to stdout in shots mode and scanned by the grader.
 
+A frame that throws is dropped and logged with its error's name (`frame failed: TypeError: …`): a
+scene's first error, then each that differs from the last one logged, five per scene at most. A
+test mode counts a renderer line naming a `TypeError` or `ReferenceError` as a renderer error, so
+a frame that throws one fails that mode, on purpose.
+
 Every test mode starts only after the driver's `prepare` step (`src/main/harness/driver.js`) has
 called `AUR.app.holdTravel()`, so its navigations cut as they did before camera travel, for the
 page's lifetime, whatever the Camera travel setting says, and without storing anything. A hold

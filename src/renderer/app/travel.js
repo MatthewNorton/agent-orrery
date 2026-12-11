@@ -51,25 +51,26 @@
     return trip;
   }
 
-  // The view's camera keeps its pose and loses the pointer while the travel's draws the scene.
-  function enter(view, camera, anchor) {
+  // The view's camera keeps its pose and loses the pointer while the travel's draws the scene. The
+  // leg goes on `made` as its rig is made, so a throw after leaves it to rest.
+  function enter(view, camera, anchor, made) {
     const scene = view.scene;
     const radius = radiusOf(anchor);
-    const rig = AUR.travelRig(scene, camera, S.renderQuality.key);
-    rig.place(camera.alpha, camera.beta, camera.radius, camera.target);
-    const leg = { view, scene, camera, anchor, rig, radius, input: Boolean(camera.inputs && camera.inputs.attachedToElement), gone: null };
-    Object.assign(camera, { inertialAlphaOffset: 0, inertialBetaOffset: 0, inertialRadiusOffset: 0, inertialPanningX: 0, inertialPanningY: 0 });
-    camera.detachControl();
-    scene.activeCamera = rig.camera;
+    const leg = { view, scene, camera, anchor, radius, input: Boolean(camera.inputs && camera.inputs.attachedToElement), gone: null,
+      rig: AUR.travelRig(scene, camera, S.renderQuality.key) };
+    made.push(leg);
+    leg.rig.place(camera.alpha, camera.beta, camera.radius, camera.target);
     leg.gone = scene.onDisposeObservable.addOnce(() => {
       const trip = S.travel.trip;
       if (trip && ((trip.leg && trip.leg.scene === scene) || (trip.next && trip.next.scene === scene))) A.endTravel();
     });
-    return leg;
+    Object.assign(camera, { inertialAlphaOffset: 0, inertialBetaOffset: 0, inertialRadiusOffset: 0, inertialPanningX: 0, inertialPanningY: 0 });
+    scene.activeCamera = leg.rig.camera;
+    camera.detachControl();
   }
 
-  // First in the scene's frame, so the view reads this frame's camera. The render loop swallows
-  // errors, so one here ends the travel rather than leave the view without its pointer.
+  // First in the scene's frame, so the view reads this frame's camera. The render loop drops a frame
+  // that throws, so an error here ends the travel rather than leave the view without its pointer.
   function watch(trip, scene) {
     trip.observer = scene.onBeforeRenderObservable.add(() => {
       try { tick(trip); } catch (error) { AUR.log('camera travel stopped:', AUR.errorText(error)); A.endTravel(); }
@@ -86,14 +87,29 @@
     const [anchor, nextAnchor] = [view.travelAnchor(trip.deep), next.travelAnchor(trip.deep)];
     const [camera, nextCamera] = [view.scene.activeCamera, next.scene.activeCamera];
     if (!anchor || !nextAnchor || !(camera instanceof BABYLON.ArcRotateCamera) || !(nextCamera instanceof BABYLON.ArcRotateCamera)) return false;
-    trip.booked = performance.now();
-    trip.leg = enter(view, camera, anchor); // recorded at once, so a throw below still ends it (A.setView)
-    trip.next = prime({ ...enter(next, nextCamera, nextAnchor), retire, ready: false, drawn: false, pending: null, counted: 0 });
-    view.scene.detachControl();
-    next.scene.detachControl();
-    watch(trip, view.scene);
+    const made = [];
+    let primed;
+    try {
+      enter(view, camera, anchor, made);
+      enter(next, nextCamera, nextAnchor, made);
+      primed = prime({ ...made[1], retire, counted: 0 });
+      view.scene.detachControl();
+      next.scene.detachControl();
+      watch(trip, view.scene);
+    } catch (error) {
+      // Both views as they were, so A.setView opens the new one as a cut and disposes the old once.
+      for (const leg of made) undo(() => rest(leg));
+      undo(() => next.scene.attachControl());
+      throw error;
+    }
+    Object.assign(trip, { booked: performance.now(), leg: made[0], next: primed });
     return true;
   };
+
+  // One step of putting a view back; a throw in it is logged, and the next step still runs.
+  function undo(step) {
+    try { step(); } catch (error) { AUR.log('camera travel undo failed:', AUR.errorText(error)); }
+  }
 
   // The booked view is drawn under the one shown (A.drawFrame) until it is drawn once and ready.
   function prime(booked) {

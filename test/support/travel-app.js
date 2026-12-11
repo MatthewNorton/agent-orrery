@@ -12,6 +12,7 @@ BABYLON.Logger.LogLevels = BABYLON.Logger.NoneLogLevel;
 
 const FRAME = 1000 / 60;
 const SUNS = { p: [30, 0, -12], q: [-40, 0, 20] }; // where the universe draws each system's sun
+const GROWING = 0.3; // the scale of a sun's root until the travel's anchor settles it
 
 // app/state.js's own constants and starting state, on stubs of the two modules it calls at load.
 const REAL = (() => {
@@ -30,7 +31,7 @@ const KEY = REAL.const.TRAVEL_STORAGE_KEY;
 async function load({ stored, reduced = false, settings = false, compiled = true } = {}) {
   BABYLON.PostProcess.prototype.isReady = () => compiled;
   const motion = { matches: reduced };
-  const document = Object.assign(fakeDocument(settings ? ['camera-travel', 'camera-travel-value'] : []), { body: fakeElement('body') });
+  const document = Object.assign(fakeDocument([...(settings ? ['camera-travel', 'camera-travel-value'] : []), 'back-btn']), { body: fakeElement('body') });
   const window = { AU: {}, matchMedia: () => motion };
   const logged = [], saved = [], waits = [];
   // travel.js's wait for a view runs when a test says (page.waitOut); its other timers as usual. Its
@@ -48,7 +49,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   const engine = new BABYLON.NullEngine({ renderWidth: 1200, renderHeight: 720, textureSize: 256, deterministicLockstep: false, lockstepMaxSteps: 1 });
   engine.getDeltaTime = () => FRAME;
   const state = {
-    engine, activeView: null, activeScene: null, current: { view: 'universe', projectId: null, planetName: null },
+    engine, activeView: null, activeScene: null, frameErrors: new WeakMap(), current: { view: 'universe', projectId: null, planetName: null },
     store: { projects: new Map([['p', { id: 'p' }], ['q', { id: 'q' }]]), ships: new Map([['s', { id: 's', project: 'p' }]]) },
     agentFocus: { shipId: null, pendingShipId: null, environment: 'exterior' }, planetSystem: {}, routeRequestGeneration: 0, streamEpoch: 1,
     retiredEpochs: new Set(), deferredEpochBatches: [], lastEventSequence: -Infinity, renderQuality: { key: 'high' },
@@ -56,7 +57,8 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   };
   const none = () => {};
   window.AUR.app = {
-    state, const: { CHROME: {}, TRAVEL_STORAGE_KEY: KEY, TRAVEL_CHOICES: REAL.const.TRAVEL_CHOICES, AGENT_FOCUS_ENVIRONMENTS: { exterior: { camera: 'exterior' } } },
+    state, const: { CHROME: {}, TRAVEL_STORAGE_KEY: KEY, TRAVEL_CHOICES: REAL.const.TRAVEL_CHOICES, FRAME_ERRORS: REAL.const.FRAME_ERRORS,
+      AGENT_FOCUS_ENVIRONMENTS: { exterior: { camera: 'exterior' } } },
     clearProjectSearch: none, exitAgentFocus: none, stopTasksView: none, renderChrome: none, startTasksView: none,
     refreshProjectSearchFromStore: none, applyEvent: none, chromeMaskFor: () => 0, refreshShipHulls: none, workedShipIds: () => [],
     scheduleChrome: none, renderHistory: none, renderAgents: none, renderChromeNow: none,
@@ -66,15 +68,16 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   runRenderer('app/boot.js', { window, document, BABYLON }, withoutBoot);
   const app = window.AUR.app;
   app.wireTravel();
+  app.wireBackButton();
 
   const views = [];
   let failing = null; // a view whose build throws
-  const build = (name, radius, beta, anchors) => (eng, data) => {
+  const build = (name, radius, beta, anchors) => (eng, data, ctx) => {
     if (failing === name) throw new Error('boom');
     const scene = new BABYLON.Scene(eng);
     const camera = new BABYLON.ArcRotateCamera(`${name}-camera`, -Math.PI / 2, beta, radius, BABYLON.Vector3.Zero(), scene);
     camera.attachControl(null, true);
-    const record = { name, data, scene, camera, batches: [], fades: [], ready: true, anchors: anchors(scene, data) };
+    const record = { name, data, ctx, scene, camera, batches: [], fades: [], ready: true, anchors: anchors(scene, data) };
     scene.getWaitingItemsCount = () => (record.ready ? 0 : 1); // as a texture still loading would
     views.push(record);
     return {
@@ -98,9 +101,22 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     return mesh;
   };
   Object.assign(window.AUR.views, {
+    // Each sun under a root still growing in, which the anchor settles at full size, as the universe view's do.
     universe: build('universe', 175, 0.82, (scene) => {
-      const suns = new Map(Object.entries(SUNS).map(([id, at]) => [id, sphere(scene, `sun_${id}`, 1.65, at)]));
-      return (route) => (route.view === 'system' && suns.get(route.projectId)) || null;
+      const suns = new Map(Object.entries(SUNS).map(([id, at]) => {
+        const root = new BABYLON.TransformNode(`g_${id}`, scene);
+        root.position.fromArray(at);
+        root.scaling.setAll(GROWING);
+        const sun = sphere(scene, `sun_${id}`, 1.65, [0, 0, 0]);
+        sun.parent = root;
+        sun.computeWorldMatrix(true);
+        return [id, sun];
+      }));
+      return (route) => {
+        const sun = route.view === 'system' && suns.get(route.projectId);
+        if (sun) sun.parent.scaling.setAll(1);
+        return sun || null;
+      };
     }),
     system: build('system', 94.5, 0.92, (scene, data) => {
       const sun = sphere(scene, 'sun', 4.5, [0, 0, 0]);

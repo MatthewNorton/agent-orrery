@@ -47,6 +47,7 @@
       Object.freeze({ key: 'always', label: 'Always' }),
       Object.freeze({ key: 'never', label: 'Never' }),
     ]),
+    FRAME_ERRORS: 5, // the most errors logged for one scene (app/boot.js)
     // Settings › Panels (app/panels/look.js): the panels' fill opacity in percent, and the text
     // size of the chrome as a zoom factor.
     PANEL_OPACITY_STORAGE_KEY: 'agent-universe.panel-opacity.v1',
@@ -117,6 +118,7 @@
     canvas: null,
     activeView: null,   // what the view factory returned (kit/SPEC.md view contract)
     activeScene: null,
+    frameErrors: new WeakMap(), // a scene's last error logged and how many it has logged (A.drawFrame)
     current: { view: 'universe', projectId: null, planetName: null },
     // The open planet's system, for its card's solar-system rows: set as the planet opens, fetched
     // again (one request at a time) when a build starts a planet, also one that came while the

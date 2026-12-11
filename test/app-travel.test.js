@@ -75,6 +75,37 @@ test('travel: the sun keeps its size and place on screen across the swap, and th
   }
 });
 
+test('travel: a sun whose root the anchor has just settled from growing in is measured at its full size', async () => {
+  const page = await load();
+  page.frame(3); // the universe's world matrices, at the roots' grow-in scale
+  page.app.goSystem('p');
+  await page.turns();
+  const radii = [page.state.travel.trip.leg.radius];
+  await atRest(page);
+  page.app.goUniverse(); // built and booked before it draws a frame
+  radii.push(page.state.travel.trip.next.radius);
+  await atRest(page);
+  assert.deepEqual(radii.map((radius) => Math.round(radius * 1000) / 1000), [1.65, 1.65]);
+});
+
+test('travel: Back, a sun opened in the universe and a jump to a project each fly', async () => {
+  const page = await load();
+  const booked = () => Boolean(page.state.travel.trip && page.state.travel.trip.leg);
+  const flew = [];
+  page.views[0].ctx.openSystem('p');
+  await page.turns();
+  flew.push(booked());
+  await atRest(page);
+  page.document.getElementById('back-btn').fire('click');
+  flew.push(booked());
+  await atRest(page);
+  page.app.jumpToProject('q');
+  await page.turns();
+  flew.push(booked());
+  await atRest(page);
+  assert.deepEqual([flew, settledState(page).view, settledState(page).projectId], [[true, true, true], 'system', 'q']);
+});
+
 test('travel: the camera stays still until the next view is built, drawn under the one shown and ready', async () => {
   const page = await load();
   const universe = page.views[0];

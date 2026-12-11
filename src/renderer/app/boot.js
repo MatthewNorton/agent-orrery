@@ -166,10 +166,21 @@
     }
   };
 
-  /** @param {BABYLON.Scene} scene */
+  /**
+   * A frame that throws is dropped and the next one drawn. A scene's first error is logged, then each
+   * that differs from the last logged, FRAME_ERRORS at most. @param {BABYLON.Scene} scene
+   */
   function draw(scene) {
     if (!scene || scene.isDisposed) return;
-    try { scene.render(); } catch (e) { /* swallow transient swap frames */ }
+    try {
+      scene.render();
+    } catch (error) {
+      const text = AUR.errorText(error);
+      const logged = S.frameErrors.get(scene);
+      if (logged && (logged.text === text || logged.count >= C.FRAME_ERRORS)) return;
+      S.frameErrors.set(scene, { text, count: logged ? logged.count + 1 : 1 });
+      AUR.log('frame failed:', text);
+    }
   }
 
   // ---------- event routing ----------
