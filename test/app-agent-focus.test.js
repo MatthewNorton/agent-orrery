@@ -75,6 +75,19 @@ test('cockpit: a failure that comes back behind a modal dialog shows in the stat
   assert.equal(said.length, 2, 'and once');
 });
 
+test('cockpit: Escape with a modal dialog over the cockpit is left to the dialog, and the cockpit stays', () => {
+  const { app, document } = cockpit();
+  const exits = [];
+  app.exitAgentFocus = (restore) => exits.push(restore);
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  dialog.showModal(); // Settings, opened over the cockpit
+  const sent = document.fire('keydown', { key: 'Escape' });
+  assert.deepEqual([sent.prevented, exits], [0, []], 'not taken from the dialog, whose cancel closes it');
+  dialog.close();
+  const next = document.fire('keydown', { key: 'Escape' });
+  assert.deepEqual([next.prevented, exits], [1, [true]], 'with the dialog closed, Escape leaves the cockpit');
+});
+
 // The cockpit's hidden live region as index.html writes it; the app changes nothing of it but its text.
 const REGION_HTML = '<p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>';
 const REGION = {

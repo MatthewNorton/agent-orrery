@@ -509,7 +509,7 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `app/ideas.js` | 155 | IDEAS panel |
 | `app/ideas-list.js` | 266 | IDEAS list rendering |
 | `app/chrome.js` | 260 | Command rail, project-name helpers, agent list, feed, summary, back button |
-| `app/agent-focus.js` | 320 | Cockpit overlay, hologram mini-map |
+| `app/agent-focus.js` | 321 | Cockpit overlay, hologram mini-map |
 | `app/project/settings.js` | 348 | Moved-project dialog |
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
 | `app/project/tasks.js` | 273 | TASKS panel |

@@ -68,7 +68,8 @@
       return ship ? A.requestProjectTerminal(ship.project, ship.id) : null;
     });
     document.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !S.agentFocus.shipId) return;
+      // A modal dialog over the cockpit (Settings, Go to) is on top: its Escape closes it alone.
+      if (event.key !== 'Escape' || !S.agentFocus.shipId || document.querySelector('dialog:modal')) return;
       event.preventDefault();
       event.stopPropagation();
       A.exitAgentFocus(true);
