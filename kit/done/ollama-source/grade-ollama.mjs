@@ -369,10 +369,9 @@ async function sockets() {
     } else { res.statusCode = 404; res.end(); }
   });
   const hanging = http.createServer(() => { /* never answers */ });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  await new Promise((resolve) => hanging.listen(0, '127.0.0.1', resolve));
-  const port = server.address().port;
-  const hangPort = hanging.address().port;
+  const { listenFetchable } = require(path.join(root, 'test', 'support', 'loopback.js'));
+  const port = await listenFetchable(server);
+  const hangPort = await listenFetchable(hanging);
   const warns = [];
   const originalWarn = console.warn;
   console.warn = (...args) => { warns.push(args.join(' ')); };

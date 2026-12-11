@@ -18,6 +18,7 @@ const {
   ollamaEndpoint, parseOllamaStatus, ollamaDetail, applyOllamaStatus, pollOllama,
 } = require('../src/main/live/ollama-source');
 const { SEC, MIN, hex8 } = require('./support/transcripts');
+const { FETCH_BAD_PORTS, listenFetchable } = require('./support/loopback');
 
 const T0 = Date.UTC(2026, 10, 16, 12, 0, 0);
 const QWEN = 'qwen3.6:27b-q4_K_M';
@@ -49,21 +50,6 @@ function world(t) {
 }
 
 const closeServer = (server) => new Promise((resolve) => { server.closeAllConnections(); server.close(() => resolve()); });
-
-// The Fetch standard's bad ports from 1024 up, which fetch refuses and an OS can hand to listen(0).
-const FETCH_BAD_PORTS = new Set([
-  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
-]);
-
-// Listens on a loopback port that fetch will connect to, and returns it.
-async function listenFetchable(server) {
-  for (;;) {
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const { port } = server.address();
-    if (!FETCH_BAD_PORTS.has(port)) return port;
-    await new Promise((resolve) => server.close(resolve));
-  }
-}
 
 // A throwaway Ollama: serves `payload` at /api/ps, records every request.
 async function fakeOllama(t) {
@@ -371,4 +357,22 @@ test('ollama poll: a body past the byte cap is a failed poll, cut off as it stre
   assert.ok(Date.now() - startedAt < 2500, 'cut off at the cap, not by the timeout');
   assert.equal(tracker.model.ollama.failures, 1);
   assert.equal(tracker.model.ships.size, 0);
+});
+
+test('a test server listens again until its port is one fetch will connect to', async () => {
+  const handed = [6667, 10080, 51234];
+  const closed = [];
+  let port = 0;
+  const server = {
+    listen(asked, host, done) { port = handed.shift(); assert.deepEqual([asked, host], [0, '127.0.0.1']); done(); },
+    address: () => ({ port }),
+    close(done) { closed.push(port); done(); },
+  };
+  assert.equal(await listenFetchable(server), 51234);
+  assert.deepEqual(closed, [6667, 10080], 'each refused port is given back before the next is asked for');
+  // Each listed port is one this runtime's fetch refuses, before it connects.
+  for (const bad of FETCH_BAD_PORTS) {
+    const error = await fetch(`http://127.0.0.1:${bad}/`).then(() => null, (reason) => reason);
+    assert.match(String(error && error.cause), /bad port/, `fetch refuses port ${bad}`);
+  }
 });
