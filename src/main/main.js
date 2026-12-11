@@ -41,7 +41,8 @@ ctx.ipc = {
 registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });
 const driver = createDriver(ctx);
 const metrics = createMetrics(ctx, driver);
-ctx.harness.runTestMode = () => {
+ctx.harness.runTestMode = async () => {
+  await driver.prepare();
   if (flags.controlTest) control.run(ctx, driver, metrics);
   else if (flags.historyTest) history.run(ctx, driver, metrics);
   else if (flags.providerTest) provider.run(ctx, driver);

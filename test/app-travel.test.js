@@ -1,0 +1,272 @@
+'use strict';
+
+// src/renderer/app/travel.js (test/support/travel-app.js): the next view is built and drawn before
+// the camera moves, the camera hands the object it flies at from one scene to the next, and each
+// view is left as a cut would leave it; the Settings choice and the test hold decide whether it travels.
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { BABYLON, FRAME, KEY, REAL, load, atRest, settledState } = require('./support/travel-app');
+const M = require('../src/renderer/travel-math.js');
+
+// The universe, a system, back to the universe.
+async function roundTrip(page) {
+  const steps = [];
+  page.app.goSystem('p');
+  await page.turns();
+  await atRest(page);
+  steps.push(settledState(page));
+  page.app.goUniverse();
+  await page.turns();
+  await atRest(page);
+  steps.push(settledState(page));
+  return steps;
+}
+
+test('travel: a system and back again end where the cuts end, with one scene, the view camera and its pointer', async () => {
+  const travelled = await load();
+  const cut = await load({ stored: 'never' });
+  const [there, back] = await roundTrip(travelled);
+  assert.deepEqual(await roundTrip(cut), [there, back]);
+  assert.deepEqual([there.view, there.scenes, there.camera, there.pointer, there.effects, there.cameras, there.trip],
+    ['system', 1, 'system-camera', true, 0, ['system-camera'], false]);
+  assert.deepEqual([back.view, back.scenes, back.camera, back.cameras], ['universe', 1, 'universe-camera', ['universe-camera']]);
+  assert.deepEqual([travelled.logged, cut.logged], [[], []]);
+});
+
+test('travel: the sun keeps its size and place on screen across the swap, and the camera its speed', async () => {
+  for (const go of ['in', 'out']) {
+    const page = await load();
+    if (go === 'out') {
+      page.app.goSystem('p');
+      await page.turns();
+      await atRest(page);
+    }
+    // Each frame drawn: the sun's radius on screen in pixels, where its center is, and how far the
+    // camera is from it in sun radii.
+    const seen = [];
+    const v = new BABYLON.Vector3();
+    if (go === 'in') page.app.goSystem('p'); else page.app.goUniverse();
+    await page.turns();
+    let frames = 0;
+    for (; page.state.travel.trip && frames < 400; frames++) {
+      const scene = page.shown();
+      const leg = page.state.travel.trip.leg;
+      page.frame();
+      const camera = scene.activeCamera;
+      const at = leg.anchor.getAbsolutePosition();
+      const distance = BABYLON.Vector3.Distance(camera.position, at);
+      BABYLON.Vector3.ProjectToRef(at, BABYLON.Matrix.IdentityReadOnly, camera.getTransformationMatrix(), new BABYLON.Viewport(0, 0, 1200, 720), v);
+      const pixels = (leg.radius / Math.sqrt(distance * distance - leg.radius * leg.radius)) / Math.tan(camera.fov / 2) * 360;
+      seen.push({ scene, pixels, x: v.x, y: v.y, lnDistance: Math.log(distance) - Math.log(leg.radius) });
+    }
+    assert.ok(frames > 30 && frames <= Math.ceil(1.4 * 60) + 2, `${go}: ${frames} frames`);
+    const swap = seen.findIndex((one, i) => i > 0 && one.scene !== seen[i - 1].scene);
+    assert.ok(swap > 0, `${go}: the scene swaps`);
+    const [before, after] = [seen[swap - 1], seen[swap]];
+    assert.ok(Math.abs(after.pixels / before.pixels - 1) < 0.05, `${go}: ${before.pixels} px then ${after.pixels} px`);
+    assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 2, `${go}: at ${before.x},${before.y} then ${after.x},${after.y}`);
+    // The size on screen changes by about as much from the last frame of one scene to the first of
+    // the next as in the frames on either side.
+    const step = (i) => seen[i].lnDistance - seen[i - 1].lnDistance;
+    const around = (step(swap - 1) + step(swap + 1)) / 2;
+    assert.ok(Math.abs(step(swap) - around) <= Math.abs(around) * 0.15 + 1e-4, `${go}: steps ${step(swap - 1)}, ${step(swap)}, ${step(swap + 1)}`);
+    await atRest(page, go);
+  }
+});
+
+test('travel: the camera stays still until the next view is built, drawn under the one shown and ready', async () => {
+  const page = await load();
+  const universe = page.views[0];
+  page.app.goSystem('p');
+  page.app.handleSequencedEvents([{ type: 'activity' }], { streamEpoch: 1 });
+  page.frame(3);
+  assert.deepEqual([page.state.travel.trip.phase, universe.scene.activeCamera === universe.camera, universe.camera.inputs.attachedToElement],
+    ['wait', true, true], 'no travel camera before the system is built');
+  await page.turns();
+  const system = page.views[1];
+  assert.deepEqual([page.state.activeScene === system.scene, page.shown() === universe.scene], [true, true], 'built, active, the universe still on top');
+  page.app.handleSequencedEvents([{ type: 'build' }], { streamEpoch: 1 });
+  assert.deepEqual([universe.batches, system.batches], [[[{ type: 'activity' }]], [[{ type: 'build' }]]]);
+  // Ready the frame it is first drawn (under the universe), which is the last still one.
+  const rig = universe.scene.activeCamera;
+  const start = rig.position.clone();
+  let under = 0;
+  system.scene.onAfterRenderObservable.add(() => { if (page.shown() !== system.scene) under++; });
+  page.frame();
+  assert.deepEqual([under, page.state.travel.trip.phase, rig.position.equalsWithEpsilon(start, 1e-9)], [1, 'depart', true]);
+  page.frame();
+  assert.equal(rig.position.equalsWithEpsilon(start, 1e-9), false, 'moving from the next frame');
+  // Ready at once, so it is not drawn under again; two scenes until the task after the swap.
+  let both = 2;
+  while (page.shown() !== system.scene) { page.frame(); both++; }
+  await page.turns();
+  assert.deepEqual([under, page.engine.scenes.length], [1, 1]);
+  assert.ok(both * FRAME <= 1000 * 0.55 + 3 * FRAME, `two scenes for ${both} frames`);
+  page.app.handleSequencedEvents([{ type: 'ship-spawned' }], { streamEpoch: 1 });
+  assert.equal(system.batches.length, 2);
+  await atRest(page);
+});
+
+test('travel: a view drawn but not ready keeps the camera still until it is ready, or START_BY seconds after its booking', async () => {
+  for (const comes of [true, false]) {
+    const page = await load();
+    page.app.goSystem('p');
+    await page.turns();
+    const system = page.views[1];
+    system.ready = false; // its sky still loading
+    const rig = page.views[0].scene.activeCamera;
+    const start = rig.position.clone();
+    page.frame(10);
+    assert.deepEqual([page.state.travel.trip.phase, rig.position.equalsWithEpsilon(start, 1e-9)], ['wait', true], `drawn, not ready (${comes})`);
+    if (comes) {
+      system.ready = true;
+      page.frame();
+      assert.equal(page.state.travel.trip.phase, 'depart', 'starts the frame it is ready');
+    } else {
+      let frames = 10;
+      while (page.state.travel.trip.phase === 'wait' && frames < 200) { page.frame(); frames++; }
+      assert.ok(Math.abs(frames * FRAME - 1000 * M.START_BY) <= FRAME, `starts ${frames} frames after its booking`);
+      system.ready = true;
+    }
+    await atRest(page, String(comes));
+    assert.deepEqual([settledState(page).view, settledState(page).pointer], ['system', true]);
+  }
+});
+
+test('travel: a mesh added to the new view while it is not ready yet holds the clock until it is compiled', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  const system = page.views[1];
+  system.ready = false;
+  page.frame(3);
+  const ship = BABYLON.MeshBuilder.CreateBox('ship', { size: 1 }, system.scene);
+  let shipReady = false;
+  ship.isReady = () => shipReady;
+  system.ready = true;
+  page.frame(3);
+  assert.equal(page.state.travel.trip.phase, 'wait', 'the ship still compiling');
+  shipReady = true;
+  page.frame();
+  assert.equal(page.state.travel.trip.phase, 'depart');
+  await atRest(page);
+});
+
+test('travel: a new view is drawn under the one shown only until it is ready, and again for a mesh added after', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  const system = page.views[1];
+  let under = 0;
+  system.scene.onAfterRenderObservable.add(() => { if (page.shown() !== system.scene) under++; });
+  system.ready = false;
+  page.frame(10);
+  assert.equal(under, 10, 'drawn under while its sky loads');
+  system.ready = true;
+  page.frame(3);
+  assert.equal(under, 11, 'drawn under until the frame it is ready in');
+  const ship = BABYLON.MeshBuilder.CreateBox('ship', { size: 1 }, system.scene);
+  let shipReady = false;
+  ship.isReady = () => shipReady;
+  page.frame(3);
+  assert.equal(under, 13, 'a new mesh: drawn under again from the next frame, while it compiles');
+  shipReady = true;
+  page.frame(3);
+  assert.equal(under, 14);
+  await atRest(page);
+});
+
+test('travel: a second navigation before the build, while both scenes are alive or while arriving ends in the view asked last', async () => {
+  for (const when of ['waiting', 'overlapping', 'arriving']) {
+    const page = await load();
+    page.app.goSystem('p');
+    if (when !== 'waiting') await page.turns();
+    page.frame(when === 'arriving' ? 50 : 5);
+    if (when === 'arriving') await page.turns(); // the scene left at the swap goes in the task after it
+    assert.equal(page.state.travel.trip.phase, { waiting: 'wait', overlapping: 'depart', arriving: 'arrive' }[when], when);
+    assert.equal(page.engine.scenes.length, when === 'overlapping' ? 2 : 1, when);
+    page.app.goSystem('q');
+    await page.turns();
+    await atRest(page, when);
+    const now = settledState(page);
+    assert.deepEqual([now.view, now.projectId, now.pointer, now.effects, now.cameras], ['system', 'q', true, 0, ['system-camera']], when);
+    assert.deepEqual(page.logged, [], when);
+  }
+});
+
+test('travel: the view flown from and to fade their overlays, and get 0 once their own camera has the scene back', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  await atRest(page);
+  const [universe, system] = page.views;
+  assert.ok(universe.fades.some(([level, own]) => level > 0.5 && !own), 'the universe faded under the travel camera');
+  assert.deepEqual(system.fades.at(-1), [0, true], 'the system, at rest with its own camera');
+  page.app.goUniverse();
+  await page.turns();
+  page.frame(5);
+  page.document.fire('keydown', { key: 'Escape' });
+  assert.deepEqual(page.views[2].fades.at(-1), [0, true], 'a travel ended early: the view it went to');
+});
+
+test('travel: never, following a system that asks for reduced motion, and in a test run, a navigation is the cut it was', async () => {
+  for (const [label, options, hold] of [['never', { stored: 'never' }], ['reduced motion', { reduced: true }], ['test run', {}, true]]) {
+    const page = await load(options);
+    if (hold) page.app.holdTravel();
+    const asked = [];
+    const setView = page.app.setView;
+    page.app.setView = (...args) => { asked.push(args); return setView(...args); };
+    page.app.goSystem('p');
+    assert.equal(Boolean(page.state.travel.trip), false, label);
+    await page.turns();
+    assert.deepEqual(asked.map((args) => [args[0], Boolean(args[2])]), [['system', false]], label);
+    const now = settledState(page);
+    assert.deepEqual([now.view, now.scenes, now.cameras, page.views[1].fades], ['system', 1, ['system-camera'], []], label);
+  }
+});
+
+test('travel: each setting against both answers of the system, a stored value that is no choice, and the test hold', async () => {
+  const cases = [
+    ['system', false, true], ['system', true, false], ['always', false, true], ['always', true, true], ['never', false, false], ['never', true, false],
+    [undefined, false, true], [undefined, true, false], ['on', false, true], ['on', true, false], [false, true, false], [7, false, true], [null, true, false],
+  ];
+  for (const [stored, reduced, travels] of cases) {
+    const label = `${JSON.stringify(stored)}, reduced motion ${reduced}`;
+    const page = await load({ stored, reduced });
+    assert.equal(page.state.travel.mode, REAL.const.TRAVEL_CHOICES.some((c) => c.key === stored) ? stored : 'system', label);
+    page.app.goSystem('p');
+    assert.equal(Boolean(page.state.travel.trip), travels, label);
+    await page.turns();
+    await atRest(page, label);
+  }
+  // A test run's hold beats every choice and writes nothing.
+  for (const stored of ['system', 'always', 'never']) {
+    const page = await load({ stored });
+    page.app.holdTravel();
+    page.app.goSystem('p');
+    assert.deepEqual([Boolean(page.state.travel.trip), page.saved], [false, []], stored);
+  }
+});
+
+test('travel: Settings draws the three choices, and a pick is stored and ends a travel it turns off', async () => {
+  const page = await load({ settings: true, reduced: true, stored: 'always' });
+  const group = page.document.getElementById('camera-travel');
+  const value = page.document.getElementById('camera-travel-value');
+  const [follow, always, never] = group.children;
+  assert.deepEqual(group.children.map((b) => [b.textContent, b.className, b.getAttribute('aria-pressed')]),
+    [['Follow system', 'settings-locate', 'false'], ['Always', 'settings-locate', 'true'], ['Never', 'settings-locate', 'false']]);
+  assert.equal(value.textContent, 'Always');
+  page.app.goSystem('p');
+  await page.turns();
+  page.frame(5);
+  never.fire('click');
+  assert.deepEqual([page.state.travel.mode, page.saved, value.textContent, Boolean(page.state.travel.trip)], ['never', [[KEY, 'never']], 'Never', false]);
+  await atRest(page);
+  follow.fire('click');
+  page.app.goUniverse();
+  assert.equal(Boolean(page.state.travel.trip), false, 'the system asks for reduced motion');
+  always.fire('click');
+  assert.deepEqual(group.children.map((b) => b.getAttribute('aria-pressed')), ['false', 'true', 'false']);
+  await atRest(page);
+});

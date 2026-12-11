@@ -223,7 +223,7 @@
     const restored = document.activeElement;
     if (restored instanceof HTMLElement && restored !== document.body) restored.blur();
     if (entry.kind === 'agent') A.enterAgentFocus(entry.ship.id);
-    else if (entry.kind === 'planet') A.openPlanet(entry.project.id, entry.planet);
-    else A.openSystem(entry.project.id);
+    else if (entry.kind === 'planet') A.goPlanet(entry.project.id, entry.planet);
+    else A.goSystem(entry.project.id);
   }
 })();

@@ -185,6 +185,9 @@
       },
       setSkyLook: sky.setLook,
       setOrbitRings(on) { ringRoot.setEnabled(on); },
+      // What a travel to or from `route` flies at (app/travel.js): this system's sun.
+      travelAnchor: (route) => (route.view === 'system' && route.projectId === projectId ? sun : null),
+      setTravelFade(level) { gui.rootContainer.alpha = 1 - level; },
       dispose() {
         view.clearShipFocus();
         AUR.disposeView(scene, gui);
