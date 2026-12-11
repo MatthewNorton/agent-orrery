@@ -49,10 +49,11 @@ test('travel: a view built but never drawn ends the travel at the wait, as a cut
   page.app.goSystem('p');
   await page.turns();
   page.views[1].scene.render = () => { throw new Error('no frame'); };
-  page.frame(60); // past START_BY: a view never drawn does not start the clock
+  const undrawn = 60; // frames, past START_BY: a view never drawn does not start the clock
+  page.frame(undrawn);
   assert.equal(page.state.travel.trip.phase, 'wait');
   page.views[0].scene.render = () => { throw new Error('no map'); };
-  page.frame(UNDER_WAIT - 60);
+  page.frame(UNDER_WAIT - undrawn);
   page.waitDue();
   assert.equal(page.state.travel.trip.phase, 'wait', 'held until the wait is over');
   page.frame(PAST_WAIT);
