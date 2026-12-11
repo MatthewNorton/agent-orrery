@@ -101,7 +101,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
       // Whether its own camera, with the pointer, had the scene when the view went.
       dispose() {
         record.left = [scene.activeCamera === camera, Boolean(camera.inputs.attachedToElement)];
-        scene.dispose();
+        window.AUR.disposeView(scene, { dispose() {} }); // as every view ends
       },
     };
   };

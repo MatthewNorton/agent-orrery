@@ -169,6 +169,14 @@ test('disposeView: the scene goes, and what was tied to it, also when a step bef
   }
 });
 
+test('disposeView: the canvas cursor stays as the view with the pointer set it', () => {
+  const { AUR } = loadCommon();
+  const canvas = { style: { cursor: 'pointer' } }; // a planet hovered in the view shown
+  const engine = { scenes: [], getRenderingCanvas: () => canvas };
+  AUR.disposeView(fakeScene(engine), { dispose() {} }); // a view whose scene let the pointer go before
+  assert.equal(canvas.style.cursor, 'pointer');
+});
+
 test('chromeBounds: given the room the panels take, it measures only the top bar and keeps the gap from each edge', () => {
   const document = fakeDocument(['topbar', 'rail-left', 'sidebar', 'history-bar']);
   const box = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });

@@ -138,3 +138,23 @@ test('travel: the streak kept goes when Settings turns travel off, at a test run
     assert.deepEqual([Boolean(page.state.travel.streak), page.engine.postProcesses.includes(kept), page.engine.postProcesses.length], [false, false, 0], how);
   }
 });
+
+test('travel: the view a travel left goes without taking the cursor the new view has set', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  page.frame(50);
+  assert.equal(page.state.travel.trip.phase, 'arrive');
+  page.travelOut(); // the view left goes in the next task
+  // A planet hovered in the new view since the swap; the canvas only for that task, as a NullEngine has none.
+  const canvas = { style: { cursor: 'pointer' }, addEventListener() {}, removeEventListener() {} };
+  const own = page.engine.getRenderingCanvas;
+  page.engine.getRenderingCanvas = () => canvas;
+  try {
+    await page.turns();
+  } finally {
+    page.engine.getRenderingCanvas = own;
+  }
+  await atRest(page);
+  assert.deepEqual([Boolean(page.views[0].left), canvas.style.cursor], [true, 'pointer']);
+});
