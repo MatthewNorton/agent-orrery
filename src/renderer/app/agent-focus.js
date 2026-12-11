@@ -223,8 +223,7 @@
 
     const presentation = A.projectControlPresentation(ship.project, ship.id);
     A.applyTerminalPresentation(els.terminal, presentation);
-    // A live region: written only when the note changes, so a ship event does not announce it again.
-    if (els.actionStatus.textContent !== presentation.note) els.actionStatus.textContent = presentation.note;
+    A.sayInRegion(els.actionStatus, presentation.note);
     els.actionStatus.dataset.state = presentation.phase;
   };
 

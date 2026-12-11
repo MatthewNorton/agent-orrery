@@ -63,6 +63,33 @@ test('needs you: a row\'s failure that comes back behind a modal dialog is drawn
   assert.equal(said.length, 1, 'and once');
 });
 
+/** A page with Claude-3 waiting, Shift N pressed, and a modal dialog opened before main answers. */
+async function shiftNUnderModal() {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
+  const dialog = page.document.body.appendChild(page.document.createElement('dialog'));
+  page.draw();
+  const pressed = page.app.openFirstNeedsYouTerminal();
+  dialog.showModal(); // Ctrl+, opens Settings
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await pressed;
+  return { page, dialog };
+}
+
+test('needs you: Shift N\'s failure that comes back behind a modal dialog is shown once the dialog closes', async () => {
+  const { page, dialog } = await shiftNUnderModal();
+  assert.deepEqual(page.toasts, [], 'not shown behind it, where it would be neither heard nor kept');
+  dialog.close();
+  page.draw();
+  assert.deepEqual(page.toasts, ['Claude-3 · ' + NOT_FOUND], 'shown as it closes, once');
+});
+
+test('needs you: a toast that a newer one replaces behind a modal dialog does not come back when it closes', async () => {
+  const { page, dialog } = await shiftNUnderModal();
+  page.app.showToast('Every run now starts with this layout');
+  dialog.close();
+  assert.deepEqual(page.toasts, ['Every run now starts with this layout']);
+});
+
 /** A page whose row for Claude-3 (project p, shown) told a failure. */
 async function rowFailed() {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p')], view: 'system', projectId: 'p' });

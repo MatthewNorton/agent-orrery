@@ -443,14 +443,18 @@ Design tokens (put in `:root`):
   then waits for their return), and one that left is never asked for. A failure for the agent the
   cockpit follows, from a row or Shift N, is told only in the cockpit's own status.
   A row's failure is also written into the panel's one lasting live region (`#needs-you-status`,
-  visually hidden), whose text changes only with the note, so redraws do not repeat it; behind a
-  modal dialog (Settings, Go to), which hides it from assistive technology, it is written as the
-  dialog closes. The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
+  visually hidden; see Live regions). The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
   history command starts and settles and as the playback mode changes. A redraw keeps keyboard
   focus in its row: on the same control, or on the row's follow button while its `Open Terminal` is
   disabled, and back on `Open Terminal` once it is enabled again, unless focus has moved on; it
   never takes focus from outside the list, nor moves focus the viewer put on a follow button (the
   window going away and coming back is not the viewer's move).
+- **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). Where a terminal request's
+  outcome is said (the Needs you panel's `#needs-you-status`, the cockpit's status line and the
+  toast), what comes while a modal dialog
+  (Settings, Go to) is open is said when it closes. A region's text is written only when it
+  changes; a toast told behind a dialog shows as it closes, its time starting then, and only the
+  latest one waits.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.

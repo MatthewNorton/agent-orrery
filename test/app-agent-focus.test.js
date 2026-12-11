@@ -25,13 +25,13 @@ function cockpit() {
     current: { view: 'system', projectId: 'p' }, activeView: { setShipFocus() {} },
     store: { projects: new Map([['p', { id: 'p', name: 'p', exists: true }]]), ships: new Map([['s', { id: 's', project: 'p', status: 'Building' }]]) },
     projectControl: { projectId: null }, terminalRequestSerial: 0, playback: { mode: 'live' }, replayTransitionPending: false,
-    agentFocus: { shipId: 's' },
+    agentFocus: { shipId: 's' }, unheard: new Map(),
   };
   const app = {
     state, const: C, projectName: (id) => id, scheduleChrome() {}, clearNeedsYouNote() {},
     renderChromeNow() { app.renderAgentFocus(); },
   };
-  runApp(['app/project/control.js', 'app/agent-focus.js'], app, {
+  runApp(['app/toast.js', 'app/project/control.js', 'app/agent-focus.js'], app, {
     document, window: { AU: { openTerminal() { const held = deferred(); asked.push(held); return held.promise; } }, matchMedia: () => ({ matches: false }) },
     aur: { providerMeta: () => ({ key: 'claude', label: 'Claude' }), attentionMeta: () => null, shipTint: () => '#fff', modelLabel: () => '' },
   });
@@ -40,7 +40,7 @@ function cockpit() {
   const status = document.getElementById('agent-focus-action-status'), said = [];
   let text = '';
   Object.defineProperty(status, 'textContent', { get: () => text, set: (next) => { said.push(next); text = next; } });
-  return { app, asked, said };
+  return { app, asked, said, document };
 }
 
 test('cockpit: the status line is written only when its note changes, so redraws do not announce it again', async () => {
@@ -55,4 +55,19 @@ test('cockpit: the status line is written only when its note changes, so redraws
   app.renderAgentFocus();
   assert.deepEqual(said, ['Opening terminal…', NOT_FOUND],
     'the request and its failure, once each');
+});
+
+test('cockpit: a failure that comes back behind a modal dialog is said in the status line once the dialog closes', async () => {
+  const { app, asked, said, document } = cockpit();
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  const request = app.requestProjectTerminal('p', 's');
+  dialog.showModal(); // Settings, opened over the cockpit
+  asked[0].resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await request;
+  app.renderAgentFocus(); // a ship event while it is open
+  assert.deepEqual(said, ['Opening terminal…'], 'hidden behind it: not written');
+  dialog.close();
+  assert.deepEqual(said, ['Opening terminal…', NOT_FOUND], 'written as the dialog closes, with no ship event');
+  app.renderAgentFocus();
+  assert.equal(said.length, 2, 'and once');
 });

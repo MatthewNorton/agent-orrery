@@ -69,7 +69,8 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     projectControl: { projectId: null }, terminalRequestSerial: 0, projectForget: { projectId: null, pending: false, note: '' },
     playback: { mode: 'live' }, replayTransitionPending: false, replayBusy: false, replayRequest: 0,
     historyPreviewTs: null, transitionEventQueue: [], streamEpoch: 1,
-    needsYouNote: { shipId: null, text: '' }, needsYouFocusBack: null, windowFocusReturn: null, agentFocus: { shipId: null },
+    needsYouNote: { shipId: null, text: '' }, needsYouFocusBack: null, windowFocusReturn: null, unheard: new Map(),
+    agentFocus: { shipId: null },
     ...more.state,
   };
   const none = () => {};
@@ -83,7 +84,6 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     // The Fleet (app/chrome.js) draws the Needs you rows with its own.
     renderAgents() { drawn.agents++; app.renderNeedsYou(); },
     renderFeed: none, renderHistory: none, renderProjectSettings: none, renderIdeas: none,
-    showToast: (text) => toasts.push(text),
     // app/keys.js, when it is loaded, puts its own here.
     titleWithKeyOnce: (el) => keyTitled.push(el),
     // Following an agent opens its system with the cockpit over it, and makes the rail inert and
@@ -101,7 +101,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     renderAgentFocus() {
       const ship = state.store.ships.get(state.agentFocus.shipId);
       document.getElementById('agent-focus').classList.toggle('hidden', !ship);
-      if (ship) document.getElementById('agent-focus-action-status').textContent = app.projectControlPresentation(ship.project, ship.id).note;
+      if (ship) app.sayInRegion(document.getElementById('agent-focus-action-status'), app.projectControlPresentation(ship.project, ship.id).note);
     },
     ...more.app,
   };
@@ -115,6 +115,11 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
   });
   // chrome-hud.js reads the page's global AUR.
   runRenderer('app/chrome-hud.js', { window, document, AUR });
+  // The real toast, whose time never runs out here; `toasts` are the texts it shows, in order.
+  runRenderer('app/toast.js', { window, document, setTimeout: () => 0, clearTimeout: () => {} });
+  const toast = document.body.appendChild(document.getElementById('toast'));
+  const append = toast.appendChild;
+  toast.appendChild = (node) => { if (node.className === 'toast-text') toasts.push(node.textContent); return append(node); };
   app.wireNeedsYou();
 
   const list = () => document.getElementById('needs-you-list');

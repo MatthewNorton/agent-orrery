@@ -95,12 +95,8 @@
     // A row's note goes with its row, and with live: history cannot make the request it tells of.
     const noted = waiting.find((s) => s.id === S.needsYouNote.shipId);
     if (S.playback.mode !== 'live' || !noted) A.clearNeedsYouNote();
-    // Written only when the note changes, so a redraw does not announce it again. A modal dialog
-    // hides the region from assistive technology, so it waits for the dialog to close (wireNeedsYou).
     const status = document.getElementById('needs-you-status');
-    const said = noted && S.needsYouNote.text ? noted.name + ' · ' + S.needsYouNote.text : '';
-    const modal = document.querySelector('dialog:modal');
-    if (status && status.textContent !== said && !(modal && !modal.contains(status))) status.textContent = said;
+    if (status) A.sayInRegion(status, noted && S.needsYouNote.text ? noted.name + ' · ' + S.needsYouNote.text : '');
     panel.classList.toggle('hidden', waiting.length === 0);
     alarm.classList.toggle('hidden', waiting.length === 0);
     if (count) count.textContent = pad(waiting.length);
@@ -165,10 +161,7 @@
       if (event.target !== S.windowFocusReturn) S.needsYouFocusBack = null;
     });
     // Run after the list's own: any move ends the return.
-    for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => { S.windowFocusReturn = null; });
-    // A closing dialog (close does not bubble) lets the live region say what came while it was open.
-    document.addEventListener('close', () => A.scheduleChrome(C.CHROME.NEEDS_YOU), true);
-    alarm.addEventListener('click', () => {
+    for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => { S.windowFocusReturn = null; });    alarm.addEventListener('click', () => {
       const first = /** @type {HTMLElement | null} */ (document.querySelector('#needs-you-list .needs-follow'));
       if (first) first.click();
     });
