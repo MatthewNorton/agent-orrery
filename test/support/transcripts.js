@@ -20,6 +20,8 @@ const CODEX_SESSION = '019f0000-0000-7000-8000-000000000201';
 const TASK_ID = '3f2a6c1e-8b4d-4e5f-9a6b-7c8d9e0f1a2b';
 const SHIP_ID = `ship:${SLUG}:${CLAUDE_SESSION}`;
 const codexShipId = (sessionId) => `ship:codex:${sessionId}`;
+// A build event's file with '/' between its folders, as history writes it and live does on POSIX.
+const posixPath = (file) => file.replaceAll('\\', '/');
 const CODEX_SHIP_ID = codexShipId(CODEX_SESSION);
 
 // Independent oracle for the fnv1a id/seed contract shared by both models.
@@ -237,6 +239,7 @@ module.exports = {
   CODEX_SHIP_ID,
   codexShipId,
   v7,
+  posixPath,
   fnv1a,
   hex8,
   iso,

@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { claudeRecordToSignals, claudeRecordFacts } = require('../src/main/transcripts/claude');
-const { SEC, T0, ofType, claude, iso } = require('./support/transcripts');
+const { SEC, T0, ofType, posixPath, claude, iso } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
 // The tool-start signal of one tool_use block with `input`.
@@ -37,7 +37,7 @@ test('claude adapter: both models build the same from paths it keeps, trimmed, a
       claude.tool(dir, T0 + 6 * SEC, 'toolu_ok', 'Write', { file_path: path.join(dir, 'src', 'a.js') }),
     ],
   });
-  const builds = (events) => ofType(events, 'build').map((event) => [event.bucket, event.file.replaceAll('\\', '/')]);
+  const builds = (events) => ofType(events, 'build').map((event) => [event.bucket, posixPath(event.file)]);
   assert.deepEqual(builds(live.events), [['edge', 'edge/a.js'], ['src', 'src/a.js']]);
   assert.deepEqual(builds(replay.events), builds(live.events));
   assert.deepEqual([live.snapshot.projects[0].totalBuilds, replay.snapshot.projects[0].totalBuilds], [2, 2]);

@@ -12,7 +12,7 @@ const {
 const { MAX_BUILD_FILES } = require('../src/main/transcripts/codex');
 const { createHistoryModel } = require('../src/main/history/model');
 const {
-  SEC, T0, CODEX_SESSION, CODEX_SHIP_ID, appendJsonl, createWorld, ofType, claude, codex,
+  SEC, T0, CODEX_SESSION, CODEX_SHIP_ID, appendJsonl, createWorld, ofType, posixPath, claude, codex,
 } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 const { startCodex } = require('./support/live-session');
@@ -23,7 +23,7 @@ const laterMeta = (ts, dir) => codex.meta(ts, THREAD, dir, { forked_from_id: '01
 const laterFile = (world) => world.codexFile(`${THREAD}_${LATER}`);
 const src = (dir, name) => path.join(dir, 'src', name);
 const many = (dir, prefix, count) => Array.from({ length: count }, (_, i) => src(dir, `${prefix}-${i}.js`));
-const builds = (side) => ofType(side.events, 'build').map((event) => event.file.replaceAll('\\', '/')).sort();
+const builds = (side) => ofType(side.events, 'build').map((event) => posixPath(event.file)).sort();
 const shipBuilds = (snapshot) => snapshot.ships.map((ship) => [ship.id, ship.builds]);
 const PROJECT = { path: '/work/demo' };
 const named = (prefix, count = MAX_BUILD_FILES) => Array.from({ length: count }, (_, i) => `/work/demo/${prefix}/${i}.js`);
