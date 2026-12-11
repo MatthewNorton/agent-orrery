@@ -1,10 +1,11 @@
 // @ts-check
 'use strict';
-// HUD chrome: the view's name over the universe, the live clock, and the needs-you alarm and module.
+// HUD chrome: the view's name over the universe, the live clock, and the needs-you alarm and module,
+// whose rows and key (Shift N) open an agent's terminal.
 (function () {
   const A = AUR.app;
   if (!A) throw new Error('app/state.js must load before app/chrome-hud.js');
-  const S = A.state;
+  const S = A.state, C = A.const;
 
   const VIEW_KIND = { universe: 'Star chart · live view', system: 'System · live view', planet: 'Planet · live view' };
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -40,22 +41,45 @@
   };
 
   // ---------- needs you: the alarm in the top bar and the module in the left rail ----------
-  function needsRow(ship) {
+  // Each row follows its agent on a click, and has its own Open Terminal under it.
+  function needsRow(ship, first) {
     const meta = AUR.attentionMeta(ship.attention);
-    const row = AUR.button('needs-row', null, () => A.enterAgentFocus(ship.id));
+    const row = AUR.el('div', 'needs-row');
+    row.dataset.shipId = String(ship.id);
     row.style.setProperty('--tint', meta ? meta.color : '');
-    row.setAttribute('aria-label', 'Open ' + ship.name + ' in agent focus');
+    const follow = AUR.button('needs-follow', null, () => A.enterAgentFocus(ship.id));
+    follow.setAttribute('aria-label', 'Open ' + ship.name + ' in agent focus');
     const name = AUR.el('span', 'needs-name', ship.name + ' · ');
     name.appendChild(AUR.el('em', null, meta ? meta.label : ''));
-    row.append(
+    follow.append(
       name,
       AUR.el('span', 'needs-wait', AUR.relTime(ship.attentionSince ?? ship.lastEvent, A.playbackReferenceTs())),
       AUR.el('span', 'needs-sub', A.projectName(ship.project) + ' · ' + ship.status)
     );
+
+    const label = 'Open terminal for ' + ship.name;
+    const terminal = AUR.button('btn btn--line needs-terminal', null, () => A.openShipTerminal(ship, 'row'));
+    A.applyTerminalPresentation(terminal, A.terminalPresentation(ship.project, ship.id));
+    terminal.setAttribute('aria-label', label);
+    // Shift N opens the first row's terminal, so that row's title names the key.
+    if (first) A.titleWithKeyOnce(terminal, label, 'needs-you-terminal');
+    else terminal.title = label;
+    const actions = AUR.el('div', 'needs-actions');
+    actions.appendChild(terminal);
+    const note = S.needsYouNote.shipId === ship.id ? S.needsYouNote.text : '';
+    if (note) {
+      const status = actions.appendChild(AUR.el('div', 'project-control-status', note));
+      status.dataset.state = 'failure';
+      status.setAttribute('role', 'status');
+    }
+    row.append(follow, actions);
     return row;
   }
 
-  A.renderNeedsYou = function renderNeedsYou(ships) {
+  const clearNote = () => { S.needsYouNote = { shipId: null, text: '' }; };
+
+  /** The rows of the agents in `ships` that need you, in that order (the Fleet's, A.shipsSorted). */
+  A.renderNeedsYou = function renderNeedsYou(ships = A.shipsSorted()) {
     const panel = document.getElementById('needs-you-panel');
     const list = document.getElementById('needs-you-list');
     const count = document.getElementById('needs-you-panel-count');
@@ -63,22 +87,63 @@
     const alarmCount = document.getElementById('needs-you-count');
     if (!panel || !list || !alarm) return;
     const waiting = ships.filter((s) => AUR.needsYou(s.attention));
+    // A row's note goes with its row.
+    if (!waiting.some((s) => s.id === S.needsYouNote.shipId)) clearNote();
     panel.classList.toggle('hidden', waiting.length === 0);
     alarm.classList.toggle('hidden', waiting.length === 0);
     if (count) count.textContent = pad(waiting.length);
     if (alarmCount) alarmCount.textContent = String(waiting.length);
     alarm.setAttribute('aria-label', waiting.length + ' agents need you; open the first');
     AUR.clear(list);
-    for (const s of waiting) list.appendChild(needsRow(s));
+    waiting.forEach((s, i) => list.appendChild(needsRow(s, i === 0)));
   };
 
   A.wireNeedsYou = function wireNeedsYou() {
     const alarm = document.getElementById('needs-you');
     if (!alarm) return;
     alarm.addEventListener('click', () => {
-      const first = /** @type {HTMLElement | null} */ (document.querySelector('#needs-you-list .needs-row'));
+      const first = /** @type {HTMLElement | null} */ (document.querySelector('#needs-you-list .needs-follow'));
       if (first) first.click();
     });
+  };
+
+  /**
+   * Asks main for the terminal of the agent `shown` names, by the ship's own ID: main focuses that
+   * session's terminal and never opens a new shell for it. A refusal or a failure is told in the
+   * agent's Needs you row when the row asked and still shows; otherwise in a toast that names it.
+   * @param {{ id: string, name: string }} shown the agent as the row or the key knew it
+   * @param {'row' | 'toast'} via
+   */
+  A.openShipTerminal = async function openShipTerminal(shown, via) {
+    const ship = S.store.ships.get(shown.id);
+    if (!ship) return tell(shown, via, A.terminalFailureText('NOT_FOUND'));
+    const presentation = A.terminalPresentation(ship.project, ship.id);
+    // A row's control shows itself disabled; the key says why.
+    if (presentation.disabled) return via === 'row' ? undefined : tell(shown, via, presentation.note);
+    clearNote();
+    const result = await A.requestProjectTerminal(ship.project, ship.id);
+    if (result && !result.ok) tell(shown, via, A.terminalFailureText(result.code));
+  };
+
+  /** @param {{ id: string, name: string }} shown @param {'row' | 'toast'} via @param {string} text */
+  function tell(shown, via, text) {
+    const ship = S.store.ships.get(shown.id);
+    if (via === 'row' && ship && AUR.needsYou(ship.attention)) {
+      S.needsYouNote = { shipId: ship.id, text };
+      A.renderChromeNow(C.CHROME.NEEDS_YOU);
+    } else {
+      A.showToast(shown.name + ' · ' + text);
+    }
+  }
+
+  /** Shift N: the terminal of the first agent that needs you, in the panel's order. */
+  A.openFirstNeedsYouTerminal = function openFirstNeedsYouTerminal() {
+    const first = A.shipsSorted().find((/** @type {{ attention: string | null }} */ s) => AUR.needsYou(s.attention));
+    if (!first) {
+      A.showToast('No agent needs you right now');
+      return Promise.resolve();
+    }
+    return A.openShipTerminal(first, 'toast');
   };
 
   // ---------- galaxies: one row per group, with its systems, agents and builds ----------

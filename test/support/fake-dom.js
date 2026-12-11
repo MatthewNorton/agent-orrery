@@ -21,7 +21,9 @@ function fakeElement(tag) {
   const element = {
     tagName: String(tag).toUpperCase(), nodeName: String(tag).toUpperCase(), nodeType: 1,
     className: '', textContent: '', title: '', tabIndex: 0,
-    children: [], parentNode: null, style: {}, dataset: {},
+    children: [], parentNode: null, dataset: {},
+    // A custom property is kept under its own name.
+    style: { setProperty(name, value) { this[name] = value; } },
     append(...nodes) { for (const node of nodes) place(node); },
     appendChild: (node) => place(node),
     insertBefore: (node, before) => place(node, before),

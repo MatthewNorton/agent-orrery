@@ -57,19 +57,21 @@ test('a forget whose card render throws as it goes up leaves the card\'s Forget 
   assert.deepEqual([shown('pc-forget'), asked], [['Forget…', false], []], 'and main was not asked');
 });
 
-test('an Open Terminal answer that comes back after the card moved on leaves the next project\'s request on Opening…', async () => {
-  const { app, state, asked, shown } = page();
+test('a request still out when the card moves to another project keeps the control, and its answer stays off that card', async () => {
+  const { app, state, asked, shown, button } = page();
   const first = app.requestProjectTerminal('p');
   state.current.projectId = 'q';
   app.renderProjectCard();
-  const second = app.requestProjectTerminal('q');
-  asked[0].held.resolve({ ok: true });
-  await first;
+  // Main takes one request at a time and answers a second BUSY, so q's button waits, saying why.
+  assert.deepEqual(shown('project-terminal'), ['Open Terminal', true]);
+  assert.equal(button('project-control-status').textContent, 'A terminal request is already in progress.');
+  assert.equal(await app.requestProjectTerminal('q'), null, 'q asks nothing while p is out');
+  assert.equal(asked.length, 1);
+  asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  assert.deepEqual(await first, { ok: false, code: 'TERMINAL_NOT_FOUND' }, 'p\'s request was not dropped');
   app.renderProjectCard();
-  assert.deepEqual(shown('project-terminal'), ['Opening…', true], 'q\'s request holds the button');
-  asked[1].held.resolve({ ok: true });
-  await second;
-  assert.deepEqual(shown('project-terminal'), ['Open Terminal', false]);
+  assert.deepEqual(shown('project-terminal'), ['Open Terminal', false], 'q\'s button is free once p is answered');
+  assert.equal(app.projectControlPresentation('q').note, '', 'and p\'s failure is not q\'s');
 });
 
 // A card button's click whose render throws as its action goes up (`raise`) or once main answers.

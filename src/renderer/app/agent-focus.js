@@ -222,10 +222,7 @@
     els.folder.disabled = !project || project.exists === false;
 
     const presentation = A.projectControlPresentation(ship.project, ship.id);
-    els.terminal.textContent = presentation.buttonText;
-    els.terminal.disabled = presentation.disabled;
-    els.terminal.setAttribute('aria-busy', String(presentation.busy));
-    els.terminal.dataset.state = presentation.phase;
+    A.applyTerminalPresentation(els.terminal, presentation);
     els.actionStatus.textContent = presentation.note;
     els.actionStatus.dataset.state = presentation.phase;
   };

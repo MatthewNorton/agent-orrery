@@ -82,6 +82,7 @@
       IDEAS: 1 << 9,
       FOCUS: 1 << 10,
       HISTORY: 1 << 11,
+      NEEDS_YOU: 1 << 12, // the Needs you rows alone; AGENTS draws them with the Fleet
     }),
   };
 
@@ -95,6 +96,8 @@
     },
 
     notificationByShip: new Map(),
+    // A failure told in an agent's Needs you row, until it leaves the panel or the next request (app/chrome-hud.js).
+    needsYouNote: { shipId: null, text: '' },
     liveProjectEvents: new Map(),
     galaxyFields: new Map(), // per galaxy key: its emission atlas and star samples (scene/universe/stars.js)
     worldMaps: AUR.worlds.textures.create(), // generated planet maps: their LRU and the workers that fill it (worlds/textures.js)
