@@ -440,24 +440,27 @@ file attaches to the global `window.AUR`. A file may only use what loaded above 
 ```mermaid
 flowchart TB
   V["1 · Vendor — babylon.js, babylon.gui, babylonjs.loaders (UMD from node_modules)"]
-  L["2 · Shared libraries — util.js creates window.AUR · util-scene · procedural-worlds · ship-assets · ships/livery · ship-assets-hulls · ship-assets-api · polish-math · galaxy-layout · search-core · components/project-vcs-status"]
-  S["3 · Views — scene/common creates AUR.sceneParts · scene/universe/* parts · scene/universe · scene/system/* parts · scene/system · scene/planet → AUR.views.*"]
+  L["2 · Shared libraries — util.js creates window.AUR · util-scene · procedural-worlds · ship-assets · ships/livery · ship-assets-hulls · ship-assets-api · polish-math · travel-math · galaxy-layout · search-core · components/project-vcs-status"]
+  S["3 · Views — scene/common creates AUR.sceneParts · scene/travel · scene/universe/* parts · scene/universe · scene/system/* parts · scene/system · scene/planet → AUR.views.*"]
   ST["4 · app/state.js — the only file that creates AUR.app.state and AUR.app.const"]
-  M["5 · Feature modules — app/agent-focus · app/chrome · app/chrome-queue · app/history-metrics · app/ideas · app/ideas-list · app/playback · app/project/control · app/project/directory · app/project/search-rows · app/project/search · app/project/settings · app/project/tasks · app/replay · app/route · app/store"]
+  M["5 · Feature modules — app/agent-focus · app/chrome · app/chrome-queue · app/history-metrics · app/ideas · app/ideas-list · app/playback · app/project/control · app/project/directory · app/project/search-rows · app/project/search · app/project/settings · app/project/tasks · app/replay · app/route · app/store · app/travel"]
   A["6 · app/boot.js — boot, event routing, view switching"]
   V --> L --> S --> ST --> M --> A
 ```
 
-Exceptions to "everything on `AUR`": `polish-math.js` publishes `window.AUR_POLISH` and
-`galaxy-layout.js` publishes `window.AUR_GALAXY`. These two, `search-core.js` (on `AUR`, from an
-IIFE) and the VCS component are UMD so Node can load them.
+Exceptions to "everything on `AUR`": `polish-math.js` publishes `window.AUR_POLISH`,
+`travel-math.js` `window.AUR_TRAVEL`, `galaxy-layout.js` `window.AUR_GALAXY`, `panel-layout.js`
+`window.AUR_PANEL_LAYOUT` and `shortcuts.js` `window.AUR_SHORTCUTS`. These five are pure helpers that
+stay dependency-free; they, `search-core.js` (on `AUR`, from an IIFE) and the VCS component are UMD
+so Node can load them.
 The split views follow one pattern: `scene/common.js` creates `AUR.sceneParts` (and the
 helpers every view shares: `viewCamera`, `shipMesh`, `disposeView`, `disposeMeshAndMaterial`),
 each part in `scene/<view>/` registers its builders on `AUR.sceneParts.<view>` and loads
 before its view, and the view builds one explicit `view` object and merges its parts into it.
 
 For the type check, `src/types/renderer-globals.d.ts` declares the globals `AU` (typed by the
-contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
+contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`, `AUR_POLISH`,
+`AUR_GALAXY` and `AUR_PANEL_LAYOUT` (`any` for now).
 
 ### 6.2 File map
 
@@ -477,9 +480,11 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `ship-assets-api.js` | 177 | `AUR.ships`: `instantiate`, `upgrade` a fallback dart, `refresh` in place on promotion or new colors, `fade` the fleet on its templates while focus mode follows a ship, `dispose` a scene's hull state |
 | `galaxy-layout.js` | 299 | Pure: galaxy grouping, spiral placement, Graveyard |
 | `polish-math.js` | 67 | Pure: label overlap, sun pulse |
+| `travel-math.js` | 94 | Pure: a camera travel's timing, the eased distance that carries the size of what it flies at through the swap, the streak's strength |
 | `search-core.js` | 225 | Pure: ranks projects, agents and folders (prefix, substring, path or other text, then fuzzy) |
 | `components/project-vcs-status.js` | 277 | Pure presentation for git / GitHub markers and details |
-| `scene/common.js` | 161 | Creates `AUR.sceneParts`; the shared camera, ship mesh, the box a hull fills in its ship's own frame, teardown and mesh disposal |
+| `scene/common.js` | 162 | Creates `AUR.sceneParts`; the shared camera, ship mesh, the box a hull fills in its ship's own frame, teardown and mesh disposal |
+| `scene/travel.js` | 134 | `AUR.travelRig`: what a camera travel adds to a scene for its length, a camera standing in for the view's own and on it a radial streak that rises with speed |
 | `scene/universe/view.js` | 293 | Galaxy map: builds the `view` object and merges its parts |
 | `scene/universe/galaxies.js` | 214 | Galaxy discs, outlines, labels, glyph placement, camera framing |
 | `scene/universe/glyphs.js` | 144 | A project glyph's live state: dimming, search focus, attention halo, VCS markers, sun pulse |
@@ -505,6 +510,7 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `app/project/listbox.js` | 181 | The listbox the Go to palette and ALL PROJECTS share: debounce, keys, clicks by pressed entry, selection, rows kept across a refresh |
 | `app/project/directory.js` | 195 | ALL PROJECTS dialog, its rows on the shared listbox |
 | `app/route.js` | 143 | Routes: `showUniverse`, `openSystem`, `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
+| `app/travel.js` | 323 | Camera travel between the views (`A.goUniverse`, `A.goSystem`): the next view is built, drawn and made ready while the picture stays still, then the camera flies and the new scene goes on at the swap; Esc, an error or its time limit ends it at rest |
 | `app/boot.js` | 322 | Boot, event routing, view switching (`A.setView`) |
 | `app/ideas.js` | 154 | IDEAS panel |
 | `app/ideas-list.js` | 264 | IDEAS list rendering |
@@ -515,7 +521,7 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `app/project/tasks.js` | 271 | TASKS panel |
 | `app/project/control.js` | 337 | Project card, Open Terminal button (busy through `AUR.settleBusy`), planet card |
 | `index.html` | 621 | All panels exist in the HTML up front; modules show / hide them |
-| `styles/*.css` | 2,041 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (445) are the cockpit |
+| `styles/*.css` | 2,085 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (488) are the cockpit |
 
 ### 6.3 Shared state and routing
 
