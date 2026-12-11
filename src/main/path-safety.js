@@ -5,7 +5,7 @@
 // Where the launchers' former private copies disagreed, the stricter rule wins.
 
 const path = require('node:path');
-const { isLocalProjectPath, canonicalProjectPath } = require('./provider-adapters');
+const { isLocalProjectPath, canonicalProjectPath } = require('./path-rule');
 
 const MAX_PATH_LENGTH = 4096;
 // NUL and every other C0 control character, plus DEL.
@@ -124,7 +124,7 @@ module.exports = {
   localAbsolutePath,
   isInsidePath,
   relativeInside,
-  // Re-exported unchanged from provider-adapters.js, which owns them.
+  // Re-exported unchanged from path-rule.js, which owns them.
   isLocalProjectPath,
   canonicalProjectPath,
 };

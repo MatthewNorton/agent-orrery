@@ -5,7 +5,9 @@
 'use strict';
 
 const path = require('path');
-const { MAX_PATH_LENGTH, plainObject, safeId, safePath, firstTrimmed } = require('./transcripts/fields');
+const { plainObject, safeId, safePath, firstTrimmed } = require('./transcripts/fields');
+// The local-path rule lives in path-rule.js; this module re-exports it for its older callers.
+const { canonicalProjectPath, pathFromKey, isLocalProjectPath } = require('./path-rule');
 const {
   codexSessionIdFromFilename,
   codexRecordToSignals,
@@ -85,56 +87,6 @@ function normalizeProvider(value) {
   if (key === 'anthropic' || key === 'claude-code') return 'claude';
   if (key === 'openai' || key === 'codex-cli') return 'codex';
   return 'generic';
-}
-
-/**
- * Produce a host-independent comparison key without consulting the host OS or
- * filesystem. Windows paths are case-folded; POSIX paths retain case.
- */
-function canonicalProjectPath(value) {
-  if (typeof value !== 'string') return null;
-  const input = value.trim();
-  if (!isLocalProjectPath(input)) return null;
-
-  const windows = /^[A-Za-z]:[\\/]/.test(input) || input.includes('\\');
-  if (windows) {
-    const normalized = path.win32.normalize(input)
-      .replace(/\\/g, '/')
-      .replace(/\/$/, (suffix, offset, whole) => whole.length === 3 ? suffix : '')
-      .toLowerCase();
-    return `win:${normalized}`;
-  }
-
-  const normalized = path.posix.normalize(input.replace(/\/+/g, '/'));
-  return `posix:${normalized.length > 1 ? normalized.replace(/\/$/, '') : normalized}`;
-}
-
-/**
- * The filesystem path a canonical key stands for; Windows keys lost their casing.
- * @param {string} key
- * @returns {string | null}
- */
-function pathFromKey(key) {
-  const p = key.startsWith('win:') ? path.win32.normalize(key.slice(4))
-    : key.startsWith('posix:') ? key.slice(6) : null;
-  // Security: a key from a state file is not trusted more than a transcript cwd; a UNC or
-  // device path would otherwise reach realpath at startup.
-  return isLocalProjectPath(p) ? p : null;
-}
-
-/**
- * Accept only a local, absolutely rooted project path: a drive-letter root or a
- * single-slash POSIX root. Transcript content is attacker-controlled, and any
- * stat/exists/realpath on a UNC (`\\host\share`), `//host/share`, or `\\?\`
- * device path would make the host open a network connection (SMB/NTLM
- * forced-authentication) without user interaction. Reject those at the boundary.
- */
-function isLocalProjectPath(value) {
-  if (typeof value !== 'string') return false;
-  if (!value || value.length > MAX_PATH_LENGTH || /[\0\r\n]/.test(value)) return false;
-  if (/^[\\/]{2}/.test(value)) return false;
-  if (/^[A-Za-z]:[\\/]/.test(value)) return !/^[A-Za-z]:[\\/]{2}[?.]/.test(value);
-  return value.startsWith('/') && !value.includes('\\');
 }
 
 /**
