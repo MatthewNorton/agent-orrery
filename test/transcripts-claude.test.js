@@ -42,3 +42,21 @@ test('claude adapter: both models build the same from paths it keeps, trimmed, a
   assert.deepEqual(builds(replay.events), builds(live.events));
   assert.deepEqual([live.snapshot.projects[0].totalBuilds, replay.snapshot.projects[0].totalBuilds], [2, 2]);
 });
+
+test('claude adapter: an api-request-blob copy of a tool call, before or after it, adds no build or activity in either model', async (t) => {
+  const { live, replay } = await runBoth(t, {
+    records: (dir) => {
+      const edit = claude.tool(dir, T0 + 1 * SEC, 'toolu_edit', 'Edit', { file_path: path.join(dir, 'src', 'a.js') });
+      const read = claude.tool(dir, T0 + 3 * SEC, 'toolu_read', 'Read', { file_path: path.join(dir, 'src', 'a.js') });
+      return [
+        claude.prompt(dir, T0),
+        claude.blob(edit), edit, claude.result(dir, T0 + 2 * SEC, 'toolu_edit'), claude.blob(edit),
+        read, claude.result(dir, T0 + 4 * SEC, 'toolu_read'), claude.blob(read),
+        claude.turnDone(dir, T0 + 5 * SEC),
+      ];
+    },
+  });
+  assert.deepEqual([live.snapshot.projects[0].totalBuilds, replay.snapshot.projects[0].totalBuilds], [1, 1]);
+  assert.deepEqual([ofType(live.events, 'build').length, ofType(replay.events, 'build').length], [1, 1]);
+  assert.deepEqual(ofType(live.events, 'activity').map((event) => [event.tool, event.ts]), [['Read', T0 + 3 * SEC]]);
+});

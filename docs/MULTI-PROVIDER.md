@@ -109,8 +109,9 @@ session that was cold at startup resumes. A Codex rollout tailed from its
 end starts from what its head showed, its own `session_meta`. The
 bookkeeping records Claude Code writes beside the messages
 (`attachment`, `queue-operation`, `file-history-snapshot` and the rest of the
-list in `claudeRecordFacts`) count as recognised; about half of a transcript
-is such records. A fresh Codex rollout whose metadata cannot be read is never
+list in `claudeRecordFacts`) count as recognised, and no message they carry is
+read: an `api-request-blob` repeats a message of an API request, tool calls
+included, with no timestamp. About half of a transcript is such records. A fresh Codex rollout whose metadata cannot be read is never
 tailed, so the same rule runs over its head at discovery. `providers.json`
 errors show the same way.
 

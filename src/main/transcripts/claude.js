@@ -14,9 +14,10 @@ const TOOL_STATUS = Object.freeze({
 });
 const BUILD_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 const SPAWN_TOOLS = new Set(['Agent', 'Task']);
-// Records Claude Code writes beside a session's messages, which this adapter skips on purpose; the
-// format canary counts them as recognised. Seen in Claude Code 2.1 transcripts (November 2026),
-// where about half of the records are of these kinds.
+// Records Claude Code writes beside a session's messages. The adapter reads only their session
+// envelope, never a message they carry: an api-request-blob repeats one message of an API request,
+// tool calls included, with no timestamp. The format canary counts them as recognised. Seen in
+// Claude Code 2.1 transcripts (November 2026), where about half of the records are of these kinds.
 const BOOKKEEPING_KINDS = new Set([
   'agent-name', 'ai-title', 'api-request', 'api-request-blob', 'api-request-shape', 'artifact-autoreact-ledger',
   'artifact-comment-monitor', 'atis-latch', 'attachment', 'continued-in', 'cost-state', 'custom-title',
@@ -65,7 +66,8 @@ const BOOKKEEPING_KINDS = new Set([
 /**
  * The structural facts in one parsed Claude Code transcript record, in record order: the
  * session first, then a turn end, the message shape, and one signal per tool call or result.
- * Any JSON value is accepted; a non-object is an empty record.
+ * A bookkeeping record gives its session alone. Any JSON value is accepted; a non-object is an
+ * empty record.
  * @param {unknown} value
  * @returns {ClaudeSignal[]}
  */
@@ -78,6 +80,7 @@ function claudeRecordToSignals(value) {
     kind: record.isSidechain === true ? 'drone' : 'main',
   }];
   if (record.type === 'system' && record.subtype === 'turn_duration') signals.push({ type: 'turn-end' });
+  if (BOOKKEEPING_KINDS.has(record.type)) return signals;
 
   const message = record.message;
   if (!message || typeof message !== 'object') return signals;

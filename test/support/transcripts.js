@@ -156,6 +156,8 @@ const claude = {
     message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'private' }] },
   }),
   turnDone: (cwd, ts) => ({ type: 'system', subtype: 'turn_duration', timestamp: iso(ts), cwd }),
+  // Claude Code 2.1's copy of one message of an API request: no timestamp, no cwd.
+  blob: (record) => ({ type: 'api-request-blob', hash: 'blob-fixture', sessionId: CLAUDE_SESSION, message: record.message }),
 };
 
 const codex = {
