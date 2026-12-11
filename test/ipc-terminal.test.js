@@ -209,6 +209,25 @@ test('two agents in the same project require a selection and the exact ship sele
   assert.equal(launcher.requests.length, 0);
 });
 
+test('a Codex thread with several rollouts in flight is looked up by its newest local one, whichever was tailed first', async (t) => {
+  const { ctx, terminal, dir, event } = terminalCtx(t);
+  const thread = '019f0000-0000-7000-8000-000000000201';
+  const ship = addSession(ctx, dir, thread, 'codex');
+  const first = path.join(dir, '21', `rollout-2026-07-21T12-00-00-${thread}.jsonl`);
+  const later = path.join(dir, '22', `rollout-2026-07-22T09-30-00-${thread}_019f0000-0000-7000-8000-000000000299.jsonl`);
+  // Its name sorts after both on Windows and on POSIX, and it is a local path on neither.
+  const refused = `/srv/zz\\rollout-2026-07-23T00-00-00-${thread}_019f0000-0000-7000-8000-000000000300.jsonl`;
+  const focused = [];
+  ctx.terminalFocus = { focus: async (request) => { focused.push(request.transcriptPath); return { ok: true }; } };
+  for (const tailed of [[first, later], [later, first], [refused, first, later]]) {
+    ctx.tracker.files.clear();
+    for (const file of tailed) ctx.tracker.files.set(file, { project: 'alpha', session: thread, provider: 'codex' });
+    terminal.reset();
+    assert.deepEqual(await terminal.handleOpenTerminal(event, ship.id), { ok: true });
+  }
+  assert.deepEqual(focused, [later, later, later]);
+});
+
 test('a drone targets its parent session, and missing parents or sessions never open a shell', async (t) => {
   const { ctx, terminal, launcher, dir, event } = terminalCtx(t);
   const parent = addSession(ctx, dir, 'parent');

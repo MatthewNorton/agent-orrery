@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { codexSessionIdFromFilename, codexLaterRolloutKey } = require('../src/main/transcripts/codex');
+const { resolveTerminalTarget } = require('../src/main/terminal/target');
 const {
   SEC, MIN, T0, CODEX_SESSION, CODEX_SHIP_ID, codexShipId, appendJsonl, createWorld, ofType, codex,
 } = require('./support/transcripts');
@@ -99,6 +100,8 @@ test('codex: a thread\'s first and later rollouts are one ship and both are read
       tracker.scan(false);
       assert.deepEqual([...tracker.files].map(([file, tail]) => file === tail.path).sort(), [true, true],
         'each rollout keeps its own tail across scans');
+      assert.equal(resolveTerminalTarget(tracker, CODEX_SHIP_ID).session.transcriptPath, laterFile(run.world),
+        'Open Terminal asks about the newest rollout');
     });
   }
 });

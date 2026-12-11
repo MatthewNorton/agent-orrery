@@ -26,23 +26,29 @@ function resolveTerminalTarget(tracker, targetId) {
     if (parents.length !== 1) return { code: 'TERMINAL_NOT_FOUND' };
     ship = parents[0];
   }
+  // A Codex thread has a tail per rollout and goes on in its newest. A rollout's name starts
+  // with the time it was made, so the name that sorts last is the newest.
+  let found = null;
   for (const [transcriptPath, tail] of tracker.files || []) {
     const provider = tail.provider || 'claude';
     const id = provider === 'claude' ? `ship:${tail.project}:${tail.session}` : `ship:${provider}:${tail.session}`;
     if (id !== ship.id || tail.project !== projectId) continue;
     // Security: never let transcript data turn a local focus lookup into a network probe.
     if (!['claude', 'codex'].includes(provider) || !isLocalProjectPath(transcriptPath) ||
-        !path.isAbsolute(transcriptPath)) break;
-    return {
-      projectId,
-      session: {
-        provider, sessionId: tail.session, transcriptPath,
-        registryDirectory: provider === 'claude' && tracker.model?.claudeProjectsDir
-          ? path.join(path.dirname(tracker.model.claudeProjectsDir), 'sessions') : null,
-      },
-    };
+        !path.isAbsolute(transcriptPath)) continue;
+    if (!found || path.basename(transcriptPath) > path.basename(found.transcriptPath)) {
+      found = { provider, sessionId: tail.session, transcriptPath };
+    }
   }
-  return { code: 'TERMINAL_NOT_FOUND' };
+  if (!found) return { code: 'TERMINAL_NOT_FOUND' };
+  return {
+    projectId,
+    session: {
+      ...found,
+      registryDirectory: found.provider === 'claude' && tracker.model?.claudeProjectsDir
+        ? path.join(path.dirname(tracker.model.claudeProjectsDir), 'sessions') : null,
+    },
+  };
 }
 
 module.exports = { resolveTerminalTarget };

@@ -12,7 +12,8 @@ opening a terminal. A failed or unavailable terminal request is reported inside
 the project card without exposing paths or operating-system details.
 
 On Windows, a fixed PowerShell helper uses the local Claude session registry or
-the OS's open-file ownership for a Codex rollout to identify the running process.
+the OS's open-file ownership for a Codex rollout to identify the running process;
+for a thread with more than one rollout in flight, it asks about the newest.
 It validates the process name and start time before attaching to its console.
 Classic console windows are focused directly. For Windows Terminal, a temporary,
 unique console title identifies the exact tab and pane through accessibility;
