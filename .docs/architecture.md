@@ -89,7 +89,7 @@ or the record of how the app was built.
 | `test/` | 129 | 18,645 lines | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 23 | — | Kit tooling, two stubs **and** 13 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 11 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
-| `docs/` | 16 | — | Feature notes and plans; four of them are also gate fixtures | No |
+| `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
 | root | 12 | — | README, AGENTS.md (CLAUDE.md imports it), SECURITY, LICENSE, NOTICE, `package.json` + lockfile, git config, 3 mockup PNGs | Mockups are the visual "gold samples" |
 | `.github/` | 4 | — | CI (Ubuntu + Windows), Dependabot, CODEOWNERS, PR template | No |
 
@@ -705,7 +705,7 @@ not reproduced.
     `AUR.attentionLabel`. *(resolved)* The unread `focusStats`, `searchStats` and `vcsStats` scene hooks are gone.
 
 ### Stale documentation
-23. Older docs quote line numbers in the pre-split `main.js` (§5.3 maps them).
+23. Older notes and commit messages quote line numbers in the pre-split `main.js` (§5.3 maps them).
 24. *(resolved)* Every archived gate prints its `kit/done/` usage path.
 25. No single backlog: `ROADMAP`, `UX-IMPROVEMENTS`, `DESIGN-DIRECTION`, `TIMELINE-SLIDER`
     and `kit/todo/` overlap.
