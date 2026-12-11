@@ -69,7 +69,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     projectControl: { projectId: null }, terminalRequestSerial: 0, projectForget: { projectId: null, pending: false, note: '' },
     playback: { mode: 'live' }, replayTransitionPending: false, replayBusy: false, replayRequest: 0,
     historyPreviewTs: null, transitionEventQueue: [], streamEpoch: 1,
-    needsYouNote: { shipId: null, text: '' }, needsYouFocusBack: null, agentFocus: { shipId: null },
+    needsYouNote: { shipId: null, text: '' }, needsYouFocusBack: null, windowFocusReturn: null, agentFocus: { shipId: null },
     ...more.state,
   };
   const none = () => {};
@@ -105,10 +105,10 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     },
     ...more.app,
   };
-  const window = {
+  const window = Object.assign(document.defaultView, {
     AU: { openTerminal(id) { const held = deferred(); asked.push({ id, held }); return held.promise; } },
     ...more.window,
-  };
+  });
   const AUR = runApp(['app/chrome-queue.js', 'app/project/control.js', 'app/replay.js', ...files], app, {
     document, window, globals: { requestAnimationFrame: (frame) => frame(), ...globals },
     aur: { ProjectVcsStatus: { renderDetails() {} }, log: (...args) => logged.push(args.join(' ')) },
@@ -136,7 +136,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     const button = withClass(document.getElementById('project-card'), 'project-terminal')[0];
     return [button.textContent, button.disabled];
   };
-  return { app, state, document, AU: window.AU, asked, toasts, followed, logged, keyTitled, drawn, rows, draw, terminalOf, followOf, card };
+  return { app, state, document, window, AU: window.AU, asked, toasts, followed, logged, keyTitled, drawn, rows, draw, terminalOf, followOf, card };
 }
 
 module.exports = { agent, needsYouPage, TERMINAL_NOT_FOUND };

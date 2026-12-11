@@ -447,7 +447,8 @@ Design tokens (put in `:root`):
   history command starts and settles and as the playback mode changes. A redraw keeps keyboard
   focus in its row: on the same control, or on the row's follow button while its `Open Terminal` is
   disabled, and back on `Open Terminal` once it is enabled again, unless focus has moved on; it
-  never takes focus from outside the list, nor moves focus the viewer put on a follow button.
+  never takes focus from outside the list, nor moves focus the viewer put on a follow button (the
+  window going away and coming back is not the viewer's move).
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.

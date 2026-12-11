@@ -102,6 +102,9 @@
     // The ship whose row's focus fell back from its disabled Open Terminal to its follow button, to
     // go back once the button is enabled (app/chrome-hud.js).
     needsYouFocusBack: /** @type {string | null} */ (null),
+    // The element focus comes back to with the window, until focus next moves: its focusin is not the
+    // viewer's move (app/chrome-hud.js).
+    windowFocusReturn: /** @type {Element | null} */ (null),
     liveProjectEvents: new Map(),
     galaxyFields: new Map(), // per galaxy key: its emission atlas and star samples (scene/universe/stars.js)
     worldMaps: AUR.worlds.textures.create(), // generated planet maps: their LRU and the workers that fill it (worlds/textures.js)

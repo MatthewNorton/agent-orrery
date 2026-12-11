@@ -65,16 +65,37 @@ test('needs you: a failed request ends with focus on Open Terminal, ready to try
 /** An element outside the list, on the page, to move focus to. */
 const outside = (page) => page.document.body.appendChild(page.document.createElement('input'));
 
-test('needs you: the window losing and regaining focus during the request is not a move: focus still returns to Open Terminal', async () => {
+test('needs you: the window going away and back during the request is not a move: focus still returns to Open Terminal', async () => {
   const page = pressed();
-  // As Chromium does when the window comes back (seen in the app over CDP): focusin, with no
-  // relatedTarget, on the element that already held focus, up through its ancestors.
-  const active = page.document.activeElement;
-  for (let node = active; node; node = node.parentNode) node.fire('focusin', { target: active, relatedTarget: null });
-  assert.equal(focused(page), 'follow Codex-1');
+  page.window.blur();
+  page.draw(); // a ship event while away
+  page.window.focus();
+  assert.deepEqual([focused(page), page.state.windowFocusReturn], ['follow Codex-1', null]);
+  page.draw(); // and another as it comes back
   page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
   await turns();
   assert.equal(focused(page), 'terminal Codex-1');
+});
+
+test('needs you: focus sent to the page and tabbed back to the same follow button is a move: it stays there', async () => {
+  const page = pressed();
+  page.followOf('Codex-1').blur(); // a click on blank space
+  page.followOf('Codex-1').focus(); // Tab: focusin with no relatedTarget, as from the window
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  assert.equal(focused(page), 'follow Codex-1');
+});
+
+test('needs you: the window coming back to focus outside the list leaves no mark to excuse the next move', async () => {
+  const page = pressed();
+  page.followOf('Codex-1').blur();
+  page.window.blur();
+  page.window.focus(); // to the page: no focusin follows
+  assert.equal(page.state.windowFocusReturn, null);
+  page.followOf('Codex-1').focus();
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  assert.equal(focused(page), 'follow Codex-1');
 });
 
 test('needs you: focus moved during the request, to another row or out of the list, stays where it was put', async () => {
