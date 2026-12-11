@@ -62,6 +62,18 @@ test('needs you: a failed request ends with focus on Open Terminal, ready to try
   assert.deepEqual([focused(page), page.rows()[1].note], ['terminal Codex-1', NOT_FOUND]);
 });
 
+test('needs you: the window losing and regaining focus during the request is not a move: focus still returns to Open Terminal', async () => {
+  const page = pressed();
+  // As Chromium does when the window comes back (seen in the app over CDP): focusin, with no
+  // relatedTarget, on the element that already held focus, up through its ancestors.
+  const active = page.document.activeElement;
+  for (let node = active; node; node = node.parentNode) node.fire('focusin', { target: active, relatedTarget: null });
+  assert.equal(focused(page), 'follow Codex-1');
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  assert.equal(focused(page), 'terminal Codex-1');
+});
+
 test('needs you: focus moved during the request, to another row or out of the list, stays where it was put', async () => {
   const page = pressed();
   page.followOf('Claude-3').focus();

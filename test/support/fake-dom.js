@@ -61,8 +61,9 @@ function fakeElement(tag) {
     focus() {
       const document = element.ownerDocument;
       if (element.disabled || !document || document.activeElement === element) return;
+      const relatedTarget = document.activeElement;
       document.activeElement = element;
-      for (let node = element; node; node = node.parentNode) node.fire('focusin', { target: element });
+      for (let node = element; node; node = node.parentNode) node.fire('focusin', { target: element, relatedTarget });
     },
     addEventListener(type, listener) { listeners.set(type, [...(listeners.get(type) || []), listener]); },
     /** Runs the `type` listeners with `event`, which gains counting preventDefault and stopPropagation. */

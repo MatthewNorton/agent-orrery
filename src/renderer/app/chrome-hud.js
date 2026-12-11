@@ -151,9 +151,15 @@
     const alarm = document.getElementById('needs-you');
     const list = document.getElementById('needs-you-list');
     if (!alarm || !list) return;
-    // Focus the viewer moves into the list is theirs: no later redraw moves it back to Open Terminal.
-    // restoreFocus sets the wish after its own focus() call, so that call's focusin drops nothing.
-    list.addEventListener('focusin', () => { S.needsYouFocusBack = null; });
+    // Focus the viewer moves within the list is theirs: no later redraw moves it back to Open Terminal.
+    // The window coming back is not a move: Chromium then sends focusin, with no relatedTarget, to
+    // the follow button that already held focus. restoreFocus sets the wish after its own focus().
+    list.addEventListener('focusin', (event) => {
+      const back = S.needsYouFocusBack;
+      const row = back && /** @type {HTMLElement[]} */ ([...list.children]).find((r) => r.dataset.shipId === back);
+      const returned = !event.relatedTarget && row && event.target === controlOf(row, 'follow');
+      if (!returned) S.needsYouFocusBack = null;
+    });
     alarm.addEventListener('click', () => {
       const first = /** @type {HTMLElement | null} */ (document.querySelector('#needs-you-list .needs-follow'));
       if (first) first.click();
