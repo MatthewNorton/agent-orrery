@@ -14,7 +14,7 @@ const {
 } = require('../src/main/transcripts/codex');
 const { resolveTerminalTarget } = require('../src/main/terminal/target');
 const {
-  SEC, MIN, T0, CODEX_SESSION, CODEX_SHIP_ID, codexShipId, appendJsonl, createWorld, ofType, codex,
+  SEC, MIN, T0, CODEX_SESSION, CODEX_SHIP_ID, codexShipId, appendJsonl, createWorld, ofType, posixPath, codex,
 } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 const { HEAD_BLOCK_BYTES } = require('../src/main/history/jsonl');
@@ -34,7 +34,7 @@ const laterMeta = (ts, dir, extra = {}) => codex.meta(ts, THREAD, dir, {
 const laterFile = (world) => world.codexFile(`${THREAD}_${LATER}`);
 const edit = (dir, name) => [path.join(dir, 'src', name)];
 const builds = (side) => ofType(side.events, 'build')
-  .map((event) => [event.shipId, event.file.replaceAll('\\', '/')]).sort();
+  .map((event) => [event.shipId, posixPath(event.file)]).sort();
 const ships = (snapshot) => snapshot.ships.map((ship) => [ship.id, ship.builds]).sort();
 
 test('codex rollout names: a later rollout names its thread; any other name gives its last UUID, as before, or is told apart by its leaf and own session', () => {
