@@ -285,8 +285,8 @@ callers are checked against it by `npm run typecheck` (§9).
 
 ### 5.3 Where the old `main.js` went
 
-Older docs (for example `docs/PUBLIC-RELEASE-TASKS.md`) quote line numbers in the pre-split
-`main.js`. Use this table to find that code today.
+Older notes and commit messages quote line numbers in the pre-split `main.js`. Use this table
+to find that code today.
 
 | Old `main.js` lines | What | Now in |
 |---|---|---|
@@ -707,8 +707,8 @@ not reproduced.
 ### Stale documentation
 23. Older docs quote line numbers in the pre-split `main.js` (§5.3 maps them).
 24. *(resolved)* Every archived gate prints its `kit/done/` usage path.
-25. No single backlog: `ROADMAP`, `UX-IMPROVEMENTS`, `DESIGN-DIRECTION`, `TIMELINE-SLIDER`,
-    `PUBLIC-RELEASE-TASKS` Phase 5 and `kit/todo/` overlap.
+25. No single backlog: `ROADMAP`, `UX-IMPROVEMENTS`, `DESIGN-DIRECTION`, `TIMELINE-SLIDER`
+    and `kit/todo/` overlap.
 26. *(resolved)* One name: Agent Orrery for the repo, package, userData folder, window and docs.
     The `agent-universe:<uuid>` task marker keeps its spelling: it is already written into `GOALS.md` files.
 
