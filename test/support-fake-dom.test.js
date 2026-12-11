@@ -1,0 +1,51 @@
+'use strict';
+
+// test/support/fake-dom.js: the focus the fake page keeps, which the Needs you tests lean on, as
+// Chromium keeps it.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { fakeDocument } = require('./support/fake-dom');
+
+/** A page with a row holding a button, and an input beside it; every focus event recorded. */
+function page() {
+  const document = fakeDocument();
+  const row = document.body.appendChild(document.createElement('div'));
+  const button = Object.assign(row.appendChild(document.createElement('button')), { id: 'button' });
+  const input = Object.assign(document.body.appendChild(document.createElement('input')), { id: 'input' });
+  const heard = [];
+  const name = (node) => (node ? node.id || node.nodeName : null);
+  for (const type of ['focusin', 'focusout']) {
+    document.addEventListener(type, (event) => heard.push([type, name(event.target), name(event.relatedTarget)]));
+  }
+  for (const type of ['focus', 'blur']) document.defaultView.addEventListener(type, () => heard.push(['window ' + type]));
+  return { document, row, button, input, heard };
+}
+
+test('fake page: focus in a removed element falls back to the body, with focusout, and the next focus comes from nowhere', () => {
+  const { document, row, button, input, heard } = page();
+  button.focus();
+  document.body.removeChild(row);
+  assert.equal(document.activeElement === document.body, true);
+  input.focus();
+  assert.deepEqual(heard, [['focusin', 'button', null], ['focusout', 'button', null], ['focusin', 'input', null]]);
+});
+
+test('fake page: blur() sends focus to the body, with focusout and no focusin', () => {
+  const { document, button, heard } = page();
+  button.focus();
+  button.blur();
+  assert.deepEqual([document.activeElement === document.body, heard],
+    [true, [['focusin', 'button', null], ['focusout', 'button', null]]]);
+});
+
+test('fake page: the window going away and back sends its blur and focus, around the focused element\'s', () => {
+  const { document, button, input, heard } = page();
+  button.focus();
+  document.defaultView.blur();
+  input.focus(); // moves with no event while the window is away
+  document.defaultView.focus();
+  assert.deepEqual([document.hasFocus(), heard], [true, [
+    ['focusin', 'button', null], ['focusout', 'button', null], ['window blur'], ['window focus'], ['focusin', 'input', null],
+  ]]);
+});

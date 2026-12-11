@@ -6,9 +6,34 @@
 // fields, not attributes. Assert on what elements hold (ids, text, flags), never on elements:
 // a failing assertion prints everything an element reaches.
 
+/** Listeners by event type; `fire` runs them with `event`, which gains counting preventDefault and stopPropagation. */
+function listening() {
+  const listeners = new Map();
+  return {
+    addEventListener(type, listener) { listeners.set(type, [...(listeners.get(type) || []), listener]); },
+    fire(type, event = {}) {
+      const sent = { prevented: 0, stopped: 0, ...event };
+      sent.preventDefault = () => { sent.prevented++; };
+      sent.stopPropagation = () => { sent.stopped++; };
+      for (const listener of listeners.get(type) || []) listener(sent);
+      return sent;
+    },
+  };
+}
+
+/** Sends `type` from `node` up through its ancestors, as focusin and focusout bubble. */
+function bubble(node, type, event) {
+  for (let at = node; at; at = at.parentNode) at.fire(type, event);
+}
+
+/** Whether `node` is `inner` or holds it. */
+function holds(node, inner) {
+  for (let at = inner; at; at = at.parentNode) if (at === node) return true;
+  return false;
+}
+
 function fakeElement(tag) {
   const attributes = new Map();
-  const listeners = new Map();
   // Puts `node` among the children before `before` (at the end without one), out of where it was.
   const place = (node, before = null) => {
     if (node && typeof node === 'object') {
@@ -20,6 +45,7 @@ function fakeElement(tag) {
     return node;
   };
   const element = {
+    ...listening(),
     tagName: String(tag).toUpperCase(), nodeName: String(tag).toUpperCase(), nodeType: 1,
     className: '', textContent: '', title: '', tabIndex: 0,
     children: [], parentNode: null, dataset: {},
@@ -30,6 +56,14 @@ function fakeElement(tag) {
     insertBefore: (node, before) => place(node, before),
     replaceChild(node, old) { place(node, old); return element.removeChild(old); },
     removeChild(node) {
+      // As in Chromium (seen in the app over CDP), focus in what leaves the page falls back to the
+      // body, and the element that had it gets focusout, with no relatedTarget, before it goes.
+      const document = node && typeof node === 'object' ? node.ownerDocument : null;
+      const active = document && document.activeElement;
+      if (active && active !== document.body && holds(node, active)) {
+        document.activeElement = document.body;
+        if (document.hasFocus()) bubble(active, 'focusout', { target: active, relatedTarget: null });
+      }
       element.children.splice(element.children.indexOf(node), 1);
       if (node && typeof node === 'object') node.parentNode = null;
       return node;
@@ -42,6 +76,29 @@ function fakeElement(tag) {
     hasAttribute: (name) => attributes.has(name),
     removeAttribute(name) { attributes.delete(name); },
     get attributes() { return [...attributes].map(([name, value]) => ({ name, value })); },
+    contains: (node) => holds(element, node),
+    get inert() { return attributes.has('inert'); },
+    set inert(on) { if (on) attributes.set('inert', ''); else attributes.delete('inert'); },
+    /** This element or the nearest ancestor that has attribute `[name]`; no other selector is known. */
+    closest(selector) {
+      const [, name] = /^\[([\w-]+)\]$/.exec(selector) || [];
+      if (!name) throw new Error('fake closest knows [name] only: ' + selector);
+      for (let node = element; node; node = node.parentNode) if (node.hasAttribute(name)) return node;
+      return null;
+    },
+    /**
+     * Whether the element is on the page and shows, by the `display` and `opacity` its document's
+     * `styleOf` (a page's stand-in for its CSS) gives it and each ancestor.
+     */
+    checkVisibility(options = {}) {
+      const document = element.ownerDocument;
+      if (!document || !holds(document, element)) return false;
+      for (let node = element; node !== document; node = node.parentNode) {
+        const style = document.styleOf(node);
+        if (style.display === 'none' || (options.checkOpacity && style.opacity === 0)) return false;
+      }
+      return true;
+    },
     /** The first element below this one that `[name="value"]` picks; no other selector is known. */
     querySelector(selector) {
       const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(selector) || [];
@@ -56,23 +113,24 @@ function fakeElement(tag) {
     },
     scrolledIntoView: 0,
     scrollIntoView() { element.scrolledIntoView++; },
-    // As in a browser, a disabled control does not take focus, and a focus change sends `focusin`
-    // up through the element's ancestors.
+    // As in a browser, a disabled control does not take focus, and a focus change sends `focusout`
+    // up from the element that had it, then `focusin` up from this one; the body is no relatedTarget.
+    // While the window is away, focus moves with no event: the window sends it as it comes back.
     focus() {
       const document = element.ownerDocument;
       if (element.disabled || !document || document.activeElement === element) return;
-      const relatedTarget = document.activeElement;
+      const previous = document.activeElement === document.body ? null : document.activeElement;
       document.activeElement = element;
-      for (let node = element; node; node = node.parentNode) node.fire('focusin', { target: element, relatedTarget });
+      if (!document.hasFocus()) return;
+      if (previous) bubble(previous, 'focusout', { target: previous, relatedTarget: element });
+      bubble(element, 'focusin', { target: element, relatedTarget: previous });
     },
-    addEventListener(type, listener) { listeners.set(type, [...(listeners.get(type) || []), listener]); },
-    /** Runs the `type` listeners with `event`, which gains counting preventDefault and stopPropagation. */
-    fire(type, event = {}) {
-      const sent = { prevented: 0, stopped: 0, ...event };
-      sent.preventDefault = () => { sent.prevented++; };
-      sent.stopPropagation = () => { sent.stopped++; };
-      for (const listener of listeners.get(type) || []) listener(sent);
-      return sent;
+    /** Focus goes to the body: `focusout` here, and no `focusin` anywhere. */
+    blur() {
+      const document = element.ownerDocument;
+      if (!document || document.activeElement !== element) return;
+      document.activeElement = document.body;
+      if (document.hasFocus()) bubble(element, 'focusout', { target: element, relatedTarget: null });
     },
     classList: {
       contains: (name) => element.className.split(' ').includes(name),
@@ -86,21 +144,56 @@ function fakeElement(tag) {
 
 /**
  * A document whose getElementById makes each element the first time it is asked for. Given `ids`,
- * the page holds those elements and no others.
+ * the page holds those elements and no others. They are not on the page (under `body`) until
+ * placed there. Its window is `defaultView`.
  */
 function fakeDocument(ids) {
   const document = fakeElement('#document');
   // Not enumerable, so an inspected element does not take the whole page with it.
   const createElement = (tag) => Object.defineProperty(fakeElement(tag), 'ownerDocument', { value: document });
   const byId = new Map((ids || []).map((id) => [id, createElement('div')]));
-  return Object.assign(document, {
+  const body = document.appendChild(createElement('body'));
+  Object.assign(document, {
     createElement,
-    activeElement: null,
+    body,
+    activeElement: body,
+    // Every element shows unless a page says otherwise (checkVisibility).
+    styleOf: () => ({ display: 'block', opacity: 1 }),
     getElementById(id) {
       if (!ids && !byId.has(id)) byId.set(id, createElement('div'));
       return byId.get(id) || null;
     },
   });
+  document.defaultView = fakeWindow(document);
+  return document;
+}
+
+/**
+ * The window of `document`, which `blur()` sends away and `focus()` brings back, with the events
+ * Chromium sends (seen in the app over CDP): leaving, `focusout` up from the focused element and then
+ * the window's `blur`; coming back, the window's `focus` and then `focusin` up from that element,
+ * with no relatedTarget either way.
+ */
+function fakeWindow(document) {
+  let focused = true;
+  const active = () => (document.activeElement === document.body ? null : document.activeElement);
+  const window = {
+    ...listening(),
+    blur() {
+      if (!focused) return;
+      if (active()) bubble(active(), 'focusout', { target: active(), relatedTarget: null });
+      focused = false;
+      window.fire('blur', { target: window });
+    },
+    focus() {
+      if (focused) return;
+      focused = true;
+      window.fire('focus', { target: window });
+      if (active()) bubble(active(), 'focusin', { target: active(), relatedTarget: null });
+    },
+  };
+  document.hasFocus = () => focused;
+  return window;
 }
 
 /** The text a node shows: its own, then its children's, in order. */

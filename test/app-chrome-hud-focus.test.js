@@ -62,6 +62,9 @@ test('needs you: a failed request ends with focus on Open Terminal, ready to try
   assert.deepEqual([focused(page), page.rows()[1].note], ['terminal Codex-1', NOT_FOUND]);
 });
 
+/** An element outside the list, on the page, to move focus to. */
+const outside = (page) => page.document.body.appendChild(page.document.createElement('input'));
+
 test('needs you: the window losing and regaining focus during the request is not a move: focus still returns to Open Terminal', async () => {
   const page = pressed();
   // As Chromium does when the window comes back (seen in the app over CDP): focusin, with no
@@ -83,7 +86,7 @@ test('needs you: focus moved during the request, to another row or out of the li
 
   page.terminalOf('Codex-1').focus();
   page.terminalOf('Codex-1').fire('click');
-  page.document.createElement('input').focus();
+  outside(page).focus();
   page.asked[1].held.resolve({ ok: true });
   await turns();
   assert.equal(focused(page), 'elsewhere', 'not pulled back into the list');
@@ -94,7 +97,7 @@ test('needs you: focus moved during the request, to another row or out of the li
 
 test('needs you: a follow button the viewer tabs back to with no redraw between keeps focus when the request settles', async () => {
   const page = pressed();
-  page.document.createElement('input').focus();
+  outside(page).focus();
   page.followOf('Codex-1').focus();
   page.asked[0].held.resolve({ ok: true });
   await turns();
@@ -108,7 +111,7 @@ test('needs you: a follow button the viewer chose during history keeps focus bac
   page.asked[0].held.resolve({ ok: true }); // settles in history, where the button stays disabled
   await turns();
   assert.equal(focused(page), 'follow Codex-1');
-  page.document.createElement('input').focus(); // to the timeline, say, and back
+  outside(page).focus(); // to the timeline, say, and back
   page.followOf('Codex-1').focus();
   page.state.playback.mode = 'live';
   page.draw();
@@ -127,15 +130,15 @@ test('needs you: focus on a row\'s follow button stays through a ship event\'s r
 test('needs you: a redraw takes no focus from outside the list, and gives none when the focused row left', () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
   page.draw();
-  const outside = page.document.createElement('input');
-  outside.focus();
+  const input = outside(page);
+  input.focus();
   page.draw();
-  assert.equal(page.document.activeElement === outside, true);
+  assert.equal(page.document.activeElement === input, true);
 
-  const left = page.terminalOf('Claude-3');
-  left.focus();
+  page.terminalOf('Claude-3').focus();
   page.state.store.ships.set('Claude-3', agent('Claude-3', 'p', null));
   page.draw();
-  assert.deepEqual([focused(page), page.document.activeElement === left], ['elsewhere', true], 'no control of the list took it');
+  assert.deepEqual([focused(page), page.document.activeElement === page.document.body], ['elsewhere', true],
+    'no control of the list took it: focus went to the page with its row');
   assert.deepEqual(page.rows().map((r) => r.id), ['Codex-1']);
 });
