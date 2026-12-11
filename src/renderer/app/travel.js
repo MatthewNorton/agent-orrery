@@ -93,7 +93,7 @@
       keepStreak();
       enter(view, camera, anchor, made);
       enter(next, nextCamera, nextAnchor, made);
-      primed = prime({ ...made[1], counted: 0 });
+      primed = prime({ ...made[1] });
       view.scene.detachControl();
       next.scene.detachControl();
       watch(trip, view.scene);
@@ -135,7 +135,6 @@
   function ready(leg) {
     if (!leg.pending) {
       leg.pending = leg.scene.meshes.filter(shown);
-      leg.counted = leg.scene.meshes.length;
       leg.seen = new Set(leg.scene.meshes);
     }
     let kept = 0;
@@ -177,10 +176,10 @@
     leg.rig.prepare();
     if (next) {
       // A mesh added since the first check (a ship built) is drawn under and checked too, before the
-      // clock starts or, once it runs, before the swap. The meshes checked before are not asked again.
+      // clock starts or, once it runs, before the swap. The meshes checked before are not asked again,
+      // and each frame looks at every mesh: one can come in the frame another goes.
       const meshes = next.scene.meshes;
-      if (next.pending && meshes.length !== next.counted) {
-        next.counted = meshes.length;
+      if (next.pending) {
         for (let i = 0; i < meshes.length; i++) {
           if (next.seen.has(meshes[i])) continue;
           next.seen.add(meshes[i]);

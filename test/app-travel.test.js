@@ -283,6 +283,28 @@ test('travel: meshes added in the frame another goes are each compiled before th
   await atRest(page);
 });
 
+test('travel: a mesh added in the frame another goes, so the count stays, holds the swap until it is compiled', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  const system = page.views[1].scene;
+  const dust = BABYLON.MeshBuilder.CreateBox('dust', { size: 1 }, system); // there at the first check
+  page.frame(3);
+  const trip = page.state.travel.trip;
+  const next = trip.next;
+  let compiled = false;
+  dust.dispose();
+  BABYLON.MeshBuilder.CreateBox('ship', { size: 1 }, system).isReady = () => compiled;
+  page.frame();
+  const waiting = next.ready;
+  while (trip.t < M.TIMING.in.swap + 0.2) page.frame(); // past the swap's time, within TIMING.ready
+  const held = [trip.phase, next.ready];
+  compiled = true;
+  page.frame();
+  assert.deepEqual([waiting, ...held, trip.phase], [false, 'depart', false, 'arrive']);
+  await atRest(page);
+});
+
 test('travel: a second navigation before the build, while both scenes are alive or while arriving ends in the view asked last', async () => {
   for (const when of ['waiting', 'overlapping', 'arriving']) {
     const page = await load();
