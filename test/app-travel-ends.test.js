@@ -8,6 +8,10 @@ const test = require('node:test');
 const { BABYLON, FRAME, load, atRest, settledState } = require('./support/travel-app');
 const M = require('../src/renderer/travel-math.js');
 
+// The frames that end one frame short of the wait, and the few more that pass it.
+const UNDER_WAIT = Math.floor(M.WAIT * 1000 / FRAME) - 1;
+const PAST_WAIT = 3;
+
 test('travel: a system whose data has not come by the wait ends the travel still, then opens as a cut; one with none falls back as a cut', async () => {
   const page = await load();
   let release;
@@ -15,9 +19,12 @@ test('travel: a system whose data has not come by the wait ends the travel still
   const universe = page.views[0];
   const framed = [universe.camera.alpha, universe.camera.beta, universe.camera.radius, universe.camera.target.clone()];
   page.app.goSystem('p');
-  page.frame(30);
-  page.waitOut();
-  assert.deepEqual([Boolean(page.state.travel.trip), settledState(page).view, universe.scene.activeCamera === universe.camera], [false, 'universe', true]);
+  page.frame(UNDER_WAIT);
+  page.waitDue();
+  const held = Boolean(page.state.travel.trip);
+  page.frame(PAST_WAIT);
+  page.waitDue();
+  assert.deepEqual([held, Boolean(page.state.travel.trip), settledState(page).view, universe.scene.activeCamera === universe.camera], [true, false, 'universe', true]);
   // The universe's own camera never moved, so the view still takes it for untouched and frames itself.
   assert.deepEqual([universe.camera.alpha, universe.camera.beta, universe.camera.radius, universe.camera.target], framed);
   release();
@@ -45,8 +52,12 @@ test('travel: a view built but never drawn ends the travel at the wait, as a cut
   page.frame(60); // past START_BY: a view never drawn does not start the clock
   assert.equal(page.state.travel.trip.phase, 'wait');
   page.views[0].scene.render = () => { throw new Error('no map'); };
-  page.frame(10);
-  page.waitOut();
+  page.frame(UNDER_WAIT - 60);
+  page.waitDue();
+  assert.equal(page.state.travel.trip.phase, 'wait', 'held until the wait is over');
+  page.frame(PAST_WAIT);
+  page.waitDue();
+  assert.equal(page.state.travel.trip, null);
   page.views[1].scene.render = BABYLON.Scene.prototype.render;
   await atRest(page);
   assert.deepEqual([settledState(page).view, settledState(page).pointer, page.logged], ['system', true, ['frame failed: Error: no frame', 'frame failed: Error: no map']]);
@@ -62,10 +73,10 @@ test('travel: a scene that throws each frame before the travel runs in it, once 
     const scene = page.state.travel.trip.leg.scene; // the scene whose frame runs the travel
     scene.render = () => { throw new TypeError('no frame'); };
     // Its timer runs from the travel's last frame: it holds until the wait is over, and ends the travel then.
-    page.frame(Math.floor(M.WAIT * 1000 / FRAME) - 1);
+    page.frame(UNDER_WAIT);
     page.waitDue();
     const held = Boolean(page.state.travel.trip);
-    page.frame(3);
+    page.frame(PAST_WAIT);
     page.waitDue();
     const ended = !page.state.travel.trip;
     scene.render = BABYLON.Scene.prototype.render;

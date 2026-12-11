@@ -35,9 +35,9 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   const events = fakeElement('window'); // its key listeners, which page.window.fire runs
   const window = { AU: {}, matchMedia: () => motion, addEventListener: events.addEventListener, fire: events.fire };
   const logged = [], saved = [], waits = [];
-  // travel.js's timers with a delay (the one that ends a travel) run when a test says (page.waitOut, or
-  // page.waitDue for those due by its wall clock); its others as usual. Its wall clock moves a frame's
-  // time with each frame drawn.
+  // travel.js's timers with a delay (the one that ends a travel) run when a test says, once they are due
+  // by its wall clock (page.waitDue); its others as usual. Its wall clock moves a frame's time with each
+  // frame drawn.
   const clock = { now: 0 };
   let serial = 0, step = FRAME;
   const timers = {
@@ -164,11 +164,10 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     app, state, engine, views, logged, saved, document, window, motion, frame, turns, travelOut, shown,
     answerWith: (fn) => { answer = fn; },
     failBuilding: (name) => { failing = name; },
-    waitOut: () => { for (const { fn } of waits.splice(0)) fn(); },
     waitDue: () => {
       for (const wait of waits.filter(({ due }) => due <= clock.now)) { waits.splice(waits.indexOf(wait), 1); wait.fn(); }
     },
-    queued: () => waits.length, // the timers waitOut would run
+    queued: () => waits.length, // the timers waiting, due or not
     // AUR.travelRig, or with `fn` given, replaced by it.
     rig: (fn) => (fn ? (window.AUR.travelRig = fn) : window.AUR.travelRig),
   };
