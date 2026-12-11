@@ -455,7 +455,8 @@ Design tokens (put in `:root`):
   the toast, what comes while a modal dialog (Settings, Go to) is open is said when it closes. A
   region's text is written only when it changes, and a visible status line's look (its state, its
   error color) changes with its text, never apart. A toast told behind a dialog shows as it closes,
-  its time starting then, and only the latest one waits; a dismissed one does not.
+  its time starting then; only the latest one waits, the viewer's dismissal drops it, and the toast
+  on screen running out does not.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.

@@ -65,17 +65,23 @@
           action.run();
         }));
       }
-      timer = setTimeout(A.dismissToast, C.TOAST_MS);
+      // Its time running out empties the screen alone; a toast waiting for a dialog still comes.
+      timer = setTimeout(() => clearShown(toast), C.TOAST_MS);
     });
   };
 
-  /** Whether a toast was showing. One waiting for a dialog to close goes too. */
-  A.dismissToast = function dismissToast() {
+  /** Empties the toast on screen; whether one was showing. @param {HTMLElement | null} toast */
+  function clearShown(toast) {
     clearTimeout(timer);
-    const toast = document.getElementById('toast');
-    if (toast) S.unheard.delete(toast);
     if (!toast || !toast.firstChild) return false;
     AUR.clear(toast);
     return true;
+  }
+
+  /** The viewer's dismissal: the toast on screen, and one waiting for a dialog to close; whether one was showing. */
+  A.dismissToast = function dismissToast() {
+    const toast = document.getElementById('toast');
+    if (toast) S.unheard.delete(toast);
+    return clearShown(toast);
   };
 })();

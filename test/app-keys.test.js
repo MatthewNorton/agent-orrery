@@ -5,7 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { agent, needsYouPage } = require('./support/needs-you-page');
+const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
 const { turns } = require('./support/renderer-source');
 const { fakeElement, withClass, textOf } = require('./support/fake-dom');
 
@@ -91,4 +91,23 @@ test('keys: Settings lists Shift N, and the first row\'s title names it while si
   page.document.getElementById('single-keys').fire('click'); // off: the rows are drawn again
   const off = page.terminalOf('Claude-3');
   assert.deepEqual([off.title, off.getAttribute('aria-keyshortcuts')], ['Open terminal for Claude-3', null]);
+});
+
+test('keys: Escape behind Settings is the dialog\'s, so a toast waiting there is not dismissed and shows as it closes', async () => {
+  const page = keysPage([agent('Claude-3', 'p')]);
+  Object.assign(page.app, { closePanelsMenu: () => false, setFeedExpanded: () => false });
+  const dialog = page.document.body.appendChild(page.document.createElement('dialog'));
+  page.press('N');
+  await turns();
+  dialog.showModal(); // Settings
+  page.state.projectSettings.open = true;
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  const pressed = page.press('Escape', { shiftKey: false });
+  assert.deepEqual([pressed.prevented, page.toasts], [0, []], 'left to the dialog, whose cancel closes it');
+  page.state.projectSettings.open = false;
+  dialog.close();
+  assert.deepEqual(page.toasts, ['Claude-3 · ' + NOT_FOUND]);
+  const after = page.press('Escape', { shiftKey: false });
+  assert.deepEqual([after.prevented, textOf(page.document.getElementById('toast'))], [1, ''], 'the next Escape dismisses it');
 });
