@@ -189,8 +189,8 @@ test('needs you: a row\'s failure that comes back after history started is a toa
   assert.deepEqual([page.rows()[0].note, page.state.needsYouNote.text, page.toasts], ['', '', ['Claude-3 · ' + NOT_FOUND]]);
 });
 
-// The Needs you rows off screen: the module folded or hidden from the panels menu, or the left rail folded.
-const HIDERS = [['needs-you-panel', 'is-collapsed'], ['needs-you-panel', 'is-dismissed'], ['rail-left', 'is-collapsed']];
+// The Needs you rows off screen: the module folded, or the left rail folded. The panels menu cannot hide them.
+const HIDERS = [['needs-you-panel', 'is-collapsed'], ['rail-left', 'is-collapsed']];
 
 for (const [id, cls] of HIDERS) {
   test(`needs you: a row's failure that comes back while ${id} is ${cls} is a toast, and no note waits for its return`, async () => {
@@ -207,6 +207,39 @@ for (const [id, cls] of HIDERS) {
     assert.deepEqual([page.rows()[0].note, region.textContent], ['', ''], 'told once, in the toast');
   });
 }
+
+/** Two rows waiting, Codex-1's Open Terminal pressed, then the cockpit opened on `followed` while the request is out. */
+async function failedUnderCockpit(followed) {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  page.draw();
+  page.terminalOf('Codex-1').fire('click');
+  page.followOf(followed).fire('click');
+  await turns();
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  const cockpit = page.document.getElementById('agent-focus-action-status').textContent;
+  return { page, cockpit, note: page.state.needsYouNote.text, region: page.document.getElementById('needs-you-status').textContent };
+}
+
+test('needs you: a row\'s failure that comes back while the cockpit follows another agent is a toast: the rail is faded out', async () => {
+  const { page, note, region } = await failedUnderCockpit('Claude-3');
+  assert.deepEqual([page.toasts, note, region], [['Codex-1 · ' + NOT_FOUND], '', '']);
+});
+
+test('needs you: a row\'s failure that comes back while the inert rail is still fading out is a toast', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
+  page.draw();
+  page.terminalOf('Claude-3').fire('click');
+  page.document.getElementById('rail-left').inert = true; // the fade's first frame: not at opacity 0 yet
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  assert.deepEqual([page.toasts, page.state.needsYouNote.text], [['Claude-3 · ' + NOT_FOUND], '']);
+});
+
+test('needs you: a row\'s failure that comes back while the cockpit follows the same agent is told once, in the cockpit', async () => {
+  const { page, cockpit, note, region } = await failedUnderCockpit('Codex-1');
+  assert.deepEqual([cockpit, page.toasts, note, region], [NOT_FOUND, [], '', '']);
+});
 
 test('needs you: an agent whose project folder is gone gets no Open Terminal, as on the card, and Shift N asks nothing', async () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });

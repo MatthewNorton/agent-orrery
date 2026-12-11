@@ -181,26 +181,26 @@
     // A row's control shows itself disabled; the key says why.
     if (presentation.disabled) return via === 'row' ? undefined : tell(shown, via, presentation.note);
     const result = await A.requestProjectTerminal(ship.project, ship.id);
-    if (result && !result.ok) tell(shown, via, A.terminalFailureText(result.code));
+    // The cockpit following this agent says the failure in its own status (app/agent-focus.js).
+    const cockpit = S.agentFocus.shipId === ship.id && onScreen(document.getElementById('agent-focus-action-status'));
+    if (result && !result.ok && !cockpit) tell(shown, via, A.terminalFailureText(result.code));
   };
 
   /**
-   * Whether the Needs you rows, and the live region beside them, are on screen: the module neither
-   * folded nor hidden from the panels menu, nor the left rail folded (styles/modules.css hides both).
+   * Whether `el` is seen and heard: rendered and not faded out (a folded module or rail hides it,
+   * styles/modules.css), and not in the chrome agent focus makes inert, which may still be fading.
+   * @param {HTMLElement | null} el
    */
-  function rowsOnScreen() {
-    const panel = document.getElementById('needs-you-panel');
-    const rail = document.getElementById('rail-left');
-    return Boolean(panel) && !['hidden', 'is-collapsed', 'is-dismissed'].some((c) => panel.classList.contains(c)) &&
-      !(rail && rail.classList.contains('is-collapsed'));
-  }
+  const onScreen = (el) => Boolean(el) && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+    !el.closest('[inert]');
 
   /** @param {{ id: string, name: string }} shown @param {'row' | 'toast'} via @param {string} text */
   function tell(shown, via, text) {
     const ship = S.store.ships.get(shown.id);
     // A row's note lives in live only (renderNeedsYou), and only a row on screen is seen or heard:
     // otherwise the failure is a toast, and no note is kept to show it a second time.
-    if (via === 'row' && S.playback.mode === 'live' && ship && AUR.needsYou(ship.attention) && rowsOnScreen()) {
+    if (via === 'row' && S.playback.mode === 'live' && ship && AUR.needsYou(ship.attention) &&
+      onScreen(document.getElementById('needs-you-status'))) {
       S.needsYouNote = { shipId: ship.id, text };
       A.renderChromeNow(C.CHROME.NEEDS_YOU);
     } else {

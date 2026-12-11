@@ -30,11 +30,37 @@ const agent = (id, project, attention = 'permission') =>
   ({ id, name: id, project, attention, attentionSince: 0, lastEvent: 0, status: 'Building', kind: 'main' });
 
 /**
+ * The page's parts the Needs you panel lives among: the left rail holding its module, and the
+ * cockpit (hidden), with what of the CSS decides whether they show: `.hidden` (styles/base.css),
+ * `.is-dismissed` and a folded module, which keeps only its header (styles/modules.css), and the fade
+ * of what agent focus makes inert (styles/focus-rooms.css).
+ */
+function page() {
+  const document = fakeDocument();
+  const byId = (id) => document.getElementById(id);
+  const head = Object.assign(document.createElement('header'), { className: 'mod-h' });
+  Object.assign(byId('needs-you-panel').dataset, { module: 'needs-you' });
+  byId('needs-you-panel').append(head, byId('needs-you-list'), byId('needs-you-status'));
+  Object.assign(byId('rail-left').dataset, { module: 'rail-left' });
+  byId('rail-left').appendChild(byId('needs-you-panel'));
+  byId('agent-focus').className = 'hidden';
+  byId('agent-focus').appendChild(byId('agent-focus-action-status'));
+  document.body.append(byId('rail-left'), byId('agent-focus'));
+  document.styleOf = (node) => {
+    const up = node.parentNode;
+    const folded = up && up.dataset.module && up.classList.contains('is-collapsed') && !node.classList.contains('mod-h');
+    const gone = folded || ['hidden', 'is-dismissed'].some((name) => node.classList.contains(name));
+    return { display: gone ? 'none' : 'block', opacity: node.inert && document.body.classList.contains('agent-focus-active') ? 0 : 1 };
+  };
+  return document;
+}
+
+/**
  * `ships` are the store's agents, in its order; the page shows `view` of `projectId` (its
  * card drawn when that is a system). `files` are more app modules to load and `more` what they need.
  */
 function needsYouPage({ ships = [], view = 'universe', projectId = null, files = [], more = {}, globals = {} } = {}) {
-  const document = fakeDocument();
+  const document = page();
   const asked = [], toasts = [], followed = [], logged = [], keyTitled = [], drawn = { agents: 0 };
   const project = (id) => ({ id, name: id, exists: true, totalBuilds: 0, lastActivity: 0 });
   const state = {
@@ -56,16 +82,26 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     moduleHead: (card) => card.appendChild(document.createElement('h2')),
     // The Fleet (app/chrome.js) draws the Needs you rows with its own.
     renderAgents() { drawn.agents++; app.renderNeedsYou(); },
-    renderFeed: none, renderHistory: none, renderProjectSettings: none, renderIdeas: none, renderAgentFocus: none,
+    renderFeed: none, renderHistory: none, renderProjectSettings: none, renderIdeas: none,
     showToast: (text) => toasts.push(text),
     // app/keys.js, when it is loaded, puts its own here.
     titleWithKeyOnce: (el) => keyTitled.push(el),
-    // Following an agent opens its system with the cockpit over it, as app/agent-focus.js does.
+    // Following an agent opens its system with the cockpit over it, and makes the rail inert and
+    // fades it, as app/agent-focus.js does.
     async enterAgentFocus(id) {
       followed.push(id);
       await null;
       Object.assign(state.current, { view: 'system', projectId: state.store.ships.get(id).project });
       state.agentFocus.shipId = id;
+      document.body.classList.add('agent-focus-active');
+      document.getElementById('rail-left').inert = true;
+      app.renderChromeNow(CHROME.FOCUS);
+    },
+    // The cockpit and its status line, as app/agent-focus.js draws them.
+    renderAgentFocus() {
+      const ship = state.store.ships.get(state.agentFocus.shipId);
+      document.getElementById('agent-focus').classList.toggle('hidden', !ship);
+      if (ship) document.getElementById('agent-focus-action-status').textContent = app.projectControlPresentation(ship.project, ship.id).note;
     },
     ...more.app,
   };
