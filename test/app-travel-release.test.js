@@ -175,3 +175,18 @@ test('travel: the view a travel left goes without taking the cursor the new view
   await atRest(page);
   assert.deepEqual([Boolean(page.views[0].left), canvas.style.cursor], [true, 'pointer']);
 });
+
+// Babylon resets the canvas cursor as a scene lets the pointer go (its detachControl), which a
+// NullEngine, with no canvas to attach to, never does: the shown view's scene lets it go at booking.
+test('travel: booking a travel lets the pointer of the view shown go, before the swap', async () => {
+  const page = await load();
+  const scene = page.state.activeScene;
+  let letGo = 0;
+  const detach = scene.detachControl;
+  scene.detachControl = function () { letGo++; return detach.call(this); };
+  page.app.goSystem('p');
+  await page.turns();
+  assert.deepEqual([Boolean(page.state.travel.trip && page.state.travel.trip.leg), page.state.travel.trip.phase, letGo], [true, 'wait', 1]);
+  page.app.endTravel();
+  await atRest(page);
+});
