@@ -242,6 +242,47 @@ test('travel: a new view is drawn under the one shown only until it is ready, an
   await atRest(page);
 });
 
+test('travel: a mesh added once the new view is drawn leaves it drawn, and only the new mesh is checked', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  page.frame(3);
+  const next = page.state.travel.trip.next;
+  assert.deepEqual([page.state.travel.trip.phase, next.drawn, next.ready], ['depart', true, true]);
+  const system = page.views[1].scene;
+  const sun = system.getMeshByName('sun');
+  let asked = 0; // how often the travel asks the sun, checked before, again
+  sun.isReady = (complete) => { if (complete) asked++; return true; }; // Babylon asks too as it draws
+  const ship = BABYLON.MeshBuilder.CreateBox('ship', { size: 1 }, system);
+  let shipReady = false;
+  ship.isReady = () => shipReady;
+  page.frame();
+  const compiling = [next.drawn, next.ready, asked];
+  shipReady = true;
+  page.frame();
+  assert.deepEqual([...compiling, next.drawn, next.ready, asked], [true, false, 0, true, true, 0]);
+  await atRest(page);
+});
+
+test('travel: meshes added in the frame another goes are each compiled before the new view is ready', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  const system = page.views[1].scene;
+  const dust = BABYLON.MeshBuilder.CreateBox('dust', { size: 1 }, system); // there at the first check
+  page.frame(3);
+  const next = page.state.travel.trip.next;
+  const compiled = { first: false, second: true };
+  dust.dispose();
+  for (const name of ['first', 'second']) BABYLON.MeshBuilder.CreateBox(name, { size: 1 }, system).isReady = () => compiled[name];
+  page.frame(2);
+  const waiting = next.ready;
+  compiled.first = true;
+  page.frame();
+  assert.deepEqual([waiting, next.ready], [false, true]);
+  await atRest(page);
+});
+
 test('travel: a second navigation before the build, while both scenes are alive or while arriving ends in the view asked last', async () => {
   for (const when of ['waiting', 'overlapping', 'arriving']) {
     const page = await load();

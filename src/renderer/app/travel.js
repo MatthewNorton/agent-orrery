@@ -127,12 +127,16 @@
     return booked;
   }
 
+  /** @param {BABYLON.AbstractMesh} mesh */
+  const shown = (mesh) => mesh.isVisible && mesh.isEnabled() && Boolean(mesh.subMeshes);
+
   // Its textures loaded (the sky among them), its streak compiled and every mesh shown compiled;
   // asking a mesh still pending compiles it.
   function ready(leg) {
     if (!leg.pending) {
-      leg.pending = leg.scene.meshes.filter((mesh) => mesh.isVisible && mesh.isEnabled() && mesh.subMeshes);
+      leg.pending = leg.scene.meshes.filter(shown);
       leg.counted = leg.scene.meshes.length;
+      leg.seen = new Set(leg.scene.meshes);
     }
     let kept = 0;
     for (const mesh of leg.pending) if (!mesh.isDisposed() && !mesh.isReady(true)) leg.pending[kept++] = mesh;
@@ -173,8 +177,19 @@
     leg.rig.prepare();
     if (next) {
       // A mesh added since the first check (a ship built) is drawn under and checked too, before the
-      // clock starts or, once it runs, before the swap.
-      if (next.pending && next.scene.meshes.length !== next.counted) prime(next);
+      // clock starts or, once it runs, before the swap. The meshes checked before are not asked again.
+      const meshes = next.scene.meshes;
+      if (next.pending && meshes.length !== next.counted) {
+        next.counted = meshes.length;
+        for (let i = 0; i < meshes.length; i++) {
+          if (next.seen.has(meshes[i])) continue;
+          next.seen.add(meshes[i]);
+          if (shown(meshes[i])) {
+            next.pending.push(meshes[i]);
+            next.ready = false;
+          }
+        }
+      }
       if (!next.ready) next.ready = ready(next) && next.drawn;
     }
     if (trip.phase === 'wait') {
