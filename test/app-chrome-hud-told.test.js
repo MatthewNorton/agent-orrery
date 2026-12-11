@@ -1,7 +1,8 @@
 'use strict';
 
 // src/renderer/app/chrome-hud.js: where a Needs you row's failure is told: under the row and in the
-// panel's live region while the rows are on screen in live, otherwise in a toast or the cockpit.
+// panel's live region while the rows are on screen in live, otherwise in a toast or the cockpit;
+// and what each of these, and the project card's region, says behind a modal dialog (app/toast.js).
 // app-chrome-hud.test.js has the rest of the panel.
 
 const fs = require('node:fs');

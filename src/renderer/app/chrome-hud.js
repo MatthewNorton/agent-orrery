@@ -161,7 +161,8 @@
       if (event.target !== S.windowFocusReturn) S.needsYouFocusBack = null;
     });
     // Run after the list's own: any move ends the return.
-    for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => { S.windowFocusReturn = null; });    alarm.addEventListener('click', () => {
+    for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => { S.windowFocusReturn = null; });
+    alarm.addEventListener('click', () => {
       const first = /** @type {HTMLElement | null} */ (document.querySelector('#needs-you-list .needs-follow'));
       if (first) first.click();
     });

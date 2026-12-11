@@ -11,7 +11,7 @@ const { deferred } = require('./support/main-wiring');
 
 // The system view of project p with its card drawn. Main holds each terminal and forget it is asked
 // for in `asked` until the test answers it; frames run when the test runs them. Given `ids`, the page
-// holds those elements and no others.
+// holds those elements, and what the card puts on it, and no others.
 function page(ids) {
   const document = fakeDocument(ids), frames = [], asked = [], logged = [];
   document.body.appendChild(document.getElementById('project-card'));
