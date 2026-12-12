@@ -4,15 +4,13 @@
 // A verified edit grows its project: one build in the edited file's top-level folder.
 
 const path = require('path');
-const { relativeInside } = require('../path-safety');
 const { bucketOf, countBuild } = require('../build-buckets');
 const { queue, pushFeed } = require('./events');
 const { countBuild: countHistogramBuild } = require('../shared/build-histogram');
 const { wholeCount } = require('../shared/values');
+const { uncountedBuildFiles } = require('../universe/builds');
 
-/** @import { LiveModel, LiveProject, LiveShip } from '../../types/live-model' */
-
-const BUILD_FILES_LIMIT = 64;
+/** @import { CountedBuilds, LiveModel, LiveProject, LiveShip } from '../../types/live-model' */
 
 // Counts an edit to a file inside the project; catchup counts it without announcing it.
 /**
@@ -37,23 +35,19 @@ function addBuild(model, project, ship, rel, ts, catchup) {
 }
 
 /**
- * The files of one provider patch: each file inside the project counts once.
+ * The files of one Codex build that its session has yet to count (uncountedBuildFiles).
  * @param {LiveModel} model
  * @param {LiveShip} ship
- * @param {unknown} files
+ * @param {CountedBuilds} counted
+ * @param {{ callId?: unknown, id?: unknown, ts?: unknown, files?: unknown, success?: unknown }} signal
  * @param {number} ts
  * @param {boolean} catchup
  */
-function applyProviderBuildFiles(model, ship, files, ts, catchup) {
+function applyProviderBuildFiles(model, ship, counted, signal, ts, catchup) {
   const project = model.projects.get(ship.project);
-  if (!project || !Array.isArray(files)) return;
-  const seen = new Set();
-  for (const item of files.slice(0, BUILD_FILES_LIMIT)) {
-    const filePath = typeof item === 'string' ? item : (item && (item.movePath || item.path));
-    const rel = relativeInside(project.path, filePath);
-    if (!rel || seen.has(rel)) continue;
-    seen.add(rel);
-    addBuild(model, project, ship, rel, ts, catchup);
+  if (!project) return;
+  for (const rel of uncountedBuildFiles(counted, project, signal)) {
+    addBuild(model, project, ship, rel.replaceAll('/', path.sep), ts, catchup);
   }
 }
 

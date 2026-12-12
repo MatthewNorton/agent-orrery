@@ -85,6 +85,19 @@ export interface PersistedState {
   forgotten?: Record<string, ForgottenProject>;
 }
 
+/**
+ * The builds a Codex session has counted (universe/builds.js), each list ordered from the build
+ * named longest ago.
+ */
+export interface CountedBuilds {
+  /** Every counted build's key. */
+  keys: Set<string>;
+  /** The counted builds that still keep their files' names, with those names. */
+  kept: Map<string, Set<string>>;
+  /** How many names `kept` holds in all. */
+  files: number;
+}
+
 /** Lines read, records of a kind the adapter reads, and the provider version named: the format canary's count. */
 export interface DriftCount {
   lines: number;
@@ -112,8 +125,10 @@ export interface LiveTail {
   parentSessionId?: string | null;
   local?: boolean;
   model?: string | null;
-  /** Dedupe keys already applied; the tails of a Codex session's rollouts share one set. */
+  /** Keys of the keyed signals already applied. */
   seenSignals?: Set<string>;
+  /** The builds the session has counted; the tails of a Codex session's rollouts share them. */
+  countedBuilds?: CountedBuilds;
   missingScans?: number;
   /** What the format canary has seen of the file (live/drift.js). */
   drift?: DriftCount;
