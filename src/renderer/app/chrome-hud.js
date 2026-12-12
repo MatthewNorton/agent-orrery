@@ -62,6 +62,9 @@
     );
 
     const actions = AUR.el('div', 'needs-actions');
+    const note = S.needsYouNote.shipId === ship.id ? S.needsYouNote.text : '';
+    // A ship id is any text from a transcript; encoded, it is a valid id, one per ship.
+    const noteId = 'needs-you-note-' + encodeURIComponent(String(ship.id));
     // As on the project card, a project whose folder is gone offers no terminal.
     if (hasFolder(ship)) {
       const presentation = A.terminalPresentation(ship.project, ship.id);
@@ -71,15 +74,16 @@
       A.applyTerminalPresentation(terminal, presentation);
       terminal.setAttribute('aria-label', label);
       terminal.setAttribute('data-needs-control', 'terminal');
+      if (note) terminal.setAttribute('aria-describedby', noteId);
       // Shift N opens the first row's terminal, so that row's title names the key.
       if (first) A.titleWithKeyOnce(terminal, label, 'needs-you-terminal');
       else terminal.title = label;
       actions.appendChild(terminal);
     }
-    const note = S.needsYouNote.shipId === ship.id ? S.needsYouNote.text : '';
     // Drawn afresh with each redraw, so the panel's lasting #needs-you-status announces it instead.
     if (note) {
       const shown = actions.appendChild(AUR.el('div', 'project-control-status', note));
+      shown.id = noteId;
       shown.dataset.state = 'failure';
       shown.setAttribute('aria-hidden', 'true');
     }

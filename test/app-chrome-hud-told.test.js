@@ -21,7 +21,7 @@ test('needs you: the page has one lasting polite live region for a row\'s failur
     html.split('id="needs-you-status"').length - 1], [true, true, true, 1]);
 });
 
-test('needs you: a row\'s failure is written once into the panel\'s live region; the row\'s own note is not a second one', async () => {
+test('needs you: a row\'s failure is written once into the panel\'s live region; the row\'s own note is not a second one, but describes its terminal button', async () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
   const region = page.document.getElementById('needs-you-status');
   page.draw();
@@ -36,10 +36,29 @@ test('needs you: a row\'s failure is written once into the panel\'s live region;
   const note = withClass(page.document.getElementById('needs-you-list'), 'project-control-status')[0];
   assert.deepEqual([region.textContent, said, note.textContent, note.getAttribute('role'), note.getAttribute('aria-hidden')],
     ['Codex-1 · ' + NOT_FOUND, [], NOT_FOUND, null, 'true'], 'redraws do not write the region; the note is not a second copy for screen readers');
+  assert.deepEqual([page.terminalOf('Codex-1').getAttribute('aria-describedby'), note.id, page.terminalOf('Claude-3').getAttribute('aria-describedby')],
+    ['needs-you-note-Codex-1', 'needs-you-note-Codex-1', null], 'a screen reader that missed it finds it on the button');
   page.terminalOf('Codex-1').fire('click');
+  page.draw();
+  assert.equal(page.terminalOf('Codex-1').getAttribute('aria-describedby'), null, 'gone with the note');
   page.asked[1].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
   await turns();
   assert.deepEqual(said, ['', 'Codex-1 · ' + NOT_FOUND], 'the next request empties it, and the same failure is written again');
+});
+
+test('needs you: a row\'s note id is valid and its own for any ship id, spaces and colons included', async () => {
+  const ids = ['ship:codex:a b', 'ship:codex:a%20b'];
+  const page = needsYouPage({ ships: ids.map((id) => agent(id, 'q')) });
+  page.draw();
+  const notes = [];
+  for (const [n, id] of ids.entries()) {
+    page.terminalOf(id).fire('click');
+    page.asked[n].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+    await turns();
+    page.draw();
+    notes.push(page.terminalOf(id).getAttribute('aria-describedby'));
+  }
+  assert.deepEqual(notes, ['needs-you-note-ship%3Acodex%3Aa%20b', 'needs-you-note-ship%3Acodex%3Aa%2520b']);
 });
 
 test('needs you: a row\'s failure that comes back behind a modal dialog is drawn under the row, and said once the dialog closes', async () => {
