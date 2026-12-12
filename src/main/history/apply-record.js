@@ -133,7 +133,7 @@ function applyRecord(model, record, emit) {
     if (runtime.provider === 'codex') {
       let counted = model.state.countedBuilds.get(runtime.sessionId);
       if (!counted) model.state.countedBuilds.set(runtime.sessionId, counted = createCountedBuilds());
-      for (const relative of uncountedBuildFiles(counted, project, signal)) {
+      for (const relative of uncountedBuildFiles(counted, project, signal, signal.ts)) {
         model.applyBuild(project, ship, relative, record.ts, emit);
       }
       return;

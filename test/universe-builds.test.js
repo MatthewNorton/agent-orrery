@@ -91,6 +91,21 @@ test('builds: a failed build counts no file in either model, and a later build w
   for (const snapshot of [tracker.snapshot(), history.snapshot()]) assert.deepEqual(shipBuilds(snapshot), [[CODEX_SHIP_ID, 1]]);
 });
 
+test('builds: live keys a build with neither an id nor a time by the time it gives the build, so one file built at two times counts twice', (t) => {
+  const world = createWorld(t);
+  const dir = world.projectDir;
+  appendJsonl(world.codexFile(), [codex.meta(T0, THREAD, dir)], T0);
+  const { tracker } = world.live();
+  tracker.scan(true);
+  const tail = [...tracker.files.values()][0];
+  const build = { type: 'build', provider: 'codex', sessionId: THREAD, files: [src(dir, 'a.js')] };
+  for (const at of [T0 + SEC, T0 + 2 * SEC]) {
+    world.clock.set(at);
+    tracker.applyProviderSignals([build], tail);
+  }
+  assert.deepEqual(shipBuilds(tracker.snapshot()), [[CODEX_SHIP_ID, 2]]);
+});
+
 test('builds: a later rollout that copies a session past its file limit counts none of it again, in both models', async (t) => {
   // Builds of 64 files, enough of them to pass the limit.
   const count = Math.ceil(COUNTED_FILES_LIMIT / 64) + 1;
