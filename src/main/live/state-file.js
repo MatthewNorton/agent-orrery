@@ -14,6 +14,7 @@ const { pathFromKey } = require('../provider-adapters');
 const { realLocalFolder } = require('../path-safety');
 const { keyedProjectPath } = require('../path-rule');
 const { bareCopy } = require('../shared/values');
+const { savedProject } = require('./saved-project');
 const { plainObject } = require('../transcripts/fields');
 
 /** @import { LiveModel, PersistedState } from '../../types/live-model' */
@@ -89,11 +90,26 @@ function serializeState(model) {
   };
   for (const [id, p] of model.projects) {
     out.projects[id] = {
-      path: p.path, name: p.name, lastActivity: p.lastActivity,
+      path: p.path || keptPath(model, id), name: p.name, lastActivity: p.lastActivity,
       buckets: p.buckets, bucketsCounted: p.bucketsCounted, totalBuilds: p.totalBuilds, firstSeen: p.firstSeen,
     };
   }
   return out;
+}
+
+/**
+ * The path the loaded state file held for a project that has none now, when the local-path rule
+ * refuses it (keyedProjectPath), so the restore gave the project none. Security: it is written
+ * back so a later rule can still find it, and never used: the project keeps no path. Any other
+ * path is not, and forgetting a project drops what the file held for it (forgetProject), so a
+ * project forgotten and back with no path is saved with none.
+ * @param {LiveModel} model
+ * @param {string} id
+ * @returns {string | null}
+ */
+function keptPath(model, id) {
+  const saved = Object.hasOwn(model.persisted.projects, id) ? savedProject(model.persisted.projects[id]) : null;
+  return saved && keyedProjectPath(saved.path) === null ? saved.path : null;
 }
 
 /**

@@ -114,6 +114,8 @@ function forgetProject(model, projectId, now = Date.now()) {
   }
   model.projects.delete(projectId);
   delete model.pathOverrides[projectId];
+  // Security: what the loaded file held goes too, or a save would write its path back (keptPath).
+  delete model.persisted.projects[projectId];
   model.forgotten[projectId] = record;
   // Tails stop here but keep their offsets: a project that returns reads on from them.
   for (const [fp, tail] of model.files) if (tail.project === projectId) model.files.delete(fp);

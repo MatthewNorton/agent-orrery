@@ -27,7 +27,7 @@ const adoptWindowsPath = (tracker, id) => adoptProjectPath(tracker.model, projec
 test('casings counted under a path the app does not keep are added up by every later path, also after a restart', (t) => {
   const w = createWorld(t);
   const counted = () => ({ buckets: { Docs: 3, docs: 2 }, totalBuilds: 5 });
-  // A state file keeps no UNC path, and a backup no path that is not absolute: the projects arrive with none.
+  // A UNC path in a state file, and a path that is not absolute in a backup, is no project path: the projects arrive with none.
   writeState(w.statePath, { version: 2, projects: {
     unc: { path: '\\\\server\\share\\unc', ...counted(), firstSeen: T0 },
     restart: { path: '\\\\server\\share\\restart', ...counted(), firstSeen: T0 },
@@ -46,9 +46,9 @@ test('casings counted under a path the app does not keep are added up by every l
   first.importBackup(backupOf({ merge: { path: dirs.merge, buckets: { src: 1 }, totalBuilds: 1 } }));
   const joined = namesIgnoreCase({ path: dirs.remap }) ? [['Docs', 5]] : [['Docs', 3], ['docs', 2]];
   assert.deepEqual([buckets(first, 'remap'), buckets(first, 'merge')], [joined, [...joined, ['src', 1]]]);
-  // The state file holds no path for it, and says its buckets were counted under one.
+  // The state file keeps the path it held, unused, and says its buckets were counted under one.
   const { restart } = readState(w.statePath).projects;
-  assert.deepEqual([restart.path, restart.bucketsCounted], [null, true]);
+  assert.deepEqual([restart.path, restart.bucketsCounted], ['\\\\server\\share\\restart', true]);
   const second = w.live().tracker;
   adoptWindowsPath(second, 'restart');
   assert.deepEqual(buckets(second, 'restart'), [['Docs', 5]]);
@@ -115,7 +115,8 @@ test('the flag goes out in the state file and a backup and comes back, and stays
   const first = w.live().tracker;
   assert.equal(first.saveState(), true);
   const saved = readState(w.statePath).projects;
-  assert.deepEqual([saved.counted.path, saved.counted.bucketsCounted, saved.loose.path, saved.loose.bucketsCounted], [null, true, null, false]);
+  assert.deepEqual([saved.counted.path, saved.counted.bucketsCounted, saved.loose.path, saved.loose.bucketsCounted],
+    ['\\\\server\\share\\counted', true, null, false], 'a path the rule refuses is kept in the file, unused');
   const target = w.live({ statePath: path.join(w.root, 'fresh', 'universe-state.json') }).tracker;
   target.importBackup(parseBackup(JSON.stringify(first.createBackup([]))));
   const again = w.live().tracker;

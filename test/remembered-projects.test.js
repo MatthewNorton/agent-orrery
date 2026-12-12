@@ -106,6 +106,18 @@ test('migration keeps a key as it is spelled when its folder\'s real path is one
   assert.deepEqual([projects.kept.path, projects.moved.path], ['/srv/kept', '/srv/real']);
 });
 
+test('a remembered path the rule now refuses gives the project no path, and stays in the file on save', (t) => {
+  const w = createWorld(t);
+  const asked = watchPaths(t, fs, 'lstatSync');
+  writeState(w.statePath, { projects: { far: { path: '/net/host/proj', totalBuilds: 2 }, gone: { totalBuilds: 1 } } });
+  const { tracker } = w.live();
+  tracker.start();
+  assert.ok(tracker.saveState(true));
+  const saved = readState(w.statePath).projects;
+  assert.deepEqual([tracker.projects.get('far').path, saved.far.path, saved.gone.path], [null, '/net/host/proj', null]);
+  assert.deepEqual(asked.filter((p) => p.startsWith('/net')), []);
+});
+
 test('loading keeps the file it found as the backup for the whole run', (t) => {
   const w = createWorld(t);
   writeState(w.statePath, { version: 2, projects: { kept: { totalBuilds: 3, firstSeen: 1 } } });
