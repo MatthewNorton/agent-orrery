@@ -219,6 +219,24 @@ for (const [method, cannot] of [['openSync', 'read'], ['statSync', 'stat']]) {
   });
 }
 
+test('codex: a rollout the startup scan cannot read reads on from where it ended then, so a build written before a scan reads it counts once, as in replay', async (t) => {
+  const { file, tracker, resume } = savedRollout(t);
+  const open = busy(t, 'openSync', file);
+  tracker.scan(true);
+  open.mock.restore();
+  await resume();
+});
+
+test('codex: a rollout the startup scan cannot read that is shorter when a scan reads it is tailed from its end', (t) => {
+  const { world, file, tracker } = savedRollout(t);
+  const open = busy(t, 'openSync', file);
+  tracker.scan(true);
+  open.mock.restore();
+  fs.writeFileSync(file, `${JSON.stringify(codex.meta(T0, CODEX_SESSION, world.projectDir))}\n`);
+  tracker.scan(false);
+  assert.equal(tracker.model.codexTailsByRollout.get(CODEX_SESSION)?.offset, fs.statSync(file).size);
+});
+
 test('codex: an active rollout the startup scan cannot read has its ship from the first scan that reads it, and a saved build counts once, as in replay', async (t) => {
   const { file, tracker, resume } = savedRollout(t, T0 + 2 * MIN);
   const open = busy(t, 'openSync', file);

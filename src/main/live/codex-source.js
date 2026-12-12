@@ -56,12 +56,10 @@ function scanCodex(model, isStartup) {
     const name = codexRolloutName(fp);
     const read = st && readCodexMetadata(model, fp, name.sessionId, st);
     if (!read) {
-      if (isStartup) model.codexUnreadAtStartup.add(fp);
+      if (isStartup) model.codexUnreadAtStartup.set(fp, st ? st.size : null);
       continue;
     }
-    // A rollout the startup scan could not read gets the tail startup would have given it, once
-    // a scan reads it.
-    const startupStyle = isStartup || model.codexUnreadAtStartup.delete(fp);
+    const startAt = startOffset(model, fp, st, isStartup);
     const { meta, head } = read;
     const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
     if (!meta || !meta.cwd) {
@@ -86,10 +84,10 @@ function scanCodex(model, isStartup) {
     if (!tail) {
       // Startup notes where a cold rollout ends too, so a session resumed later reads on from
       // there. Such a tail is kept by its key, and polled once its rollout is hot.
-      if (!hot && !startupStyle) continue;
+      if (!hot && startAt === null) continue;
       countedBySession ??= sessionCountedBuilds(model);
-      tail = addCodexTail(model, countedBySession, rolloutKey, fp, project.id, read, st, startupStyle);
-      if (startupStyle && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
+      tail = addCodexTail(model, countedBySession, rolloutKey, fp, project.id, read, st, startAt);
+      if (startAt !== null && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
         setModel(model, ensureProviderShip(
           model, 'codex', project.id, sessionId, meta.kind, st.mtimeMs, meta.parentSessionId
         ), meta);
@@ -120,7 +118,7 @@ function scanCodex(model, isStartup) {
   for (const fp of model.codexMetaCache.keys()) {
     if (!candidatePaths.has(fp)) model.codexMetaCache.delete(fp);
   }
-  for (const fp of model.codexUnreadAtStartup) {
+  for (const fp of model.codexUnreadAtStartup.keys()) {
     if (gone(fp)) model.codexUnreadAtStartup.delete(fp);
   }
   for (const [rolloutKey, tail] of model.codexTailsByRollout) {
@@ -145,12 +143,13 @@ function scanCodex(model, isStartup) {
  * @param {string} projectId
  * @param {{ meta: CodexOwnMeta, head: DriftCount }} read
  * @param {import('fs').Stats} st
- * @param {boolean} isStartup
+ * @param {number | null} startAt
  * @returns {LiveTail}
  */
-function addCodexTail(model, countedBySession, rolloutKey, fp, projectId, { meta, head }, st, isStartup) {
-  const tail = newCodexTail(fp, projectId, meta, st, isStartup);
-  // Tailed from its end, the head stands in for what the tail skipped; from zero, it reads its own.
+function addCodexTail(model, countedBySession, rolloutKey, fp, projectId, { meta, head }, st, startAt) {
+  const tail = newCodexTail(fp, projectId, meta, st, startAt);
+  // Tailed from past its start, the head stands in for what the tail skipped; from zero, it reads
+  // its own.
   if (!tail.catchup) tail.drift = { ...head };
   let counted = countedBySession.get(meta.sessionId);
   if (!counted) countedBySession.set(meta.sessionId, counted = createCountedBuilds());
@@ -174,22 +173,22 @@ function sessionCountedBuilds(model) {
 }
 
 /**
- * At startup a rollout is tailed from its end, so its adapter is primed with a session_meta
- * built from the head's metadata alone, as is one the startup scan could not read. Found mid-run,
- * it is read from zero in catchup mode.
+ * A tail that starts past the rollout's start (startOffset) has its adapter primed with a
+ * session_meta built from the head's metadata alone. With startAt null, found mid-run, the
+ * rollout is read from zero in catchup mode.
  * @param {string} fp
  * @param {string} projectId
  * @param {CodexOwnMeta} meta
  * @param {import('fs').Stats} st
- * @param {boolean} isStartup
+ * @param {number | null} startAt
  * @returns {LiveTail}
  */
-function newCodexTail(fp, projectId, meta, st, isStartup) {
+function newCodexTail(fp, projectId, meta, st, startAt) {
   const sessionId = meta.sessionId;
   let adapterState = createAdapterState('codex', {
     sessionId,
   });
-  if (isStartup) {
+  if (startAt !== null) {
     const safeMetaLine = JSON.stringify({
       timestamp: meta.timestamp || st.mtimeMs,
       type: 'session_meta',
@@ -204,8 +203,8 @@ function newCodexTail(fp, projectId, meta, st, isStartup) {
   }
   return {
     provider: 'codex', path: fp, project: projectId, session: sessionId,
-    offset: isStartup ? st.size : 0,
-    catchup: !isStartup,
+    offset: startAt ?? 0,
+    catchup: startAt === null,
     remainder: Buffer.alloc(0),
     adapterState,
     kind: meta.kind,
@@ -213,6 +212,22 @@ function newCodexTail(fp, projectId, meta, st, isStartup) {
     local: meta.local,
     model: meta.model,
   };
+}
+
+/**
+ * Where a new tail of a rollout a scan has read starts: at its end at startup; for one the startup
+ * scan could not read, where it ended then when the stat said and it is no shorter now, else at
+ * its end; null to read it from zero. Forgets the rollout's mark from the startup scan.
+ * @param {LiveModel} model
+ * @param {string} fp
+ * @param {import('fs').Stats} st
+ * @param {boolean} isStartup
+ * @returns {number | null}
+ */
+function startOffset(model, fp, st, isStartup) {
+  const sizeThen = model.codexUnreadAtStartup.get(fp);
+  if (!model.codexUnreadAtStartup.delete(fp)) return isStartup ? st.size : null;
+  return sizeThen !== null && sizeThen <= st.size ? sizeThen : st.size;
 }
 
 /**
