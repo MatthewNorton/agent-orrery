@@ -214,7 +214,7 @@
       status.id = 'project-control-status';
       status.setAttribute('aria-hidden', 'true'); // the card's region says it
       status.dataset.state = forgetNote ? 'failure' : presentation.phase;
-      A.sayInRegion(region, presentation.elsewhere ? '' : forgetNote || presentation.note);
+      A.sayInRegion(region, forgetNote || (presentation.elsewhere ? '' : presentation.note));
       foot.appendChild(status);
       if (S.current.view === 'system') foot.appendChild(forgetButton(p, ships, presentation));
       card.appendChild(foot);
