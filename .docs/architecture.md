@@ -266,7 +266,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `user-data.js` | 39 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
 | `replay-control.js` | 227 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
 | `window.js` | 70 | Creates and hardens the `BrowserWindow`, loads `index.html` |
-| `ipc/register.js` | 122 | The one table of `ipcMain.handle` registrations; small handlers inline |
+| `ipc/register.js` | 123 | The one table of `ipcMain.handle` registrations; small handlers inline |
 | `ipc/guards.js` | 12 | `validProjectId`, `trustedMainFrame` |
 | `ipc/terminal.js` | 77 | Open Terminal checks, `liveProjectCwd` (also used by tasks and IDEAS) |
 | `ipc/tasks.js` | 87 | `GOALS.md` handlers |

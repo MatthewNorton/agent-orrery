@@ -314,6 +314,17 @@ test('au:open on macOS opens no folder laid out as a package, whatever its name'
   fs.mkdirSync(path.join(plain, 'Contents'), { recursive: true });
   const answers = [packaged, linked, plain].map((p) => [openableFolder(p, 'darwin'), openableFolder(p, 'linux')]);
   assert.deepEqual(answers, [[false, true], [false, true], [true, true]]);
+
+  // A Contents, or an Info.plist under it, that cannot be checked counts as a package's.
+  const realLstat = fs.lstatSync;
+  for (const unchecked of [path.join(plain, 'Contents'), path.join(plain, 'Contents', 'Info.plist')]) {
+    const lstat = t.mock.method(fs, 'lstatSync', (file, ...rest) => {
+      if (file === unchecked) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      return realLstat.call(fs, file, ...rest);
+    });
+    assert.deepEqual([openableFolder(plain, 'darwin'), openableFolder(plain, 'linux')], [false, true], unchecked);
+    lstat.mock.restore();
+  }
 });
 
 test('au:open never opens, nor stats, a folder whose path holds a link to a share', async (t) => {

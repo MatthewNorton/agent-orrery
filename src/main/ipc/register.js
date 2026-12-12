@@ -110,7 +110,8 @@ function openableFolder(value, platform = process.platform) {
 
 /**
  * Whether a folder holds `Contents/Info.plist`, as a macOS package of any name does. No link is
- * followed: a `Contents` that is a link counts as holding it.
+ * followed: a `Contents` that is a link counts as holding it. A check that fails throws, and
+ * openableFolder refuses the folder.
  * @param {string} folder
  */
 function holdsPackageContents(folder) {
