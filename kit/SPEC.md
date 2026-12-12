@@ -453,7 +453,7 @@ Design tokens (put in `:root`):
   changes at once; only what a screen reader hears waits for a modal dialog (Settings, Go to) to
   close. A status line is plain text, its words and look written at once, and a hidden polite region
   beside it says it: the Needs you panel's `#needs-you-status`, the project card's lasting
-  `#project-card-status`, and
+  `#project-card-status` (the card's last child, drawn before and never moved), and
   `#agent-focus-action-region`, `#ideas-status-region` and `#tasks-status-region` for the cockpit's,
   the IDEAS panel's and the Tasks panel's lines. A region's text is written only when it changes.
   What comes while a modal dialog is open is said when it closes, in a task after the close event:

@@ -119,6 +119,24 @@ test('project card: its status is said once in the card\'s lasting region, and b
   assert.deepEqual(said, ['Opening terminal…', NOT_FOUND], 'written as it closes, once');
 });
 
+test('project card: its live region is the card\'s last child, the same element each draw, never taken out or put back', () => {
+  const page = needsYouPage({ view: 'system', projectId: 'p' });
+  page.draw();
+  const card = page.document.getElementById('project-card');
+  const region = page.document.getElementById('project-card-status');
+  // Every call that would take the region out or put it in, by name.
+  const moved = [];
+  for (const name of ['append', 'appendChild', 'insertBefore', 'removeChild', 'replaceChild']) {
+    const real = card[name];
+    card[name] = (...nodes) => { if (nodes.slice(0, name === 'insertBefore' ? 1 : 2).includes(region)) moved.push(name); return real(...nodes); };
+  }
+  page.draw();
+  page.draw(); // a ship event
+  const children = card.childNodes;
+  assert.deepEqual([moved, children.length > 1, children[children.length - 1] === region, page.document.getElementById('project-card-status') === region],
+    [[], true, true, true]);
+});
+
 /** A page whose row for Claude-3 (project p, shown) told a failure. */
 async function rowFailed() {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p')], view: 'system', projectId: 'p' });

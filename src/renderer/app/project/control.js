@@ -218,6 +218,9 @@
       if (S.current.view === 'system') foot.appendChild(forgetButton(p, ships, presentation));
       card.appendChild(foot);
     } else A.sayInRegion(region, '');
+    // Drawn after the region, the card goes before it: the region stays last and is never moved,
+    // which could drop or repeat what it says.
+    for (const child of [...card.childNodes]) if (child !== region) card.insertBefore(child, region);
   };
 
   function forgetButton(p, ships, presentation) {
