@@ -449,17 +449,19 @@ Design tokens (put in `:root`):
   disabled, and back on `Open Terminal` once it is enabled again, unless focus has moved on; it
   never takes focus from outside the list, nor moves focus the viewer put on a follow button (the
   window going away and coming back is not the viewer's move).
-- **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). In the Needs you panel's
-  `#needs-you-status`, the cockpit's status line, the project card's lasting
-  `#project-card-status`, the IDEAS panel's `#ideas-status`, the Tasks panel's `#tasks-status` and
-  the toast, what comes while a modal dialog (Settings, Go to) is open is said when it closes, in a
-  task after the close event: after the dialog's own close handling has moved focus (Settings to its
-  gear, Go to back to its opener), so the focus change does not cut it off. That order is by design;
-  it has not been checked with a screen reader. A
-  region's text is written only when it changes, and a visible status line's look (its state, its
-  error color) changes with its text, never apart. A toast told behind a dialog shows as it closes,
-  its time starting then; only the latest one waits, the viewer's dismissal drops it, and the toast
-  on screen running out does not.
+- **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). What the viewer sees
+  changes at once; only what a screen reader hears waits for a modal dialog (Settings, Go to) to
+  close. A status line is plain text, its words and look written at once, and a hidden polite region
+  beside it says it: the Needs you panel's `#needs-you-status`, the project card's lasting
+  `#project-card-status`, and
+  `#agent-focus-action-region`, `#ideas-status-region` and `#tasks-status-region` for the cockpit's,
+  the IDEAS panel's and the Tasks panel's lines. A region's text is written only when it changes.
+  What comes while a modal dialog is open is said when it closes, in a task after the close event:
+  after the dialog's own close handling has moved focus (Settings to its gear, Go to back to its
+  opener), so the focus change does not cut it off. That order is by design; it has not been checked
+  with a screen reader. The toast is seen and heard in one element, so a toast told behind a dialog
+  shows as it closes, its time starting then; only the latest one waits, the viewer's dismissal
+  drops it, and the toast on screen running out does not.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.

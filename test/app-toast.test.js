@@ -7,7 +7,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { runApp } = require('./support/renderer-source');
+const { readRenderer, runApp } = require('./support/renderer-source');
 const { fakeDocument, fakeTimers, spyText, textOf, withClass } = require('./support/fake-dom');
 
 function page() {
@@ -204,6 +204,26 @@ test('toast and live regions: what waits behind Go to keeps waiting when Setting
   p.goTo.close();
   p.document.runTasks();
   assert.deepEqual([p.shown, p.said], [['Fleet hidden'], ['Task added']], 'written once');
+});
+
+// A status line the viewer sees beside its live region, hidden, which says it: the line, the
+// region, and the element both sit in, which hides them together.
+const STATUS_LINES = [
+  ['tasks-status', 'tasks-status-region', /<section[^>]*id="tasks-panel"[\s\S]*?<\/section>/],
+  ['ideas-status', 'ideas-status-region', /<section[^>]*id="ideas-panel"[\s\S]*?<\/section>/],
+  ['agent-focus-action-status', 'agent-focus-action-region', /<div class="agent-focus-actions">[\s\S]*?<\/div>/],
+];
+
+test('live regions: each status line is plain text, beside one hidden polite live region that says it', () => {
+  const html = readRenderer('index.html');
+  for (const [line, region, holder] of STATUS_LINES) {
+    const inside = holder.exec(html)[0];
+    const lineTag = new RegExp(`<p[^>]*id="${line}"[^>]*>`).exec(inside)[0];
+    const regionTag = new RegExp(`<p[^>]*id="${region}"[^>]*>`).exec(inside)[0];
+    assert.deepEqual([line, /role=|aria-live/.test(lineTag), html.split(`id="${region}"`).length - 1,
+      ['class="sr-status"', 'role="status"', 'aria-live="polite"', 'aria-atomic="true"'].every((part) => regionTag.includes(part))],
+    [line, false, 1, true]);
+  }
 });
 
 test('toast and live regions: what waited is written after the dialog\'s own close handling has moved focus', () => {

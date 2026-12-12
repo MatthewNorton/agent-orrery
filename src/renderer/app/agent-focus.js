@@ -44,6 +44,7 @@
       terminal: document.getElementById('agent-focus-terminal'),
       exit: document.getElementById('agent-focus-exit'),
       actionStatus: document.getElementById('agent-focus-action-status'),
+      actionRegion: document.getElementById('agent-focus-action-region'),
     };
     const els = S.agentFocus.els;
     if (!els.root || !els.frame || !els.exit || !els.folder || !els.terminal) return;
@@ -223,7 +224,9 @@
 
     const presentation = A.projectControlPresentation(ship.project, ship.id);
     A.applyTerminalPresentation(els.terminal, presentation);
-    A.sayInRegion(els.actionStatus, presentation.note, () => { els.actionStatus.dataset.state = presentation.phase; });
+    els.actionStatus.textContent = presentation.note;
+    els.actionStatus.dataset.state = presentation.phase;
+    A.sayInRegion(els.actionRegion, presentation.note);
   };
 
   function renderAgentFocusHologram(project) {

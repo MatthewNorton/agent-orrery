@@ -20,8 +20,9 @@ reported where it was asked for, in the project card, the cockpit or the Needs
 you row (in a toast if history playback has started by then, or if the row is
 not on screen), and in a toast for Shift N; a failure for the agent the cockpit
 follows is told in the cockpit alone. A terminal request's failure that comes
-back while a dialog (Settings, Go to) is open is said when it closes. None
-exposes paths or operating-system details.
+back while a dialog (Settings, Go to) is open shows at once where it was asked
+for, and a screen reader hears it when the dialog closes; a failure told in a
+toast shows then. None exposes paths or operating-system details.
 
 On Windows, a fixed PowerShell helper uses the local Claude session registry or
 the OS's open-file ownership for a Codex rollout to identify the running process.

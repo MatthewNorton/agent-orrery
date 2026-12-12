@@ -108,19 +108,20 @@ test('tasks: an edit the panel has moved on from leaves the flag to the next ses
   assert.deepEqual([state.taskPanel.saving, state.taskPanel.items.map((item) => item.text)], [false, ['new']]);
 });
 
-test('tasks: an edit\'s answer that comes back behind a modal dialog is said in the status line once the dialog closes', async () => {
+test('tasks: an edit\'s answer that comes back behind a modal dialog shows in the status line at once, and is said once the dialog closes', async () => {
   const { state, add, document, answerWith } = setup();
-  const status = state.taskPanel.els.status;
-  // Every write, the same text included.
-  const said = spyText(status);
-  const red = () => status.classList.contains('error');
+  const { status, region } = state.taskPanel.els;
+  // Every write into the live region, the same text included.
+  const said = spyText(region);
+  const seen = () => [status.textContent, status.classList.contains('error')];
   await add('one');
   const dialog = document.body.appendChild(document.createElement('dialog'));
   dialog.showModal(); // Settings, opened while the next edit is out
   answerWith(async () => ({ ok: false }));
   await add('two');
-  assert.deepEqual([said, red()], [['Task added'], false], 'behind it neither its text nor its look changes');
+  assert.deepEqual([seen(), said], [['The task could not be updated.', true], ['Task added']],
+    'seen at once, text and look; the region, hidden behind the dialog, waits');
   dialog.close();
   document.runTasks();
-  assert.deepEqual([said, red()], [['Task added', 'The task could not be updated.'], true], 'both as it closes');
+  assert.deepEqual(said, ['Task added', 'The task could not be updated.'], 'said as it closes');
 });

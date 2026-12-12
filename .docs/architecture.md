@@ -506,15 +506,15 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `app/project/directory.js` | 195 | ALL PROJECTS dialog, its rows on the shared listbox |
 | `app/route.js` | 131 | Routes: `showUniverse`, `openSystem`, `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
 | `app/boot.js` | 278 | Boot, event routing, view switching (`A.setView`) |
-| `app/ideas.js` | 154 | IDEAS panel |
-| `app/ideas-list.js` | 265 | IDEAS list rendering |
+| `app/ideas.js` | 155 | IDEAS panel |
+| `app/ideas-list.js` | 266 | IDEAS list rendering |
 | `app/chrome.js` | 260 | Command rail, project-name helpers, agent list, feed, summary, back button |
-| `app/agent-focus.js` | 317 | Cockpit overlay, hologram mini-map |
+| `app/agent-focus.js` | 320 | Cockpit overlay, hologram mini-map |
 | `app/project/settings.js` | 348 | Moved-project dialog |
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
-| `app/project/tasks.js` | 271 | TASKS panel |
+| `app/project/tasks.js` | 273 | TASKS panel |
 | `app/project/control.js` | 381 | Project card (its status said in one lasting live region), the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
-| `index.html` | 610 | All panels exist in the HTML up front; modules show / hide them |
+| `index.html` | 613 | All panels exist in the HTML up front; modules show / hide them |
 | `styles/*.css` | 2,090 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (488) are the cockpit |
 
 ### 6.3 Shared state and routing

@@ -1,7 +1,7 @@
 'use strict';
 
-// src/renderer/app/agent-focus.js: the cockpit's status line, a live region that tells the followed
-// agent's terminal request.
+// src/renderer/app/agent-focus.js: the cockpit's status line, which tells the followed agent's terminal
+// request, and the hidden live region that says it.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,7 +12,7 @@ const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
 
 const IDS = ['agent-focus', 'agent-focus-frame', 'agent-focus-exit', 'agent-focus-folder', 'agent-focus-terminal',
   'agent-focus-name', 'agent-focus-context', 'agent-focus-provider', 'agent-focus-status', 'agent-focus-project',
-  'agent-focus-action-status'];
+  'agent-focus-action-status', 'agent-focus-action-region'];
 
 /** The cockpit following ship `s` of project `p`, with main holding each terminal request in `asked`. */
 function cockpit() {
@@ -38,13 +38,13 @@ function cockpit() {
   });
   app.wireAgentFocus();
   const status = document.getElementById('agent-focus-action-status');
-  // Every write, the same text included.
-  const said = spyText(status);
+  // Every write into the live region, the same text included.
+  const said = spyText(document.getElementById('agent-focus-action-region'));
   return { app, asked, said, document, status };
 }
 
-test('cockpit: the status line is written only when its note changes, so redraws do not announce it again', async () => {
-  const { app, asked, said } = cockpit();
+test('cockpit: the live region is written only when the note changes, so redraws do not announce it again', async () => {
+  const { app, asked, said, status } = cockpit();
   app.renderAgentFocus();
   app.renderAgentFocus(); // a ship event
   assert.deepEqual(said, []);
@@ -53,11 +53,11 @@ test('cockpit: the status line is written only when its note changes, so redraws
   await request;
   app.renderAgentFocus();
   app.renderAgentFocus();
-  assert.deepEqual(said, ['Opening terminal…', NOT_FOUND],
+  assert.deepEqual([said, status.textContent], [['Opening terminal…', NOT_FOUND], NOT_FOUND],
     'the request and its failure, once each');
 });
 
-test('cockpit: a failure that comes back behind a modal dialog is said in the status line once the dialog closes', async () => {
+test('cockpit: a failure that comes back behind a modal dialog shows in the status line at once, and is said once the dialog closes', async () => {
   const { app, asked, said, document, status } = cockpit();
   const dialog = document.body.appendChild(document.createElement('dialog'));
   const request = app.requestProjectTerminal('p', 's');
@@ -65,10 +65,11 @@ test('cockpit: a failure that comes back behind a modal dialog is said in the st
   asked[0].resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
   await request;
   app.renderAgentFocus(); // a ship event while it is open
-  assert.deepEqual([said, status.dataset.state], [['Opening terminal…'], 'pending'], 'hidden behind it: neither its text nor its look changes');
+  assert.deepEqual([status.textContent, status.dataset.state, said], [NOT_FOUND, 'failure', ['Opening terminal…']],
+    'seen at once, text and look; the region, hidden behind the dialog, waits');
   dialog.close();
   document.runTasks();
-  assert.deepEqual([said, status.dataset.state], [['Opening terminal…', NOT_FOUND], 'failure'], 'both as the dialog closes, with no ship event');
+  assert.deepEqual(said, ['Opening terminal…', NOT_FOUND], 'said as the dialog closes, with no ship event');
   app.renderAgentFocus();
   assert.equal(said.length, 2, 'and once');
 });

@@ -31,13 +31,11 @@
   };
 
   /**
-   * Writes `text` into the live region `el` when it changes, so a redraw does not say it again;
-   * `restyle`, for a region that is also a visible status line, styles it with the text, never apart.
-   * @param {Element} el @param {string} text @param {() => void} [restyle]
+   * Writes `text` into the live region `el` when it changes, so a redraw does not say it again.
+   * @param {Element} el @param {string} text
    */
-  A.sayInRegion = (el, text, restyle) => A.sayWhenHeard(el, () => {
+  A.sayInRegion = (el, text) => A.sayWhenHeard(el, () => {
     if (el.textContent !== text) el.textContent = text;
-    if (restyle) restyle();
   });
 
   // One listener for every region: close does not bubble, so it is heard in the capture phase. What

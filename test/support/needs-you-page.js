@@ -44,7 +44,7 @@ function page() {
   Object.assign(byId('rail-left').dataset, { module: 'rail-left' });
   byId('rail-left').appendChild(byId('needs-you-panel'));
   byId('agent-focus').className = 'hidden';
-  byId('agent-focus').appendChild(byId('agent-focus-action-status'));
+  byId('agent-focus').append(byId('agent-focus-action-status'), byId('agent-focus-action-region'));
   document.body.append(byId('rail-left'), byId('agent-focus'));
   document.styleOf = (node) => {
     const up = node.parentNode;
@@ -97,11 +97,14 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
       document.getElementById('rail-left').inert = true;
       app.renderChromeNow(CHROME.FOCUS);
     },
-    // The cockpit and its status line, as app/agent-focus.js draws them.
+    // The cockpit, its status line and the line's live region, as app/agent-focus.js draws them.
     renderAgentFocus() {
       const ship = state.store.ships.get(state.agentFocus.shipId);
       document.getElementById('agent-focus').classList.toggle('hidden', !ship);
-      if (ship) app.sayInRegion(document.getElementById('agent-focus-action-status'), app.projectControlPresentation(ship.project, ship.id).note);
+      if (!ship) return;
+      const { note } = app.projectControlPresentation(ship.project, ship.id);
+      document.getElementById('agent-focus-action-status').textContent = note;
+      app.sayInRegion(document.getElementById('agent-focus-action-region'), note);
     },
     ...more.app,
   };

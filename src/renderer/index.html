@@ -278,7 +278,8 @@
     <section class="panel mod tasks-panel hidden" id="tasks-panel" data-module="tasks" aria-label="Project tasks">
       <header class="mod-h tasks-head"><span class="mod-i index" aria-hidden="true"></span><h2 class="mod-title panel-title">Tasks</h2><span class="panel-head-actions"><span class="panel-note" id="tasks-count">0 / 0 done</span><button class="mod-x" type="button"></button></span></header>
       <div class="tasks-list" id="tasks-list"></div>
-      <p class="tasks-status" id="tasks-status" role="status" aria-live="polite"></p>
+      <p class="tasks-status" id="tasks-status"></p>
+      <p class="sr-status" id="tasks-status-region" role="status" aria-live="polite" aria-atomic="true"></p>
       <form class="tasks-form" id="tasks-form">
         <input class="tasks-input" id="tasks-input" type="text" placeholder="Add a goal…"
           aria-label="Add a goal" autocomplete="off" />
@@ -380,7 +381,8 @@
           <button class="ideas-create" id="ideas-create" type="submit">Add</button>
         </div>
       </form>
-      <p class="ideas-status" id="ideas-status" role="status" aria-live="polite"></p>
+      <p class="ideas-status" id="ideas-status"></p>
+      <p class="sr-status" id="ideas-status-region" role="status" aria-live="polite" aria-atomic="true"></p>
     </section>
   </aside>
 
@@ -460,7 +462,8 @@
       <button class="agent-focus-exit" id="agent-focus-exit" type="button">
         Exit View <kbd>Esc</kbd>
       </button>
-      <p id="agent-focus-action-status" role="status" aria-live="polite"></p>
+      <p id="agent-focus-action-status"></p>
+      <p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
   </section>
 
