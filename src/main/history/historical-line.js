@@ -50,12 +50,8 @@ function parseHistoricalLine(entry, line, lineOffset, adapterState, claudeSessio
       recordTs: ts,
     };
   }
-  return {
-    signals: historicalClaudeSignals(entry, record, lineOffset, ts, claudeSessionEmitted),
-    adapterState,
-    claudeSessionEmitted: true,
-    recordTs: ts,
-  };
+  const signals = historicalClaudeSignals(entry, record, lineOffset, ts, claudeSessionEmitted);
+  return { signals, adapterState, claudeSessionEmitted: claudeSessionEmitted || signals.length > 0, recordTs: ts };
 }
 
 /**
@@ -72,8 +68,9 @@ function adaptParsedCodexRecord(record, state, now) {
 }
 
 /**
- * History's reading of one Claude record. The session is announced once per source, at its
- * indexed project path. A prompt, any assistant message and user text each start a turn.
+ * History's reading of one Claude record, which yields nothing unless the record shows work
+ * (claudeRecordToSignals). The session is announced once per source, with the first record that
+ * does, at its indexed project path. A prompt, any assistant message and user text each start a turn.
  * Only assistant tool calls and user tool results count, named in the cross-provider
  * vocabulary. The merge orders signals by position, so their order and count are part of
  * the contract.

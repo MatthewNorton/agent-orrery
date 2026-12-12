@@ -76,4 +76,17 @@ async function runBoth(t, { provider = 'claude', records, cwd } = {}) {
   };
 }
 
-module.exports = { runBoth };
+// History's snapshot at `at`, from a ReplaySource built now: it indexes the transcript as written
+// so far.
+async function replayAt(world, at) {
+  const replay = world.replay();
+  await replay.source.index();
+  await replay.source.seek(T0);
+  await replay.source.advanceTo(at);
+  return replay.source.snapshot();
+}
+
+/** A snapshot's first ship's lastEvent and first project's lastActivity, from T0. */
+const times = (snapshot) => [snapshot.ships[0].lastEvent - T0, snapshot.projects[0].lastActivity - T0];
+
+module.exports = { runBoth, replayAt, times };

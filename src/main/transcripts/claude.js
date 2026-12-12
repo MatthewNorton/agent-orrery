@@ -64,14 +64,26 @@ const BOOKKEEPING_KINDS = new Set([
  */
 
 /**
- * The structural facts in one parsed Claude Code transcript record, in record order: the
- * session first, then a turn end, the message shape, and one signal per tool call or result.
+ * The structural facts in one parsed Claude Code transcript record that shows work, in record
+ * order: the session first, then a turn end, the message shape, and one signal per tool call or
+ * result. A record that shows no work gives none, so neither model applies it: only a record that
+ * shows work moves a ship's time or makes its ship. Claude Code also writes records of its own,
+ * dated, after a turn ends: attachments, queue operations, system notes, links.
+ * @param {unknown} value
+ * @returns {ClaudeSignal[]}
+ */
+function claudeRecordToSignals(value) {
+  const facts = structuralFacts(value);
+  return showsWork(facts) ? facts : [];
+}
+
+/**
  * A message is read only from a user or assistant record; any other gives its session alone (and a
  * turn end). Any JSON value is accepted; a non-object is an empty record.
  * @param {unknown} value
  * @returns {ClaudeSignal[]}
  */
-function claudeRecordToSignals(value) {
+function structuralFacts(value) {
   const record = plainObject(value) ? value : {};
   /** @type {ClaudeSignal[]} */
   const signals = [{
@@ -118,6 +130,19 @@ function claudeRecordFacts(value) {
       record.type === 'system' || (typeof record.type === 'string' && BOOKKEEPING_KINDS.has(record.type)),
     version: typeof record.version === 'string' ? record.version : null,
   };
+}
+
+/**
+ * Whether a record shows work, from its facts: a turn end, an assistant message, a prompt or text
+ * from the user, or a user's tool result with an id.
+ * @param {ClaudeSignal[]} facts
+ * @returns {boolean}
+ */
+function showsWork(facts) {
+  // A tool-end fact comes only after its message's fact, so an assistant's has already counted.
+  return facts.some((fact) => fact.type === 'turn-end' ||
+    (fact.type === 'message' && (fact.assistant || fact.prompt || fact.text)) ||
+    (fact.type === 'tool-end' && fact.callId));
 }
 
 /**

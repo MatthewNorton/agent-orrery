@@ -7,19 +7,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { SEC, T0, CLAUDE_SESSION, SHIP_ID, appendJsonl, createWorld, ofType, claude } = require('./support/transcripts');
-const { runBoth } = require('./support/both-models');
+const { SEC, T0, CLAUDE_SESSION, appendJsonl, ofType, claude } = require('./support/transcripts');
+const { runBoth, replayAt, times } = require('./support/both-models');
 
 const DAY = 24 * 60 * 60 * SEC;
 const iso = (ms) => new Date(ms).toISOString();
-
-async function replayAt(world, at) {
-  const replay = world.replay();
-  await replay.source.index();
-  await replay.source.seek(T0);
-  await replay.source.advanceTo(at);
-  return replay.source.snapshot();
-}
 
 test('agree: a Claude record is applied only when its timestamp passes history\'s test', async (t) => {
   const cases = [
@@ -76,7 +68,6 @@ test('agree: undated records after a turn ends move no ship time and put off no 
   live.tracker.pollFiles();
   // A scan would date the project's activity by the file's time, apart from this; the times here
   // are the records'.
-  const times = (snapshot) => [snapshot.ships[0].lastEvent - T0, snapshot.projects[0].lastActivity - T0];
   assert.deepEqual(times(live.tracker.snapshot()), [1 * SEC, 1 * SEC]);
   assert.equal(live.tracker.snapshot().ships[0].attention, 'done', 'done comes 10 s after the turn end, not after the last undated record');
   // History's timeline ends at a transcript's last dated record, so it reads the bytes live read
@@ -84,27 +75,4 @@ test('agree: undated records after a turn ends move no ship time and put off no 
   appendJsonl(world.claudeFile(), [claude.prompt(world.projectDir, T0 + 20 * SEC)], T0 + 20 * SEC);
   world.clock.set(T0 + 19 * SEC);
   assert.deepEqual(times(await replayAt(world, T0 + 19 * SEC)), [1 * SEC, 1 * SEC]);
-});
-
-test('agree: a transcript found while the app runs gets no ship from undated records, and its ship at its first dated one', async (t) => {
-  const opening = [{ type: 'mode', sessionId: CLAUDE_SESSION }, { type: 'permission-mode', sessionId: CLAUDE_SESSION }];
-  const world = createWorld(t);
-  const dir = world.projectDir;
-  const { tracker } = world.live();
-  // Not a startup scan: at startup a transcript written in the last 5 minutes gets a ship from its
-  // file's time, whatever its records say.
-  tracker.scan(true);
-  world.clock.set(T0 + 5 * SEC);
-  appendJsonl(world.claudeFile(), opening, T0 + 5 * SEC);
-  tracker.scan(false);
-  tracker.pollFiles();
-  assert.deepEqual(tracker.snapshot().ships, []);
-  assert.deepEqual((await replayAt(world, T0 + 5 * SEC)).ships, []);
-
-  world.clock.set(T0 + 9 * SEC);
-  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 + 8 * SEC)], T0 + 9 * SEC);
-  tracker.pollFiles();
-  const ships = (snapshot) => snapshot.ships.map((ship) => [ship.id, ship.lastEvent - T0]);
-  assert.deepEqual(ships(tracker.snapshot()), [[SHIP_ID, 8 * SEC]]);
-  assert.deepEqual(ships(await replayAt(world, T0 + 9 * SEC)), [[SHIP_ID, 8 * SEC]]);
 });
