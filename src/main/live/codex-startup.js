@@ -41,26 +41,28 @@ function noteStartup(model, now, unlisted) {
 const markKey = (fp) => (codexRolloutName(fp).sessionId ? fileLeaf(fp).toLowerCase() : fp);
 
 /**
- * For a rollout a scan cannot read: marks it when the startup scan could not see it (seen), with
- * its size at startup when the stat said; a rollout already marked by its key keeps its mark,
- * which now names this path.
+ * For a rollout a scan cannot read: marks it when the startup scan could not see it, because this
+ * is that scan, which listed it (listed), or because it lies under a folder that scan could not
+ * list (underUnlisted), with its size at startup when the stat said; a rollout already marked by
+ * its key keeps its mark, which now names this path.
  * @param {LiveModel} model
  * @param {string} fp
- * @param {boolean} seen
+ * @param {boolean} listed
+ * @param {boolean} underUnlisted
  * @param {number | null} sizeThen
  */
-function noteUnread(model, fp, seen, sizeThen) {
+function noteUnread(model, fp, listed, underUnlisted, sizeThen) {
   const mark = model.codexUnreadAtStartup.get(markKey(fp));
   if (mark) mark.file = fp;
-  else if (seen) model.codexUnreadAtStartup.set(markKey(fp), { file: fp, size: sizeThen });
+  else if (listed || underUnlisted) model.codexUnreadAtStartup.set(markKey(fp), { file: fp, listed, size: sizeThen });
 }
 
 /**
  * Where a new tail of a rollout a scan has read starts: at its end at startup; for one the startup
- * scan could not read, where it ended then when the stat said and it is no shorter now; for one it
- * could not read with no size, or under a folder it could not list (underUnlisted), at its end
- * unless the rollout was made after the startup scan (madeAt), so it was not there then; else
- * null, to read it from zero. Forgets the rollout's mark from the startup scan.
+ * scan listed but could not read, where it ended then when the stat said and it is no shorter now,
+ * else at its end; for one under a folder it could not list (a mark made then, or underUnlisted),
+ * at its end unless the rollout was made after the startup scan (madeAt), so it was not there
+ * then; else null, to read it from zero. Forgets the rollout's mark from the startup scan.
  * @param {LiveModel} model
  * @param {string} fp
  * @param {import('fs').Stats} st
@@ -73,7 +75,7 @@ function startOffset(model, fp, st, meta, isStartup, underUnlisted) {
   const mark = model.codexUnreadAtStartup.get(markKey(fp));
   model.codexUnreadAtStartup.delete(markKey(fp));
   if (isStartup) return st.size;
-  if (mark && mark.size !== null) return Math.min(mark.size, st.size);
+  if (mark && mark.listed) return Math.min(mark.size ?? st.size, st.size);
   if (!mark && !underUnlisted) return null;
   return madeAt(fp, meta) > model.codexStartedAt ? null : st.size;
 }

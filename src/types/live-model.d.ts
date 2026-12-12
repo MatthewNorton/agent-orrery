@@ -212,10 +212,11 @@ export interface LiveModel {
   codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: CodexOwnMeta | null; head: DriftCount }>;
   /**
    * Rollouts the startup scan could not read, by file name in lower case when the name carries an
-   * id, else by path: the path a scan last found each at, and its size then (null when it could not
-   * stat it), until a scan reads it or it is gone.
+   * id, else by path: the path a scan last found each at, whether that scan listed it (else it lay
+   * under a folder that scan could not list), and its size then (null when it could not stat it),
+   * until a scan reads it or it is gone.
    */
-  codexUnreadAtStartup: Map<string, { file: string; size: number | null }>;
+  codexUnreadAtStartup: Map<string, { file: string; listed: boolean; size: number | null }>;
   /**
    * Folders the startup scan could not list, until a scan lists them (the folders under one that
    * it could not list then take its place) or they are gone.

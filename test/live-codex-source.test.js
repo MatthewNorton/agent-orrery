@@ -222,6 +222,19 @@ for (const [method, cannot] of [['openSync', 'read'], ['statSync', 'stat']]) {
   });
 }
 
+test('codex: a rollout the startup scan lists but cannot stat gets its end-of-file tail even when its session_meta\'s time is past that scan, so a saved build counts once when its session resumes, as in replay', async (t) => {
+  const { file, tracker, resume } = savedRollout(t, T0 - 1 * MIN);
+  // A name with no v7 id, so the rollout's time is its session_meta's (T0).
+  const unnamed = path.join(path.dirname(file), 'rollout.jsonl');
+  fs.renameSync(file, unnamed);
+  const stat = busy(t, 'statSync', unnamed);
+  tracker.scan(true);
+  stat.mock.restore();
+  tracker.scan(false);
+  assert.equal(tailOffset(tracker, unnamed), fs.statSync(unnamed).size);
+  await resume(unnamed);
+});
+
 test('codex: a rollout the startup scan cannot read reads on from where it ended then, so a build written before a scan reads it counts once, as in replay', async (t) => {
   const { file, tracker, resume } = savedRollout(t);
   const open = busy(t, 'openSync', file);
