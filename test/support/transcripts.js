@@ -19,7 +19,8 @@ const CLAUDE_SESSION = '7c0d5f8e-1111-4222-8333-444455556666';
 const CODEX_SESSION = '019f0000-0000-7000-8000-000000000201';
 const TASK_ID = '3f2a6c1e-8b4d-4e5f-9a6b-7c8d9e0f1a2b';
 const SHIP_ID = `ship:${SLUG}:${CLAUDE_SESSION}`;
-const CODEX_SHIP_ID = `ship:codex:${CODEX_SESSION}`;
+const codexShipId = (sessionId) => `ship:codex:${sessionId}`;
+const CODEX_SHIP_ID = codexShipId(CODEX_SESSION);
 
 // Independent oracle for the fnv1a id/seed contract shared by both models.
 function fnv1a(value) {
@@ -226,6 +227,7 @@ module.exports = {
   TASK_ID,
   SHIP_ID,
   CODEX_SHIP_ID,
+  codexShipId,
   fnv1a,
   hex8,
   iso,

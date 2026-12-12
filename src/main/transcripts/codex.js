@@ -1,25 +1,107 @@
 // @ts-check
 'use strict';
 
-const { plainObject, safeId, safePath, firstTrimmed } = require('./fields');
+const { plainObject, safeId, safePath, firstTrimmed, fileLeaf } = require('./fields');
 const { codexProviderIsLocal, modelName } = require('./model');
 
-const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ig;
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const UUID_RE = new RegExp(UUID, 'ig');
+const LATER_ROLLOUT_RE = new RegExp(`^rollout-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-(${UUID})_(${UUID})\\.jsonl$`, 'i');
+const STRICT_UUID_RE = new RegExp(`^${UUID}$`, 'i');
+const UUID_V7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_BUILD_FILES = 256;
 const TASK_MARKER_RE = /(?:^|\s)agent-universe:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?=\s|$)/i;
 const RECORD_TYPES = new Set(['session_meta', 'turn_context', 'response_item', 'event_msg']);
 
 /**
- * The rollout UUID from either a POSIX or Windows Codex filename: the last one in the leaf.
+ * The session id a Codex rollout's POSIX or Windows filename gives. Codex names a thread's rollout
+ * `rollout-<time>-<thread id>.jsonl` and a later rollout of the same thread (thread/revert writes
+ * one) `rollout-<time>-<thread id>_<rollout id>.jsonl`; the thread id is the session. Any other
+ * name gives the last UUID in its leaf.
  * @param {unknown} filename
  * @returns {string | null}
  */
 function codexSessionIdFromFilename(filename) {
   if (typeof filename !== 'string' || !filename) return null;
-  const leaf = filename.split(/[\\/]/).pop() || '';
+  const leaf = fileLeaf(filename);
+  const later = LATER_ROLLOUT_RE.exec(leaf);
+  return later ? later[1].toLowerCase() : lastUuid(leaf);
+}
+
+/**
+ * A rollout's own id, from its filename, when it is a UUIDv7: the thread id that names a thread's
+ * first rollout, or a later rollout's own id. Codex makes both with `Uuid::now_v7()`
+ * (`ThreadId::new`), whose first 48 bits are the UTC time in ms, so such ids sort by the time
+ * their rollouts were made. Null for any other id.
+ * @param {unknown} filename
+ * @returns {{ id: string, madeAt: number } | null}
+ */
+function codexRolloutV7Id(filename) {
+  const id = typeof filename === 'string' ? lastUuid(fileLeaf(filename)) : null;
+  return id && UUID_V7_RE.test(id) ? { id, madeAt: parseInt(id.slice(0, 8) + id.slice(9, 13), 16) } : null;
+}
+
+/**
+ * The session a session_meta gives its rollout when it is the rollout's own: the id the rollout is
+ * expected to have (from its name), matched without regard to case, or the meta's id when none is
+ * expected. Null for a meta that names another session.
+ * @param {string} metaId
+ * @param {string | null | undefined} expectedId
+ * @returns {string | null}
+ */
+function codexOwnSessionId(metaId, expectedId) {
+  if (!expectedId) return sessionIdOf(metaId);
+  return sameId(metaId, expectedId) ? expectedId : null;
+}
+
+/**
+ * A rollout's own session_meta among the records of its head, read as its session: when the
+ * rollout's name gives an id, the first meta whose id is that id (codexOwnSessionId), else the
+ * first meta, which Codex's own reader takes as the rollout's (later ones are copied from fork
+ * history; rollout/src/recorder.rs). Reads `records` only as far as that meta.
+ * @param {Iterable<unknown>} records
+ * @param {string | null} filenameId
+ */
+function codexOwnMeta(records, filenameId) {
+  for (const record of records) {
+    if (!plainObject(record) || record.type !== 'session_meta') continue;
+    const session = codexRecordToSignals(record).find((signal) => signal.type === 'session');
+    const sessionId = session ? codexOwnSessionId(session.sessionId, filenameId) : null;
+    if (!session || !sessionId) continue;
+    return {
+      sessionId, cwd: session.cwd, kind: session.kind, parentSessionId: codexParentSessionId(record.payload),
+      local: session.local, model: session.model || null, timestamp: session.ts || 0,
+    };
+  }
+  return null;
+}
+
+/**
+ * A session id as every reference to it is kept: a UUID in lower case, as Codex writes them and
+ * as a rollout's name gives them, and any other id as it is.
+ * @param {string} id
+ */
+function sessionIdOf(id) {
+  return STRICT_UUID_RE.test(id) ? id.toLowerCase() : id;
+}
+
+/** @param {string} leaf */
+function lastUuid(leaf) {
   let last = null;
   for (const match of leaf.matchAll(UUID_RE)) last = match[0];
   return last ? last.toLowerCase() : null;
+}
+
+/**
+ * A key of its own for a thread's later rollout, which shares its session with the thread's other
+ * rollouts; null for any other name, whose session id is its key. The slash keeps the key apart
+ * from every session id, which a file's content chooses when its name holds no UUID.
+ * @param {unknown} filename
+ * @returns {string | null}
+ */
+function codexLaterRolloutKey(filename) {
+  const later = typeof filename === 'string' ? LATER_ROLLOUT_RE.exec(fileLeaf(filename)) : null;
+  return later ? `${later[1]}/${later[2]}`.toLowerCase() : null;
 }
 
 /**
@@ -132,13 +214,11 @@ function adaptCodexRecord(record, state, now) {
   if (recordType === 'session_meta') {
     const session = rawSignals.find((signal) => signal.type === 'session');
     if (!session) return { state, signals: [] };
-    const metadataId = session.sessionId;
-    if (state.expectedSessionId && !sameId(metadataId, state.expectedSessionId)) {
-      return { state, signals: [] };
-    }
+    const ownId = codexOwnSessionId(session.sessionId, state.expectedSessionId);
+    if (!ownId) return { state, signals: [] };
 
-    state.sessionId = metadataId;
-    state.expectedSessionId = state.expectedSessionId || metadataId;
+    state.sessionId = ownId;
+    state.expectedSessionId = ownId;
     state.ownSessionSeen = true;
     state.cwd = session.cwd || state.cwd;
     state.kind = session.kind;
@@ -169,11 +249,18 @@ function adaptCodexRecord(record, state, now) {
 }
 
 /**
- * The parent thread of a forked or subagent rollout, from its session_meta payload.
+ * The parent thread of a forked or subagent rollout, from its session_meta payload, kept as the
+ * parent's own session id is (sessionIdOf).
  * @param {Record<string, any>} payload
  * @returns {string | null}
  */
 function codexParentSessionId(payload) {
+  const id = parentReference(payload);
+  return id ? sessionIdOf(id) : null;
+}
+
+/** @param {Record<string, any>} payload */
+function parentReference(payload) {
   const direct = safeId(firstTrimmed(payload.parent_thread_id, payload.forked_from_id));
   if (direct) return direct;
   const source = payload.source;
@@ -274,6 +361,9 @@ function recordTimestamp(primary, secondary, fallback) {
 
 module.exports = {
   codexSessionIdFromFilename,
+  codexLaterRolloutKey,
+  codexRolloutV7Id,
+  codexOwnMeta,
   codexRecordToSignals,
   codexRecordFacts,
   adaptCodexRecord,

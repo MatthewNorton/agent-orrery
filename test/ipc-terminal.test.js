@@ -209,6 +209,83 @@ test('two agents in the same project require a selection and the exact ship sele
   assert.equal(launcher.requests.length, 0);
 });
 
+test('a Codex thread with several rollouts in flight is looked up by its newest local one, whichever was tailed first', async (t) => {
+  const { ctx, terminal, dir, event } = terminalCtx(t);
+  const thread = '019f0000-0000-7000-8000-000000000201';
+  const ship = addSession(ctx, dir, thread, 'codex');
+  const first = path.join(dir, '21', `rollout-2026-07-21T12-00-00-${thread}.jsonl`);
+  const later = path.join(dir, '22', `rollout-2026-07-22T09-30-00-${thread}_019f0000-0000-7000-8000-000000000299.jsonl`);
+  // Its name sorts after both on Windows and on POSIX, and it is a local path on neither.
+  const refused = `/srv/zz\\rollout-2026-07-23T00-00-00-${thread}_019f0000-0000-7000-8000-000000000300.jsonl`;
+  const focused = [];
+  ctx.terminalFocus = { focus: async (request) => { focused.push(request.transcriptPath); return { ok: true }; } };
+  for (const tailed of [[first, later], [later, first], [refused, first, later]]) {
+    ctx.tracker.files.clear();
+    for (const file of tailed) ctx.tracker.files.set(file, { project: 'alpha', session: thread, provider: 'codex' });
+    terminal.reset();
+    assert.deepEqual(await terminal.handleOpenTerminal(event, ship.id), { ok: true });
+  }
+  assert.deepEqual(focused, [later, later, later]);
+});
+
+test('a Codex thread\'s newest rollout is the one whose own UUIDv7 id is newest, not the one whose local-time name sorts last', async (t) => {
+  const { ctx, terminal, dir, event } = terminalCtx(t);
+  const focused = [];
+  ctx.terminalFocus = { focus: async (request) => { focused.push(request.transcriptPath); return { ok: true }; } };
+  const lookUp = async (shipId, session, tailed) => {
+    ctx.tracker.files.clear();
+    for (const file of tailed) ctx.tracker.files.set(file, { project: 'alpha', session, provider: 'codex' });
+    terminal.reset();
+    focused.length = 0;
+    const result = await terminal.handleOpenTerminal(event, shipId);
+    return result.ok ? focused[0] : result.code;
+  };
+  // Each rollout of `wins` is chosen over each of `loses`, whichever was tailed first.
+  const ranks = async (shipId, session, wins, loses) => {
+    for (const winner of wins) {
+      for (const loser of loses) {
+        for (const tailed of [[winner, loser], [loser, winner]]) {
+          assert.equal(await lookUp(shipId, session, tailed), winner, tailed.map((f) => path.basename(f)).join(', '));
+        }
+      }
+    }
+  };
+  const v7Thread = '019f0000-0000-7000-8000-000000000201';
+  const v4Thread = '9d5c1a2e-4b6f-4c3d-9e8f-0a1b2c3d4e5f';
+  // Made an hour after the thread's first rollout, after the wall clock went back an hour.
+  const hourLater = '019f0036-ee80-7000-8000-000000000299';
+  // An id dated in the year 10889, which no rollout made so far has.
+  const farFuture = 'ffffffff-ffff-7fff-bfff-ffffffffffff';
+  for (const thread of [v7Thread, v4Thread]) {
+    const ship = addSession(ctx, dir, thread, 'codex');
+    const first = path.join(dir, `rollout-2026-11-01T01-50-00-${thread}.jsonl`);
+    const later = path.join(dir, `rollout-2026-11-01T01-20-00-${thread}_${hourLater}.jsonl`);
+    const planted = path.join(dir, `rollout-9999-12-31T23-59-59-${thread}_${farFuture}.jsonl`);
+    await ranks(ship.id, thread, [later], [first, planted]);
+    await ranks(ship.id, thread, [first], [planted]);
+    for (const tailed of [[planted, first, later], [first, later, planted], [later, planted, first]]) {
+      assert.equal(await lookUp(ship.id, thread, tailed), later, `${thread}: ${tailed.map((f) => path.basename(f)).join(', ')}`);
+    }
+    for (const only of [first, later, planted]) assert.equal(await lookUp(ship.id, thread, [only]), only);
+    assert.equal(await lookUp(ship.id, thread, []), 'TERMINAL_NOT_FOUND');
+  }
+
+  // Ids that are not UUIDv7s rank by name, as the name starts with the time the rollout was made.
+  const v4Ship = addSession(ctx, dir, v4Thread, 'codex');
+  const v4First = path.join(dir, `rollout-2026-11-01T01-50-00-${v4Thread}.jsonl`);
+  const v4Later = path.join(dir, `rollout-2026-11-01T02-10-00-${v4Thread}_c3d4e5f6-0718-4a2b-9c3d-4e5f60718293.jsonl`);
+  await ranks(v4Ship.id, v4Thread, [v4Later], [v4First]);
+  // So do ids dated more than 24 h past the clock, among themselves (terminal-target.test.js).
+  const futureThread = 'fff00000-0000-7000-8000-000000000001';
+  const futureShip = addSession(ctx, dir, futureThread, 'codex');
+  const futureFirst = path.join(dir, `rollout-2026-11-01T01-50-00-${futureThread}.jsonl`);
+  const futureLater = path.join(dir, `rollout-2026-11-01T02-10-00-${futureThread}_fff00000-0000-7000-8000-000000000002.jsonl`);
+  await ranks(futureShip.id, futureThread, [futureLater], [futureFirst]);
+  // One rollout under two folders: the full path decides.
+  const leaf = `rollout-2026-11-01T01-50-00-${v4Thread}.jsonl`;
+  await ranks(v4Ship.id, v4Thread, [path.join(dir, 'b', leaf)], [path.join(dir, 'a', leaf)]);
+});
+
 test('a drone targets its parent session, and missing parents or sessions never open a shell', async (t) => {
   const { ctx, terminal, launcher, dir, event } = terminalCtx(t);
   const parent = addSession(ctx, dir, 'parent');

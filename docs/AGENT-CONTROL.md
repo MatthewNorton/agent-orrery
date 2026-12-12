@@ -25,6 +25,13 @@ may require Automation permission for this action. Other macOS terminal hosts
 and Linux are unsupported. Closed, inaccessible, or headless agent sessions
 report that their terminal cannot be found; they never fall back to a new shell.
 
+For a Codex thread with more than one rollout in flight, both platforms ask about
+the newest: the rollout whose own id (a UUIDv7) holds the latest UTC time, rather
+than the one whose name, which holds local time, sorts last. A rollout whose id
+is not a UUIDv7 ranks below those, by its name. Rollouts whose ids are dated more
+than 24 hours past this computer's clock, read once per request, rank below all
+the others, and among themselves by name.
+
 The renderer supplies only a live project or ship ID through the existing
 one-argument bridge. Main resolves the session from its own tracker and revalidates
 the local project directory. It accepts no renderer-supplied paths, PIDs,

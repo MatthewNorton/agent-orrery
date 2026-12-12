@@ -8,13 +8,12 @@ const fs = require('fs');
 const path = require('path');
 const {
   canonicalProjectPath,
-  codexRecordToSignals,
   codexSessionIdFromFilename,
 } = require('../provider-adapters');
 const { fnv1a } = require('../shared/hash');
 const { safeId, safePath } = require('../transcripts/fields');
-const { codexParentSessionId } = require('../transcripts/codex');
-const { completeLines, parseJsonLine } = require('./jsonl');
+const { codexLaterRolloutKey, codexOwnMeta } = require('../transcripts/codex');
+const { HEAD_BLOCK_BYTES, completeLines, parseJsonLine } = require('./jsonl');
 const { compareIndexEntries, providerRank } = require('./order');
 
 /** @import { TimestampGuard } from './jsonl' */
@@ -42,8 +41,8 @@ const INDEX_BLOCK_BYTES = 256 * 1024;
  */
 
 /**
- * Inspect every transcript under the roots. Codex sessions found in several roots keep the
- * copy from the earliest root.
+ * Inspect every transcript under the roots. A Codex rollout found in several roots keeps the copy
+ * from the earliest root; a thread's later rollout is a source of its own, in the same session.
  * @param {{ claudeProjectsDir: string, codexSessionDirs: string[],
  *   safeTimestamp: TimestampGuard, assertCurrent: () => void }} options
  * @returns {Promise<IndexEntry[]>}
@@ -60,7 +59,7 @@ async function collectIndexEntries({ claudeProjectsDir, codexSessionDirs, safeTi
     if (inspectedCount % 32 === 0) await new Promise((resolve) => setImmediate(resolve));
   }
 
-  const codexBySession = new Map();
+  const codexBySource = new Map();
   for (let priority = 0; priority < codexSessionDirs.length; priority++) {
     for await (const filePath of iterateFilesRecursive(
       codexSessionDirs[priority], '.jsonl', assertCurrent
@@ -70,14 +69,14 @@ async function collectIndexEntries({ claudeProjectsDir, codexSessionDirs, safeTi
       inspectedCount++;
       if (inspectedCount % 32 === 0) await new Promise((resolve) => setImmediate(resolve));
       if (!entry) continue;
-      const previous = codexBySession.get(entry.sessionId);
+      const previous = codexBySource.get(entry.sourceKey);
       if (!previous || priority < previous.priority ||
           (priority === previous.priority && filePath.localeCompare(previous.filePath) < 0)) {
-        codexBySession.set(entry.sessionId, entry);
+        codexBySource.set(entry.sourceKey, entry);
       }
     }
   }
-  entries.push(...codexBySession.values());
+  entries.push(...codexBySource.values());
   return entries;
 }
 
@@ -168,28 +167,18 @@ async function inspectClaudeFile(filePath, slug, safeTimestamp) {
 async function inspectCodexFile(filePath, priority, safeTimestamp) {
   const inspected = await inspectBlocks(filePath);
   if (!inspected) return null;
-  const filenameId = codexSessionIdFromFilename(filePath);
-  let metadata = null;
   let startMs = null;
-  for (const line of inspected.headLines) {
-    const record = parseJsonLine(line);
-    if (!record) continue;
-    const ts = safeTimestamp(record.timestamp);
-    if (ts !== null && startMs === null) startMs = ts;
-    if (record.type !== 'session_meta') continue;
-    const signal = codexRecordToSignals(record).find((item) => item.type === 'session');
-    if (!signal) continue;
-    if (filenameId && signal.sessionId.toLowerCase() !== filenameId.toLowerCase()) continue;
-    metadata = {
-      sessionId: signal.sessionId,
-      cwd: signal.cwd,
-      kind: signal.kind,
-      parentSessionId: codexParentSessionId(record.payload),
-      local: signal.local === true,
-      model: signal.model || null,
-    };
-    break;
+  // Parsed only as far as the rollout's own session_meta; the first time stamped so far starts it.
+  function* headRecords() {
+    for (const line of inspected.headLines) {
+      const record = parseJsonLine(line);
+      if (!record) continue;
+      const ts = safeTimestamp(record.timestamp);
+      if (ts !== null && startMs === null) startMs = ts;
+      yield record;
+    }
   }
+  const metadata = codexOwnMeta(headRecords(), codexSessionIdFromFilename(filePath));
   if (!metadata || startMs === null) return null;
   let endMs = startMs;
   for (const line of inspected.tailLines) {
@@ -199,7 +188,7 @@ async function inspectCodexFile(filePath, priority, safeTimestamp) {
   }
   return {
     provider: 'codex',
-    sourceKey: `codex:${metadata.sessionId}`,
+    sourceKey: `codex:${codexLaterRolloutKey(filePath) || metadata.sessionId}`,
     filePath,
     sessionId: metadata.sessionId,
     projectPath: metadata.cwd,
@@ -207,7 +196,7 @@ async function inspectCodexFile(filePath, priority, safeTimestamp) {
     projectIdHint: null,
     kind: metadata.kind === 'drone' ? 'drone' : 'main',
     parentSessionId: metadata.parentSessionId,
-    local: metadata.local,
+    local: metadata.local === true,
     model: metadata.model,
     startMs,
     endMs,
@@ -264,25 +253,28 @@ async function* iterateFilesRecursive(root, extension, assertCurrent) {
 /**
  * The complete lines of a file's first and last block, and its size.
  * @param {string} filePath
+ * @param {number} [headBytes] the first block's size
  */
-async function inspectBlocks(filePath) {
+async function inspectBlocks(filePath, headBytes = HEAD_BLOCK_BYTES) {
   let handle;
   try {
     handle = await fs.promises.open(filePath, 'r');
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size <= 0) return null;
-    const headSize = Math.min(stat.size, INDEX_BLOCK_BYTES);
+    const headSize = Math.min(stat.size, headBytes);
     const tailStart = Math.max(0, stat.size - INDEX_BLOCK_BYTES);
-    const tailSize = stat.size - tailStart;
     const head = Buffer.alloc(headSize);
-    const tail = Buffer.alloc(tailSize);
     const headRead = await handle.read(head, 0, head.length, 0);
-    const tailRead = tailStart === 0
-      ? { bytesRead: headRead.bytesRead, buffer: head }
-      : await handle.read(tail, 0, tail.length, tailStart);
     const headBuffer = head.subarray(0, headRead.bytesRead);
-    const tailBuffer = tailStart === 0
-      ? headBuffer : tail.subarray(0, tailRead.bytesRead);
+    let tailBuffer;
+    // The last block is taken from the first only when the first holds the whole file.
+    if (headRead.bytesRead === stat.size) {
+      tailBuffer = headBuffer.subarray(tailStart);
+    } else {
+      const tail = Buffer.alloc(stat.size - tailStart);
+      const tailRead = await handle.read(tail, 0, tail.length, tailStart);
+      tailBuffer = tail.subarray(0, tailRead.bytesRead);
+    }
     return {
       size: stat.size,
       headLines: completeLines(headBuffer, false),
@@ -295,4 +287,4 @@ async function inspectBlocks(filePath) {
   }
 }
 
-module.exports = { collectIndexEntries, orderIndex, inspectClaudeFile, inspectCodexFile };
+module.exports = { collectIndexEntries, orderIndex, inspectClaudeFile, inspectCodexFile, inspectBlocks };

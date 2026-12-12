@@ -112,6 +112,7 @@ export interface LiveTail {
   parentSessionId?: string | null;
   local?: boolean;
   model?: string | null;
+  /** Dedupe keys already applied; the tails of a Codex session's rollouts share one set. */
   seenSignals?: Set<string>;
   missingScans?: number;
   /** What the format canary has seen of the file (live/drift.js). */
@@ -188,7 +189,8 @@ export interface LiveModel {
   /** Claude project folder -> the forgotten project id its transcripts belong to. */
   forgottenSlugs: Map<string, string>;
   projectPathIndex: Map<string, string>;
-  codexTailsBySession: Map<string, LiveTail>;
+  /** One tail per rollout file: by its session id, or a thread's later rollout by codexLaterRolloutKey. */
+  codexTailsByRollout: Map<string, LiveTail>;
   codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: any; head: DriftCount }>;
   signalFiles: Map<string, { size: number; mtimeMs: number; sessionId: string }>;
   providerWarnings: Set<string>;

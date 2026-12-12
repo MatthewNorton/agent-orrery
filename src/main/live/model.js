@@ -70,7 +70,7 @@ function createLiveModel(statePath, options, publish) {
     forgotten: loadForgotten(persisted),
     forgottenSlugs: new Map(),
     projectPathIndex: new Map(),
-    codexTailsBySession: new Map(),
+    codexTailsByRollout: new Map(),
     codexMetaCache: new Map(),
     signalFiles: new Map(),
     providerWarnings: new Set(),
