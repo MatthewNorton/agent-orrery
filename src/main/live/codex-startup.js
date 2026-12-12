@@ -80,7 +80,8 @@ function noteUnread(model, fp, name, listed, underUnlisted, st) {
  */
 function startOffset(model, fp, name, st, meta, isStartup, underUnlisted) {
   const marks = model.codexUnreadAtStartup;
-  // No mark to find in the usual case, so the name is not folded into a key for nothing.
+  // No mark to find in the usual case, so the name is not folded into a key for nothing. (A mark
+  // kept by name whose rollout was deleted unread stays until restart; names are folded till then.)
   const key = marks.size ? markKey(fp, name) : null;
   const mark = key === null ? undefined : marks.get(key);
   if (mark) marks.delete(/** @type {string} */ (key));
@@ -115,7 +116,7 @@ function forgetSeen(model, unlisted, gone) {
   // A mark kept by its path (its key is its file) goes with that path: a new file there would be
   // another rollout. One kept by its name stays until a scan reads its rollout or the app restarts:
   // it is one small entry per rollout the startup scan could not read, and its rollout may be at a
-  // path this scan could not see.
+  // path this scan could not see. If that rollout was deleted, the mark is never used.
   for (const [key, mark] of model.codexUnreadAtStartup) {
     if (key === mark.file && gone(mark.file)) model.codexUnreadAtStartup.delete(key);
   }
