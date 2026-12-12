@@ -27,20 +27,4 @@ function codexMarksForks(version) {
   return !match[4];
 }
 
-/**
- * After a record read inside a copied prefix: the prefix closes at the event that names the
- * rollout's own session. A copied one names the parent or an earlier thread, or none.
- * @param {string} recordType
- * @param {Record<string, any>} payload
- * @param {Record<string, any>} state
- */
-function leaveCopiedPrefix(recordType, payload, state) {
-  const named = recordType === 'event_msg' && typeof payload.type === 'string'
-    && payload.type.toLowerCase() === 'thread_settings_applied' ? firstTrimmed(payload.thread_id) : null;
-  if (named && typeof state.sessionId === 'string' && named.toLowerCase() === state.sessionId.toLowerCase()) {
-    state.copiedPrefix = false;
-  }
-  return state;
-}
-
-module.exports = { codexMarksForks, leaveCopiedPrefix };
+module.exports = { codexMarksForks };

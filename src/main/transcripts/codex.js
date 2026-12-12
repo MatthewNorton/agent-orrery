@@ -3,7 +3,7 @@
 
 const { plainObject, safeId, safePath, firstTrimmed, fileLeaf } = require('./fields');
 const { codexProviderIsLocal, modelName } = require('./model');
-const { codexMarksForks, leaveCopiedPrefix } = require('./codex-fork');
+const { codexMarksForks } = require('./codex-fork');
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_RE = new RegExp(UUID, 'ig');
@@ -116,7 +116,7 @@ function lastUuid(leaf) {
 /**
  * Convert one already-parsed Codex record into privacy-safe structural facts.
  * This function is deliberately stateless; adaptCodexRecord adds source ownership and
- * skips the records a fork copied from its parent when tailing a concrete rollout.
+ * skips the records a fork copied from its parent (CLI 0.152.0 on) when tailing a concrete rollout.
  * @param {unknown} record
  * @returns {Array<Record<string, any>>}
  */
@@ -217,8 +217,14 @@ function codexRecordFacts(record) {
 function adaptCodexRecord(record, state, now) {
   const payload = plainObject(record.payload) ? record.payload : {};
   const recordType = safeToken(record.type);
-  // A fork's copied prefix (transcripts/codex-fork.js) holds the parent's records, not this rollout's.
-  if (state.copiedPrefix) return { state: leaveCopiedPrefix(recordType, payload, state), signals: [] };
+  // A fork's copied prefix (transcripts/codex-fork.js) holds the parent's records, not this rollout's,
+  // up to the event that names this rollout; a copied one names the parent, an earlier thread or none.
+  if (state.copiedPrefix) {
+    const named = recordType === 'event_msg' && safeToken(payload.type) === 'thread_settings_applied'
+      && firstTrimmed(payload.thread_id);
+    if (named && sameId(named, state.sessionId)) state.copiedPrefix = false;
+    return { state, signals: [] };
+  }
   const rawSignals = codexRecordToSignals(record);
   const ts = recordTimestamp(record.timestamp, payload.timestamp, now);
 
@@ -227,7 +233,7 @@ function adaptCodexRecord(record, state, now) {
     if (!session) return { state, signals: [] };
     const ownId = codexOwnSessionId(session.sessionId, state.expectedSessionId);
     if (!ownId) {
-      if (state.ownSessionSeen && state.marksForks) state.copiedPrefix = true;
+      if (state.marksForks) state.copiedPrefix = true;
       return { state, signals: [] };
     }
 

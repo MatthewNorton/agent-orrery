@@ -178,7 +178,7 @@ test('codex fork: a fork on disk at startup is tailed from its end, and history 
   for (const side of [live, replay]) assert.deepEqual(counted(side), own('child.js'));
 });
 
-test('codex fork: a copied prefix of forty lines and more counts as recognised and adds no build', (t) => {
+test('codex fork: a copied prefix of forty lines and more counts as recognized and adds no build', (t) => {
   const world = createWorld(t);
   const dir = world.projectDir;
   const { tracker } = world.live();
