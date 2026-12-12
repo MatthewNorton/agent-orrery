@@ -116,7 +116,7 @@ function lastUuid(leaf) {
 /**
  * Convert one already-parsed Codex record into privacy-safe structural facts.
  * This function is deliberately stateless; adaptCodexRecord adds source ownership and
- * rejects copied pre-metadata records when tailing a concrete rollout.
+ * skips the records a fork copied from its parent when tailing a concrete rollout.
  * @param {unknown} record
  * @returns {Array<Record<string, any>>}
  */
