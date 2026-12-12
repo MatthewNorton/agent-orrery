@@ -46,7 +46,7 @@ function bracketed(text) {
 /**
  * Every style rule's selectors in `css`. At-rule preludes and keyframe steps are left out. A rule
  * nested in a style rule or in `@scope` throws, as its selector alone does not say what it reaches,
- * and so does a string left open at the end of its line.
+ * and so do a string left open at the end of its line and a comment left open.
  */
 function selectorsOf(css) {
   const out = [], open = [];
@@ -61,14 +61,15 @@ function selectorsOf(css) {
       prelude += ch;
     } else if (css.startsWith('/*', i)) {
       const end = css.indexOf('*/', i + 2);
-      i = end < 0 ? css.length : end + 1;
+      if (end < 0) throw new Error(`an open comment is not understood: ${css.slice(i, i + 40)}`);
+      i = end + 1;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
       prelude += ch;
     } else if (ch === '{') {
       const text = prelude.trim();
-      if (/^@scope\b/.test(text)) throw new Error(`@scope is not understood: ${text}`);
-      const kind = /^@(-\w+-)?keyframes\b/.test(text) ? 'keyframes' : text.startsWith('@') ? 'at'
+      if (/^@scope\b/i.test(text)) throw new Error(`@scope is not understood: ${text}`);
+      const kind = /^@(-\w+-)?keyframes\b/i.test(text) ? 'keyframes' : text.startsWith('@') ? 'at'
         : open[open.length - 1] === 'keyframes' ? 'step' : 'style';
       if (kind === 'style' && open.includes('style')) throw new Error(`a nested rule is not understood: ${text}`);
       if (kind === 'style') out.push(...pieces(text, (cut) => cut === ',').filter(Boolean));

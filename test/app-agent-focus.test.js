@@ -86,11 +86,11 @@ test('cockpit: no stylesheet rule for the cockpit reaches its hidden live region
   // Rules that name the cockpit, or a status region by its own class, id or attributes.
   const names = ['agent-focus', ...REGION.classes, ...REGION.attrs.filter((name) => name !== 'class' && name !== 'id')];
   const selectors = selectorsOf(rendererSource('styles', (file) => file.endsWith('.css')))
-    .filter((selector) => names.some((name) => selector.includes(name)));
+    .filter((selector) => names.some((name) => selector.toLowerCase().includes(name)));
   assert.ok(selectors.includes('.agent-focus-actions button'), 'the cockpit rules are read');
   assert.deepEqual(rendererSource('app').split('\n').filter((line) => /actionRegion|agent-focus-action-region/.test(line)).map((line) => line.trim()),
     ["actionRegion: document.getElementById('agent-focus-action-region'),", 'A.sayInRegion(els.actionRegion, presentation.note);'],
-    'the app writes the region\'s text and nothing else of it');
+    'where the app names the region, it writes only its text');
   const html = readRenderer('index.html');
   assert.ok(html.includes(REGION_HTML), 'the region is as REGION says');
   // The one rule for a <p> elsewhere in the cockpit: its header, which closes before the region.
