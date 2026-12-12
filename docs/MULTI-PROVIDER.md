@@ -161,7 +161,9 @@ gives (with a later rollout's own id). A file whose name gives none is told
 apart by its name, in either case, and the session its own `session_meta` names,
 so it keeps its tail when it moves between `sessions/` and `archived_sessions/`.
 Such a file never hides a rollout that Codex named, whatever thread its
-`session_meta` names.
+`session_meta` names. Two such files with the same name, in either case, whose
+`session_meta` names the same session are one rollout to both models, in
+whatever folders they sit.
 
 Both models count the files of a Codex session's patches by one rule, in one
 record per session: a file counts once in it for the patch's call id (for its
