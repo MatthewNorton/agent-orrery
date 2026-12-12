@@ -2,7 +2,8 @@
 
 // How resolveTerminalTarget (src/main/terminal/target.js) ranks a session's tails: both sides of
 // the 24 h limit on the date of a Codex rollout's own id, ids in capitals, a UUIDv7 dated at time
-// 0, and Claude tails, whose names are not read as rollout ids. The clock is fixed for each test.
+// 0, a Codex tail whose name gives no session id, and Claude tails, whose names are not read as
+// rollout ids. The clock is fixed for each test.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -67,6 +68,11 @@ test('a Codex rollout id dated at time 0 ranks below every later UUIDv7 and abov
   const zero = rollout('2026-11-01T09-00-00', V4_THREAD, v7(0));
   ranksAbove('codex', V4_THREAD, zero, rollout('2026-11-01T11-00-00', V4_THREAD));
   ranksAbove('codex', V4_THREAD, rollout('2026-11-01T08-00-00', V4_THREAD, v7(NOW - HOUR)), zero);
+});
+
+test('a UUIDv4 thread\'s Codex rollout ranks above a tail of the thread whose name gives no session id', (t) => {
+  t.mock.method(Date, 'now', () => NOW);
+  ranksAbove('codex', V4_THREAD, rollout('2026-11-01T11-00-00', V4_THREAD), path.join(DIR, 'session.jsonl'));
 });
 
 test('Claude tails rank by file name, then by path, with no name read as a rollout id', (t) => {
