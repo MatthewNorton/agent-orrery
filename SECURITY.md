@@ -26,9 +26,20 @@ warning (see `docs/MULTI-PROVIDER.md`). Reports in these areas are
 especially welcome:
 
 - Path handling for transcript-supplied working directories (UNC, device, or
-  traversal paths). A POSIX path spelled through `/net` or `/Network`, where macOS (and
-  often Linux) mounts a network share on lookup, is no local path on any host: the app never
-  stats, lists or opens it, and a Claude session there shows a project with no folder.
+  traversal paths). A working folder, a remembered or imported project path and a Locate choice
+  are held to one local-path rule (`src/main/path-rule.js`), by the spelling alone and alike on
+  every host, once the whitespace around the whole path is dropped. It refuses a UNC or device
+  path; a `.` or `..` name; a lone surrogate, which Node's file calls write as U+FFFD while the
+  shell keeps it; on a drive path, a name ending in a dot or a space, a `:` past the
+  drive, and a DOS device name (`NUL`, `CON`, `COM1`, with an extension too); on a POSIX path,
+  one through `/net` or `/Network`, where macOS (and often Linux) mounts a network share on
+  lookup, their `/System/Volumes/Data/…` forms, `/proc`, or a top-level folder whose name starts
+  with a dot (`/.vol`). The app never stats, lists or opens a path so spelled. History, Codex and
+  Signal drop the records under it; a live Claude session there makes a project with no path,
+  and a remembered project so spelled is restored with none, its path kept unused in the state
+  file. A network mount on macOS or Linux that is no link (SMB, NFS or FUSE under `/Volumes` or
+  `/mnt`, a bind mount, an autofs map other than `/net`) is local by this rule. Windows Terminal
+  gets no folder whose path holds a `;`, which it would read as the start of another command.
 - The `window.AU` preload bridge and the IPC handlers behind it.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
@@ -36,10 +47,15 @@ especially welcome:
 - Reads of a project folder by the main process. Before it stats, lists, realpaths or opens a
   project root, or starts a terminal, an agent or git in it, it walks the root's own path
   (`followRoot` in `src/main/path-safety.js`): each folder on the way with lstat, and each link's
-  target with readlink, which never follow the last link (on Windows each opens the link itself,
-  and lstat calls a junction to a volume a folder, which the walk goes through as one), and it
-  holds every target to the same local-path rule. The terminal, an agent and git start only in a
-  folder whose real path is local too, so a project on a mapped network drive gets none of them,
+  target with readlink, which do not follow a link they can read (on Windows each opens the link
+  itself), and it holds every target to the same local-path rule. On Windows, libuv's lstat
+  stats a reparse point it cannot read as a link (a junction to a volume, among others) again,
+  following it, so it reports what the point leads to, a folder for a volume, and the walk goes
+  through it as one: where such a point leads rests on the kernel, not on the rule. Past a mount
+  point (a folder on another volume than its parent's), no name of a relative link's target may
+  take it above the mount folder, even on its way back below it, since Windows reads its `..` on
+  the mounted volume. The terminal, an agent and git start only in a folder whose real path is
+  local too, so a project on a mapped network drive gets none of them,
   and the folder is walked again just before each starts.
   A drive-letter path counts as local by its spelling: a mapped network drive or a `subst` drive
   is read as a local one. The walk holds the root's own path only; a program started there reads

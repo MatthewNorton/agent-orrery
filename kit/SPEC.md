@@ -193,12 +193,19 @@ Shapes (all fields always present unless marked `?`):
 ```js
 Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBuilds,
             seed, galaxy: { key, label }, vcs? }   // vcs: LIVE snapshot/system only
-// id: slug string; path: absolute dir or null; exists: bool, true when path was a local
-// folder as of the last scan, in LIVE and history: fully qualified for the platform, with every
-// link along it read and its target held to the same rule (false = deleted/temp project, a path
-// that is no folder, or one main does not read: a share or a link to one, `\\wsl.localhost\…`
-// included, a POSIX path on Windows, a Windows symlink to `\\?\Volume{…}` -> render as dim
-// "derelict" system). A drive-letter path is local by its spelling, a mapped network drive or a
+// id: slug string; path: absolute dir or null (a live Claude session whose working folder the
+// local-path rule refuses makes a project with no path; history drops its records instead);
+// exists: bool, true when path was a local folder, in LIVE as of the last scan, in history as of
+// the project's creation or the last checkpoint restored: fully qualified for the platform, with
+// every link along it read and its target held to the same rule (false = deleted/temp project, a
+// path that is no folder, or one main does not read: a share or a link to one,
+// `\\wsl.localhost\…` included, a POSIX path on Windows, a Windows symlink to `\\?\Volume{…}`
+// -> render as dim "derelict" system). The rule, by the spelling (path-rule.js): no UNC or device
+// path, no `.` or `..` name, no lone surrogate, no drive-path name ending in a dot or space, no
+// `:` past the drive,
+// no DOS device name, no POSIX path through `/net`, `/Network`, their `/System/Volumes/Data/…`
+// forms, `/proc` or a top-level dot folder. A network mount that is no link (`/Volumes`, `/mnt`,
+// a bind mount) is local by it. A folder whose path holds `;` gets no Windows Terminal. A drive-letter path is local by its spelling, a mapped network drive or a
 // `subst` drive included; one whose real path is a share gets no terminal, agent or git status
 // (vcs unavailable). lastActivity: ms epoch;
 // totalBytes: transcript bytes (proxy for historical activity); seed: uint32;
