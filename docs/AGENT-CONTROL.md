@@ -31,7 +31,9 @@ the local project directory. It accepts no renderer-supplied paths, PIDs,
 executables, commands, prompts, or arguments. Helper input is data, never code;
 helpers have bounded execution and output. A dormant project's shell still uses
 the fixed Windows Terminal app alias or `/usr/bin/open -a Terminal`, with its
-working directory passed as one opaque argument. See [MACOS-LAUNCH.md](MACOS-LAUNCH.md).
+working directory passed as one opaque argument. Windows Terminal reads a `;` in its arguments
+as the start of another command, so a folder whose path holds one gets no Windows Terminal.
+See [MACOS-LAUNCH.md](MACOS-LAUNCH.md).
 
 The terminal control is not an agent launcher: it does not launch or pretype a
 provider command or prompt, and Agent Orrery never owns, manages, types into,

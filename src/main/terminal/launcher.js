@@ -105,7 +105,9 @@ function launchDetached(spawnImpl, spec) {
 
 /** @param {{ terminalPath?: string, cwd?: string }} [target] */
 function buildTerminalSpec({ terminalPath, cwd } = {}) {
-  if (!isFixedAliasPath(terminalPath) || !isAbsoluteWindowsPath(cwd)) {
+  // Security: Windows Terminal splits its arguments at an unescaped `;` into another command, so a
+  // folder `C:\p\x;calc` would open a second tab running calc; a cwd holding one is refused.
+  if (!isFixedAliasPath(terminalPath) || !isAbsoluteWindowsPath(cwd) || String(cwd).includes(';')) {
     throw launchError('INVALID');
   }
 

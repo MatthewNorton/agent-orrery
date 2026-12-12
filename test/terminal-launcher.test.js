@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const {
   createTerminalLauncher,
+  buildTerminalSpec,
   buildMacTerminalSpec,
   resolveMacOpen,
 } = require('../src/main/terminal/launcher');
@@ -24,6 +25,20 @@ function fakeFs(present, links = {}) {
     },
   };
 }
+
+test('the Windows Terminal spec refuses a cwd holding a semicolon, where wt.exe would start another command', async () => {
+  const LOCAL = 'C:\\Users\\coder\\AppData\\Local';
+  const terminalPath = `${LOCAL}\\Microsoft\\WindowsApps\\wt.exe`;
+  assert.deepEqual(buildTerminalSpec({ terminalPath, cwd: 'C:\\Work\\x' }).args, ['-d', 'C:\\Work\\x']);
+  for (const cwd of ['C:\\Work\\x;calc', 'C:\\Work\\a;b\\c', 'C:\\Work\\x;']) {
+    assert.throws(() => buildTerminalSpec({ terminalPath, cwd }), (error) => error.code === 'INVALID', cwd);
+  }
+  let spawned = 0;
+  const launcher = createTerminalLauncher({
+    platform: 'win32', env: { LOCALAPPDATA: LOCAL }, fsImpl: fakeFs([terminalPath]), spawnImpl() { spawned += 1; return { unref() {} }; },
+  });
+  assert.deepEqual([await launcher.open({ cwd: 'C:\\Work\\x;calc' }), spawned], [{ ok: false, code: 'INVALID' }, 0]);
+});
 
 test('macOS spec opens Terminal through the fixed system launcher with one opaque cwd', () => {
   const spec = buildMacTerminalSpec({ cwd: MAC_CWD });
