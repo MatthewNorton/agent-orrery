@@ -34,6 +34,40 @@ test('travel: a system and back again end where the cuts end, with one scene, th
   assert.deepEqual([travelled.logged, cut.logged], [[], []]);
 });
 
+test('travel: the view left goes once the travel is over, not at its swap', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  const universe = page.views[0];
+  while (page.shown() === universe.scene) page.frame();
+  page.frame(3);
+  await page.turns();
+  const arriving = [Boolean(page.state.travel.trip), universe.scene.isDisposed];
+  await atRest(page);
+  assert.deepEqual([...arriving, universe.scene.isDisposed], [true, false, true]);
+});
+
+// Babylon frees a shader once the last pass using it goes, as each travel's streaks do at its end.
+test('travel: a streak is kept for the graphics tier, never drawn, so each travel\'s streak finds its shader compiled', async () => {
+  const page = await load();
+  // The shader of the streak drawn now, once the travel has started.
+  const shader = async (go) => {
+    go();
+    await page.turns();
+    page.frame(3);
+    const pass = page.shown().activeCamera._postProcesses.find(Boolean);
+    await atRest(page);
+    return pass.getEffect();
+  };
+  await shader(() => page.app.goSystem('p'));
+  const kept = page.state.travel.streak.pass;
+  const second = await shader(() => page.app.goUniverse());
+  page.state.renderQuality.key = 'low';
+  await shader(() => page.app.goSystem('p'));
+  assert.deepEqual([second === kept.getEffect(), page.engine.postProcesses.includes(kept), page.engine.postProcesses.length, page.state.travel.streak.tier],
+    [true, false, 1, 'low']);
+});
+
 test('travel: the sun keeps its size and place on screen across the swap, and the camera its speed', async () => {
   for (const go of ['in', 'out']) {
     const page = await load();
@@ -75,6 +109,37 @@ test('travel: the sun keeps its size and place on screen across the swap, and th
   }
 });
 
+test('travel: each sun is measured at its true size: turned, or just settled from growing in', async () => {
+  const page = await load();
+  page.frame(3); // the universe's world matrices, at the roots' grow-in scale
+  page.app.goSystem('p');
+  await page.turns();
+  const radii = [page.state.travel.trip.leg.radius, page.state.travel.trip.next.radius];
+  await atRest(page);
+  page.app.goUniverse(); // built and booked before it draws a frame
+  radii.push(page.state.travel.trip.leg.radius, page.state.travel.trip.next.radius);
+  await atRest(page);
+  assert.deepEqual(radii.map((radius) => Math.round(radius * 1000) / 1000), [1.65, 4.5, 4.5, 1.65]);
+});
+
+test('travel: Back, a sun opened in the universe and a jump to a project each fly', async () => {
+  const page = await load();
+  const booked = () => Boolean(page.state.travel.trip && page.state.travel.trip.leg);
+  const flew = [];
+  page.views[0].ctx.openSystem('p');
+  await page.turns();
+  flew.push(booked());
+  await atRest(page);
+  page.document.getElementById('back-btn').fire('click');
+  flew.push(booked());
+  await atRest(page);
+  page.app.jumpToProject('q');
+  await page.turns();
+  flew.push(booked());
+  await atRest(page);
+  assert.deepEqual([flew, settledState(page).view, settledState(page).projectId], [[true, true, true], 'system', 'q']);
+});
+
 test('travel: the camera stays still until the next view is built, drawn under the one shown and ready', async () => {
   const page = await load();
   const universe = page.views[0];
@@ -97,12 +162,12 @@ test('travel: the camera stays still until the next view is built, drawn under t
   assert.deepEqual([under, page.state.travel.trip.phase, rig.position.equalsWithEpsilon(start, 1e-9)], [1, 'depart', true]);
   page.frame();
   assert.equal(rig.position.equalsWithEpsilon(start, 1e-9), false, 'moving from the next frame');
-  // Ready at once, so it is not drawn under again; two scenes until the task after the swap.
+  // Ready at once, so it is not drawn under again; the universe drawn until the swap.
   let both = 2;
   while (page.shown() !== system.scene) { page.frame(); both++; }
   await page.turns();
-  assert.deepEqual([under, page.engine.scenes.length], [1, 1]);
-  assert.ok(both * FRAME <= 1000 * 0.55 + 3 * FRAME, `two scenes for ${both} frames`);
+  assert.equal(under, 1);
+  assert.ok(both * FRAME <= 1000 * 0.55 + 3 * FRAME, `the universe drawn for ${both} frames`);
   page.app.handleSequencedEvents([{ type: 'ship-spawned' }], { streamEpoch: 1 });
   assert.equal(system.batches.length, 2);
   await atRest(page);
@@ -177,15 +242,77 @@ test('travel: a new view is drawn under the one shown only until it is ready, an
   await atRest(page);
 });
 
+test('travel: a mesh added once the new view is drawn leaves it drawn, and only the new mesh is checked', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  page.frame(3);
+  const next = page.state.travel.trip.next;
+  assert.deepEqual([page.state.travel.trip.phase, next.drawn, next.ready], ['depart', true, true]);
+  const system = page.views[1].scene;
+  const sun = system.getMeshByName('sun');
+  let asked = 0; // how often the travel asks the sun, checked before, again
+  sun.isReady = (complete) => { if (complete) asked++; return true; }; // Babylon asks too as it draws
+  const ship = BABYLON.MeshBuilder.CreateBox('ship', { size: 1 }, system);
+  let shipReady = false;
+  ship.isReady = () => shipReady;
+  page.frame();
+  const compiling = [next.drawn, next.ready, asked];
+  shipReady = true;
+  page.frame();
+  assert.deepEqual([...compiling, next.drawn, next.ready, asked], [true, false, 0, true, true, 0]);
+  await atRest(page);
+});
+
+test('travel: meshes added in the frame another goes are each compiled before the new view is ready', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  const system = page.views[1].scene;
+  const dust = BABYLON.MeshBuilder.CreateBox('dust', { size: 1 }, system); // there at the first check
+  page.frame(3);
+  const next = page.state.travel.trip.next;
+  const compiled = { first: false, second: true };
+  dust.dispose();
+  for (const name of ['first', 'second']) BABYLON.MeshBuilder.CreateBox(name, { size: 1 }, system).isReady = () => compiled[name];
+  page.frame(2);
+  const waiting = next.ready;
+  compiled.first = true;
+  page.frame();
+  assert.deepEqual([waiting, next.ready], [false, true]);
+  await atRest(page);
+});
+
+test('travel: a mesh added in the frame another goes, so the count stays, holds the swap until it is compiled', async () => {
+  const page = await load();
+  page.app.goSystem('p');
+  await page.turns();
+  const system = page.views[1].scene;
+  const dust = BABYLON.MeshBuilder.CreateBox('dust', { size: 1 }, system); // there at the first check
+  page.frame(3);
+  const trip = page.state.travel.trip;
+  const next = trip.next;
+  let compiled = false;
+  dust.dispose();
+  BABYLON.MeshBuilder.CreateBox('ship', { size: 1 }, system).isReady = () => compiled;
+  page.frame();
+  const waiting = next.ready;
+  while (trip.t < M.TIMING.in.swap + 0.2) page.frame(); // past the swap's time, within TIMING.ready
+  const held = [trip.phase, next.ready];
+  compiled = true;
+  page.frame();
+  assert.deepEqual([waiting, ...held, trip.phase], [false, 'depart', false, 'arrive']);
+  await atRest(page);
+});
+
 test('travel: a second navigation before the build, while both scenes are alive or while arriving ends in the view asked last', async () => {
   for (const when of ['waiting', 'overlapping', 'arriving']) {
     const page = await load();
     page.app.goSystem('p');
     if (when !== 'waiting') await page.turns();
     page.frame(when === 'arriving' ? 50 : 5);
-    if (when === 'arriving') await page.turns(); // the scene left at the swap goes in the task after it
     assert.equal(page.state.travel.trip.phase, { waiting: 'wait', overlapping: 'depart', arriving: 'arrive' }[when], when);
-    assert.equal(page.engine.scenes.length, when === 'overlapping' ? 2 : 1, when);
+    assert.equal(page.engine.scenes.length, when === 'waiting' ? 1 : 2, when); // the view left goes as the travel ends
     page.app.goSystem('q');
     await page.turns();
     await atRest(page, when);
@@ -206,7 +333,7 @@ test('travel: the view flown from and to fade their overlays, and get 0 once the
   page.app.goUniverse();
   await page.turns();
   page.frame(5);
-  page.document.fire('keydown', { key: 'Escape' });
+  page.window.fire('keydown', { key: 'Escape' });
   assert.deepEqual(page.views[2].fades.at(-1), [0, true], 'a travel ended early: the view it went to');
 });
 

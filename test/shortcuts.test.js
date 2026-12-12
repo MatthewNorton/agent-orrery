@@ -79,6 +79,20 @@ test('on macOS Cmd stands in for Ctrl, and Ctrl alone is not it', () => {
   assert.deepEqual(K.display(['Mod', 'K'], false), ['Ctrl', 'K']);
 });
 
+test('a text field gives its text; a control that takes no text, or no field at all, gives null', () => {
+  const field = (tagName, type, value) => ({ tagName, type, value });
+  assert.deepEqual([
+    K.fieldText(field('INPUT', 'text', 'goal')), K.fieldText(field('INPUT', 'search', '')),
+    K.fieldText(field('TEXTAREA', undefined, 'a')), K.fieldText(field('SELECT', undefined, 'b')),
+    K.fieldText({ tagName: 'DIV', isContentEditable: true, textContent: 'c' }),
+    K.fieldText({ tagName: 'DIV', isContentEditable: true, textContent: '' }),
+  ], ['goal', '', 'a', 'b', 'c', '']);
+  for (const type of ['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file']) {
+    assert.equal(K.fieldText(field('INPUT', type, 'x')), null, type);
+  }
+  assert.deepEqual([K.fieldText(null), K.fieldText({}), K.fieldText(field('BUTTON', 'button', 'x'))], [null, null, null]);
+});
+
 test('only Ctrl shortcuts and Esc keep working with single keys off', () => {
   assert.equal(K.singleKey(['Mod', 'K']), false);
   assert.equal(K.singleKey(['Esc']), false);

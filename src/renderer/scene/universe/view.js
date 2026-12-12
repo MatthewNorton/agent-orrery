@@ -37,6 +37,13 @@
     document.body.appendChild(vcsLayer);
     // The page's part of the view goes with its scene, also when the build fails (AUR.buildView).
     scene.onDisposeObservable.addOnce(() => vcsLayer.remove());
+    // The markers stand where the view's own camera puts their projects, so they hide while another
+    // camera (a travel's) draws the map, and fade back in (topbar.css) once it has the map again.
+    scene.onActiveCameraChanged.add(() => {
+      const own = scene.activeCamera === camera;
+      Object.assign(vcsLayer.style, { visibility: own ? '' : 'hidden', opacity: own ? '' : '0' });
+      if (own) view.markLabelLayoutDirty();
+    });
 
     // State shared with the parts in scene/universe/.
     const glyphs = new Map(); // projectId -> glyph record
@@ -277,14 +284,7 @@
         g.root.scaling.setAll(1);
         return g.sun;
       },
-      // While a travel's camera draws the map, the labels fade and the repository markers, which
-      // cannot follow it, are hidden; once the view's own camera has it back, the labels are laid out.
-      setTravelFade(level) {
-        gui.rootContainer.alpha = 1 - level;
-        const own = scene.activeCamera === camera;
-        vcsLayer.style.visibility = own ? '' : 'hidden';
-        if (own && level === 0) view.markLabelLayoutDirty();
-      },
+      setTravelFade(level) { gui.rootContainer.alpha = 1 - level; },
       dispose() {
         AUR.disposeView(scene, gui);
       },

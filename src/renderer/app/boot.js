@@ -166,10 +166,28 @@
     }
   };
 
-  /** @param {BABYLON.Scene} scene */
+  // Where a message starts to name a file or an address: a URL, a drive or network path, a POSIX path.
+  const PATH = /[a-z][\w+.-]*:\/\/|(?<!\w)[a-z]:[\\/]|\\\\|(?<![\w.-])\/(?=[^\s/])/i;
+
+  /**
+   * A frame that throws is dropped and the next one drawn. The log is a sample to find the fault by,
+   * not a record of each error: a scene's first error, then each whose text differs from the last
+   * logged, FRAME_ERRORS at most. The text is the error's name and message, cut where it names a path
+   * and at FRAME_ERROR_CHARS. @param {BABYLON.Scene} scene
+   */
   function draw(scene) {
     if (!scene || scene.isDisposed) return;
-    try { scene.render(); } catch (e) { /* swallow transient swap frames */ }
+    try {
+      scene.render();
+    } catch (error) {
+      const full = AUR.errorText(error);
+      const at = full.search(PATH);
+      const text = (at < 0 ? full : full.slice(0, at).trimEnd() + ' (path)').slice(0, C.FRAME_ERROR_CHARS);
+      const logged = S.frameErrors.get(scene);
+      if (logged && (logged.text === text || logged.count >= C.FRAME_ERRORS)) return;
+      S.frameErrors.set(scene, { text, count: logged ? logged.count + 1 : 1 });
+      AUR.log('frame failed:', text);
+    }
   }
 
   // ---------- event routing ----------
@@ -233,7 +251,7 @@
 
   /**
    * View `name` built from `data` takes the place of the one shown, with its route, or falls back (kit/SPEC.md view contract).
-   * With the route's camera travel, `trip` (app/travel.js), the old view goes after that travel's swap.
+   * With the route's camera travel, `trip` (app/travel.js), the old view goes once that travel is over.
    * @param {string} name @param {object} data @param {object} [trip]
    */
   A.setView = function setView(name, data, trip) {

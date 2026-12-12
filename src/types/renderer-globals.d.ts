@@ -12,7 +12,7 @@ declare global {
   /** panel-layout.js (UMD). */
   var AUR_PANEL_LAYOUT: any;
   /** shortcuts.js (UMD). */
-  var AUR_SHORTCUTS: any;
+  var AUR_SHORTCUTS: typeof import('../renderer/shortcuts.js');
   /** travel-math.js (UMD). */
   var AUR_TRAVEL: typeof import('../renderer/travel-math.js');
 }

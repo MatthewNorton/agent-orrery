@@ -140,7 +140,7 @@
   }
 
   A.enterAgentFocus = async function enterAgentFocus(shipId) {
-    A.endTravel(); // before the system it opens, so no travel holds the camera focus takes
+    A.endTravel(true); // before the system it opens, so no travel holds the camera focus takes
     const id = String(shipId || '');
     if (!id || S.agentFocus.pendingShipId) return;
     if (S.agentFocus.shipId === id) {

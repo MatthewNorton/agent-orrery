@@ -94,11 +94,12 @@ always had, as a step to or from a planet does. To travel, a view needs:
   during a travel, and it is the scene's camera again, with the pointer, once the travel ends;
 - per-frame code that reads `scene.activeCamera`, not its own camera, for what is drawn (the
   travel's camera has the scene meanwhile);
-- `travelAnchor(route)`;
+- `travelAnchor(route)`: a sphere whose parents are each scaled the same on every axis. Its
+  radius is its bounding box's half size times its largest world scale, read at booking;
 - `setTravelFade(level)`, which fades what it draws over the scene: from 0 at rest to 1 at full
   speed, and 0 again once its own camera has the scene back. The universe also hides its repository
-  markers and holds its label layout while a travel's camera has the scene, and lays the labels out
-  at that last 0.
+  markers while a travel's camera has the scene and fades them back in once its own camera has it,
+  and lays its labels out at its own camera's framing throughout, so they fade in where they stay.
 
 Nothing moves until the next view is built, drawn and ready. The view shown keeps its camera, and
 the picture stays still, while the route's data comes. `A.setView(name, data, trip)` then builds
@@ -109,14 +110,21 @@ travel's clock starts when it is ready, or, once it has been drawn, 0.6 s of wal
 it was built (`START_BY` in `travel-math.js`), ready or not. The swap waits for it to be ready,
 1 s at most, and a mesh added before the swap is drawn under again until it is compiled. A
 travel whose clock has not started 1.2 s after the click ends where it stands, and the view opens
-as a cut (once its data comes, if it has not). The view left stays on screen until the
-travel's swap: two scenes are alive from the moment the next view is built until the task after
-the swap (§9).
+as a cut (once its data comes, if it has not). One whose clock has started ends once none of its
+frames has run for 1.2 s. The view left stays on screen until the
+travel's swap and is disposed in the task after the travel ends, or, when a route or agent focus
+ends the travel to build a view of its own, before that view is built (`A.endTravel(true)`; as at
+any view switch, a scene whose environment texture is still decoding goes once it is ready, 4 s at
+most): two
+scenes are alive from the moment the next view is built until then (§9).
 
 Boot's first view, a rebuilt route, a fallback and the views of §8 cut as before. So does a travel
 that Settings, agent focus or a test run turns off. Every route ends a travel under way that is not
 its own (`A.beginRoute` in `app/route.js`), and agent focus ends one before it takes the system's
-camera. Each of these ends the travel at once: Esc, a second navigation, a rebuilt route, a lost
+camera. Each of these ends the travel at once: Esc (which then does nothing else: the travel's key
+handler runs first and stops it) unless Settings, the Go to palette, the panels menu or the
+directory is open or a text field with text has focus, which take that Esc first and leave the
+travel going; a second navigation, a rebuilt route, a lost
 WebGL context, the old scene's disposal, and an error in a travel's frame. Then the view shown is
 at rest and one scene is left. A travel that throws as it starts or books its view is logged, and
 the route still opens, as a cut.
@@ -530,7 +538,7 @@ Design tokens (put in `:root`):
   - **Go to and views.** `/` or Ctrl K opens the Go to palette (or returns to its field); Backspace goes back one level; N opens the first agent that needs you, and Shift N that agent's terminal (the first Needs you row's Open Terminal, which names the key in its title); Ctrl , opens Settings and ? opens it on Shortcuts. On macOS ⌘ stands in for Ctrl.
   - **Timeline.** Space plays or pauses history; L returns to live.
   - **Panels.** `[` and `]` fold or open the left and the right rail, `\` every panel, and Shift E expands the event feed or puts it back. A panel's `letter` in `panel-layout.js` hides or shows it: F Fleet, G Galaxies, E Event feed, I Ideas, S Summary, P Project, T Tasks. In a view without that panel, a toast says where it shows.
-  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view (with no dialog over it) or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
+  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view (with no dialog over it) or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. During a camera travel, an Escape none of the palette, Settings, the panels menu, the directory or such a field takes ends the travel and does nothing else (§2). While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
   - **Hints.** The panels menu and the At launch rows show each panel's key, the menu's actions theirs, the hiding toast says which key shows the panel again, the view hint ends with `? shortcuts`, and the search button, the panels button and the feed's expand button give theirs in their titles and `aria-keyshortcuts` (the title names the first key that works, `aria-keyshortcuts` every one: the search button says `/` and Ctrl K, or Ctrl K alone). Single-key hints go while single keys are off.
 - **Back control** (system + planet views, top-left under the project card or
   above it): `← Universe` / `← Orion System` style button.
@@ -1013,6 +1021,13 @@ out. The view and the route take the planet's name from the answer
 Also: `app/boot.js` must catch and `console.error` any async boot failure — renderer
 console is forwarded to stdout in shots mode and scanned by the grader.
 
+A frame that throws is dropped and logged with its error's name (`frame failed: TypeError: …`). The
+log is a bounded sample to find the fault by, not a record of every error: a scene's first error,
+then each whose text differs from the last one logged, five per scene at most. Its text is cut
+where the message starts to name an absolute path or a URL, and at 200 characters. A test mode
+counts each renderer line its error scan matches (`RENDERER_ERRORS` in `src/main/window.js`, which names `TypeError` and `ReferenceError` among others) as a renderer
+error, so a frame that throws such an error fails that mode, on purpose.
+
 Every test mode starts only after the driver's `prepare` step (`src/main/harness/driver.js`) has
 called `AUR.app.holdTravel()`, so its navigations cut as they did before camera travel, for the
 page's lifetime, whatever the Camera travel setting says, and without storing anything. A hold
@@ -1048,10 +1063,11 @@ targeting and safe Windows Terminal fallback arguments, and writes two screensho
   (`scene.dispose()` and drop references).
 - A camera travel keeps two scenes alive, each with its meshes, textures, GUI layer and glow
   layer (a system's sky cube beside the universe's galaxy volumes), from the moment the next view
-  is built until the task after the swap. Planet-map requests are not doubled: the universe makes
+  is built until the task after the travel ends, or only until it ends when a route or agent focus
+  ends it to build a view of its own (§2). Planet-map requests are not doubled: the universe makes
   none, and a system's epoch closes with its scene. On the synthetic profile the overlap lasted
-  0.50–0.77 s out of a system and 0.88–1.22 s into one, and the camera started moving 0.17–0.37 s
-  after the click out of a system and 0.42–0.67 s into one. The new view's build, first draws and
+  1.03–1.30 s out of a system and 1.64–1.93 s into one, and the camera started moving 0.17–0.37 s
+  after the click out of a system and 0.41–0.62 s into one. The new view's build, first draws and
   readiness come before the camera moves (§2): until it is ready to draw, the new scene is drawn
   first in each frame and the view left over it, so its texture loads and shader compiles are paid
   while the picture is still, and those of a mesh added once the camera moves are paid before the
@@ -1059,9 +1075,14 @@ targeting and safe Windows Terminal fallback arguments, and writes two screensho
   most 0.1 s a frame, so a slow frame stretches a travel rather than jump it; its timings are in
   that clock. The swap waits for the new scene to be ready to draw (its sky loaded, its meshes
   compiled) at most 1 s past the swap point, then swaps anyway. A travel whose clock has not
-  started 1.2 s after the click ends where it stands (§2). A travel adds one camera and one
-  post-process to the scene it flies in and nothing while no travel runs; its radial streak
-  samples less below High.
+  started 1.2 s after the click ends where it stands, and one whose clock has started ends once none
+  of its frames has run for 1.2 s (§2). A travel adds one camera and one
+  post-process to the scene it flies in; its radial streak samples less below High. From the
+  first travel on, the engine keeps one streak for the graphics tier that is never drawn
+  (`AUR.keepTravelStreak`), so the streak's shader stays compiled: Babylon frees a shader once the
+  last pass using it goes, and compiling it again took 4–15 ms each travel on the development machine.
+  It is disposed when Settings picks a new graphics tier or a Camera travel choice that turns
+  travel off, and at a test run's hold; the next travel keeps a new one.
 - Graphics tiers trade frame rate for detail: each sets the share of the display's
   pixels the engine renders (`setHardwareScalingLevel`), the galaxy volume's raymarch
   steps (a `STEPS` define), the share of resolved stars and the face size of the system and

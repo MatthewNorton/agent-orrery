@@ -4,7 +4,9 @@
 // for single keys, and gives the chrome their key chips (A.keyChips) and titles (A.titleWithKey).
 // Escape closes the panels menu, then Settings (the dialog closes itself), then the expanded feed,
 // then the toast; the agent view (with no dialog over it), the directory and the search take their
-// own Escape first.
+// own Escape first. During a camera travel, an Escape that the panels menu, Settings, the search,
+// the directory or a text field with text does not take ends the travel and does nothing else
+// (app/travel.js).
 'use strict';
 
 (function () {
@@ -121,20 +123,12 @@
     feed: () => A.toggleFeedExpanded(),
   };
 
-  /** The text of the text field that has focus, or null when focus is not in one. @param {EventTarget | null} el */
-  function fieldText(el) {
-    if (el instanceof HTMLElement && el.isContentEditable) return el.textContent || '';
-    if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return el.value;
-    if (el instanceof HTMLInputElement) return /^(range|checkbox|radio|button|submit|reset|color|file)$/.test(el.type) ? null : el.value;
-    return null;
-  }
-
   /** @param {KeyboardEvent} event */
   function onKey(event) {
     if (event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
     const row = K.route(event, {
-      field: fieldText(target),
+      field: K.fieldText(target),
       onButton: Boolean(target && target.closest('button, a[href], summary, input[type="checkbox"], input[type="radio"]')),
       singleKeys: singleKeys && !S.projectSettings.open,
     }, SHORTCUTS, MAC);
