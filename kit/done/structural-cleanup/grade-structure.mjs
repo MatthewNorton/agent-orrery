@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kit 13 gate — structural cleanup (docs/PUBLIC-RELEASE-TASKS.md Phase 5).
+// Kit 13 gate — structural cleanup.
 // Fails cleanly until the kit is built. `--full` also runs the whole gate sweep
 // (kit/run-gates.mjs); `--no-unit-tests` leaves npm test to that sweep. Exit 0 only when everything passes.
 //

@@ -75,6 +75,19 @@ test('cockpit: a failure that comes back behind a modal dialog shows in the stat
   assert.equal(said.length, 2, 'and once');
 });
 
+test('cockpit: Escape with a modal dialog over the cockpit is left to the dialog, and the cockpit stays', () => {
+  const { app, document } = cockpit();
+  const exits = [];
+  app.exitAgentFocus = (restore) => exits.push(restore);
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  dialog.showModal(); // Settings, opened over the cockpit
+  const sent = document.fire('keydown', { key: 'Escape' });
+  assert.deepEqual([sent.prevented, exits], [0, []], 'not taken from the dialog, whose cancel closes it');
+  dialog.close();
+  const next = document.fire('keydown', { key: 'Escape' });
+  assert.deepEqual([next.prevented, exits], [1, [true]], 'with the dialog closed, Escape leaves the cockpit');
+});
+
 test('cockpit: a request out for another agent shows in the status line and is not said, where it would sound like a refusal', async () => {
   const { app, asked, said, status } = cockpit();
   app.renderAgentFocus();

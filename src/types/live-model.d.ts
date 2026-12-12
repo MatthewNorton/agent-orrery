@@ -85,6 +85,19 @@ export interface PersistedState {
   forgotten?: Record<string, ForgottenProject>;
 }
 
+/**
+ * The builds a Codex session has counted (universe/builds.js), each list ordered from the build
+ * named longest ago.
+ */
+export interface CountedBuilds {
+  /** Every counted build's key. */
+  keys: Set<string>;
+  /** The counted builds that still keep their files' names, with those names. */
+  kept: Map<string, Set<string>>;
+  /** How many names `kept` holds in all. */
+  files: number;
+}
+
 /** Lines read, records of a kind the adapter reads, and the provider version named: the format canary's count. */
 export interface DriftCount {
   lines: number;
@@ -112,7 +125,10 @@ export interface LiveTail {
   parentSessionId?: string | null;
   local?: boolean;
   model?: string | null;
+  /** Keys of the keyed signals already applied. */
   seenSignals?: Set<string>;
+  /** The builds the session has counted; the tails of a Codex session's rollouts share them. */
+  countedBuilds?: CountedBuilds;
   missingScans?: number;
   /** What the format canary has seen of the file (live/drift.js). */
   drift?: DriftCount;
@@ -188,7 +204,8 @@ export interface LiveModel {
   /** Claude project folder -> the forgotten project id its transcripts belong to. */
   forgottenSlugs: Map<string, string>;
   projectPathIndex: Map<string, string>;
-  codexTailsBySession: Map<string, LiveTail>;
+  /** One tail per rollout file, by its codexRolloutName key. */
+  codexTailsByRollout: Map<string, LiveTail>;
   codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: any; head: DriftCount }>;
   signalFiles: Map<string, { size: number; mtimeMs: number; sessionId: string }>;
   providerWarnings: Set<string>;

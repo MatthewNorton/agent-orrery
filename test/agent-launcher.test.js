@@ -196,7 +196,8 @@ test('launcher confirms spawn, unreferences the child, and passes the fixed safe
     call = { command, args, options };
     const child = new EventEmitter();
     child.unref = () => { unrefCount += 1; };
-    setImmediate(() => child.emit('spawn'));
+    // nextTick, not setImmediate: a busy machine can fire the real 50 ms confirm timer before setImmediate runs.
+    process.nextTick(() => child.emit('spawn'));
     return child;
   };
   const launcher = createAgentLauncher({
@@ -233,7 +234,7 @@ test('launcher reports unavailable Codex and asynchronous spawn errors with boun
     spawnImpl: () => {
       const child = new EventEmitter();
       child.unref = () => { unrefCount += 1; };
-      setImmediate(() => child.emit('error', new Error('spawn failed')));
+      process.nextTick(() => child.emit('error', new Error('spawn failed')));
       return child;
     },
     confirmTimeoutMs: 50,
@@ -347,7 +348,7 @@ test('macOS launcher spawns the native binary with the same fixed no-shell spec'
       call = { command, args, options };
       const child = new EventEmitter();
       child.unref = () => {};
-      setImmediate(() => child.emit('spawn'));
+      process.nextTick(() => child.emit('spawn'));
       return child;
     },
     confirmTimeoutMs: 50,
