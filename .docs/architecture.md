@@ -274,7 +274,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `ipc/project-paths.js` | 280 | Moved-project scan / locate / apply, one-time tokens, folder dialog |
 | `preload.js` | 41 | `window.AU` bridge |
 
-**Test harness** — only runs with a test flag (1,580 lines): `harness/fixtures.js` (204),
+**Test harness** — only runs with a test flag (1,583 lines): `harness/fixtures.js` (207),
 `harness/driver.js` (305), `harness/metrics.js` (195), `harness/asar-check.js` (102, what the main
 process's fs makes of a file named `*.asar`, for gate M7), `harness/modes/{shots,control,history,provider,polish}.js`
 (159 / 157 / 207 / 106 / 145).
