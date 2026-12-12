@@ -139,9 +139,14 @@ AU.onRootTasksChanged(cb)              // cb({taskId, phase})
 
 // Moved-project recovery (settings dialog), LIVE only
 AU.projectPathsScan()                  -> Promise<{ok, root, matches, truncated, …}>
-AU.projectPathLocate(projectId)        -> Promise<…>   // a folder main does not read, or one under a
-                                                       // folder it cannot read, answers INVALID
-AU.projectPathApply(projectId, token)  -> Promise<…>   // token from scan/locate
+AU.projectPathLocate(projectId)        -> Promise<…>   // a folder main does not read (a refused
+                                                       // spelling or link target, or a real path that
+                                                       // is no local folder), or a file, answers
+                                                       // INVALID; a missing folder, one under a folder
+                                                       // it cannot read, or one realpath cannot read,
+                                                       // answers NOT_FOUND
+AU.projectPathApply(projectId, token)  -> Promise<…>   // token from scan/locate; its folder answers
+                                                       // INVALID or NOT_FOUND as for locate
 
 // Forgetting a project (settings dialog, system-view project card), LIVE only
 AU.projectForget(projectId)            -> Promise<{ok, canceled, playback, streamEpoch, snapshot}
