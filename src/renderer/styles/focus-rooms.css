@@ -152,14 +152,14 @@
   border-color: color-mix(in srgb, var(--focus-accent) 34%, transparent);
 }
 .agent-focus-actions kbd { margin-left: 4px; color: #746f64; font: inherit; font-size: 0.9em; }
-/* The status line; its hidden live region (.sr-status) takes none of this. */
-.agent-focus-actions p:not(.sr-status) {
+/* The status line, by its id; its hidden live region (.sr-status) takes none of this. */
+#agent-focus-action-status {
   position: absolute; left: 0; right: 0; bottom: -18px; min-height: 12px; margin: 0; color: #8f8879;
   pointer-events: none; /* a long note that wraps up over a button never takes its click */
   font-size: clamp(7px, 0.46vw, 10px); text-align: center; letter-spacing: 0.04em;
 }
-.agent-focus-actions p[data-state='failure'] { color: #fca5a5; }
-.agent-focus-actions p[data-state='success'] { color: #86efac; }
+#agent-focus-action-status[data-state='failure'] { color: #fca5a5; }
+#agent-focus-action-status[data-state='success'] { color: #86efac; }
 
 /* Each environment places live data on the blank physical displays generated
    into that room, rather than floating one generic HUD over every view. */
