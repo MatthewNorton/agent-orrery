@@ -158,6 +158,15 @@ copies of them count a further file in it. It keeps up to 32,768 patches; past
 that, the patch named longest ago is dropped, and counts its files again if a
 rollout names it again. Claude edits are counted by a rule of their own.
 
+Live's record of a session starts empty when the app starts and holds only the
+patches live has read since; a rollout tailed from its end at startup adds none
+of those it already held. So a patch that two rollouts of one session both
+record counts once in live when both copies were written while live tailed both
+files. As of Codex CLI 0.174.0-alpha.17, Codex writes no patch into two rollouts
+of a thread: `thread/revert` starts the later rollout with its own
+`session_meta` alone and refers to the earlier one's records instead of copying
+them.
+
 The adapters are `src/main/transcripts/claude.js` and
 `src/main/transcripts/codex.js`; the fixtures in `test/support/transcripts.js`
 are the executable half of this table. When the warning fires, the repair is in
