@@ -13,6 +13,16 @@ function createDriver(ctx) {
     return ctx.win.webContents.executeJavaScript(source, true);
   }
 
+  // Before any test mode: its navigations cut, as they did before camera travel (kit/SPEC.md §8).
+  // A hold that fails is logged, and the mode runs anyway: its own checks then report what it sees.
+  async function prepare() {
+    try {
+      await rendererEval('AUR.app.holdTravel()');
+    } catch (error) {
+      console.error('[test-mode] camera travel hold failed:', error && error.message);
+    }
+  }
+
   async function readViewState() {
     return rendererEval(`(() => {
       const scene = BABYLON.EngineStore.LastCreatedScene;
@@ -280,6 +290,7 @@ function createDriver(ctx) {
   }
 
   return {
+    prepare,
     rendererEval,
     readViewState,
     waitForView,

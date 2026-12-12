@@ -13,6 +13,8 @@ declare global {
   var AUR_PANEL_LAYOUT: any;
   /** shortcuts.js (UMD). */
   var AUR_SHORTCUTS: any;
+  /** travel-math.js (UMD). */
+  var AUR_TRAVEL: typeof import('../renderer/travel-math.js');
 }
 
 export {};

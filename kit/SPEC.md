@@ -57,8 +57,8 @@ loaders), then:
 
 | Layer | Files |
 |---|---|
-| Shared libraries | `util.js` (creates `window.AUR`; `fnv1a`/`mulberry32` copied from `src/main/shared/hash.js` so seeds agree), `util-scene.js` (Babylon helpers), `procedural-worlds.js` (world profiles: class, palette, hue, seed; asteroids), `worlds/` (kit 15: the pure map generator `noise.js` + `classes.js` + `maps.js`, run by `worker.js`, a worker file and not a page script; `textures.js`, the map service on `AUR.app.state.worldMaps`; `shaders.js`; `material.js`, a world's globe and shells; `sun.js`, the system sun's photosphere plugin and billboards), `ship-assets.js` + `ships/livery.js` (what a hull wears: its studio reflections and livery materials) + `ship-assets-hulls.js` + `ship-assets-api.js` (`AUR.ships`), `ships/` (ship models built in code: `modules.js`, the registry the converted modules load into; `models.js`, `AUR.shipModels`; `plate.js`, `AUR.shipPlate`, which letters a ship's own name and model on the stock plate of the hull it has apart in focus mode; one folder per model, `ships/petrel/` with its generated `source/` and the hand-written `model.js`), `polish-math.js`, `galaxy-layout.js` and `galaxy-field.js` (pure UMD; the field is a galaxy's emission/dust atlas and the stars drawn from it), `search-core.js`, `components/project-vcs-status.js` |
-| Views | `scene/common.js` (`AUR.sceneParts`), `scene/sky.js` (`AUR.addSky`, the system and planet views' baked sky), then for each view in `scene/<view>/` (universe, system, planet) its parts before its `view.js` |
+| Shared libraries | `util.js` (creates `window.AUR`; `fnv1a`/`mulberry32` copied from `src/main/shared/hash.js` so seeds agree), `util-scene.js` (Babylon helpers), `procedural-worlds.js` (world profiles: class, palette, hue, seed; asteroids), `worlds/` (kit 15: the pure map generator `noise.js` + `classes.js` + `maps.js`, run by `worker.js`, a worker file and not a page script; `textures.js`, the map service on `AUR.app.state.worldMaps`; `shaders.js`; `material.js`, a world's globe and shells; `sun.js`, the system sun's photosphere plugin and billboards), `ship-assets.js` + `ships/livery.js` (what a hull wears: its studio reflections and livery materials) + `ship-assets-hulls.js` + `ship-assets-api.js` (`AUR.ships`), `ships/` (ship models built in code: `modules.js`, the registry the converted modules load into; `models.js`, `AUR.shipModels`; `plate.js`, `AUR.shipPlate`, which letters a ship's own name and model on the stock plate of the hull it has apart in focus mode; one folder per model, `ships/petrel/` with its generated `source/` and the hand-written `model.js`), `polish-math.js`, `travel-math.js` (a camera travel's choreography), `galaxy-layout.js` and `galaxy-field.js` (pure UMD; the field is a galaxy's emission/dust atlas and the stars drawn from it), `search-core.js`, `components/project-vcs-status.js` |
+| Views | `scene/common.js` (`AUR.sceneParts`), `scene/sky.js` (`AUR.addSky`, the system and planet views' baked sky), `scene/travel.js` (`AUR.travelRig`, a travel's camera and streak), then for each view in `scene/<view>/` (universe, system, planet) its parts before its `view.js` |
 | App state | `app/state.js` — the only file that assigns `AUR.app` (`state`, `const`) |
 | App modules | every other file in `app/`, `app/project/` and `app/panels/`, in `index.html` order; the last of them is `app/route.js`, the routes (universe, system, planet, the back button, the debug views of §8) |
 | Boot | `app/boot.js` — boot, event routing, view switching (`A.setView`) |
@@ -81,8 +81,45 @@ project and planet its data names, `A.viewRoute` in `app/route.js`) the new view
 view is built. A system or planet view that cannot be built falls back to the universe; a universe
 that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
-`setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip` and `shipFocusState`;
+`setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
+`travelAnchor(route)` and `setTravelFade(level)`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
+Camera travel (`app/travel.js`, `travel-math.js`, `scene/travel.js`): the routes the viewer asks
+for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
+the travel's own at the mesh `travelAnchor(route)` returns, a sphere both views draw (the universe's
+glyph sun, at its full size even while it still grows in, and the system's sun), and hand it from
+one scene to the next at the same size, place and speed; a view that returns `null` gets the cut it
+always had, as a step to or from a planet does. To travel, a view needs:
+- an `ArcRotateCamera` as its scene's active camera, holding its rest framing. It never moves
+  during a travel, and it is the scene's camera again, with the pointer, once the travel ends;
+- per-frame code that reads `scene.activeCamera`, not its own camera, for what is drawn (the
+  travel's camera has the scene meanwhile);
+- `travelAnchor(route)`;
+- `setTravelFade(level)`, which fades what it draws over the scene: from 0 at rest to 1 at full
+  speed, and 0 again once its own camera has the scene back. The universe also hides its repository
+  markers and holds its label layout while a travel's camera has the scene, and lays the labels out
+  at that last 0.
+
+Nothing moves until the next view is built, drawn and ready. The view shown keeps its camera, and
+the picture stays still, while the route's data comes. `A.setView(name, data, trip)` then builds
+the view and makes it the active view, so events reach it. The new view is drawn under the view
+shown (`A.drawFrame` in `app/boot.js`) until it is ready to draw: its textures loaded (the sky
+among them), its streak and visible meshes compiled; the check compiles what it asks about. The
+travel's clock starts when it is ready, or, once it has been drawn, 0.6 s of wall-clock time after
+it was built (`START_BY` in `travel-math.js`), ready or not. The swap waits for it to be ready,
+1 s at most, and a mesh added before the swap is drawn under again until it is compiled. A
+travel whose clock has not started 1.2 s after the click ends where it stands, and the view opens
+as a cut (once its data comes, if it has not). The view left stays on screen until the
+travel's swap: two scenes are alive from the moment the next view is built until the task after
+the swap (§9).
+
+Boot's first view, a rebuilt route, a fallback and the views of §8 cut as before. So does a travel
+that Settings, agent focus or a test run turns off. Every route ends a travel under way that is not
+its own (`A.beginRoute` in `app/route.js`), and agent focus ends one before it takes the system's
+camera. Each of these ends the travel at once: Esc, a second navigation, a rebuilt route, a lost
+WebGL context, the old scene's disposal, and an error in a travel's frame. Then the view shown is
+at rest and one scene is left. A travel that throws as it starts or books its view is logged, and
+the route still opens, as a cut.
 Agent focus (`focusShip(id, settings)`, `setShipFocus(settings)`) takes `{ vantage, exterior }`:
 `exterior` (the default environment, a chase camera outside the hull that stands off by the hull's
 own span; a left drag orbits it and the wheel zooms, as in the system view, and a chosen vantage or
@@ -388,7 +425,10 @@ Design tokens (put in `:root`):
   Space backdrop picks the look of the system and planet views' sky from `AUR.app.const.SKY_LOOKS`
   (Vivid · Soft · Distant · Faint; Distant is the default), and Orbit rings turns the system
   view's orbit rings on or off (on by default). Both are kept per viewer in localStorage
-  (`app/scenery.js`) and change the open view at once. On Panels (`app/panels/look.js`, both
+  (`app/scenery.js`) and change the open view at once. Camera travel (`app/travel.js`, kept per
+  viewer; `C.TRAVEL_CHOICES`) is Follow system · Always · Never: Follow system, the default,
+  travels unless the system asks for reduced motion, and a stored value that is none of the three
+  reads as Follow system; a pick that turns travel off ends a travel under way. On Panels (`app/panels/look.js`, both
   kept per viewer), Panel opacity sets the fill of the rail modules, the compact rail buttons and
   the timeline from 20% to solid through one token, `--panel-fill`; 86%, the alpha of `--paper`, is
   the default, text and controls stay, and at 100% the panels drop their blur. Text size zooms the
@@ -973,6 +1013,11 @@ out. The view and the route take the planet's name from the answer
 Also: `app/boot.js` must catch and `console.error` any async boot failure — renderer
 console is forwarded to stdout in shots mode and scanned by the grader.
 
+Every test mode starts only after the driver's `prepare` step (`src/main/harness/driver.js`) has
+called `AUR.app.holdTravel()`, so its navigations cut as they did before camera travel, for the
+page's lifetime, whatever the Camera travel setting says, and without storing anything. A hold
+that fails is logged, and the mode runs anyway.
+
 Item-02 adds a second test-only main-process mode:
 `electron . --polish-test --polish-output=<dir>`. It reads renderer state only
 to locate projected pick targets, then uses real Electron pointer input for
@@ -1001,6 +1046,22 @@ targeting and safe Windows Terminal fallback arguments, and writes two screensho
   thin instances only, one GlowLayer per scene max, no per-frame allocations in
   observables (reuse Vector3s), dispose scenes fully on view switch
   (`scene.dispose()` and drop references).
+- A camera travel keeps two scenes alive, each with its meshes, textures, GUI layer and glow
+  layer (a system's sky cube beside the universe's galaxy volumes), from the moment the next view
+  is built until the task after the swap. Planet-map requests are not doubled: the universe makes
+  none, and a system's epoch closes with its scene. On the synthetic profile the overlap lasted
+  0.50–0.77 s out of a system and 0.88–1.22 s into one, and the camera started moving 0.17–0.37 s
+  after the click out of a system and 0.42–0.67 s into one. The new view's build, first draws and
+  readiness come before the camera moves (§2): until it is ready to draw, the new scene is drawn
+  first in each frame and the view left over it, so its texture loads and shader compiles are paid
+  while the picture is still, and those of a mesh added once the camera moves are paid before the
+  swap, not at it. A travel's clock advances at
+  most 0.1 s a frame, so a slow frame stretches a travel rather than jump it; its timings are in
+  that clock. The swap waits for the new scene to be ready to draw (its sky loaded, its meshes
+  compiled) at most 1 s past the swap point, then swaps anyway. A travel whose clock has not
+  started 1.2 s after the click ends where it stands (§2). A travel adds one camera and one
+  post-process to the scene it flies in and nothing while no travel runs; its radial streak
+  samples less below High.
 - Graphics tiers trade frame rate for detail: each sets the share of the display's
   pixels the engine renders (`setHardwareScalingLevel`), the galaxy volume's raymarch
   steps (a `STEPS` define), the share of resolved stars and the face size of the system and

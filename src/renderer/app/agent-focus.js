@@ -12,7 +12,6 @@
   // The overlay and the agent rows, which mark the focused ship.
   const FOCUS_CHROME = C.CHROME.FOCUS | C.CHROME.AGENTS;
   const MODE_LABEL = Object.freeze({ exterior: 'EXTERIOR', room: 'FIRST PERSON' });
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   // ---------- agent focus ----------
   // The chrome roots focus mode makes inert; focus-rooms.css fades whatever is [inert].
@@ -141,6 +140,7 @@
   }
 
   A.enterAgentFocus = async function enterAgentFocus(shipId) {
+    A.endTravel(); // before the system it opens, so no travel holds the camera focus takes
     const id = String(shipId || '');
     if (!id || S.agentFocus.pendingShipId) return;
     if (S.agentFocus.shipId === id) {
@@ -284,7 +284,7 @@
   function renderAgentFocusNavigationMap(flight) {
     const els = S.agentFocus.els;
     if (!els || !els.hologramSystem) return;
-    const time = reducedMotion.matches ? 0 : performance.now() / 1000;
+    const time = AUR.reducedMotion() ? 0 : performance.now() / 1000;
     for (const orbit of els.hologramSystem.querySelectorAll('.agent-focus-hologram-orbit')) {
       const body = orbit.querySelector('b');
       if (!body) continue;

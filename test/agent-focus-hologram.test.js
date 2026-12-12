@@ -17,7 +17,7 @@ test('first-person environments render a live orbital hologram', () => {
   assert.match(app, /systemPlanets\.slice\(0, 7\)/);
   assert.match(app, /agent-focus-hologram-orbit/);
   assert.match(app, /renderAgentFocusNavigationMap/);
-  assert.match(app, /prefers-reduced-motion: reduce/);
+  assert.match(app, /AUR\.reducedMotion\(\) \? 0 : performance\.now\(\)/, 'still under reduced motion');
   assert.match(css, /agent-focus-hologram-belt/);
   assert.match(css, /agent-focus-hologram-ship/);
   assert.match(css, /\.agent-focus\s*\{[^}]*pointer-events:\s*none;/, 'the scene keeps the pointer; the button groups opt back in');

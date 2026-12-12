@@ -21,24 +21,36 @@
     return { view: name, projectId: data.projectId ?? null, planetName: name === 'planet' ? data.name : null };
   };
 
-  A.showUniverse = function showUniverse() {
-    S.routeRequestGeneration++;
-    A.setView('universe', { store: S.store });
+  /**
+   * Every route starts here: an older route's answer will be dropped, and a camera travel ends at
+   * once unless it is `trip`, this route's own (app/travel.js). Returns this route's request.
+   * @param {object | null} [trip]
+   */
+  A.beginRoute = function beginRoute(trip) {
+    if (!trip || S.travel.trip !== trip) A.endTravel();
+    return ++S.routeRequestGeneration;
   };
 
-  A.openSystem = async function openSystem(projectId) {
-    const request = ++S.routeRequestGeneration;
+  /** @param {object | null} [trip] a camera travel (app/travel.js) the view is handed to */
+  A.showUniverse = function showUniverse(trip) {
+    A.beginRoute(trip);
+    A.setView('universe', { store: S.store }, trip);
+  };
+
+  /** @param {string} projectId @param {object | null} [trip] */
+  A.openSystem = async function openSystem(projectId, trip) {
+    const request = A.beginRoute(trip);
     const requestedEpoch = S.streamEpoch;
     const data = await AUR.fetchSystem(projectId);
     if (request !== S.routeRequestGeneration || !A.sameEpoch(requestedEpoch, S.streamEpoch)) return;
     // None: main has no such system, its answer lists no planets, or the call failed (logged there).
     if (!data) { AUR.log('no system data for', projectId); return A.showUniverse(); }
-    A.setView('system', { system: data, projectId, store: S.store });
+    A.setView('system', { system: data, projectId, store: S.store }, trip);
   };
 
   /** @param {string} projectId @param {string} name @param {SystemData} [system] from a caller that holds it current (the system view) */
   A.openPlanet = async function openPlanet(projectId, name, system) {
-    const request = ++S.routeRequestGeneration;
+    const request = A.beginRoute();
     const requestedEpoch = S.streamEpoch;
     // The system rides along for the planet card's solar-system totals; without it they show dashes.
     const systemRequest = A.requestPlanetSystem(projectId, system);
@@ -55,8 +67,8 @@
   };
 
   function back() {
-    if (S.current.view === 'planet' && S.current.projectId) A.openSystem(S.current.projectId);
-    else A.showUniverse();
+    if (S.current.view === 'planet' && S.current.projectId) A.goSystem(S.current.projectId);
+    else A.goUniverse();
   }
 
   // Direct project links (feed, recent, task views) jump to the system. Agent
@@ -64,7 +76,7 @@
   A.jumpToProject = function jumpToProject(projectId) {
     if (!projectId || !S.store.projects.has(projectId)) return;
     if (S.current.view === 'system' && S.current.projectId === projectId) return;
-    A.openSystem(projectId);
+    A.goSystem(projectId);
   };
 
   A.wireBackButton = function wireBackButton() {

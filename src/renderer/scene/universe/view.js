@@ -269,6 +269,22 @@
       setSearchMatches: view.setSearchMatches,
       setQuality: view.setStarsQuality,
       resize: view.reframeCamera,
+      // What a travel to or from `route` flies at (app/travel.js): the system's sun, grown in.
+      travelAnchor(route) {
+        const g = route.view === 'system' && glyphs.get(route.projectId);
+        if (!g || !g.sun.isEnabled()) return null;
+        g.appear = 1;
+        g.root.scaling.setAll(1);
+        return g.sun;
+      },
+      // While a travel's camera draws the map, the labels fade and the repository markers, which
+      // cannot follow it, are hidden; once the view's own camera has it back, the labels are laid out.
+      setTravelFade(level) {
+        gui.rootContainer.alpha = 1 - level;
+        const own = scene.activeCamera === camera;
+        vcsLayer.style.visibility = own ? '' : 'hidden';
+        if (own && level === 0) view.markLabelLayoutDirty();
+      },
       dispose() {
         AUR.disposeView(scene, gui);
       },

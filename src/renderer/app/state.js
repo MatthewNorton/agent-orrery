@@ -40,6 +40,13 @@
       Object.freeze({ key: 'faint', label: 'Faint' }),
     ]),
     ORBIT_RINGS_STORAGE_KEY: 'agent-universe.orbit-rings.v1',
+    // Settings › Graphics › Camera travel (app/travel.js); `system` travels unless the system asks for reduced motion.
+    TRAVEL_STORAGE_KEY: 'agent-universe.camera-travel.v1',
+    TRAVEL_CHOICES: Object.freeze([
+      Object.freeze({ key: 'system', label: 'Follow system' }),
+      Object.freeze({ key: 'always', label: 'Always' }),
+      Object.freeze({ key: 'never', label: 'Never' }),
+    ]),
     // Settings › Panels (app/panels/look.js): the panels' fill opacity in percent, and the text
     // size of the chrome as a zoom factor.
     PANEL_OPACITY_STORAGE_KEY: 'agent-universe.panel-opacity.v1',
@@ -129,6 +136,8 @@
     // planet of project `awaited` was opening (`missed`) (app/project/control.js).
     planetSystem: { data: null, loading: false, stale: false, awaited: null, missed: false },
     routeRequestGeneration: 0,
+    // Camera travel (app/travel.js): the Settings choice, the test runs' hold, and the travel under way.
+    travel: { mode: 'system', testHold: false, trip: null },
     booting: true,
     bootEventQueue: [],
     bootVcsQueue: [],
