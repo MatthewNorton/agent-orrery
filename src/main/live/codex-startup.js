@@ -7,9 +7,10 @@
 
 const { relativeInside } = require('../path-safety');
 const { fileLeaf } = require('../transcripts/fields');
-const { codexRolloutName, codexRolloutV7Id } = require('../transcripts/codex');
+const { codexRolloutV7Id } = require('../transcripts/codex');
 
 /** @import { CodexOwnMeta, LiveModel } from '../../types/live-model' */
+/** @typedef {ReturnType<typeof import('../transcripts/codex').codexRolloutName>} RolloutName */
 
 /**
  * @param {Iterable<string>} dirs
@@ -37,24 +38,29 @@ function noteStartup(model, now, unlisted) {
  * fold it, so it follows the rollout when it moves between session folders before a scan reads it.
  * A name with no id may be another rollout's in another folder, so its mark is kept by its path.
  * @param {string} fp
+ * @param {RolloutName} name fp's name, as codexRolloutName reads it
  */
-const markKey = (fp) => (codexRolloutName(fp).sessionId ? fileLeaf(fp).toLowerCase() : fp);
+const markKey = (fp, name) => (name.sessionId ? fileLeaf(fp).toLowerCase() : fp);
 
 /**
  * For a rollout a scan cannot read: marks it when the startup scan could not see it, because this
  * is that scan, which listed it (listed), or because it lies under a folder that scan could not
- * list (underUnlisted), with its size at startup when the stat said; a rollout already marked by
- * its key keeps its mark, which now names this path.
+ * list (underUnlisted), with its size at startup when the stat (st) said; a rollout already marked
+ * by its key keeps its mark, which now names this path.
  * @param {LiveModel} model
  * @param {string} fp
+ * @param {RolloutName} name
  * @param {boolean} listed
  * @param {boolean} underUnlisted
- * @param {number | null} sizeThen
+ * @param {import('fs').Stats | null} st
  */
-function noteUnread(model, fp, listed, underUnlisted, sizeThen) {
-  const mark = model.codexUnreadAtStartup.get(markKey(fp));
+function noteUnread(model, fp, name, listed, underUnlisted, st) {
+  const marks = model.codexUnreadAtStartup;
+  if (!listed && !underUnlisted && !marks.size) return;
+  const key = markKey(fp, name);
+  const mark = marks.get(key);
   if (mark) mark.file = fp;
-  else if (listed || underUnlisted) model.codexUnreadAtStartup.set(markKey(fp), { file: fp, listed, size: sizeThen });
+  else if (listed || underUnlisted) marks.set(key, { file: fp, listed, size: listed && st ? st.size : null });
 }
 
 /**
@@ -65,15 +71,19 @@ function noteUnread(model, fp, listed, underUnlisted, sizeThen) {
  * there then; else null, to read it from zero. Forgets the rollout's mark from the startup scan.
  * @param {LiveModel} model
  * @param {string} fp
+ * @param {RolloutName} name
  * @param {import('fs').Stats} st
  * @param {CodexOwnMeta | null} meta
  * @param {boolean} isStartup
  * @param {boolean} underUnlisted
  * @returns {number | null}
  */
-function startOffset(model, fp, st, meta, isStartup, underUnlisted) {
-  const mark = model.codexUnreadAtStartup.get(markKey(fp));
-  model.codexUnreadAtStartup.delete(markKey(fp));
+function startOffset(model, fp, name, st, meta, isStartup, underUnlisted) {
+  const marks = model.codexUnreadAtStartup;
+  // No mark to find in the usual case, so the name is not folded into a key for nothing.
+  const key = marks.size ? markKey(fp, name) : null;
+  const mark = key === null ? undefined : marks.get(key);
+  if (mark) marks.delete(/** @type {string} */ (key));
   if (isStartup) return st.size;
   if (mark && mark.listed) return Math.min(mark.size ?? st.size, st.size);
   if (!mark && !underUnlisted) return null;

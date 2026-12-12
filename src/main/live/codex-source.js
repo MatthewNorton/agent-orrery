@@ -58,11 +58,11 @@ function scanCodex(model, isStartup) {
     const name = codexRolloutName(fp);
     const read = st && readCodexMetadata(model, fp, name.sessionId, st);
     if (!read) {
-      noteUnread(model, fp, isStartup, underUnlisted, isStartup && st ? st.size : null);
+      noteUnread(model, fp, name, isStartup, underUnlisted, st);
       continue;
     }
     const { meta, head } = read;
-    const startAt = startOffset(model, fp, st, meta, isStartup, underUnlisted);
+    const startAt = startOffset(model, fp, name, st, meta, isStartup, underUnlisted);
     const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
     if (!meta || !meta.cwd) {
       // Never tailed, so its head is all the format canary sees of it.
