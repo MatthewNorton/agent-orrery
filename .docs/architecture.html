@@ -313,7 +313,7 @@ const NODES = {
   agentl: { label: 'agent-launcher.js', lines: 391, note: 'factory', layer: 'main', path: 'src/main/agent-launcher.js',
     job: 'Finds the native codex binary on PATH (never inside the project) and spawns codex exec detached.',
     issues: ['The task-text prompt path never runs in production: the coordinator does not pass text'] },
-  terml: { label: 'terminal/*.js', lines: 468, note: 'target · focus · launcher', layer: 'main', path: 'src/main/terminal/',
+  terml: { label: 'terminal/*.js', lines: 470, note: 'target · focus · launcher', layer: 'main', path: 'src/main/terminal/',
     job: 'target.js finds the live session\'s own terminal and focus.js brings it forward (with process.js and macos.js); for a dormant project, launcher.js builds and spawns the terminal command for its folder: shell:false, detached, unref.',
     issues: ['launcher.js: unit tests cover macOS and Linux only; Windows only via grade-control'] },
   pathsafety: { label: 'path-safety.js', lines: 130, note: 'functions', layer: 'main', path: 'src/main/path-safety.js',
@@ -1099,7 +1099,7 @@ for (const st of STRIPES) {
 // ---------- size charts ----------
 const SIZES_MAIN = [
   ['tracker.js', 220], ['replay-source.js', 359],
-  ['live/projects.js', 251], ['live/project-edits.js', 127], ['live/codex-source.js', 279], ['live/codex-startup.js', 132], ['live/provider-records.js', 205], ['live/claude-records.js', 209],
+  ['live/projects.js', 251], ['live/project-edits.js', 127], ['live/codex-source.js', 279], ['live/codex-startup.js', 132], ['live/provider-records.js', 198], ['live/claude-records.js', 209],
   ['live/ships.js', 205], ['live/claude-source.js', 144], ['live/system-view.js', 270], ['live/model.js', 107], ['live/attention.js', 81],
   ['live/signal-source.js', 65], ['live/builds.js', 54], ['live/events.js', 53], ['live/state-file.js', 118], ['live/saved-project.js', 73], ['live/backup.js', 123],
   ['live/ollama-source.js', 315], ['live/drift.js', 108], ['live/forgotten.js', 54],
@@ -1112,7 +1112,7 @@ const SIZES_MAIN = [
   ['vcs-status/github-metadata-provider.js', 301], ['vcs-status/collector.js', 284], ['vcs-status/service.js', 307],
   ['harness/driver.js', 316, 0, 'harness'], ['ipc/project-paths.js', 281], ['app-context.js', 255], ['replay-control.js', 237],
   ['harness/modes/history.js', 207, 0, 'harness'], ['harness/metrics.js', 195, 0, 'harness'], ['terminal/launcher.js', 206],
-  ['terminal/target.js', 94], ['terminal/focus.js', 89], ['terminal/process.js', 42], ['terminal/macos.js', 37],
+  ['terminal/target.js', 96], ['terminal/focus.js', 89], ['terminal/process.js', 42], ['terminal/macos.js', 37],
   ['harness/fixtures.js', 204, 0, 'harness'], ['project-paths.js', 162], ['shared/bounded-process.js', 96], ['harness/modes/control.js', 157, 0, 'harness'],
   ['harness/modes/polish.js', 145, 0, 'harness'], ['ipc/tasks.js', 87], ['ipc/backup.js', 106], ['harness/modes/shots.js', 159, 0, 'harness'], ['harness/asar-check.js', 107, 0, 'harness'],
   ['vcs-status/controller.js', 127], ['ipc/root-tasks.js', 110], ['harness/modes/provider.js', 106, 0, 'harness'],
