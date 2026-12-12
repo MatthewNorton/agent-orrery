@@ -56,6 +56,7 @@ test('needs you: a row\'s failure that comes back behind a modal dialog is drawn
   page.draw(); // a ship event while it is open
   assert.deepEqual([page.rows()[0].note, said, page.toasts], [NOT_FOUND, [], []], 'the region is hidden behind it: not written');
   dialog.close();
+  page.document.runTasks();
   assert.deepEqual(said, ['Claude-3 · ' + NOT_FOUND], 'written as the dialog closes, with no ship event');
   page.draw();
   assert.equal(said.length, 1, 'and once');
@@ -77,6 +78,7 @@ test('needs you: Shift N\'s failure that comes back behind a modal dialog is sho
   const { page, dialog } = await shiftNUnderModal();
   assert.deepEqual(page.toasts, [], 'not shown behind it, where it would be neither heard nor kept');
   dialog.close();
+  page.document.runTasks();
   page.draw();
   assert.deepEqual(page.toasts, ['Claude-3 · ' + NOT_FOUND], 'shown as it closes, once');
 });
@@ -85,6 +87,7 @@ test('needs you: a toast that a newer one replaces behind a modal dialog does no
   const { page, dialog } = await shiftNUnderModal();
   page.app.showToast('Every run now starts with this layout');
   dialog.close();
+  page.document.runTasks();
   assert.deepEqual(page.toasts, ['Every run now starts with this layout']);
 });
 
@@ -92,6 +95,7 @@ test('needs you: a toast dismissed behind a modal dialog does not come back when
   const { page, dialog } = await shiftNUnderModal();
   page.app.dismissToast();
   dialog.close();
+  page.document.runTasks();
   assert.deepEqual(page.toasts, []);
 });
 
@@ -110,6 +114,7 @@ test('project card: its status is said once in the card\'s lasting region, and b
   page.draw();
   assert.deepEqual(said, ['Opening terminal…'], 'not written behind the dialog');
   dialog.close();
+  page.document.runTasks();
   page.draw();
   assert.deepEqual(said, ['Opening terminal…', NOT_FOUND], 'written as it closes, once');
 });

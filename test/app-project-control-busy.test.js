@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp, settled } = require('./support/renderer-source');
-const { fakeDocument, withClass } = require('./support/fake-dom');
+const { fakeDocument, fakeTimers, withClass } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 
 // The system view of project p with its card drawn. Main holds each terminal and forget it is asked
@@ -29,7 +29,7 @@ function page(ids) {
   runApp(['app/toast.js', 'app/chrome-queue.js', 'app/project/control.js', 'app/project/forget.js'], app, {
     document, window: { AU: { openTerminal: ask('terminal'), projectForget: ask('forget') } },
     aur: { ProjectVcsStatus: { renderDetails() {} }, log: (...args) => logged.push(args.join(' ')) },
-    globals: { requestAnimationFrame: (fn) => frames.push(fn) },
+    globals: { requestAnimationFrame: (fn) => frames.push(fn), ...fakeTimers(document) },
   });
   app.renderProjectCard();
   const button = (cls) => withClass(document.getElementById('project-card'), cls)[0];

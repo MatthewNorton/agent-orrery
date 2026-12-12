@@ -2,35 +2,31 @@
 
 // src/renderer/app/toast.js: the toast in each of its states (nothing; shown with its time running;
 // one waiting behind a modal dialog; shown and one waiting) as it is shown, runs out, is dismissed,
-// and as dialogs open and close. Its time runs only when a test runs it.
+// and as dialogs open and close. Its time runs only when a test runs it, and a dialog's close event
+// comes when the test runs the page's tasks, as in Chromium.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp } = require('./support/renderer-source');
-const { fakeDocument, textOf, withClass } = require('./support/fake-dom');
+const { fakeDocument, fakeTimers, spyText, textOf, withClass } = require('./support/fake-dom');
 
 function page() {
   const document = fakeDocument();
   const toast = document.body.appendChild(document.getElementById('toast'));
-  const timers = new Map();
-  let next = 0;
+  const timers = fakeTimers(document);
   const app = { state: { unheard: new Map() }, const: { TOAST_MS: 4000 } };
-  runApp(['app/toast.js'], app, {
-    document, window: {},
-    globals: {
-      setTimeout: (fn) => { timers.set(++next, fn); return next; },
-      clearTimeout: (id) => { timers.delete(id); },
-    },
-  });
+  runApp(['app/toast.js'], app, { document, window: {}, globals: timers });
   const dialog = () => document.body.appendChild(document.createElement('dialog'));
   return {
-    app, dialog, toast,
+    app, dialog, document, toast,
     /** The toast's text on screen, '' when none. */
     shown: () => textOf(toast),
     /** How many toast times are running. */
-    running: () => timers.size,
+    running: timers.running,
     /** Runs out every toast time now running. */
-    expire: () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } },
+    expire: timers.expire,
+    /** Closes `dialog` and runs what that queued: its close event, as Chromium sends it. */
+    close: (dialog) => { dialog.close(); document.runTasks(); },
   };
 }
 
@@ -55,7 +51,7 @@ test('toast: one told behind a modal dialog waits, and shows as it closes with i
   dialog.showModal();
   t.app.showToast('B');
   assert.deepEqual([t.shown(), t.running()], ['', 0]);
-  dialog.close();
+  t.close(dialog);
   assert.deepEqual([t.shown(), t.running()], ['B', 1]);
 });
 
@@ -68,10 +64,10 @@ test('toast: the toast on screen running out leaves the one waiting behind a dia
   assert.deepEqual([t.shown(), t.running()], ['A', 1], 'A stays, its time running');
   t.expire();
   assert.deepEqual([t.shown(), t.running()], ['', 0], 'A ran out');
-  dialog.close();
+  t.close(dialog);
   assert.deepEqual([t.shown(), t.running()], ['B', 1], 'B, with its own time');
   dialog.showModal();
-  dialog.close();
+  t.close(dialog);
   assert.equal(t.shown(), 'B', 'shown once: a later close brings nothing back');
 });
 
@@ -82,7 +78,7 @@ test('toast: a dialog closing replaces the toast on screen with the one waiting,
   dialog.showModal();
   t.app.showToast('B');
   t.app.showToast('C');
-  dialog.close();
+  t.close(dialog);
   assert.deepEqual([t.shown(), t.running()], ['C', 1]);
 });
 
@@ -93,20 +89,23 @@ test('toast: the viewer\'s dismissal takes the toast on screen and the one waiti
   dialog.showModal();
   t.app.showToast('B');
   assert.equal(t.app.dismissToast(), true);
-  dialog.close();
+  t.close(dialog);
   assert.deepEqual([t.shown(), t.running()], ['', 0]);
   assert.equal(t.app.dismissToast(), false, 'nothing left to dismiss');
 });
 
+// The app's order when one dialog hands over to another (Go to to Settings, app/project/settings.js):
+// the first closes, then the second opens, and only then does the first's close event come.
 test('toast: one waiting while a second dialog opens as the first closes waits for the second', () => {
   const t = page();
   const first = t.dialog(), second = t.dialog();
   first.showModal();
   t.app.showToast('B');
-  second.showModal();
   first.close();
+  second.showModal();
+  t.document.runTasks();
   assert.deepEqual([t.shown(), t.running()], ['', 0]);
-  second.close();
+  t.close(second);
   assert.deepEqual([t.shown(), t.running()], ['B', 1]);
 });
 
@@ -116,7 +115,7 @@ test('toast: a dialog opened over the toast on screen leaves it and its time run
   const dialog = t.dialog();
   dialog.showModal();
   assert.deepEqual([t.shown(), t.running()], ['A', 1]);
-  dialog.close();
+  t.close(dialog);
   assert.deepEqual([t.shown(), t.running()], ['A', 1]);
 });
 
@@ -134,9 +133,61 @@ test('toast: shown with one waiting while a second dialog opens as the first clo
   const first = t.dialog(), second = t.dialog();
   first.showModal();
   t.app.showToast('B');
-  second.showModal();
   first.close();
+  second.showModal();
+  t.document.runTasks();
   assert.deepEqual([t.shown(), t.running()], ['A', 1]);
-  second.close();
+  t.close(second);
   assert.deepEqual([t.shown(), t.running()], ['B', 1]);
+});
+
+/**
+ * A page with Go to and the real Settings dialog (app/project/settings.js, wired); `shown` and
+ * `said` are every toast shown and every write into a status region, in order.
+ */
+function settingsPage() {
+  const document = fakeDocument([]);
+  const timers = fakeTimers(document);
+  const place = (tag, id) => Object.assign(document.body.appendChild(document.createElement(tag)), { id });
+  const goTo = place('dialog', 'search-dialog');
+  const settings = place('dialog', 'settings-dialog');
+  for (const id of ['settings-button', 'settings-close', 'settings-scan', 'settings-projects']) place('button', id);
+  const toast = place('div', 'toast'), region = place('p', 'status');
+  const shown = [], said = spyText(region);
+  const append = toast.appendChild;
+  toast.appendChild = (node) => { if (node.className === 'toast-text') shown.push(node.textContent); return append(node); };
+  const none = () => {};
+  const app = {
+    state: { unheard: new Map(), store: { projects: new Map() }, projectSettings: { open: false, owner: 0, request: 0, matches: new Map() } },
+    const: { TOAST_MS: 4000 },
+  };
+  runApp(['app/toast.js', 'app/project/settings.js', 'app/project/backup.js'], app, {
+    document, window: { AU: {} }, globals: { ...timers, requestAnimationFrame: none },
+    aur: { listen: (el, type, fn) => el.addEventListener(type, fn), closeOnBackdrop: none },
+  });
+  Object.assign(app, {
+    // What app/project/search.js's does to the dialog: Go to closes at once.
+    clearProjectSearch: () => { if (goTo.open) goTo.close(); },
+    closeProjectDirectory: none, showSettingsTab: none, renderProjectSettings: none, focusSettingsTab: none,
+    wireSettingsTabs: none, wireUniverseBackup: none,
+  });
+  app.wireProjectSettings();
+  return { app, document, goTo, settings, toast, region, shown, said, timers };
+}
+
+test('toast and live regions: what waits behind Go to keeps waiting when Settings opens from it, and comes once as Settings closes', () => {
+  const p = settingsPage();
+  p.goTo.showModal();
+  p.app.showToast('Fleet hidden');
+  p.app.sayInRegion(p.region, 'Task added');
+  p.app.openProjectSettings(); // Go to closes, then Settings opens: Go to's close event comes after
+  p.document.runTasks();
+  assert.deepEqual([p.settings.open, p.shown, p.said], [true, [], []], 'still behind Settings');
+  p.settings.close();
+  p.document.runTasks();
+  assert.deepEqual([p.shown, p.said, p.timers.running()], [['Fleet hidden'], ['Task added'], 1]);
+  p.goTo.showModal();
+  p.goTo.close();
+  p.document.runTasks();
+  assert.deepEqual([p.shown, p.said], [['Fleet hidden'], ['Task added']], 'written once');
 });

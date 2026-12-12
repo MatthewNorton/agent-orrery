@@ -5,7 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { fakeDocument, fakeElement } = require('./support/fake-dom');
+const { fakeDocument, fakeElement, fakeTimers } = require('./support/fake-dom');
 
 /** A page with a row holding a button, and an input beside it; every focus event recorded. */
 function page() {
@@ -45,17 +45,35 @@ test('fake page: removing a node that is not a child throws, as a browser does, 
   assert.deepEqual([row.children.length, button.parentNode === row, document.activeElement === input], [1, true, true]);
 });
 
-test('fake page: a dialog is dialog:modal from showModal() to close(), whose close event only capture listeners above it hear', () => {
+test('fake page: a dialog is dialog:modal from showModal() to close(), whose close event is a task only capture listeners above it hear', () => {
   const { document } = page();
   const dialog = document.body.appendChild(document.createElement('dialog'));
+  const second = document.body.appendChild(document.createElement('dialog'));
   const heard = [];
-  document.addEventListener('close', () => heard.push('capture'), true);
-  document.addEventListener('close', () => heard.push('bubble'));
-  dialog.addEventListener('close', () => heard.push('target'));
+  document.addEventListener('close', () => heard.push(['capture', document.querySelector('dialog:modal') === second]), true);
+  document.addEventListener('close', () => heard.push(['bubble']));
+  dialog.addEventListener('close', () => heard.push(['target']));
   dialog.showModal();
   const shown = document.querySelector('dialog:modal') === dialog;
   dialog.close();
-  assert.deepEqual([shown, document.querySelector('dialog:modal'), dialog.open, heard], [true, null, false, ['capture', 'target']]);
+  second.showModal(); // as Go to hands over to Settings
+  assert.deepEqual([shown, dialog.open, heard], [true, false, []], 'closed at once; the event waits for its task');
+  document.runTasks();
+  assert.deepEqual(heard, [['capture', true], ['target']], 'sent after the second dialog is modal');
+});
+
+test('fake page: a 0 ms timer is a task after those queued before it; a longer one waits for expire()', () => {
+  const { document } = page();
+  const timers = fakeTimers(document);
+  const ran = [];
+  document.queueTask(() => { ran.push('task'); timers.setTimeout(() => ran.push('queued by the task'), 0); });
+  timers.setTimeout(() => ran.push('0 ms'), 0);
+  timers.setTimeout(() => ran.push('later'), 4000);
+  timers.clearTimeout(timers.setTimeout(() => ran.push('cleared'), 0));
+  document.runTasks();
+  assert.deepEqual([ran, timers.running()], [['task', '0 ms', 'queued by the task'], 1]);
+  timers.expire();
+  assert.deepEqual([ran.at(-1), timers.running()], ['later', 0]);
 });
 
 test('fake page: given ids, getElementById finds an element placed under the body past a text child', () => {

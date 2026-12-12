@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp } = require('./support/renderer-source');
-const { fakeDocument, spyText } = require('./support/fake-dom');
+const { fakeDocument, fakeTimers, spyText } = require('./support/fake-dom');
 
 // Any two status lines: a start that went up, then its failure.
 const STARTED = 'Started';
@@ -22,7 +22,7 @@ test('ideas: a start\'s answer that comes back behind a modal dialog is said in 
     playback: { mode: 'live' }, replayTransitionPending: false, store: { projects: new Map() }, unheard: new Map(),
   };
   const app = { state, const: {}, setRailCount() {}, projectSubtitles: () => new Map(), ideaMutationsDisabled: () => false, byProjectName: () => 0 };
-  runApp(['app/toast.js', 'app/ideas-list.js'], app, { document, window: {} });
+  runApp(['app/toast.js', 'app/ideas-list.js'], app, { document, window: {}, globals: fakeTimers(document) });
   // Every write, the same text included.
   const said = spyText(els.status);
   app.renderIdeas();
@@ -34,6 +34,7 @@ test('ideas: a start\'s answer that comes back behind a modal dialog is said in 
   const red = () => els.status.classList.contains('error');
   assert.deepEqual([said, red()], [[STARTED], false], 'once, and behind the dialog neither its text nor its look changes');
   dialog.close();
+  document.runTasks();
   assert.deepEqual([said, red()], [[STARTED, FAILED], true], 'both as it closes');
   app.renderIdeas();
   assert.equal(said.length, 2, 'and once');

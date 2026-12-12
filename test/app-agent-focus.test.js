@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp } = require('./support/renderer-source');
-const { fakeDocument, spyText } = require('./support/fake-dom');
+const { fakeDocument, fakeTimers, spyText } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
 
@@ -34,6 +34,7 @@ function cockpit() {
   runApp(['app/toast.js', 'app/project/control.js', 'app/agent-focus.js'], app, {
     document, window: { AU: { openTerminal() { const held = deferred(); asked.push(held); return held.promise; } }, matchMedia: () => ({ matches: false }) },
     aur: { providerMeta: () => ({ key: 'claude', label: 'Claude' }), attentionMeta: () => null, shipTint: () => '#fff', modelLabel: () => '' },
+    globals: fakeTimers(document),
   });
   app.wireAgentFocus();
   const status = document.getElementById('agent-focus-action-status');
@@ -66,6 +67,7 @@ test('cockpit: a failure that comes back behind a modal dialog is said in the st
   app.renderAgentFocus(); // a ship event while it is open
   assert.deepEqual([said, status.dataset.state], [['Opening terminal…'], 'pending'], 'hidden behind it: neither its text nor its look changes');
   dialog.close();
+  document.runTasks();
   assert.deepEqual([said, status.dataset.state], [['Opening terminal…', NOT_FOUND], 'failure'], 'both as the dialog closes, with no ship event');
   app.renderAgentFocus();
   assert.equal(said.length, 2, 'and once');

@@ -6,16 +6,16 @@
 // Main holds each terminal request in `asked` until the test answers it.
 
 const { runApp, runRenderer } = require('./renderer-source');
-const { fakeDocument, withClass } = require('./fake-dom');
+const { fakeDocument, fakeTimers, withClass } = require('./fake-dom');
 const { deferred } = require('./main-wiring');
 
-/** The chrome dirty bits as app/state.js defines them, on stubs of the two modules it calls at load. */
-function chromeBits() {
+/** The constants app/state.js defines, on stubs of the two modules it calls at load. */
+function appConst() {
   const window = { AUR: { ProjectVcsStatus: { FILTERS: { ALL: 'all' } }, worlds: { textures: { create: () => ({}) } } } };
   runRenderer('app/state.js', { window });
-  return window.AUR.app.const.CHROME;
+  return window.AUR.app.const;
 }
-const CHROME = chromeBits();
+const { CHROME, TOAST_MS } = appConst();
 
 /** The Fleet's order (app/chrome.js `shipsSorted`: attention rank, then the store's), over `state`. */
 function fleetOrder(state) {
@@ -76,7 +76,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
   const none = () => {};
   const app = {
     state,
-    const: { CHROME },
+    const: { CHROME, TOAST_MS },
     shipsSorted: fleetOrder(state),
     shipsInProject: (id) => [...state.store.ships.values()].filter((s) => s.project === id),
     projectName: (id) => id,
@@ -115,8 +115,9 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
   });
   // chrome-hud.js reads the page's global AUR.
   runRenderer('app/chrome-hud.js', { window, document, AUR });
-  // The real toast, whose time never runs out here; `toasts` are the texts it shows, in order.
-  runRenderer('app/toast.js', { window, document, setTimeout: () => 0, clearTimeout: () => {} });
+  // The real toast, whose time never runs out here; `toasts` are the texts it shows, in order. Its
+  // 0 ms timers are the page's tasks, run with a closed dialog's close event (document.runTasks).
+  runRenderer('app/toast.js', { window, document, ...fakeTimers(document) });
   const toast = document.body.appendChild(document.getElementById('toast'));
   const append = toast.appendChild;
   toast.appendChild = (node) => { if (node.className === 'toast-text') toasts.push(node.textContent); return append(node); };

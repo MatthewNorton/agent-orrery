@@ -161,9 +161,9 @@ function fakeElement(tag) {
       toggle(name, on = !this.contains(name)) { if (on) this.add(name); else this.remove(name); },
     },
   };
-  // A dialog shown with showModal() is `dialog:modal` until close(), which sends `close`: it does not
-  // bubble, so its ancestors' capture listeners hear it, then its own. A browser queues the event;
-  // here it comes at once.
+  // A dialog shown with showModal() is `dialog:modal` until close(), which queues `close` as a task,
+  // as Chromium does: it is sent when the test runs its document's tasks (runTasks). It does not
+  // bubble, so its ancestors' capture listeners hear it, then its own.
   if (element.tagName === 'DIALOG') {
     Object.assign(element, {
       open: false,
@@ -172,10 +172,12 @@ function fakeElement(tag) {
         if (!element.open) return;
         element.open = false;
         modal = false;
-        const path = [];
-        for (let node = element.parentNode; node; node = node.parentNode) path.unshift(node);
-        for (const node of path) node.fire('close', { target: element }, 'capture');
-        element.fire('close', { target: element });
+        element.ownerDocument.queueTask(() => {
+          const path = [];
+          for (let node = element.parentNode; node; node = node.parentNode) path.unshift(node);
+          for (const node of path) node.fire('close', { target: element }, 'capture');
+          element.fire('close', { target: element });
+        });
       },
     });
   }
@@ -186,7 +188,8 @@ function fakeElement(tag) {
 /**
  * A document whose getElementById makes each element the first time it is asked for. Given `ids`,
  * the page holds those elements and the ones code puts under `body` with an id, no others. They are
- * not on the page (under `body`) until placed there. Its window is `defaultView`.
+ * not on the page (under `body`) until placed there. Its window is `defaultView`. Its tasks (a
+ * dialog's close event, a 0 ms timer of fakeTimers) wait until the test calls runTasks().
  */
 function fakeDocument(ids) {
   const document = fakeElement('#document');
@@ -194,10 +197,14 @@ function fakeDocument(ids) {
   const createElement = (tag) => Object.defineProperty(fakeElement(tag), 'ownerDocument', { value: document });
   const byId = new Map((ids || []).map((id) => [id, createElement('div')]));
   const body = document.appendChild(createElement('body'));
+  const tasks = [];
   Object.assign(document, {
     createElement,
     body,
     activeElement: body,
+    queueTask: (task) => { tasks.push(task); },
+    /** Runs the queued tasks in order, and those they queue, until none is left. */
+    runTasks() { while (tasks.length) tasks.shift()(); },
     // Every element shows unless a page says otherwise (checkVisibility).
     styleOf: () => ({ display: 'block', opacity: 1 }),
     getElementById(id) {
@@ -238,6 +245,26 @@ function fakeWindow(document) {
   return window;
 }
 
+/**
+ * A page's setTimeout and clearTimeout on `document`: a 0 ms timer is one of its tasks (runTasks);
+ * a longer one runs only when the test calls expire(). running() counts the longer ones.
+ */
+function fakeTimers(document) {
+  const held = new Map(), cleared = new Set();
+  let next = 0;
+  return {
+    setTimeout(fn, ms = 0) {
+      const id = ++next;
+      if (ms > 0) held.set(id, fn);
+      else document.queueTask(() => { if (!cleared.has(id)) fn(); });
+      return id;
+    },
+    clearTimeout(id) { held.delete(id); cleared.add(id); },
+    running: () => held.size,
+    expire() { for (const [id, fn] of [...held]) { held.delete(id); fn(); } },
+  };
+}
+
 /** The text a node shows: its own, then its children's, in order. */
 function textOf(node) {
   if (node == null || typeof node !== 'object') return node == null ? '' : String(node);
@@ -258,4 +285,4 @@ function withClass(node, name) {
   return [...(node.classList.contains(name) ? [node] : []), ...node.children.flatMap((child) => withClass(child, name))];
 }
 
-module.exports = { fakeDocument, fakeElement, spyText, textOf, withClass };
+module.exports = { fakeDocument, fakeElement, fakeTimers, spyText, textOf, withClass };

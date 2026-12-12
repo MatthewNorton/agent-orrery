@@ -107,6 +107,7 @@ test('keys: Escape behind Settings is the dialog\'s, so a toast waiting there is
   assert.deepEqual([pressed.prevented, page.toasts], [0, []], 'left to the dialog, whose cancel closes it');
   page.state.projectSettings.open = false;
   dialog.close();
+  page.document.runTasks();
   assert.deepEqual(page.toasts, ['Claude-3 · ' + NOT_FOUND]);
   const after = page.press('Escape', { shiftKey: false });
   assert.deepEqual([after.prevented, textOf(page.document.getElementById('toast'))], [1, ''], 'the next Escape dismisses it');

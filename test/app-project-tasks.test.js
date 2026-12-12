@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runRenderer, settled } = require('./support/renderer-source');
-const { fakeDocument, spyText, withClass } = require('./support/fake-dom');
+const { fakeDocument, fakeTimers, spyText, withClass } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 
 // tasks.js with its edit function reachable as A.mutateTasks: the panel's buttons and form call it
@@ -31,7 +31,7 @@ function setup() {
   runRenderer('util.js', { window, document });
   window.AUR.app = { state };
   window.AUR.log = (...args) => logged.push(args.join(' '));
-  runRenderer('app/toast.js', { window, document });
+  runRenderer('app/toast.js', { window, document, ...fakeTimers(document) });
   runRenderer('app/project/tasks.js', { window, document, requestAnimationFrame: (fn) => frames.push(fn) }, exposed);
   const app = window.AUR.app;
   app.wireTasksPanel();
@@ -121,5 +121,6 @@ test('tasks: an edit\'s answer that comes back behind a modal dialog is said in 
   await add('two');
   assert.deepEqual([said, red()], [['Task added'], false], 'behind it neither its text nor its look changes');
   dialog.close();
+  document.runTasks();
   assert.deepEqual([said, red()], [['Task added', 'The task could not be updated.'], true], 'both as it closes');
 });
