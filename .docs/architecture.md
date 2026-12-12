@@ -23,7 +23,7 @@ draws it as a universe. It never controls the agents (two narrow exceptions in �
   already write to disk, turns them into a model (projects, ships, planets), and pushes small
   **event batches** to the window.
 - The **preload** (`src/preload.js`) is the only door between the two halves: it exposes
-  26 methods on `window.AU`, each a named IPC channel `au:*`.
+  29 methods on `window.AU`, each a named IPC channel `au:*`.
 - The **renderer** (browser, `src/renderer/`) keeps a copy of the model in one shared state
   object and draws it with Babylon.js in one of three views: universe → solar system → planet.
 
@@ -50,7 +50,7 @@ flowchart LR
     SV["services<br/>IDEAS queue · GOALS.md · git/GitHub · launchers"]
     WR["wiring<br/>app-context · replay-control · ipc/* · window"]
   end
-  BR["preload.js<br/>window.AU — 26 methods"]
+  BR["preload.js<br/>window.AU — 29 methods"]
   subgraph Ren["Renderer — src/renderer (browser)"]
     APP["app/boot.js + app/*.js<br/>shared state · panels · routing"]
     VW["scene/universe / system / planet<br/>Babylon.js views"]
@@ -82,17 +82,17 @@ flowchart LR
 Most files in this repo are **not** the app. Only `src/` ships; everything else is art, tests,
 or the record of how the app was built.
 
-| Folder | Files | Size | What it is | Part of the running app? |
+| Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 93 | 14,027 lines JS (1,580 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 98 | 12,666 lines JS + 3,200 HTML/CSS | Renderer (UI + 3D) | **Yes** |
-| `assets/` | 347 | ~280 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 129 | 18,645 lines | Unit tests (`npm test`, Node's runner, no Electron) | No |
-| `kit/` | 23 | — | Kit tooling, two stubs **and** 13 regression gate scripts | No (gates matter, see §9) |
-| `scripts/` | 11 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
+| `src/main/` + `src/preload.js` | 94 | 14,384 lines JS (1,596 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/renderer/` | 130 | 17,585 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
+| `test/` | 177 | 27,464 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
+| `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
-| root | 12 | — | README, AGENTS.md (CLAUDE.md imports it), SECURITY, LICENSE, NOTICE, `package.json` + lockfile, git config, 3 mockup PNGs | Mockups are the visual "gold samples" |
-| `.github/` | 4 | — | CI (Ubuntu + Windows), Dependabot, CODEOWNERS, PR template | No |
+| root | 18 | — | README, AGENTS.md (CLAUDE.md imports it), CONTRIBUTING, SECURITY, LICENSE, NOTICE, CITATION.cff, `package.json` + lockfile, `tsconfig.json`, the two `Install Agent Orrery` launchers, git config, 3 mockup PNGs | Mockups are the visual "gold samples" |
+| `.github/` | 8 | — | CI (Ubuntu + Windows), the outside-PR check, Dependabot, CODEOWNERS, PR and issue templates | No |
 
 Generated and ignored: `.shots/` (gate screenshots), `kit/done/*/output/` (old gate evidence),
 `node_modules/`.
@@ -144,7 +144,7 @@ Start here when you want to change something. Paths under "Main process" are rel
   pattern or description, which live shows as `detail`), `isLocalProjectPath` rejects UNC /
   device paths before any `stat`, and every spawn uses `shell: false`.
 
-### IPC contract (all 26 bridge methods)
+### IPC contract (all 29 bridge methods)
 
 | `window.AU` method | Channel | Kind | Main-process handler | Used by (renderer) |
 |---|---|---|---|---|
@@ -155,6 +155,8 @@ Start here when you want to change something. Paths under "Main process" are rel
 | `tasksGet`, `taskAdd`, `taskSetDone`, `taskRemove` | `au:tasks-get`, `au:task-*` | invoke | `ipc/tasks.js` | `app/project/tasks.js` |
 | `rootTasksGet`, `rootTaskCreate/Remove/Assign/Retry` | `au:root-task*` | invoke | `ipc/root-tasks.js` | `app/ideas.js` |
 | `projectPathsScan/Locate/Apply` | `au:project-path*` | invoke | `ipc/project-paths.js` | `app/project/settings.js` |
+| `projectForget` | `au:project-forget` | invoke | `ipc/project-paths.js` | `app/project/forget.js` |
+| `universeExport` / `universeImport` | `au:universe-export` / `au:universe-import` | invoke | `ipc/backup.js` | `app/project/backup.js` |
 | `replay` | `au:replay` | invoke | `replay-control.js` | `app/playback.js` |
 | `onEvents` | `au:events` | push | `app-context.js` | `app/boot.js` |
 | `onReplayState` | `au:replay-state` | push | `replay-control.js` | `app/boot.js` |
@@ -170,16 +172,16 @@ The `on*` wrappers return nothing, so listeners cannot be removed.
 
 ### 5.1 How it starts
 
-`main.js` is 58 lines. Everything shared lives on one plain object, `ctx`:
+`main.js` is 59 lines. Everything shared lives on one plain object, `ctx`:
 
 ```js
 const flags = readFlags(process.argv);                 // flags.js
 const ctx = createAppContext({ flags, fixtures });     // app-context.js: ctx = { win, tracker, replaySource,
                                                        //   activeSource, streamEpoch, services…, harness, start, cleanup }
 ctx.replay = createReplayControl(ctx);                 // replay-control.js
-ctx.ipc = { terminal, tasks, rootTasks, projectPaths } // ipc/*.js factories, each given ctx
+ctx.ipc = { terminal, tasks, rootTasks, projectPaths, backup } // ipc/*.js factories, each given ctx
 registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });  // ipc/register.js: the 22 ipcMain.handle calls
-app.whenReady() → ctx.win = createWindow(ctx); ctx.start();   // window.js, then build every service
+app.whenReady() → installAppMenu(); ctx.win = createWindow(ctx); ctx.start();   // menu.js, window.js, then build every service
 app.on('before-quit', ctx.cleanup);
 ```
 
@@ -267,12 +269,14 @@ in a closure, and anything shared is a field of `ctx`.
 | `user-data.js` | 43 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
 | `replay-control.js` | 237 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
 | `window.js` | 70 | Creates and hardens the `BrowserWindow`, loads `index.html` |
+| `menu.js` | 53 | The hidden application menu: its accelerators, zoom in on the keys people press, Help > About |
 | `ipc/register.js` | 84 | The one table of `ipcMain.handle` registrations; small handlers inline |
 | `ipc/guards.js` | 17 | `validProjectId`, `trustedMainFrame` |
 | `ipc/terminal.js` | 87 | Open Terminal checks, `liveProjectCwd` (also used by tasks and IDEAS) |
 | `ipc/tasks.js` | 87 | `GOALS.md` handlers |
 | `ipc/root-tasks.js` | 110 | IDEAS handlers, `root-tasks-changed` push |
-| `ipc/project-paths.js` | 281 | Moved-project scan / locate / apply, one-time tokens, folder dialog |
+| `ipc/project-paths.js` | 281 | Moved-project scan / locate / apply, one-time tokens, folder dialog; forgetting a project |
+| `ipc/backup.js` | 106 | Universe export / import: the file dialogs, one at a time, and the IDEAS queue's ideas; the format and the merge are `live/backup.js` |
 | `preload.js` | 44 | `window.AU` bridge |
 
 **Test harness** — only runs with a test flag (1,596 lines): `harness/fixtures.js` (204),
@@ -474,7 +478,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `ships/modules.js` | 33 | The registry the converted ship models load into: a module registers a factory with `AUR.shipModule` and runs the first time `AUR.useShipModule` asks for it, so loading the page builds no ship and the modules' script order does not matter; an adapter may read a module's constants as it loads, so its tag comes after them |
 | `ships/recipe.js` | 169 | `AUR.shipRecipe`, a built ship model kept as data so only the first scene that flies it pays for its build: `keep` takes the merged hull's vertices, each finish as Babylon serializes it and the maps the model painted, as canvases (it refuses a hull it cannot keep whole); `make` builds the hull from that in another scene, with materials of its own and maps drawn from the kept canvases; `remember` and `remade` hold one recipe per model, dropped for good when it cannot be kept or made |
 | `ships/models.js` | 390 | `AUR.shipModels`, the ship models built in code: a model flies the ranks of the manifest hulls it replaces (`inPlaceOf`), at a size per rank, as a hull entry per rank on one container; its container is the ship as one merged mesh with a sub-mesh per finish (a part the build instances becomes a mesh of its own first), built once and made for each later scene from its recipe, and owns its materials and textures; the reflections its finishes were tuned under are made once per scene and are the scene's; its trim is copied once per palette in the ship color (a lamp map painted in other colors as well is worn as one grey copy per model); the three model lights a view adds reach model hulls only; `nozzles` for the plumes (a model that names none trails nothing) |
-| `ships/petrel/` | 1,620 | Petrel, the Scout, and with its survey ring the Workhorse and the Capital: `model.js` (66) registers the bare ship in the Scout rank, in place of the manifest's interceptor, and the ringed one in the two ranks above it; `source/` (13 files, 1,554 lines, and `source.json`) builds both, written by `scripts/import-ship.mjs` from the ship's own modules and never edited by hand |
+| `ships/petrel/` | 1,638 | Petrel, the Scout, and with its survey ring the Workhorse and the Capital: `model.js` (84) registers the bare ship in the Scout rank, in place of the manifest's interceptor, and the ringed one in the two ranks above it; `source/` (13 files, 1,554 lines, and `source.json`) builds both, written by `scripts/import-ship.mjs` from the ship's own modules and never edited by hand |
 | `ships/breakwater/` | 1,121 | Breakwater, the Flagship: a drydock with four Petrels parked on its berths. `model.js` (38) registers it in the Flagship rank, in place of the manifest's carrier, its work lights, rails, conduit and windows in the ship color and no nozzle named; `source/` (7 files, 1,083 lines, and `source.json`) builds it on the Petrel's modules, which it borrows instead of carrying copies, written by `scripts/import-ship.mjs` and never edited by hand |
 | `ship-assets.js` | 336 | Manifest, per-scene state, hull choice by rank (`builds` against the manifest ladder; a rank a ship model has taken flies the model), container loading (a scene's models are built one at a time, each in a task of its own), and the triangle budget a view's hulls stay under: 2.7M in a system or planet view (13 Breakwater yards, 66 ringed Petrels or 153 Scouts), 3.72M on the universe map (18, 91 or 212; in a near view a hull with levels of detail steps down to its far file first; a ship that does not fit keeps its dart or current hull) |
 | `ships/livery.js` | 195 | What a hull wears, on `AUR.shipAssets`: the procedural studio sky its reflections show, a hull file's materials in the livery of a palette (a ship model keeps its own finishes and wears the ship color on its trim), and the root's provider evidence; loads between `ship-assets.js` and `ship-assets-hulls.js` |
