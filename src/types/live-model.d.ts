@@ -128,8 +128,6 @@ export interface LiveTail {
   parentSessionId?: string | null;
   local?: boolean;
   model?: string | null;
-  /** Keys of the keyed signals already applied. */
-  seenSignals?: Set<string>;
   /** The builds the session has counted; the tails of a Codex session's rollouts share them. */
   countedBuilds?: CountedBuilds;
   missingScans?: number;
