@@ -3,8 +3,9 @@
 How the codebase is structured **today**, written for someone who finds it confusing.
 
 - Snapshot: `main` after the 2026-10-07 cleanup (PRs #14–#22) and the fleet-v2 ships (2026-10-10).
-  PR #11 had already split the old 2,217-line `src/main/main.js` into small files. Older docs
-  still quote line numbers in the old `main.js`; §5.3 maps those to where the code lives now.
+  PR #11 had already split the old 2,217-line `src/main/main.js` into small files. Older
+  notes and commit messages still quote line numbers in the old `main.js`; §5.3 maps those to
+  where the code lives now.
   The October 2026 file split then turned `tracker.js` and `replay-source.js` into façades over
   `src/main/live/`, `src/main/history/` and the shared `src/main/universe/`, and split the large
   renderer files; every source file is now 400 lines or fewer.
@@ -89,7 +90,7 @@ or the record of how the app was built.
 | `test/` | 129 | 18,645 lines | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 23 | — | Kit tooling, two stubs **and** 13 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 11 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
-| `docs/` | 16 | — | Feature notes and plans; four of them are also gate fixtures | No |
+| `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
 | root | 12 | — | README, AGENTS.md (CLAUDE.md imports it), SECURITY, LICENSE, NOTICE, `package.json` + lockfile, git config, 3 mockup PNGs | Mockups are the visual "gold samples" |
 | `.github/` | 4 | — | CI (Ubuntu + Windows), Dependabot, CODEOWNERS, PR template | No |
 
@@ -286,8 +287,8 @@ callers are checked against it by `npm run typecheck` (§9).
 
 ### 5.3 Where the old `main.js` went
 
-Older docs (for example `docs/PUBLIC-RELEASE-TASKS.md`) quote line numbers in the pre-split
-`main.js`. Use this table to find that code today.
+Older notes and commit messages quote line numbers in the pre-split `main.js`. Use this table
+to find that code today.
 
 | Old `main.js` lines | What | Now in |
 |---|---|---|
@@ -706,10 +707,10 @@ not reproduced.
     `AUR.attentionLabel`. *(resolved)* The unread `focusStats`, `searchStats` and `vcsStats` scene hooks are gone.
 
 ### Stale documentation
-23. Older docs quote line numbers in the pre-split `main.js` (§5.3 maps them).
+23. Older notes and commit messages quote line numbers in the pre-split `main.js` (§5.3 maps them).
 24. *(resolved)* Every archived gate prints its `kit/done/` usage path.
-25. No single backlog: `ROADMAP`, `UX-IMPROVEMENTS`, `DESIGN-DIRECTION`, `TIMELINE-SLIDER`,
-    `PUBLIC-RELEASE-TASKS` Phase 5 and `kit/todo/` overlap.
+25. No single backlog: `ROADMAP`, `UX-IMPROVEMENTS`, `DESIGN-DIRECTION`, `TIMELINE-SLIDER`
+    and `kit/todo/` overlap.
 26. *(resolved)* One name: Agent Orrery for the repo, package, userData folder, window and docs.
     The `agent-universe:<uuid>` task marker keeps its spelling: it is already written into `GOALS.md` files.
 
