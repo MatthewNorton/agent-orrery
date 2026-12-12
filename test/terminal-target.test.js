@@ -71,6 +71,13 @@ test('a UUIDv4 thread\'s Codex rollout ranks above a tail of the thread whose na
   ranksAbove('codex', V4_THREAD, rollout('2026-11-01T11-00-00', V4_THREAD), path.join(DIR, 'session.jsonl'));
 });
 
+test('a Codex rollout whose own id is dated past the limit still ranks above a tail of the thread whose name gives no session id', (t) => {
+  t.mock.method(Date, 'now', () => NOW);
+  const thread = v7(NOW - HOUR);
+  const future = rollout('2026-11-01T13-00-00', thread, v7(NOW + 25 * HOUR, '000000000002'));
+  ranksAbove('codex', thread, future, path.join(DIR, 'session.jsonl'));
+});
+
 test('Claude tails rank by file name, then by path, with no name read as a rollout id', (t) => {
   t.mock.method(Date, 'now', () => NOW);
   const session = 'c1a0de00-0000-4000-8000-000000000001';
