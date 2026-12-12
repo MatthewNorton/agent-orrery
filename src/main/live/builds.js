@@ -9,7 +9,7 @@ const { bucketOf, countBuild } = require('../build-buckets');
 const { queue, pushFeed } = require('./events');
 const { countBuild: countHistogramBuild } = require('../shared/build-histogram');
 const { wholeCount } = require('../shared/values');
-const { uncountedBuildFiles } = require('../universe/builds');
+const { buildFilePath, uncountedBuildFiles } = require('../universe/builds');
 
 /** @import { CountedBuilds, LiveModel, LiveProject, LiveShip } from '../../types/live-model' */
 
@@ -49,8 +49,7 @@ function applyProviderBuildFiles(model, ship, counted, signal, ts, catchup) {
   if (!project) return;
   const seen = new Set();
   for (const item of uncountedBuildFiles(counted, project, signal)) {
-    const filePath = typeof item === 'string' ? item : (item && (item.movePath || item.path));
-    const rel = relativeInside(project.path, filePath);
+    const rel = relativeInside(project.path, buildFilePath(item));
     if (!rel || seen.has(rel)) continue;
     seen.add(rel);
     addBuild(model, project, ship, rel, ts, catchup);

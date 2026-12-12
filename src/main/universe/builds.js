@@ -116,7 +116,7 @@ function noteBuild(counted, buildKey, files) {
   }
 }
 
-/** A build's file: a path, or a change at its new path when it moved. */
+/** The file a build of any provider names: a path, or a change at its new path when it moved. */
 function buildFilePath(value) {
   if (typeof value === 'string') return value;
   return value && typeof value === 'object' ? value.movePath || value.path || null : null;
@@ -124,4 +124,5 @@ function buildFilePath(value) {
 
 module.exports = {
   COUNTED_FILES_LIMIT, COUNTED_BUILDS_LIMIT, createCountedBuilds, copyCountedBuilds, uncountedBuildFiles,
+  buildFilePath,
 };

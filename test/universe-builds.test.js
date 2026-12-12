@@ -116,6 +116,14 @@ test('builds: one id counts every file its records name, up to the adapter\'s li
   }
 });
 
+test('builds: a record that names more files than the adapter gives counts that many in both models', async (t) => {
+  const { live, replay } = await runBoth(t, {
+    provider: 'codex',
+    records: (dir) => [codex.meta(T0, THREAD, dir), codex.fileChanged(T0 + 1 * SEC, 'item-many', many(dir, 'f', MAX_BUILD_FILES + 10))],
+  });
+  for (const side of [live, replay]) assert.deepEqual(shipBuilds(side.snapshot), [[CODEX_SHIP_ID, MAX_BUILD_FILES]]);
+});
+
 test('builds: an edit with no item id that two rollouts record at one time, naming its files in another order, counts once in both models', async (t) => {
   const { live, replay } = await runBoth(t, {
     files: (dir, world) => [

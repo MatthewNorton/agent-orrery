@@ -9,7 +9,7 @@ const { fnv1a } = require('../shared/hash');
 const { safeId, safePath } = require('../transcripts/fields');
 const { historyProject, historyShip } = require('../universe/public-shape');
 const { assignModel } = require('../universe/ships');
-const { createCountedBuilds, uncountedBuildFiles } = require('../universe/builds');
+const { buildFilePath, createCountedBuilds, uncountedBuildFiles } = require('../universe/builds');
 
 /**
  * @import { HistoryModel } from './model'
@@ -137,11 +137,7 @@ function applyRecord(model, record, emit) {
       return;
     }
     const callId = safeId(signal.callId || signal.id);
-    const safeFiles = Array.isArray(signal.files)
-      ? signal.files.map((value) => typeof value === 'string' ? value
-        : value && typeof value === 'object' ? value.movePath || value.path || '' : '')
-        .filter(Boolean).sort()
-      : [];
+    const safeFiles = Array.isArray(signal.files) ? signal.files.map(buildFilePath).filter(Boolean).sort() : [];
     const buildKey = callId
       ? `${runtime.provider}:${runtime.sessionId}:${callId}`
       : `${runtime.provider}:${runtime.sessionId}:${record.ts}:${fnv1a(safeFiles.join('\n'))}`;

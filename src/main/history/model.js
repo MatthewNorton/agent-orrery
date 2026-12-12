@@ -12,9 +12,11 @@ const { bareCopy, wholeCount } = require('../shared/values');
 const { relativeInside } = require('../path-safety');
 const { bucketOf, bucketFor, countBuild, planetKey } = require('../build-buckets');
 const { safeId } = require('../transcripts/fields');
+const { MAX_BUILD_FILES } = require('../transcripts/codex');
 const { proceduralSystem, systemData } = require('../universe/planets');
 const { historyProject, historyShip } = require('../universe/public-shape');
 const { createShipRecord } = require('../universe/ships');
+const { buildFilePath } = require('../universe/builds');
 const { applyRecord } = require('./apply-record');
 
 /**
@@ -176,10 +178,8 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
   function applyBuilds(project, ship, files, ts, emit) {
     if (!Array.isArray(files)) return;
     const seen = new Set();
-    for (const value of files.slice(0, 256)) {
-      const filePath = typeof value === 'string' ? value
-        : value && typeof value === 'object' ? value.movePath || value.path : null;
-      const relative = relativeInside(project.path, filePath, { separator: '/' });
+    for (const value of files.slice(0, MAX_BUILD_FILES)) {
+      const relative = relativeInside(project.path, buildFilePath(value), { separator: '/' });
       if (!relative || seen.has(relative)) continue;
       seen.add(relative);
       const bucket = bucketOf(relative, '/');
