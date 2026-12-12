@@ -111,7 +111,7 @@ function isLocalSpelling(value) {
   if (!value || value.length > MAX_PATH_LENGTH || /[\0\r\n]/.test(value)) return false;
   // Security: Node's fs writes a lone surrogate as U+FFFD while the shell keeps it, so such a
   // spelling names one folder to the walk and another to what opens it.
-  if (!(/** @type {string & { isWellFormed(): boolean }} */ (value)).isWellFormed()) return false;
+  if (!value.isWellFormed()) return false;
   if (/^[\\/]{2}/.test(value)) return false;
   // Security: a drive path is held to the Windows-name rule and a POSIX one to the reserved
   // folders, on every host, so a spelling is no local path anywhere it reads as another one.
