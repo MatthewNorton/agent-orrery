@@ -211,9 +211,9 @@ export interface LiveModel {
   codexTailsByRollout: Map<string, LiveTail>;
   codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: CodexOwnMeta | null; head: DriftCount }>;
   /**
-   * Rollouts the startup scan could not read, by file name in lower case: the path a scan last
-   * found each at, and its size then (null when it could not stat it), until a scan reads it or it
-   * is gone.
+   * Rollouts the startup scan could not read, by file name in lower case when the name carries an
+   * id, else by path: the path a scan last found each at, and its size then (null when it could not
+   * stat it), until a scan reads it or it is gone.
    */
   codexUnreadAtStartup: Map<string, { file: string; size: number | null }>;
   /**

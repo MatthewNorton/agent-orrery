@@ -292,6 +292,19 @@ for (const [how, copied, unreadThere] of [
   });
 }
 
+test('codex: a rollout whose name carries no id keeps its own startup mark when another session\'s rollout of the same name is read, so a saved build counts once when its session resumes, as in replay', async (t) => {
+  const { world, file, tracker, resume } = savedRollout(t);
+  const mine = path.join(path.dirname(file), 'rollout.jsonl');
+  fs.renameSync(file, mine);
+  // Scans read candidates in path order: this one, in the next day's folder, after the one above.
+  const theirs = path.join(world.codexRoot, '2026', '07', '22', 'rollout.jsonl');
+  appendJsonl(theirs, [codex.meta(T0, OTHER_SESSION, world.projectDir)], T0 + 1 * SEC);
+  const open = busy(t, 'openSync', mine);
+  tracker.scan(true);
+  open.mock.restore();
+  await resume(mine);
+});
+
 for (const folder of ['root', 'day folder']) {
   test(`codex: a cold startup tail outlasts scans that cannot list its ${folder}, so a saved build counts once when its session resumes, as in replay`, async (t) => {
     const { world, file, tracker, resume } = savedRollout(t);

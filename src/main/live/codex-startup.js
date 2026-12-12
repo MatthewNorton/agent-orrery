@@ -7,7 +7,7 @@
 
 const { relativeInside } = require('../path-safety');
 const { fileLeaf } = require('../transcripts/fields');
-const { codexRolloutV7Id } = require('../transcripts/codex');
+const { codexRolloutName, codexRolloutV7Id } = require('../transcripts/codex');
 
 /** @import { CodexOwnMeta, LiveModel } from '../../types/live-model' */
 
@@ -33,15 +33,16 @@ function noteStartup(model, now, unlisted) {
 }
 
 /**
- * A mark is kept by the rollout's file name, folded as rollout keys fold it, so it follows the
- * rollout when it moves between session folders before a scan reads it.
+ * A mark is kept by the rollout's file name when the name carries its id, folded as rollout keys
+ * fold it, so it follows the rollout when it moves between session folders before a scan reads it.
+ * A name with no id may be another rollout's in another folder, so its mark is kept by its path.
  * @param {string} fp
  */
-const markKey = (fp) => fileLeaf(fp).toLowerCase();
+const markKey = (fp) => (codexRolloutName(fp).sessionId ? fileLeaf(fp).toLowerCase() : fp);
 
 /**
  * For a rollout a scan cannot read: marks it when the startup scan could not see it (seen), with
- * its size at startup when the stat said; a rollout already marked by its name keeps its mark,
+ * its size at startup when the stat said; a rollout already marked by its key keeps its mark,
  * which now names this path.
  * @param {LiveModel} model
  * @param {string} fp
