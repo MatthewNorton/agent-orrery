@@ -43,21 +43,24 @@ function codexSession(dir) {
 
 // Live sees the first record at startup (tailed from EOF) and the rest in one
 // poll at the last record's time; replay seeks to the first record and
-// advances to the same time.
-async function runBoth(t, { provider = 'claude', records, cwd } = {}) {
+// advances to the same time. `files(dir, world)`, in place of `records`, gives
+// several transcripts as { file, records, atStartup }: the first `atStartup` (1)
+// records are on disk before the first scan. `startupBytes` is the first one's.
+async function runBoth(t, { provider = 'claude', records, cwd, files } = {}) {
   const world = createWorld(t);
+  const dir = cwd || world.projectDir;
   const build = records || (provider === 'claude' ? claudeSession : codexSession);
-  const lines = build(cwd || world.projectDir, world.root);
-  const end = Date.parse(lines.at(-1).timestamp);
-  const file = provider === 'claude' ? world.claudeFile() : world.codexFile();
+  const transcripts = files ? files(dir, world)
+    : [{ file: provider === 'claude' ? world.claudeFile() : world.codexFile(), records: build(dir, world.root) }];
+  const end = Math.max(...transcripts.map((item) => Date.parse(item.records.at(-1).timestamp)));
 
-  appendJsonl(file, lines.slice(0, 1), T0);
-  const startupBytes = fs.statSync(file).size;
+  for (const { file, records: lines, atStartup = 1 } of transcripts) appendJsonl(file, lines.slice(0, atStartup), T0);
+  const startupBytes = fs.statSync(transcripts[0].file).size;
   const live = world.live();
   live.tracker.scan(true);
   live.take();
   world.clock.set(end);
-  appendJsonl(file, lines.slice(1), end);
+  for (const { file, records: lines, atStartup = 1 } of transcripts) appendJsonl(file, lines.slice(atStartup), end);
   live.tracker.pollFiles();
   const liveEvents = live.take();
 

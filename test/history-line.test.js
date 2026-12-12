@@ -48,6 +48,7 @@ const lines = [
   codex.patched(T0 + 7 * SEC, 'call-patch', [path.join(CWD, 'src', 'a.js')]),
   { ...codex.patched(T0 + 8 * SEC, 'call-bad', [path.join(CWD, 'b.js')]), payload: { type: 'patch_apply_end', success: false } },
   codex.patchOutput(T0 + 9 * SEC, 'call-patch'),
+  codex.fileChanged(T0 + 9 * SEC, 'item-edit', [path.join(CWD, 'src', 'c.js')]),
   codex.userText(T0 + 10 * SEC, 'plain text'),
   { type: 'event_msg', payload: { type: 'task_started', timestamp: iso(T0 + 11 * SEC) } },
   { timestamp: iso(T0 + 12 * SEC), type: 'event_msg', payload: { type: 'turn_aborted' } },

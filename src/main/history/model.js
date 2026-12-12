@@ -15,11 +15,12 @@ const { safeId } = require('../transcripts/fields');
 const { proceduralSystem, systemData } = require('../universe/planets');
 const { historyProject, historyShip } = require('../universe/public-shape');
 const { createShipRecord } = require('../universe/ships');
+const { buildFilePath } = require('../universe/builds');
 const { applyRecord } = require('./apply-record');
 
 /**
  * @import { FeedEntry, PlanetData, Project, Ship, SystemData } from '../../types/contract'
- * @import { LiveProject, LiveShip } from '../../types/live-model'
+ * @import { CountedBuilds, LiveProject, LiveShip } from '../../types/live-model'
  * @import { HistoryRecord } from './record-reader'
  * @import { HistoryRuntime } from './apply-record'
  */
@@ -36,7 +37,8 @@ const DRONE_WINDOW_MS = 15 * 60 * 1000;
  * @property {FeedEntry[]} feed
  * @property {Map<string, HistoryRuntime>} runtimeBySource
  * @property {Map<string, number>} providerCounters ship names count per provider
- * @property {Set<string>} seenBuildSignals
+ * @property {Set<string>} seenBuildSignals Claude builds, by session and call id
+ * @property {Map<string, CountedBuilds>} countedBuilds Codex builds, by session id
  * @property {number} eventSequence
  * @property {Record<string, any>[]} pendingEvents
  */
@@ -51,6 +53,7 @@ function emptyState() {
     runtimeBySource: new Map(),
     providerCounters: new Map(),
     seenBuildSignals: new Set(),
+    countedBuilds: new Map(),
     eventSequence: 0,
     pendingEvents: [],
   };
@@ -174,22 +177,25 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
   function applyBuilds(project, ship, files, ts, emit) {
     if (!Array.isArray(files)) return;
     const seen = new Set();
-    for (const value of files.slice(0, 256)) {
-      const filePath = typeof value === 'string' ? value
-        : value && typeof value === 'object' ? value.movePath || value.path : null;
-      const relative = relativeInside(project.path, filePath, { separator: '/' });
+    for (const value of files) {
+      const relative = relativeInside(project.path, buildFilePath(value), { separator: '/' });
       if (!relative || seen.has(relative)) continue;
       seen.add(relative);
-      const bucket = bucketOf(relative, '/');
-      const { key, isNew } = countBuild(project, bucket);
-      project.totalBuilds = wholeCount(project.totalBuilds + 1);
-      ship.builds = wholeCount(ship.builds + 1);
-      queue({ type: 'build', project: project.id, bucket, key, file: relative, shipId: ship.id, isNew, ts }, emit);
-      if (isNew) pushFeed('form',
-        `Planet formation started: ${bucket} in ${project.name}`, project.id, ts, emit);
-      pushFeed('build', `${ship.name} building ${relative} in ${project.name}`,
-        project.id, ts, emit);
+      applyBuild(project, ship, relative, ts, emit);
     }
+  }
+
+  /** One build of a file, by its '/'-separated path inside the project. */
+  function applyBuild(project, ship, relative, ts, emit) {
+    const bucket = bucketOf(relative, '/');
+    const { key, isNew } = countBuild(project, bucket);
+    project.totalBuilds = wholeCount(project.totalBuilds + 1);
+    ship.builds = wholeCount(ship.builds + 1);
+    queue({ type: 'build', project: project.id, bucket, key, file: relative, shipId: ship.id, isNew, ts }, emit);
+    if (isNew) pushFeed('form',
+      `Planet formation started: ${bucket} in ${project.name}`, project.id, ts, emit);
+    pushFeed('build', `${ship.name} building ${relative} in ${project.name}`,
+      project.id, ts, emit);
   }
 
   function advanceLifecycle(now, emit) {
@@ -290,6 +296,7 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
     ensureShip,
     spawnClaudeDrone,
     applyBuilds,
+    applyBuild,
     advanceLifecycle,
     setAttention,
     departShip,
