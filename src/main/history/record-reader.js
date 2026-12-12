@@ -146,16 +146,14 @@ async function readNextRecord(ctx, entry, cursor, target, handles) {
           const effectiveTs = cursor.lastEffectiveTs === null
             ? parsedSignal.ts : Math.max(cursor.lastEffectiveTs, parsedSignal.ts);
           cursor.lastEffectiveTs = effectiveTs;
-          const signal = effectiveTs === parsedSignal.ts
-            ? parsedSignal : { ...parsedSignal, ts: effectiveTs };
           cursor.pendingRecords.push({
-            ts: signal.ts,
+            ts: effectiveTs,
             provider: entry.provider,
             sourceKey: entry.sourceKey,
             offset: lineOffset,
             ordinal,
             entry,
-            signal,
+            signal: parsedSignal,
           });
         }
         if (parsed.signals.length === 0 && Number.isFinite(parsed.recordTs) &&

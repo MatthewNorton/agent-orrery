@@ -64,6 +64,8 @@ function internals(source) {
       ships: [...state.ships].map(([id, ship]) => [id, { ...ship, pending: [...ship.pending] }]),
       feed: state.feed, runtimeBySource: [...state.runtimeBySource], providerCounters: [...state.providerCounters],
       seenBuildSignals: [...state.seenBuildSignals], eventSequence: state.eventSequence,
+      countedBuilds: [...state.countedBuilds].map(([key, counted]) => [key, [...counted.keys],
+        [...counted.kept].map(([build, files]) => [build, [...files]]), counted.files]),
     }),
     cursors: [...source._sourceCursors].sort((a, b) => a[0].localeCompare(b[0])).map(([key, cursor]) => [key, {
       unread: cursor.buffer.length > cursor.bufferStart ? cursor.bufferOffset : cursor.readOffset,
