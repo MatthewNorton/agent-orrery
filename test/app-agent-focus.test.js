@@ -87,7 +87,7 @@ const REGION = {
 // attribute, could name either, so it is kept too.
 const REGION_NAMES = ['agent-focus', ...REGION.classes, ...REGION.attrs.filter((name) => name !== 'class' && name !== 'id')];
 const reachingRegion = (css) => selectorsOf(css)
-  .filter((selector) => /\\|\[\s*(class|id)\b/i.test(selector) || REGION_NAMES.some((name) => selector.toLowerCase().includes(name)))
+  .filter((selector) => /\\|\[\s*(?:(?:\*|[\w-]*)\|)?(class|id)\b/i.test(selector) || REGION_NAMES.some((name) => selector.toLowerCase().includes(name)))
   .filter((selector) => mayReach(selector, REGION));
 
 test('cockpit: no stylesheet rule for the cockpit reaches its hidden live region', () => {
@@ -108,6 +108,6 @@ test('cockpit: no stylesheet rule for the cockpit reaches its hidden live region
   for (const selector of [
     '.agent-focus-actions p', '.agent-focus:not(.hidden) .agent-focus-actions p', '.agent-focus-actions p:not(:first-child)',
     '.agent-focus-actions #agent-focus-exit ~ p', 'p[role=status]', 'p[ROLE=status]', 'p[r\\6f le=status]', '.sr\\-status',
-    '[class*="status"]', 'p[ID$="-region"]',
+    '[class*="status"]', 'p[ID$="-region"]', '[*|class*="status"]', 'p[|id$="-region"]',
   ]) assert.deepEqual(reachingRegion(`${css}\n${selector} { position: static }`), [...expected, selector]);
 });
