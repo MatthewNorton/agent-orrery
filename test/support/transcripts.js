@@ -219,6 +219,12 @@ const codex = {
 // pick(keys)(item): the item's `keys` only, to compare a few fields of an event or a record.
 const pick = (keys) => (item) => Object.fromEntries(keys.map((key) => [key, item[key]]));
 
+/** A UUIDv7 made at `ms`, as Codex makes a thread's id and a later rollout's own id. */
+const v7 = (ms, node = '000000000001') => {
+  const hex = ms.toString(16).padStart(12, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8)}-7000-8000-${node}`;
+};
+
 module.exports = {
   SEC,
   MIN,
@@ -230,6 +236,7 @@ module.exports = {
   SHIP_ID,
   CODEX_SHIP_ID,
   codexShipId,
+  v7,
   fnv1a,
   hex8,
   iso,

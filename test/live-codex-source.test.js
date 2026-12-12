@@ -10,8 +10,9 @@ const path = require('node:path');
 const { adaptLine, createAdapterState, classifyTool, canonicalProjectPath } = require('../src/main/provider-adapters');
 const {
   SEC, MIN, T0, SLUG, CODEX_SESSION, TASK_ID, SHIP_ID, CODEX_SHIP_ID, fnv1a, hex8, appendJsonl,
-  createWorld, writeState, ofType, pick, claude, codex,
+  createWorld, writeState, ofType, pick, claude, codex, v7,
 } = require('./support/transcripts');
+const { replayAt } = require('./support/both-models');
 const { startCodex, appendAndPoll, pollAt, shipOf } = require('./support/live-session');
 
 test('codex: session_meta at startup creates a project keyed by canonical cwd and a codex ship', (t) => {
@@ -168,25 +169,26 @@ for (const moved of [false, true]) {
 const OTHER_SESSION = 'c0de0000-0000-4000-8000-000000000002';
 
 // A rollout with one build an earlier run counted and saved, and the live model of an app that
-// starts at `startAt`, by default when the rollout is cold.
+// starts at `startAt`, by default when the rollout is cold. Both models read the archive too.
 function savedRollout(t, startAt = T0 + 30 * MIN) {
   const world = createWorld(t);
   const dir = world.projectDir;
+  const roots = { codexSessionDirs: [world.codexRoot, world.codexArchive] };
   const file = world.codexFile();
   const build = (at, callId, name) => codex.fileChanged(at, callId, [path.join(dir, 'src', name)]);
   appendJsonl(file, [codex.meta(T0, CODEX_SESSION, dir), build(T0 + 1 * SEC, 'item-1', 'a.js')], T0 + 1 * SEC);
   writeState(world.statePath, { version: 2, projects: { demo: { path: dir, buckets: { src: 1 }, totalBuilds: 1, firstSeen: T0 } } });
   world.clock.set(startAt);
-  const { tracker } = world.live();
-  // Its session resumes with one more build: live counts both once, as replay does.
-  const resume = async () => {
+  const { tracker } = world.live(roots);
+  // Its session resumes with one more build, written to `into`: live counts both once, as replay does.
+  const resume = async (into = file) => {
     const resumedAt = T0 + 31 * MIN;
     world.clock.set(resumedAt);
-    appendJsonl(file, [build(resumedAt, 'item-2', 'b.js')], resumedAt);
+    appendJsonl(into, [build(resumedAt, 'item-2', 'b.js')], resumedAt);
     tracker.scan(false);
     tracker.pollFiles();
     assert.equal(tracker.snapshot().projects[0].totalBuilds, 2);
-    const { source } = world.replay();
+    const { source } = world.replay(roots);
     await source.index();
     await source.seek(resumedAt);
     assert.equal(source.snapshot().projects[0].totalBuilds, 2);
@@ -194,11 +196,11 @@ function savedRollout(t, startAt = T0 + 30 * MIN) {
   return { world, file, tracker, resume };
 }
 
-/** fs[method] throws EBUSY for `target` until the returned mock is restored. */
-function busy(t, method, target) {
+/** fs[method] throws EBUSY for each of `targets` until the returned mock is restored. */
+function busy(t, method, ...targets) {
   const real = fs[method];
   return t.mock.method(fs, method, (fp, ...rest) => {
-    if (fp === target) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    if (targets.includes(fp)) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
     return real(fp, ...rest);
   });
 }
@@ -220,6 +222,19 @@ for (const [method, cannot] of [['openSync', 'read'], ['statSync', 'stat']]) {
     await resume();
   });
 }
+
+test('codex: a rollout the startup scan lists but cannot stat gets its end-of-file tail even when its session_meta\'s time is past that scan, so a saved build counts once when its session resumes, as in replay', async (t) => {
+  const { file, tracker, resume } = savedRollout(t, T0 - 1 * MIN);
+  // A name with no v7 id, so the rollout's time is its session_meta's (T0).
+  const unnamed = path.join(path.dirname(file), 'rollout.jsonl');
+  fs.renameSync(file, unnamed);
+  const stat = busy(t, 'statSync', unnamed);
+  tracker.scan(true);
+  stat.mock.restore();
+  tracker.scan(false);
+  assert.equal(tailOffset(tracker, unnamed), fs.statSync(unnamed).size);
+  await resume(unnamed);
+});
 
 test('codex: a rollout the startup scan cannot read reads on from where it ended then, so a build written before a scan reads it counts once, as in replay', async (t) => {
   const { file, tracker, resume } = savedRollout(t);
@@ -254,15 +269,91 @@ for (const [cannot, method, target] of [
   });
 }
 
-test('codex: a rollout the startup scan cannot read is forgotten once its file is gone', (t) => {
+test('codex: a rollout whose name carries no id, which the startup scan cannot read, is forgotten once its file is gone', (t) => {
   const { file, tracker } = savedRollout(t);
-  const open = busy(t, 'openSync', file);
+  // Its mark is kept by its path; one kept by a name that carries an id stays until a scan reads it.
+  const unnamed = path.join(path.dirname(file), 'rollout.jsonl');
+  fs.renameSync(file, unnamed);
+  const open = busy(t, 'openSync', unnamed);
   tracker.scan(true);
   open.mock.restore();
   assert.equal(tracker.model.codexUnreadAtStartup.size, 1);
-  fs.rmSync(file);
+  fs.rmSync(unnamed);
   tracker.scan(false);
   assert.equal(tracker.model.codexUnreadAtStartup.size, 0);
+});
+
+for (const [how, copied, unreadThere] of [
+  ['moves into archived_sessions', false, false], ['is copied into archived_sessions', true, false],
+  ['moves into archived_sessions and cannot be read there at first', false, true],
+]) {
+  test(`codex: a rollout the startup scan cannot read keeps its mark when it ${how}, so a saved build counts once when its session resumes, as in replay`, async (t) => {
+    const { world, file, tracker, resume } = savedRollout(t);
+    const archived = path.join(world.codexArchive, path.relative(world.codexRoot, file));
+    const open = busy(t, 'openSync', file);
+    tracker.scan(true);
+    open.mock.restore();
+    const size = fs.statSync(file).size;
+    fs.mkdirSync(path.dirname(archived), { recursive: true });
+    if (copied) fs.copyFileSync(file, archived);
+    else fs.renameSync(file, archived);
+    fs.utimesSync(archived, new Date(T0 + 1 * SEC), new Date(T0 + 1 * SEC));
+    if (unreadThere) {
+      const there = busy(t, 'openSync', archived);
+      tracker.scan(false);
+      there.mock.restore();
+    }
+    tracker.scan(false);
+    assert.equal(tracker.model.codexTailsByRollout.get(CODEX_SESSION)?.offset, size);
+    await resume(copied ? file : archived);
+  });
+}
+
+test('codex: a rollout the startup scan cannot read keeps its mark when its copy in archived_sessions, the last place a scan found it, is deleted and the next scan cannot list its folder in sessions, so a saved build counts once when its session resumes, as in replay', async (t) => {
+  const { world, file, tracker, resume } = savedRollout(t);
+  const archived = path.join(world.codexArchive, path.relative(world.codexRoot, file));
+  const open = busy(t, 'openSync', file);
+  tracker.scan(true);
+  open.mock.restore();
+  fs.mkdirSync(path.dirname(archived), { recursive: true });
+  fs.copyFileSync(file, archived);
+  fs.utimesSync(archived, new Date(T0 + 1 * SEC), new Date(T0 + 1 * SEC));
+  // A scan visits sessions before archived_sessions, so the mark is left at the copy.
+  const both = busy(t, 'openSync', file, archived);
+  tracker.scan(false);
+  both.mock.restore();
+  fs.rmSync(archived);
+  const readdir = busy(t, 'readdirSync', path.dirname(file));
+  tracker.scan(false);
+  readdir.mock.restore();
+  await resume();
+});
+
+test('codex: a rollout the startup scan cannot read keeps its mark when it moves into a folder in archived_sessions that a later scan cannot list, so a saved build counts once when its session resumes, as in replay', async (t) => {
+  const { world, file, tracker, resume } = savedRollout(t);
+  const archived = path.join(world.codexArchive, path.relative(world.codexRoot, file));
+  const open = busy(t, 'openSync', file);
+  tracker.scan(true);
+  open.mock.restore();
+  fs.mkdirSync(path.dirname(archived), { recursive: true });
+  fs.renameSync(file, archived);
+  const readdir = busy(t, 'readdirSync', path.dirname(archived));
+  tracker.scan(false);
+  readdir.mock.restore();
+  await resume(archived);
+});
+
+test('codex: a rollout whose name carries no id keeps its own startup mark when another session\'s rollout of the same name is read, so a saved build counts once when its session resumes, as in replay', async (t) => {
+  const { world, file, tracker, resume } = savedRollout(t);
+  const mine = path.join(path.dirname(file), 'rollout.jsonl');
+  fs.renameSync(file, mine);
+  // Scans read candidates in path order: this one, in the next day's folder, after the one above.
+  const theirs = path.join(world.codexRoot, '2026', '07', '22', 'rollout.jsonl');
+  appendJsonl(theirs, [codex.meta(T0, OTHER_SESSION, world.projectDir)], T0 + 1 * SEC);
+  const open = busy(t, 'openSync', mine);
+  tracker.scan(true);
+  open.mock.restore();
+  await resume(mine);
 });
 
 for (const folder of ['root', 'day folder']) {
@@ -326,16 +417,35 @@ test('codex: a rollout under a folder the startup scan cannot list, unreadable a
   await resume();
 });
 
-test('codex: a rollout made under a folder the startup scan cannot list, before a scan lists it, is tailed from its end, as one there at startup would be', (t) => {
-  const { world, file, tracker } = savedRollout(t);
-  const readdir = busy(t, 'readdirSync', path.dirname(file));
-  tracker.scan(true);
-  const made = world.codexFile(OTHER_SESSION);
-  appendJsonl(made, [codex.meta(T0 + 30 * MIN, OTHER_SESSION, world.projectDir)], T0 + 30 * MIN);
-  readdir.mock.restore();
-  tracker.scan(false);
-  assert.equal(tailOffset(tracker, made), fs.statSync(made).size);
-});
+const MADE_AT = T0 + 30 * MIN + 5 * SEC;
+const THREAD = v7(T0);
+// What the rollout is; the id in its file name; its session_meta's time and id; whether the first
+// scan that lists it cannot read it.
+for (const [what, nameId, metaAt, metaId, unreadFirst] of [
+  ['a rollout', OTHER_SESSION, MADE_AT, OTHER_SESSION, false],
+  ['a rollout, unreadable at the first scan that lists it,', OTHER_SESSION, MADE_AT, OTHER_SESSION, true],
+  ['a later rollout, whose session_meta carries its thread\'s older time,', `${THREAD}_${v7(MADE_AT)}`, T0, THREAD, false],
+]) {
+  test(`codex: ${what} made after startup under a folder the startup scan cannot list is read from its start, so its build counts once, as in replay`, async (t) => {
+    const { world, file, tracker } = savedRollout(t);
+    const readdir = busy(t, 'readdirSync', path.dirname(file));
+    tracker.scan(true);
+    world.clock.set(MADE_AT);
+    const made = world.codexFile(nameId);
+    const change = codex.fileChanged(MADE_AT, 'made-1', [path.join(world.projectDir, 'src', 'c.js')]);
+    appendJsonl(made, [codex.meta(metaAt, metaId, world.projectDir), change], MADE_AT);
+    readdir.mock.restore();
+    if (unreadFirst) {
+      const open = busy(t, 'openSync', made);
+      tracker.scan(false);
+      open.mock.restore();
+    }
+    tracker.scan(false);
+    tracker.pollFiles();
+    assert.equal(tracker.snapshot().projects[0].totalBuilds, 2);
+    assert.equal((await replayAt(world, MADE_AT)).projects[0].totalBuilds, 2);
+  });
+}
 
 test('codex: a folder the startup scan cannot list is forgotten once it is gone', (t) => {
   const { file, tracker } = savedRollout(t);

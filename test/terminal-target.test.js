@@ -9,17 +9,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { resolveTerminalTarget } = require('../src/main/terminal/target');
+const { v7 } = require('./support/transcripts');
 
 const NOW = Date.UTC(2026, 10, 1, 12);
 const HOUR = 60 * 60 * 1000;
 const DIR = path.resolve('/work/rollouts');
 const V4_THREAD = '9d5c1a2e-4b6f-4c3d-9e8f-0a1b2c3d4e5f';
 
-// A UUIDv7 made at `ms`.
-const v7 = (ms, node = '000000000001') => {
-  const hex = ms.toString(16).padStart(12, '0');
-  return `${hex.slice(0, 8)}-${hex.slice(8)}-7000-8000-${node}`;
-};
 const rollout = (time, thread, own) => path.join(DIR, `rollout-${time}-${thread}${own ? `_${own}` : ''}.jsonl`);
 
 // The transcript Open Terminal asks about for a ship whose session has these tails, in this order.
