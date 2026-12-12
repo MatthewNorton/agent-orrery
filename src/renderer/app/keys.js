@@ -59,9 +59,17 @@
     }
   }
 
-  /** A control's title, "Fold every panel (\)", and its aria-keyshortcuts, kept while single keys turn on or off. */
+  /**
+   * A control's title, "Fold every panel (\)", and its aria-keyshortcuts, kept while single keys turn
+   * on or off. For controls that last the app's run: each one is kept.
+   */
   A.titleWithKey = function titleWithKey(/** @type {HTMLElement} */ el, /** @type {string} */ label, /** @type {string} */ id) {
     titled.set(el, { label, id });
+    applyTitle(el, { label, id });
+  };
+
+  /** The same title set once, the control not kept: for rows drawn again, as a single-keys switch does. */
+  A.titleWithKeyOnce = function titleWithKeyOnce(/** @type {HTMLElement} */ el, /** @type {string} */ label, /** @type {string} */ id) {
     applyTitle(el, { label, id });
   };
 
@@ -88,6 +96,10 @@
     search: () => A.openProjectSearch(),
     back: () => clickShown('back-btn'),
     'needs-you': () => clickShown('needs-you') || A.showToast('No agent needs you right now'),
+    'needs-you-terminal': () => {
+      A.openFirstNeedsYouTerminal().then(undefined, (/** @type {unknown} */ error) =>
+        AUR.log('needs-you-terminal handler failed:', AUR.errorText(error)));
+    },
     settings: () => A.openProjectSettings(),
     shortcuts: () => {
       A.openProjectSettings();
@@ -171,6 +183,7 @@
       singleKeys = !singleKeys;
       AUR.storeJson(C.SINGLE_KEYS_STORAGE_KEY, singleKeys);
       show();
+      A.scheduleChrome(C.CHROME.NEEDS_YOU);
     });
     show();
   };

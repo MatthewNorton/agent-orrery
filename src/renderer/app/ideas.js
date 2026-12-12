@@ -21,6 +21,7 @@
       input: document.getElementById('ideas-input'),
       create: document.getElementById('ideas-create'),
       status: document.getElementById('ideas-status'),
+      region: document.getElementById('ideas-status-region'),
     };
     const els = S.ideaPanel.els;
     if (!els.panel || !els.count || !els.list || !els.form || !els.input ||

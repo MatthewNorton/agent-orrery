@@ -82,6 +82,7 @@
       IDEAS: 1 << 9,
       FOCUS: 1 << 10,
       HISTORY: 1 << 11,
+      NEEDS_YOU: 1 << 12, // the Needs you rows alone; AGENTS draws them with the Fleet
     }),
   };
 
@@ -95,6 +96,18 @@
     },
 
     notificationByShip: new Map(),
+    // A failure told in an agent's Needs you row (app/chrome-hud.js), until it leaves the panel or any
+    // control's next terminal request (app/project/control.js), or history.
+    needsYouNote: { shipId: null, text: '' },
+    // The ship whose row's focus fell back from its disabled Open Terminal to its follow button, to
+    // go back once the button is enabled (app/chrome-hud.js).
+    needsYouFocusBack: /** @type {string | null} */ (null),
+    // The element focus comes back to with the window, until focus next moves: its focusin is not the
+    // viewer's move (app/chrome-hud.js).
+    windowFocusReturn: /** @type {Element | null} */ (null),
+    // What a live region, the toast included, has to say once the modal dialog over it closes, by
+    // region; the latest replaces any earlier one (app/toast.js A.sayWhenHeard).
+    unheard: /** @type {Map<Element, () => void>} */ (new Map()),
     liveProjectEvents: new Map(),
     galaxyFields: new Map(), // per galaxy key: its emission atlas and star samples (scene/universe/stars.js)
     worldMaps: AUR.worlds.textures.create(), // generated planet maps: their LRU and the workers that fill it (worlds/textures.js)

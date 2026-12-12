@@ -18,6 +18,9 @@ test('every key the canvas lists does what it says', () => {
   assert.equal(id(press('k', { ctrlKey: true })), 'search');
   assert.equal(id(press('Backspace')), 'back');
   assert.equal(id(press('n')), 'needs-you');
+  assert.equal(id(press('N', { shiftKey: true })), 'needs-you-terminal');
+  assert.equal(id(press('N')), 'needs-you', 'N with Caps Lock still follows');
+  assert.equal(id(press('N', { shiftKey: true }), { ...FREE, singleKeys: false }), null, 'Shift N is a single key');
   assert.equal(id(press(',', { ctrlKey: true })), 'settings');
   assert.equal(id(press('?', { shiftKey: true })), 'shortcuts');
   assert.equal(id(press('Escape')), 'escape');
