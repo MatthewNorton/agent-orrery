@@ -52,7 +52,9 @@ function exactEntries(listed) {
   const entries = [];
   for (const entry of listed) {
     const name = exactName(entry.name);
-    if (name !== null) entries.push(/** @type {any} */ (Object.assign(entry, { name })));
+    // @types/node's Dirent fixes its name's type, so Object.assign types this name Buffer & string;
+    // its name now text, the entry is a Dirent, by way of unknown.
+    if (name !== null) entries.push(/** @type {fs.Dirent} */ (/** @type {unknown} */ (Object.assign(entry, { name }))));
   }
   return entries;
 }

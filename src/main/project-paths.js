@@ -123,7 +123,11 @@ async function scanProjectCandidates(rootPath, projects, options = {}) {
     try {
       // Security: names as the bytes the disk holds; one no text gives back (exactName) would offer
       // a folder other than the one found, so it is skipped.
-      const directory = await fs.promises.opendir(item.directory, { encoding: /** @type {any} */ ('buffer') });
+      // @types/node types opendir's `encoding` as a BufferEncoding, which leaves 'buffer' out, so
+      // its signature with 'buffer' is given by way of unknown.
+      const opendir = /** @type {(p: string, o: { encoding: 'buffer' }) => Promise<AsyncIterable<fs.Dirent<Buffer>>>} */ (
+        /** @type {unknown} */ (fs.promises.opendir));
+      const directory = await opendir(item.directory, { encoding: 'buffer' });
       for await (const entry of directory) {
         if (Date.now() >= deadline || (options.signal && options.signal.aborted)) {
           truncated = true;
