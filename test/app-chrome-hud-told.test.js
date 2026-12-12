@@ -140,6 +140,22 @@ test('project card: its status is said once in the card\'s lasting region, and b
   assert.deepEqual(said, ['Opening terminal…', NOT_FOUND], 'written as it closes, once');
 });
 
+test('project card: a request out from a Needs you row shows on the card and is not said in its region, where it would sound like a refusal', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')], view: 'system', projectId: 'p' });
+  const region = page.document.getElementById('project-card-status');
+  page.draw();
+  // Every write, the same text included.
+  const said = spyText(region);
+  page.terminalOf('Claude-3').fire('click');
+  page.draw();
+  const [status] = withClass(page.document.getElementById('project-card'), 'project-control-status');
+  assert.deepEqual([status.textContent, said], ['A terminal request is already in progress.', []]);
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  page.draw();
+  assert.deepEqual(said, [], 'the viewer hears nothing of it from the card');
+});
+
 test('project card: its live region is the card\'s last child, the same element each draw, never taken out or put back', () => {
   const page = needsYouPage({ view: 'system', projectId: 'p' });
   page.draw();

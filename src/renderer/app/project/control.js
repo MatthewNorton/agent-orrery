@@ -65,7 +65,7 @@
     ['idle', ''],
   ]);
 
-  /** A terminal control's look from `state`; one for another target is busy while a request is out. */
+  /** A terminal control's look from `state`. One for another target is busy while a request is out: seen, not said. */
   function presentationOf(state, projectId, shipId) {
     const matches = state.projectId === projectId && (state.targetId || state.projectId) === (shipId || projectId);
     const phase = S.playback.mode !== 'live' ? 'replay'
@@ -77,7 +77,7 @@
     // This control's own request is out.
     const requested = phase === 'pending' && matches;
     return {
-      phase, disabled: busy || phase === 'replay', busy, requested,
+      phase, disabled: busy || phase === 'replay', busy, requested, elsewhere,
       buttonText: requested ? 'Opening\u2026' : 'Open Terminal',
       note: phase === 'failure' ? terminalFailureText(state.code)
         : elsewhere ? TERMINAL_FAILURES.get('BUSY') : CONTROL_NOTES.get(phase),
@@ -214,7 +214,7 @@
       status.id = 'project-control-status';
       status.setAttribute('aria-hidden', 'true'); // the card's region says it
       status.dataset.state = forgetNote ? 'failure' : presentation.phase;
-      A.sayInRegion(region, forgetNote || presentation.note);
+      A.sayInRegion(region, presentation.elsewhere ? '' : forgetNote || presentation.note);
       foot.appendChild(status);
       if (S.current.view === 'system') foot.appendChild(forgetButton(p, ships, presentation));
       card.appendChild(foot);
