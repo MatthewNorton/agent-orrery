@@ -165,15 +165,16 @@ for (const moved of [false, true]) {
   });
 }
 
-// A rollout cold at startup, with one build an earlier run counted and saved.
-function coldAtStartup(t) {
+// A rollout with one build an earlier run counted and saved, and the live model of an app that
+// starts at `startAt`, by default when the rollout is cold.
+function savedRollout(t, startAt = T0 + 30 * MIN) {
   const world = createWorld(t);
   const dir = world.projectDir;
   const file = world.codexFile();
   const build = (at, callId, name) => codex.fileChanged(at, callId, [path.join(dir, 'src', name)]);
   appendJsonl(file, [codex.meta(T0, CODEX_SESSION, dir), build(T0 + 1 * SEC, 'item-1', 'a.js')], T0 + 1 * SEC);
   writeState(world.statePath, { version: 2, projects: { demo: { path: dir, buckets: { src: 1 }, totalBuilds: 1, firstSeen: T0 } } });
-  world.clock.set(T0 + 30 * MIN);
+  world.clock.set(startAt);
   const { tracker } = world.live();
   // Its session resumes with one more build: live counts both once, as replay does.
   const resume = async () => {
@@ -200,24 +201,37 @@ function busy(t, method, target) {
   });
 }
 
-test('codex: a rollout the startup scan cannot read gets its end-of-file tail from the first scan that reads it, so a saved build counts once when its session resumes, as in replay', async (t) => {
-  const { file, tracker, resume } = coldAtStartup(t);
+for (const [method, cannot] of [['openSync', 'read'], ['statSync', 'stat']]) {
+  test(`codex: a rollout the startup scan cannot ${cannot} gets its end-of-file tail from the first scan that reads it, so a saved build counts once when its session resumes, as in replay`, async (t) => {
+    const { file, tracker, resume } = savedRollout(t);
+    const failing = busy(t, method, file);
+    tracker.scan(true);
+    failing.mock.restore();
+    assert.equal(tracker.model.codexTailsByRollout.size, 0);
+
+    // Read while still cold: its tail starts at its end and counts nothing.
+    tracker.scan(false);
+    tracker.pollFiles();
+    assert.equal(tracker.model.codexTailsByRollout.get(CODEX_SESSION)?.offset, fs.statSync(file).size);
+    assert.equal(tracker.model.codexUnreadAtStartup.size, 0);
+    assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
+    await resume();
+  });
+}
+
+test('codex: an active rollout the startup scan cannot read has its ship from the first scan that reads it, and a saved build counts once, as in replay', async (t) => {
+  const { file, tracker, resume } = savedRollout(t, T0 + 2 * MIN);
   const open = busy(t, 'openSync', file);
   tracker.scan(true);
   open.mock.restore();
-  assert.equal(tracker.model.codexTailsByRollout.size, 0);
-
-  // Read while still cold: its tail starts at its end and counts nothing.
+  assert.equal(tracker.snapshot().ships.length, 0);
   tracker.scan(false);
-  tracker.pollFiles();
-  assert.equal(tracker.model.codexTailsByRollout.get(CODEX_SESSION)?.offset, fs.statSync(file).size);
-  assert.equal(tracker.model.codexUnreadAtStartup.size, 0);
-  assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
+  assert.equal(tracker.snapshot().ships.length, 1);
   await resume();
 });
 
 test('codex: a rollout the startup scan cannot read is forgotten once its file is gone', (t) => {
-  const { file, tracker } = coldAtStartup(t);
+  const { file, tracker } = savedRollout(t);
   const open = busy(t, 'openSync', file);
   tracker.scan(true);
   open.mock.restore();
@@ -227,18 +241,20 @@ test('codex: a rollout the startup scan cannot read is forgotten once its file i
   assert.equal(tracker.model.codexUnreadAtStartup.size, 0);
 });
 
-test('codex: a cold startup tail outlasts scans that cannot list its root, so a saved build counts once when its session resumes, as in replay', async (t) => {
-  const { world, tracker, resume } = coldAtStartup(t);
-  tracker.scan(true);
-  const readdir = busy(t, 'readdirSync', world.codexRoot);
-  // More scans than a tail is kept for once its file is gone.
-  for (let scans = 0; scans < 4; scans++) tracker.scan(false);
-  readdir.mock.restore();
-  await resume();
-});
+for (const folder of ['root', 'day folder']) {
+  test(`codex: a cold startup tail outlasts scans that cannot list its ${folder}, so a saved build counts once when its session resumes, as in replay`, async (t) => {
+    const { world, file, tracker, resume } = savedRollout(t);
+    tracker.scan(true);
+    const readdir = busy(t, 'readdirSync', folder === 'root' ? world.codexRoot : path.dirname(file));
+    // More scans than a tail is kept for once its file is gone.
+    for (let scans = 0; scans < 4; scans++) tracker.scan(false);
+    readdir.mock.restore();
+    await resume();
+  });
+}
 
 test('codex: a cold startup tail is dropped once its root is gone for three scans', (t) => {
-  const { world, tracker } = coldAtStartup(t);
+  const { world, tracker } = savedRollout(t);
   tracker.scan(true);
   fs.rmSync(world.codexRoot, { recursive: true });
   for (let scans = 0; scans < 3; scans++) tracker.scan(false);

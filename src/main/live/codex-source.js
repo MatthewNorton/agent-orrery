@@ -42,20 +42,20 @@ function scanCodex(model, isStartup) {
   }
   candidates.sort((a, b) => a.priority - b.priority || a.fp.localeCompare(b.fp));
   const candidatePaths = new Set(candidates.map((item) => item.fp));
-  // A file under a root this scan could not list is not known to be gone.
+  // A file under a folder this scan could not list is not known to be gone.
   const gone = (fp) => !candidatePaths.has(fp) &&
-    !unlisted.some((root) => relativeInside(root, fp) !== null);
+    !unlisted.some((dir) => relativeInside(dir, fp) !== null);
 
   const seenRollouts = new Set();
   const totals = new Map();
   /** @type {Map<string, CountedBuilds> | null} */
   let countedBySession = null;
   for (const { fp } of candidates) {
-    let st;
-    try { st = fs.statSync(fp); } catch { continue; }
+    let st = null;
+    try { st = fs.statSync(fp); } catch { /* not readable just now */ }
     const name = codexRolloutName(fp);
-    const read = readCodexMetadata(model, fp, name.sessionId, st);
-    if (read === null) {
+    const read = st && readCodexMetadata(model, fp, name.sessionId, st);
+    if (!read) {
       if (isStartup) model.codexUnreadAtStartup.add(fp);
       continue;
     }
@@ -89,7 +89,7 @@ function scanCodex(model, isStartup) {
       if (!hot && !startupStyle) continue;
       countedBySession ??= sessionCountedBuilds(model);
       tail = addCodexTail(model, countedBySession, rolloutKey, fp, project.id, read, st, startupStyle);
-      if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
+      if (startupStyle && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
         setModel(model, ensureProviderShip(
           model, 'codex', project.id, sessionId, meta.kind, st.mtimeMs, meta.parentSessionId
         ), meta);
@@ -236,7 +236,8 @@ function readCodexMetadata(model, fp, filenameId, stat) {
 /**
  * @param {string} root
  * @param {string} extension
- * @param {string[]} [unlisted] gets the root when it exists but cannot be listed
+ * @param {string[]} [unlisted] gets each folder, the root or one under it, that exists but cannot
+ *   be listed
  * @returns {string[]}
  */
 function listFilesRecursive(root, extension, unlisted) {
@@ -248,9 +249,9 @@ function listFilesRecursive(root, extension, unlisted) {
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch (error) {
-      // A root that is not there lists nothing; one that is there but cannot be read is unlisted.
+      // A folder that is not there lists nothing; one that is there but cannot be read is unlisted.
       const absent = error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
-      if (dir === root && unlisted && !absent) unlisted.push(root);
+      if (unlisted && !absent) unlisted.push(dir);
       continue;
     }
     for (const entry of entries) {
