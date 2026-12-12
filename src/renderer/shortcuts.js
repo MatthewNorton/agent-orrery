@@ -25,6 +25,7 @@
       { id: 'search', label: 'Go to a project, agent or folder', keys: [['/'], ['Mod', 'K']] },
       { id: 'back', label: 'Back one level', keys: [['Backspace']] },
       { id: 'needs-you', label: 'Open the first agent that needs you', keys: [['N']] },
+      { id: 'needs-you-terminal', label: 'Open the terminal of the first agent that needs you', keys: [['Shift', 'N']] },
       { id: 'settings', label: 'Settings', keys: [['Mod', ',']] },
       { id: 'shortcuts', label: 'This list', keys: [['?']] },
       { id: 'escape', label: 'Close, or put an expanded panel back', keys: [['Esc']] },

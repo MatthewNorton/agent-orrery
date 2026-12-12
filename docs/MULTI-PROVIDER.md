@@ -95,10 +95,10 @@ reads them defensively: every line is parsed on its own, every field is
 checked, and a record it does not recognise is skipped. A format change
 therefore never crashes the app; it empties it. To make that visible, each
 tailed transcript counts the lines it reads and the records of a kind its
-adapter recognises (`claudeRecordFacts`: a message, a system record or a
-bookkeeping kind it knows;
-`codexRecordFacts`: a `session_meta`, `turn_context`, `response_item` or
-`event_msg`). One that reaches 40 lines with none of that kind raises a warning
+adapter recognises (`claudeRecordFacts`: a `user` or `assistant` message, a
+system record or a bookkeeping kind it knows; `codexRecordFacts`: a
+`session_meta`, `turn_context`, `response_item` or `event_msg`). One that
+reaches 40 lines with none of that kind raises a warning
 for its provider, quoting the provider's version when its records name one, in
 the console, the event feed and `snapshot.warnings`; the feed panel keeps it
 pinned for the rest of the run. A transcript already on disk when the app
@@ -106,21 +106,69 @@ starts is tailed from its end, where a long run of bookkeeping records would
 look like drift, so its head, where a session opens with its first message, is
 counted first, on its first poll: at startup if it is fresh, or when a
 session that was cold at startup resumes. A Codex rollout tailed from its
-end starts from what its head showed, its own `session_meta`. The
-bookkeeping records Claude Code writes beside the messages
-(`attachment`, `queue-operation`, `file-history-snapshot` and the rest of the
-list in `claudeRecordFacts`) count as recognised; about half of a transcript
-is such records. A fresh Codex rollout whose metadata cannot be read is never
-tailed, so the same rule runs over its head at discovery. `providers.json`
-errors show the same way.
+end starts from what its head showed, its own `session_meta`; a fresh rollout
+whose metadata cannot be read is never tailed, so the 40-line count runs over
+its head at discovery. The bookkeeping records Claude Code writes beside the
+messages (`attachment`, `queue-operation`, `file-history-snapshot` and the
+rest of the list in `claudeRecordFacts`) count as recognised; about half of a
+transcript is such records. `providers.json` errors show the same way.
+
+In both models a Claude record read from a transcript is applied only when
+history's timestamp test (`safeTimestamp` in `history/jsonl.js`) accepts it:
+a time from 2000 to a day past the clock (live's clock, history's index time).
+So the undated bookkeeping Claude Code writes after a turn ends, sometimes days
+later, moves no ship's `lastEvent` when live reads it. A line that is not a
+JSON object is skipped. A message is read only from a `user` or `assistant`
+record: an `api-request-blob` repeats a message of an API request, tool calls
+included. Live also dates things by file times, which this rule does not cover:
+at startup a Claude transcript modified in the last five minutes gets a ship at
+its file's time, whatever its records say, and each scan dates a project's
+activity by its transcripts' file times. Live Codex dates a record with no
+timestamp by its file's time.
 
 What each adapter depends on, last confirmed against Claude Code 2.1 and
-Codex CLI 0.167 (November 2026):
+Codex CLI 0.167 (November 2026), and Codex's `FileChange` edit record and the
+name of a thread's later rollout against the pre-release Codex CLI
+0.174.0-alpha.17 (December 2026):
 
 | Provider | Files | Fields read |
 |---|---|---|
-| Claude Code | `~/.claude/projects/<slug>/<session>.jsonl` | `type` (`user`, `assistant`, `system` with `subtype: turn_duration`), `cwd`, `isSidechain`, `timestamp`, `version`; `message.role`, `message.model`, and in `message.content[]` the block `type` (`text`, `tool_use`, `tool_result`), `id`, `name`, `input.file_path` / `pattern` / `description`, `tool_use_id`; recognised and skipped: the bookkeeping kinds listed in `claudeRecordFacts` |
-| Codex | `~/.codex/sessions/**/rollout-*-<uuid>.jsonl` and `~/.codex/archived_sessions/**` | `type` (`session_meta`, `turn_context`, `response_item`, `event_msg`), `timestamp`; in `payload`: `id`, `session_id`, `cwd`, `thread_source`, `source`, `parent_thread_id`, `forked_from_id`, `agent_path`, `model`, `model_provider`, `cli_version`, `type` (`message`, `function_call`, `custom_tool_call`, their `_output` forms, `patch_apply_end`, `task_started`, `task_complete`, `turn_aborted`), `call_id`, `name`, `role`, `content[].text`, `changes`, `success` |
+| Claude Code | `~/.claude/projects/<slug>/<session>.jsonl` | `type` (`user`, `assistant`, `system` with `subtype: turn_duration`), `cwd`, `isSidechain`, `timestamp`, `version`; `message.model`, and in `message.content[]` the block `type` (`text`, `tool_use`, `tool_result`), `id`, `name`, `input.file_path` / `pattern` / `description`, `tool_use_id`; recognised and skipped: the bookkeeping kinds listed in `claudeRecordFacts` |
+| Codex | `~/.codex/sessions/**/rollout-<time>-<thread>.jsonl`, and `rollout-<time>-<thread>_<rollout>.jsonl` for a later rollout of a thread (`thread/revert` writes one), plus `~/.codex/archived_sessions/**`; the thread id in the name is the session | `type` (`session_meta`, `turn_context`, `response_item`, `event_msg`), `timestamp`; in `payload`: `id`, `session_id`, `cwd`, `thread_source`, `source`, `parent_thread_id`, `forked_from_id`, `agent_path`, `model`, `model_provider`, `cli_version`, `type` (`message`, `function_call`, `custom_tool_call`, their `_output` forms, `patch_apply_end`, `item_completed`, `task_started`, `task_complete`, `turn_aborted`), `call_id`, `name`, `role`, `content[].text`, `changes`, `success`; in an `item_completed` payload's `item`: `type` (`FileChange`), `status` (`completed`), `id`, `changes`. An applied patch is a `patch_apply_end` with `success: true` (a rollout in Codex's legacy history mode) or a completed `FileChange` item (one in its paginated history mode); either counts the paths its `changes` name |
+
+A Codex rollout is read from its own `session_meta`, a line that both models
+look for within the file's first 256 KiB: the first whose `id` is the thread its
+name gives (in either case; the session keeps the name's lower-case id), or the
+first in a file whose name gives none, which Codex's own reader takes as the
+rollout's (later ones are copied from fork history). A Codex session id or parent
+reference that is a UUID is kept in lower case, and any other as written; a
+Claude session id keeps its file name's case. A thread's later rollout is read
+beside its other rollouts, under the same ship. A rollout file whose name gives
+a UUID is told apart from the others by its name alone: by the thread id it
+gives (with a later rollout's own id). A file whose name gives none is told
+apart by its name, in either case, and the session its own `session_meta` names,
+so it keeps its tail when it moves between `sessions/` and `archived_sessions/`.
+Such a file never hides a rollout that Codex named, whatever thread its
+`session_meta` names.
+
+Both models count the files of a Codex session's patches by one rule, in one
+record per session: a file counts once in it for the patch's call id (for its
+time when it has none), so an id that comes back naming other files counts
+those. A file counts only inside the session's project, known by its path
+relative to it, so spellings that differ only in separators or `.` segments
+count once, and so do casings where the project's names ignore case. A patch
+that names no file in the project is not kept, so its id can count a file later.
+History drops a patch record whose own `timestamp` does not parse, or falls
+before 2000 or more than 24 h past the index clock, even when its payload has a
+time. Live times a record by its own time, else its payload's, else the
+rollout's modification time at the poll that reads it, so two patches of one
+file with neither a call id nor a time count once when read in one poll, and
+twice when read in two polls. One record of a patch counts at most 256 files. The record
+keeps the names of up to 2,048 counted files; past that, the patches named
+longest ago forget their files' names but stay counted, so neither they nor
+copies of them count a further file in it. It keeps up to 32,768 patches; past
+that, the patch named longest ago is dropped, and counts its files again if a
+rollout names it again. Claude edits are counted by a rule of their own.
 
 The adapters are `src/main/transcripts/claude.js` and
 `src/main/transcripts/codex.js`; the fixtures in `test/support/transcripts.js`

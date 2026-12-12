@@ -19,7 +19,8 @@ const CLAUDE_SESSION = '7c0d5f8e-1111-4222-8333-444455556666';
 const CODEX_SESSION = '019f0000-0000-7000-8000-000000000201';
 const TASK_ID = '3f2a6c1e-8b4d-4e5f-9a6b-7c8d9e0f1a2b';
 const SHIP_ID = `ship:${SLUG}:${CLAUDE_SESSION}`;
-const CODEX_SHIP_ID = `ship:codex:${CODEX_SESSION}`;
+const codexShipId = (sessionId) => `ship:codex:${sessionId}`;
+const CODEX_SHIP_ID = codexShipId(CODEX_SESSION);
 
 // Independent oracle for the fnv1a id/seed contract shared by both models.
 function fnv1a(value) {
@@ -156,7 +157,12 @@ const claude = {
     message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'private' }] },
   }),
   turnDone: (cwd, ts) => ({ type: 'system', subtype: 'turn_duration', timestamp: iso(ts), cwd }),
+  // Claude Code 2.1's copy of one message of an API request: no timestamp, no cwd.
+  blob: (record) => ({ type: 'api-request-blob', hash: 'blob-fixture', sessionId: CLAUDE_SESSION, message: record.message }),
 };
+
+// A Codex patch's `changes`: every file under the same change.
+const changesFor = (files, change) => Object.fromEntries(files.map((file) => [file, change]));
 
 const codex = {
   meta: (ts, id, cwd, extra = {}) => ({
@@ -180,11 +186,27 @@ const codex = {
     timestamp: iso(ts), type: 'response_item',
     payload: { type: 'custom_tool_call_output', call_id: callId, output: 'private' },
   }),
-  patched: (ts, callId, files) => ({
+  // An applied patch as a legacy rollout records it. `payload` overrides its fields (success, changes).
+  patched: (ts, callId, files, payload = {}) => ({
     timestamp: iso(ts), type: 'event_msg',
     payload: {
       type: 'patch_apply_end', call_id: callId, success: true,
-      changes: Object.fromEntries(files.map((file) => [file, { type: 'update', content: 'private' }])),
+      changes: changesFor(files, { type: 'update', content: 'private' }),
+      ...payload,
+    },
+  }),
+  // The same applied patch as a paginated rollout records it: a completed FileChange item. `item`
+  // overrides its fields (status, changes).
+  fileChanged: (ts, id, files, item = {}) => ({
+    timestamp: iso(ts), type: 'event_msg',
+    payload: {
+      type: 'item_completed', thread_id: 'private-thread', turn_id: 'private-turn',
+      started_at_ms: ts, completed_at_ms: ts,
+      item: {
+        type: 'FileChange', id, status: 'completed', stdout: 'private', stderr: 'private',
+        changes: changesFor(files, { type: 'update', unified_diff: 'private', move_path: null }),
+        ...item,
+      },
     },
   }),
   userText: (ts, text) => ({
@@ -207,6 +229,7 @@ module.exports = {
   TASK_ID,
   SHIP_ID,
   CODEX_SHIP_ID,
+  codexShipId,
   fnv1a,
   hex8,
   iso,

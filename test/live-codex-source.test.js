@@ -10,7 +10,7 @@ const path = require('node:path');
 const { adaptLine, createAdapterState, classifyTool, canonicalProjectPath } = require('../src/main/provider-adapters');
 const {
   SEC, MIN, T0, SLUG, CODEX_SESSION, TASK_ID, SHIP_ID, CODEX_SHIP_ID, fnv1a, hex8, appendJsonl,
-  createWorld, ofType, pick, claude, codex,
+  createWorld, writeState, ofType, pick, claude, codex,
 } = require('./support/transcripts');
 const { startCodex, appendAndPoll, pollAt, shipOf } = require('./support/live-session');
 
@@ -215,6 +215,34 @@ test('codex: moving a rollout from sessions to archived_sessions keeps one ship 
   const snapshot = tracker.snapshot();
   assert.equal(snapshot.projects[0].totalBuilds, 2);
   assert.deepEqual(snapshot.ships.map((ship) => ship.id), [CODEX_SHIP_ID]);
+});
+
+test('codex: a rollout named with no UUID keeps its tail when it moves to archived_sessions, so a build from before startup counts once, as in replay', async (t) => {
+  const world = createWorld(t);
+  const dir = world.projectDir;
+  const roots = { codexSessionDirs: [world.codexRoot, world.codexArchive] };
+  const activeFile = path.join(path.dirname(world.codexFile()), 'session.jsonl');
+  const archiveFile = path.join(world.codexArchive, path.relative(world.codexRoot, activeFile));
+  appendJsonl(activeFile, [
+    codex.meta(T0, 'Some-Session', dir), codex.fileChanged(T0 + 1 * SEC, 'item-1', [path.join(dir, 'src', 'a.js')]),
+  ], T0 + 1 * SEC);
+  // What an earlier run counted and saved.
+  writeState(world.statePath, { version: 2, projects: { demo: { path: dir, buckets: { src: 1 }, totalBuilds: 1, firstSeen: T0 } } });
+  world.clock.set(T0 + 2 * SEC);
+  const { tracker } = world.live(roots);
+  tracker.scan(true);
+  assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
+
+  fs.mkdirSync(path.dirname(archiveFile), { recursive: true });
+  fs.renameSync(activeFile, archiveFile);
+  tracker.scan(false);
+  tracker.pollFiles();
+  assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
+
+  const { source } = world.replay(roots);
+  await source.index();
+  await source.seek(T0 + 2 * SEC);
+  assert.equal(source.snapshot().projects[0].totalBuilds, 1);
 });
 
 // Ported from kit/done/multi-provider/edge-validation.mjs.

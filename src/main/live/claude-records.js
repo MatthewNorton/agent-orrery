@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { canonicalProjectPath } = require('../provider-adapters');
 const { claudeRecordToSignals, claudeRecordFacts, claudeTool } = require('../transcripts/claude');
+const { plainObject } = require('../transcripts/fields');
 const { relativeInside } = require('../path-safety');
 const { liveShip } = require('../universe/public-shape');
 const { queue, pushFeed } = require('./events');
@@ -16,7 +17,7 @@ const { adoptProjectPath } = require('./projects');
 const { ensureShip, spawnDrone, setModel, addPending, departShip } = require('./ships');
 const { addBuild } = require('./builds');
 const { noteRecord, noteHead, checkDrift } = require('./drift');
-const { completeLines, readHead } = require('../history/jsonl');
+const { completeLines, readHead, safeTimestamp } = require('../history/jsonl');
 
 /**
  * @import { LiveModel, LiveProject, LiveShip, LiveTail } from '../../types/live-model'
@@ -102,12 +103,14 @@ function countHead(tail, file) {
  */
 function parseLine(model, line, tail) {
   const record = noteRecord(tail, line, claudeRecordFacts);
-  if (record === undefined) return;
+  // Only a JSON object is a record; the canary has counted any other line.
+  if (!plainObject(record)) return;
   const project = model.projects.get(tail.project);
   if (!project) return;
-  // Live stamps an undated record with the time it was read.
-  const parsedTs = record.timestamp ? Date.parse(record.timestamp) : NaN;
-  const ts = Number.isFinite(parsedTs) ? parsedTs : Date.now();
+  // A record is applied only when history's own test dates it, with the clock for history's index
+  // time. Claude Code writes undated bookkeeping after a turn ends, sometimes days later.
+  const ts = safeTimestamp(record.timestamp, Date.now());
+  if (ts === null) return;
   let ship = null;
   let message = null;
   for (const signal of claudeRecordToSignals(record)) {

@@ -241,7 +241,7 @@ th { font-size: 11.5px; color: var(--muted); font-weight: 600; text-transform: u
 
   <h2>Where the old <code>main.js</code> went</h2>
   <p class="lede">Until PR #11 (merged 6 Oct 2026) the main process lived in one 2,217-line <code>main.js</code>, over half of it headless
-    test harness. Older docs still quote line numbers in that file; this table tells you where each block lives now.</p>
+    test harness. Older notes and commit messages still quote line numbers in that file; this table tells you where each block lives now.</p>
   <div class="tablewrap">
     <div class="split" id="split" role="img" aria-label="The old main.js: about 45 percent app code, 55 percent test harness"></div>
     <table id="mainjs-table">
@@ -291,9 +291,9 @@ const NODES = {
     job: 'class Tracker is a façade over src/main/live/: it creates one LiveModel (live/model.js) that every live module takes as its first argument, and runs the timers (scan 3 s, poll 1 s, sweep 5 s, save 60 s). The live modules discover sources (claude-source, codex-source, signal-source), apply records (claude-records, provider-records), keep projects (project-edits holds the two edits the owner makes by hand, saved-project reads a saved one), ships and builds, classify attention, build the system and planet views, queue events and save universe-state.json. Galaxies, planets, ship records and public shapes come from the shared src/main/universe/.',
     issues: ['A session already running at launch is read from the end of its transcript, so its ship restarts at 0 builds (the smallest hull)',
       'Every 3 s it stats every transcript and lists all Codex history'] },
-  adapters: { label: 'provider-adapters.js', lines: 368, note: 'pure functions', layer: 'main', path: 'src/main/provider-adapters.js',
+  adapters: { label: 'provider-adapters.js', lines: 376, note: 'pure functions', layer: 'main', path: 'src/main/provider-adapters.js',
     job: 'Provider names, canonical path keys, rejection of UNC / device paths, the cross-provider tool vocabulary (classifyTool), Signal config, and adaptLine.' },
-  transcripts: { label: 'transcripts/*.js', lines: 504, note: 'claude · codex · fields · model', layer: 'main', path: 'src/main/transcripts/',
+  transcripts: { label: 'transcripts/*.js', lines: 631, note: 'claude · codex · fields · model', layer: 'main', path: 'src/main/transcripts/',
     job: 'The one parser per provider: a transcript record becomes structural signals (session, turn end, message shape, tool start / end). Live and replay both read through it and each applies the signals with its own named rules.' },
   replay: { label: 'replay-source.js + history/', lines: 359, note: 'façade · 11 history modules', layer: 'main', path: 'src/main/replay-source.js',
     job: 'class ReplaySource is a façade over src/main/history/: index-builder indexes all history once at launch; record-reader, order and merge stream records in time order (256 KB chunks, k-way merge, 64 open handles max); historical-line and apply-record reduce them into history/model.js; checkpoints and checkpoint-plan keep up to 32 in-memory seek checkpoints so a seek replays only from the nearest one. Shares src/main/universe/ with live.',
@@ -393,31 +393,31 @@ const NODES = {
     job: 'Lets the --shots harness switch views and wait for a rendered frame.',
     issues: ['debug-ready is the one channel without a trusted-frame check'] },
 
-  aplay: { label: 'app/playback.js', lines: 231, note: '+ app/replay 172 · metrics 94', layer: 'app', path: 'src/renderer/app/playback.js',
+  aplay: { label: 'app/playback.js', lines: 237, note: '+ app/replay 176 · metrics 94', layer: 'app', path: 'src/renderer/app/playback.js',
     job: 'The history bar. app/replay.js holds stream epochs, playback state and issueReplay; app/history-metrics.js publishes AUR.historyTestMetrics for the history harness. After a seek the whole scene is rebuilt.' },
-  actl: { label: 'app/project/control.js', lines: 337, layer: 'app', path: 'src/renderer/app/project/control.js',
+  actl: { label: 'app/project/control.js', lines: 385, layer: 'app', path: 'src/renderer/app/project/control.js',
     job: 'Project card, the Open Terminal button state machine, planet card.' },
-  atasks: { label: 'app/project/tasks.js', lines: 271, layer: 'app', path: 'src/renderer/app/project/tasks.js',
+  atasks: { label: 'app/project/tasks.js', lines: 273, layer: 'app', path: 'src/renderer/app/project/tasks.js',
     job: 'TASKS panel for GOALS.md; polls every 10 s.',
     issues: ['Does not check playback mode before editing; relies on main.js to refuse'] },
-  aideas: { label: 'app/ideas.js', lines: 154, note: '+ app/ideas-list 264', layer: 'app', path: 'src/renderer/app/ideas.js',
+  aideas: { label: 'app/ideas.js', lines: 155, note: '+ app/ideas-list 266', layer: 'app', path: 'src/renderer/app/ideas.js',
     job: 'IDEAS panel; polls every 5 s. app/ideas-list.js renders the list.', issues: [ 'The generic confirmRemoval lives here and the tasks panel borrows it'] },
   asettings: { label: 'app/project/settings.js', lines: 340, layer: 'app', path: 'src/renderer/app/project/settings.js',
     job: 'The moved-project recovery dialog.' },
   asearch: { label: 'app/project/search.js', lines: 229, note: '+ app/project/search-rows 161 · directory 195 · listbox 181', layer: 'app', path: 'src/renderer/app/project/search.js',
     job: 'The Go to palette (search button, / or Ctrl K) with the GitHub filter; app/project/search-rows.js fills its rows; app/project/directory.js is the ALL PROJECTS dialog; app/project/listbox.js is the listbox both use (debounce, keys, selection, rows).' },
-  achrome: { label: 'app/chrome.js', lines: 258, layer: 'app', path: 'src/renderer/app/chrome.js',
+  achrome: { label: 'app/chrome.js', lines: 260, layer: 'app', path: 'src/renderer/app/chrome.js',
     job: 'Command rail, project-name helpers, agent list, feed, summary card, back-button text.',
     issues: ['Re-queries the DOM and rebuilds whole lists on every render'] },
-  afocus: { label: 'app/agent-focus.js', lines: 321, layer: 'app', path: 'src/renderer/app/agent-focus.js',
+  afocus: { label: 'app/agent-focus.js', lines: 320, layer: 'app', path: 'src/renderer/app/agent-focus.js',
     job: 'First-person cockpit overlay, hologram mini-map, environments and vantages.' },
-  appjs: { label: 'app/boot.js', lines: 278, note: '+ app/route 131 · store 131 · chrome-queue 75', layer: 'app', path: 'src/renderer/app/boot.js',
+  appjs: { label: 'app/boot.js', lines: 278, note: '+ app/route 131 · store 131 · chrome-queue 78', layer: 'app', path: 'src/renderer/app/boot.js',
     job: 'Boot, event routing (epoch + seq checks), view switching (A.setView). app/route.js holds the routes (showUniverse, openSystem, openPlanet), the back button\'s click and the debug views. app/store.js holds seedStore, applyEvent, maybeNotifyAttention (desktop notifications) and refreshShipHulls; app/chrome-queue.js holds chromeMaskFor / scheduleChrome / renderChrome / renderChromeNow, the once-per-frame (or immediate) panel redraw (bits in AUR.app.const.CHROME).',
     issues: ['The hub: calls into every other module'] },
-  appstate: { label: 'app/state.js', lines: 236, note: 'AUR.app.state', layer: 'app', path: 'src/renderer/app/state.js',
+  appstate: { label: 'app/state.js', lines: 249, note: 'AUR.app.state', layer: 'app', path: 'src/renderer/app/state.js',
     job: 'Creates AUR.app.state (one shared mutable object: store, view, epochs, replay flags, per-panel state) and AUR.app.const.',
     issues: ['Every module reads and writes the same object; ownership is by convention only'] },
-  shell: { label: 'index.html + styles/*.css', lines: 2649, note: '608 + 2,041', layer: 'app', path: 'src/renderer/',
+  shell: { label: 'index.html + styles/*.css', lines: 2704, note: '613 + 2,091', layer: 'app', path: 'src/renderer/',
     job: 'Every panel exists in the HTML from the start; modules show and hide them. styles/ holds every style, in 13 files.',
     issues: ['The test harness drives the app through its element ids'] },
 
@@ -1088,14 +1088,14 @@ for (const st of STRIPES) {
 // ---------- size charts ----------
 const SIZES_MAIN = [
   ['tracker.js', 220], ['replay-source.js', 359],
-  ['live/projects.js', 251], ['live/project-edits.js', 127], ['live/codex-source.js', 219], ['live/provider-records.js', 200], ['live/claude-records.js', 206],
+  ['live/projects.js', 251], ['live/project-edits.js', 127], ['live/codex-source.js', 229], ['live/provider-records.js', 205], ['live/claude-records.js', 206],
   ['live/ships.js', 180], ['live/claude-source.js', 150], ['live/system-view.js', 270], ['live/model.js', 104], ['live/attention.js', 81],
-  ['live/signal-source.js', 71], ['live/builds.js', 60], ['live/events.js', 53], ['live/state-file.js', 118], ['live/saved-project.js', 73], ['live/backup.js', 123],
-  ['history/model.js', 313], ['history/index-builder.js', 295], ['history/checkpoints.js', 278], ['history/record-reader.js', 267], ['history/apply-record.js', 156],
-  ['history/historical-line.js', 119], ['history/options.js', 107], ['history/checkpoint-plan.js', 79], ['history/merge.js', 78], ['history/order.js', 74], ['history/jsonl.js', 73],
-  ['universe/galaxy.js', 157], ['universe/public-shape.js', 83], ['universe/ships.js', 33], ['universe/planets.js', 49],
-  ['build-buckets.js', 318], ['signal-sources.js', 76], ['provider-adapters.js', 368], ['transcripts/codex.js', 237],
-  ['transcripts/claude.js', 146], ['transcripts/fields.js', 52], ['transcripts/model.js', 31], ['shared/hash.js', 47], ['task-runs.js', 397],
+  ['live/signal-source.js', 71], ['live/builds.js', 54], ['live/events.js', 53], ['live/state-file.js', 118], ['live/saved-project.js', 73], ['live/backup.js', 123],
+  ['history/model.js', 320], ['history/index-builder.js', 288], ['history/checkpoints.js', 289], ['history/record-reader.js', 265], ['history/apply-record.js', 164],
+  ['history/historical-line.js', 119], ['history/options.js', 107], ['history/checkpoint-plan.js', 79], ['history/merge.js', 78], ['history/order.js', 74], ['history/jsonl.js', 98],
+  ['universe/galaxy.js', 157], ['universe/public-shape.js', 83], ['universe/ships.js', 52], ['universe/planets.js', 49], ['universe/builds.js', 103],
+  ['build-buckets.js', 318], ['signal-sources.js', 76], ['provider-adapters.js', 376], ['transcripts/codex.js', 379],
+  ['transcripts/claude.js', 146], ['transcripts/fields.js', 61], ['transcripts/model.js', 45], ['shared/hash.js', 47], ['task-runs.js', 397],
   ['root-task-coordinator.js', 386], ['goals.js', 352], ['root-tasks.js', 344], ['agent-launcher.js', 391],
   ['vcs-status/github-metadata-provider.js', 301], ['vcs-status/collector.js', 284], ['vcs-status/service.js', 307],
   ['harness/driver.js', 305, 0, 'harness'], ['ipc/project-paths.js', 281], ['app-context.js', 250], ['replay-control.js', 227],
@@ -1108,18 +1108,18 @@ const SIZES_MAIN = [
   ['shared/atomic-write.js', 28], ['shared/values.js', 49], ['shared/ids.js', 23], ['user-data.js', 39],
 ];
 const SIZES_REN = [
-  ['styles/*.css', 2041, 0, 'shell'], ['scene/universe/view.js', 277, 0, 'view'], ['scene/universe/labels.js', 268, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
+  ['styles/*.css', 2091, 0, 'shell'], ['scene/universe/view.js', 277, 0, 'view'], ['scene/universe/labels.js', 268, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
   ['scene/universe/galaxies.js', 214, 0, 'view'], ['scene/universe/glyphs.js', 144, 0, 'view'], ['scene/universe/ships.js', 49, 0, 'view'],
   ['scene/system/view.js', 194, 0, 'view'], ['scene/system/planets.js', 67, 0, 'view'], ['scene/system/ships.js', 218, 0, 'view'], ['scene/system/focus.js', 283, 0, 'view'], ['scene/system/belt.js', 43, 0, 'view'], ['scene/system/exhaust.js', 102, 0, 'view'], ['scene/system/worlds.js', 100, 0, 'view'],
-  ['scene/common.js', 161, 0, 'view'], ['app/playback.js', 231, 0, 'app'], ['app/replay.js', 174, 0, 'app'], ['app/history-metrics.js', 94, 0, 'app'],
+  ['scene/common.js', 161, 0, 'view'], ['app/playback.js', 237, 0, 'app'], ['app/replay.js', 176, 0, 'app'], ['app/history-metrics.js', 94, 0, 'app'],
   ['app/project/search.js', 229, 0, 'app'], ['app/project/search-rows.js', 161, 0, 'app'], ['app/project/directory.js', 195, 0, 'app'], ['app/project/listbox.js', 181, 0, 'app'], ['app/route.js', 131, 0, 'app'], ['app/boot.js', 278, 0, 'app'], ['app/store.js', 131, 0, 'app'],
-  ['app/chrome-queue.js', 75, 0, 'app'], ['util.js', 393, 0, 'view'], ['util-scene.js', 389, 0, 'view'], ['app/ideas.js', 154, 0, 'app'], ['app/ideas-list.js', 264, 0, 'app'],
-  ['app/chrome.js', 258, 0, 'app'], ['index.html', 608, 0, 'shell'], ['app/agent-focus.js', 321, 0, 'app'],
+  ['app/chrome-queue.js', 78, 0, 'app'], ['util.js', 393, 0, 'view'], ['util-scene.js', 389, 0, 'view'], ['app/ideas.js', 155, 0, 'app'], ['app/ideas-list.js', 266, 0, 'app'],
+  ['app/chrome.js', 260, 0, 'app'], ['index.html', 613, 0, 'shell'], ['app/agent-focus.js', 320, 0, 'app'],
   ['app/project/settings.js', 348, 0, 'app'], ['app/project/forget.js', 81, 0, 'app'], ['procedural-worlds.js', 130, 0, 'view'], ['ship-assets.js', 334, 0, 'view'],
   ['ship-assets-hulls.js', 279, 0, 'view'], ['ship-assets-api.js', 177, 0, 'view'],
   ['ships/modules.js', 33, 0, 'view'], ['ships/recipe.js', 169, 0, 'view'], ['ships/models.js', 379, 0, 'view'], ['ships/livery.js', 195, 0, 'view'], ['ships/petrel/ (14 scripts)', 1620, 0, 'view'], ['ships/breakwater/ (8 scripts)', 1121, 0, 'view'],
-  ['app/project/tasks.js', 271, 0, 'app'], ['components/project-vcs-status.js', 277, 0, 'view'], ['app/project/control.js', 337, 0, 'app'],
-  ['scene/planet/view.js', 195, 0, 'view'], ['galaxy-layout.js', 299, 0, 'view'], ['app/state.js', 236, 0, 'app'],
+  ['app/project/tasks.js', 273, 0, 'app'], ['components/project-vcs-status.js', 277, 0, 'view'], ['app/project/control.js', 385, 0, 'app'],
+  ['scene/planet/view.js', 195, 0, 'view'], ['galaxy-layout.js', 299, 0, 'view'], ['app/state.js', 249, 0, 'app'],
   ['polish-math.js', 67, 0, 'view'], ['search-core.js', 225, 0, 'view'],
 ];
 function chart(el, rows, layerDefault, withCap) {
