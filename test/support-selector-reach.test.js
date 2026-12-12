@@ -34,7 +34,7 @@ test('selector reach: a quote, a brace or a comment mark inside a string or afte
 test('selector reach: only what the element can never satisfy rules a selector out', () => {
   assert.deepEqual(reached([
     '.a div', '.a P.other', '.a #other', '.a p[data-state]', ".a p[DATA-state='x']", '.a .other:hover', '.a p[lang|=en]',
-    '.a div[svg|class]', '.a .other[svg|id]',
+    '.a div[svg|class]', '.a .other[svg|id]', '.a [svg|class].other', '.a p[svg|class]:not(.sr-status)',
     '.a p:not(.sr-status)', '.a p:not(.b, .sr-status)', '.a :not(p)', '.a p:not(#r)', '.a :not(*)',
   ]), []);
 });
