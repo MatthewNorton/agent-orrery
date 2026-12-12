@@ -12,7 +12,7 @@ const {
 } = require('../provider-adapters');
 const { fnv1a } = require('../shared/hash');
 const { safeId, safePath } = require('../transcripts/fields');
-const { codexLaterRolloutKey, codexOwnMeta } = require('../transcripts/codex');
+const { codexOwnMeta, codexRolloutKey } = require('../transcripts/codex');
 const { HEAD_BLOCK_BYTES, completeLines, parseJsonLine } = require('./jsonl');
 const { compareIndexEntries, providerRank } = require('./order');
 
@@ -188,7 +188,7 @@ async function inspectCodexFile(filePath, priority, safeTimestamp) {
   }
   return {
     provider: 'codex',
-    sourceKey: `codex:${codexLaterRolloutKey(filePath) || metadata.sessionId}`,
+    sourceKey: `codex:${codexRolloutKey(filePath)}`,
     filePath,
     sessionId: metadata.sessionId,
     projectPath: metadata.cwd,

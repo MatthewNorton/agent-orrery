@@ -94,14 +94,24 @@ function lastUuid(leaf) {
 
 /**
  * A key of its own for a thread's later rollout, which shares its session with the thread's other
- * rollouts; null for any other name, whose session id is its key. The slash keeps the key apart
- * from every session id, which a file's content chooses when its name holds no UUID.
+ * rollouts; null for any other name. The slash keeps the key apart from every thread id.
  * @param {unknown} filename
  * @returns {string | null}
  */
 function codexLaterRolloutKey(filename) {
   const later = typeof filename === 'string' ? LATER_ROLLOUT_RE.exec(fileLeaf(filename)) : null;
   return later ? `${later[1]}/${later[2]}`.toLowerCase() : null;
+}
+
+/**
+ * The key that tells a rollout file apart from the others both models find, from its name alone: a
+ * later rollout's key, else the thread id its name gives, else, for a name that gives none, its
+ * path. What a file holds never chooses its key, so it cannot take that of a rollout Codex named.
+ * @param {string} filename
+ * @returns {string}
+ */
+function codexRolloutKey(filename) {
+  return codexLaterRolloutKey(filename) || codexSessionIdFromFilename(filename) || `path:${filename}`;
 }
 
 /**
@@ -362,6 +372,7 @@ function recordTimestamp(primary, secondary, fallback) {
 module.exports = {
   codexSessionIdFromFilename,
   codexLaterRolloutKey,
+  codexRolloutKey,
   codexRolloutV7Id,
   codexOwnMeta,
   codexRecordToSignals,

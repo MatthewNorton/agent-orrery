@@ -189,7 +189,7 @@ export interface LiveModel {
   /** Claude project folder -> the forgotten project id its transcripts belong to. */
   forgottenSlugs: Map<string, string>;
   projectPathIndex: Map<string, string>;
-  /** One tail per rollout file: by its session id, or a thread's later rollout by codexLaterRolloutKey. */
+  /** One tail per rollout file, by codexRolloutKey. */
   codexTailsByRollout: Map<string, LiveTail>;
   codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: any; head: DriftCount }>;
   signalFiles: Map<string, { size: number; mtimeMs: number; sessionId: string }>;

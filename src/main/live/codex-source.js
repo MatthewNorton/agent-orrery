@@ -1,9 +1,9 @@
 // @ts-check
 'use strict';
 
-// Discovers Codex rollouts under the session folders and keeps one tail per rollout, even when
-// it moves from sessions/ to archived_sessions/. A thread's later rollout is tailed beside its
-// first, under the same ship.
+// Discovers Codex rollouts under the session folders and keeps one tail per rollout, even when a
+// rollout whose name holds a UUID moves from sessions/ to archived_sessions/. A thread's later
+// rollout is tailed beside its first, under the same ship.
 
 const fs = require('fs');
 const path = require('path');
@@ -13,7 +13,7 @@ const {
   createAdapterState,
   adaptLine,
 } = require('../provider-adapters');
-const { codexRecordFacts, codexLaterRolloutKey, codexOwnMeta } = require('../transcripts/codex');
+const { codexRecordFacts, codexOwnMeta, codexRolloutKey } = require('../transcripts/codex');
 const { hex8 } = require('../shared/hash');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS } = require('./model');
 const { ensureProjectForPath } = require('./projects');
@@ -57,7 +57,7 @@ function scanCodex(model, isStartup) {
     const projectKey = canonicalProjectPath(meta.cwd);
     if (!projectKey) continue;
     const sessionId = meta.sessionId;
-    const rolloutKey = codexLaterRolloutKey(fp) || sessionId;
+    const rolloutKey = codexRolloutKey(fp);
     if (seenRollouts.has(rolloutKey)) continue;
     seenRollouts.add(rolloutKey);
 

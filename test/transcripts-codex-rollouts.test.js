@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {
-  codexSessionIdFromFilename, codexLaterRolloutKey, codexOwnMeta, codexParentSessionId,
+  codexSessionIdFromFilename, codexLaterRolloutKey, codexRolloutKey, codexOwnMeta, codexParentSessionId,
 } = require('../src/main/transcripts/codex');
 const { resolveTerminalTarget } = require('../src/main/terminal/target');
 const {
@@ -37,7 +37,7 @@ const builds = (side) => ofType(side.events, 'build')
   .map((event) => [event.shipId, event.file.replaceAll('\\', '/')]).sort();
 const ships = (snapshot) => snapshot.ships.map((ship) => [ship.id, ship.builds]).sort();
 
-test('codex rollout names: a later rollout names its thread; any other name gives its last UUID, as before', () => {
+test('codex rollout names: a later rollout names its thread; any other name gives its last UUID, as before, or is told apart by its path', () => {
   for (const dir of ['/home/u/.codex/sessions/2026/07/21/', 'C:\\Users\\u\\.codex\\sessions\\2026\\07\\21\\']) {
     assert.equal(codexSessionIdFromFilename(`${dir}rollout-2026-07-21T12-00-00-${THREAD}.jsonl`), THREAD);
     assert.equal(codexSessionIdFromFilename(`${dir}rollout-2026-07-21T12-00-00-${THREAD}_${LATER}.jsonl`), THREAD);
@@ -46,6 +46,11 @@ test('codex rollout names: a later rollout names its thread; any other name give
     assert.equal(codexLaterRolloutKey(
       `${dir}rollout-2026-07-21T12-00-00-${THREAD.toUpperCase()}_${LATER}.jsonl`), `${THREAD}/${LATER}`);
     assert.equal(codexLaterRolloutKey(`${dir}rollout-2026-07-21T12-00-00-${THREAD}.jsonl`), null);
+    for (const [leaf, key] of [
+      [`rollout-2026-07-21T12-00-00-${THREAD}_${LATER}.jsonl`, `${THREAD}/${LATER}`],
+      [`rollout-2026-07-21T12-00-00-${THREAD.toUpperCase()}.jsonl`, THREAD],
+      ['Some-Session.jsonl', `path:${dir}Some-Session.jsonl`],
+    ]) assert.equal(codexRolloutKey(`${dir}${leaf}`), key, leaf);
   }
   for (const leaf of [
     `rollout-mixed-${THREAD}_${LATER}.jsonl`, `${THREAD}_${LATER}.jsonl`,
@@ -260,6 +265,24 @@ test('codex: a file whose content names an id shaped like a later rollout\'s key
   for (const side of [live, replay]) {
     assert.deepEqual(builds(side), [[CODEX_SHIP_ID, 'src/later.js'], [codexShipId(lookalike), 'src/copy.js']]);
   }
+});
+
+test('codex: a file with no UUID in its name whose session_meta names a thread hides none of the thread\'s rollouts, in both models', async (t) => {
+  for (const named of [THREAD, THREAD.toUpperCase()]) await t.test(named, async (t) => {
+    const { live, replay } = await runBoth(t, {
+      files: (dir, world) => [
+        { file: world.codexFile(), records: [codex.meta(T0, THREAD, dir), codex.fileChanged(T0 + 1 * SEC, 'item-1', edit(dir, 'a.js'))] },
+        // Sorts before the thread's rollout in both models' order.
+        { file: path.join(path.dirname(world.codexFile()), '0.jsonl'), records: [
+          codex.meta(T0, named, dir), codex.fileChanged(T0 + 2 * SEC, 'item-2', edit(dir, 'b.js')),
+        ] },
+      ],
+    });
+    for (const side of [live, replay]) {
+      assert.deepEqual(builds(side), [[CODEX_SHIP_ID, 'src/a.js'], [CODEX_SHIP_ID, 'src/b.js']]);
+      assert.deepEqual(ships(side.snapshot), [[CODEX_SHIP_ID, 2]]);
+    }
+  });
 });
 
 test('codex: records a later rollout holds before its own session_meta count for no session, in both models', async (t) => {
