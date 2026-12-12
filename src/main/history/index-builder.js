@@ -13,7 +13,7 @@ const {
 const { fnv1a } = require('../shared/hash');
 const { safeId, safePath } = require('../transcripts/fields');
 const { codexLaterRolloutKey, codexOwnMeta } = require('../transcripts/codex');
-const { completeLines, parseJsonLine } = require('./jsonl');
+const { HEAD_BLOCK_BYTES, completeLines, parseJsonLine } = require('./jsonl');
 const { compareIndexEntries, providerRank } = require('./order');
 
 /** @import { TimestampGuard } from './jsonl' */
@@ -260,7 +260,7 @@ async function inspectBlocks(filePath) {
     handle = await fs.promises.open(filePath, 'r');
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size <= 0) return null;
-    const headSize = Math.min(stat.size, INDEX_BLOCK_BYTES);
+    const headSize = Math.min(stat.size, HEAD_BLOCK_BYTES);
     const tailStart = Math.max(0, stat.size - INDEX_BLOCK_BYTES);
     const tailSize = stat.size - tailStart;
     const head = Buffer.alloc(headSize);

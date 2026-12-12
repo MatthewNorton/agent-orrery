@@ -19,11 +19,10 @@ const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS } = require('./model');
 const { ensureProjectForPath } = require('./projects');
 const { ensureProviderShip, setModel } = require('./ships');
 const { noteHead, checkDrift } = require('./drift');
-const { completeLines, readHead } = require('../history/jsonl');
+const { HEAD_BLOCK_BYTES, completeLines, readHead } = require('../history/jsonl');
 
 /** @import { DriftCount, LiveModel, LiveTail } from '../../types/live-model' */
 
-const META_HEAD_BYTES = 256 * 1024;
 const MISSING_SCANS_LIMIT = 3;
 
 /**
@@ -218,7 +217,7 @@ function listFilesRecursive(root, extension) {
 function readCodexOwnMetadata(file, filenameId) {
   const head = /** @type {DriftCount} */ ({ lines: 0, recognised: 0, version: null });
   const probe = { drift: head };
-  const bytes = readHead(file, META_HEAD_BYTES);
+  const bytes = readHead(file, HEAD_BLOCK_BYTES);
   if (bytes === null) return null;
   try {
     return { meta: codexOwnMeta(noteHead(probe, completeLines(bytes, false), codexRecordFacts), filenameId), head };

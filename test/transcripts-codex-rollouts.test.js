@@ -17,6 +17,7 @@ const {
   SEC, MIN, T0, CODEX_SESSION, CODEX_SHIP_ID, codexShipId, appendJsonl, createWorld, ofType, codex,
 } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
+const { HEAD_BLOCK_BYTES } = require('../src/main/history/jsonl');
 
 const THREAD = CODEX_SESSION;
 const LATER = '019f0000-0000-7000-8000-000000000299';
@@ -185,15 +186,6 @@ test('codex: a session_meta id in capitals reads as the id in the rollout\'s nam
   }
 });
 
-test('codex: a rollout named with no UUID keeps its session_meta\'s id, in both models', async (t) => {
-  const { live, replay } = await runBoth(t, {
-    files: (dir, world) => [{ file: path.join(path.dirname(world.codexFile()), 'Some-Session.jsonl'), records: [
-      codex.meta(T0, 'some-session', dir), codex.fileChanged(T0 + 1 * SEC, 'item-1', edit(dir, 'a.js')),
-    ] }],
-  });
-  for (const side of [live, replay]) assert.deepEqual(builds(side), [[codexShipId('some-session'), 'src/a.js']]);
-});
-
 test('codex: a rollout named with no UUID is the session of its first session_meta, which Codex writes first, in both models', async (t) => {
   const { live, replay } = await runBoth(t, {
     files: (dir, world) => [{ file: path.join(path.dirname(world.codexFile()), 'Some-Session.jsonl'), atStartup: 2, records: [
@@ -222,6 +214,36 @@ test('codex: a subagent whose ids are in capitals is its parent\'s drone in both
     assert.deepEqual([drone.kind, drone.parentName], ['drone', shipsById.get(codexShipId(PARENT)).name]);
   }
   assert.equal(resolveTerminalTarget(run.live.tracker, codexShipId(child)).session.transcriptPath, run.world.codexFile(PARENT));
+});
+
+test('codex: a session_meta is read when its line ends within the head both models read, and not one byte past it', async (t) => {
+  const lineBytes = (record) => Buffer.byteLength(JSON.stringify(record)) + 1;
+  for (const past of [0, 1]) await t.test(past ? 'one byte past' : 'within', async (t) => {
+    const { live, replay } = await runBoth(t, {
+      files: (dir, world) => {
+        const meta = codex.meta(T0, THREAD, dir);
+        const filler = { ...codex.event(T0, 'task_started'), note: '' };
+        filler.note = 'x'.repeat(HEAD_BLOCK_BYTES + past - lineBytes(filler) - lineBytes(meta));
+        return [{ file: world.codexFile(), atStartup: 2, records: [
+          filler, meta, codex.fileChanged(T0 + 1 * SEC, 'item-1', edit(dir, 'a.js')),
+        ] }];
+      },
+    });
+    for (const side of [live, replay]) assert.deepEqual(builds(side), past ? [] : [[CODEX_SHIP_ID, 'src/a.js']]);
+  });
+});
+
+test('codex: a rollout whose first line, its session_meta, is longer than that head is read by neither model', async (t) => {
+  const { live, replay } = await runBoth(t, {
+    files: (dir, world) => [{ file: world.codexFile(), records: [
+      codex.meta(T0, THREAD, dir, { base_instructions: { text: 'x'.repeat(HEAD_BLOCK_BYTES) } }),
+      codex.fileChanged(T0 + 1 * SEC, 'item-1', edit(dir, 'a.js')),
+    ] }],
+  });
+  for (const side of [live, replay]) {
+    assert.deepEqual(builds(side), []);
+    assert.deepEqual(ships(side.snapshot), []);
+  }
 });
 
 test('codex: a file whose content names an id shaped like a later rollout\'s key does not take that rollout\'s place, in both models', async (t) => {
