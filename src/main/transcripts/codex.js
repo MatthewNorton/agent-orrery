@@ -3,6 +3,7 @@
 
 const { plainObject, safeId, safePath, firstTrimmed, fileLeaf } = require('./fields');
 const { codexProviderIsLocal, modelName } = require('./model');
+const { codexMarksForks, leaveCopiedPrefix } = require('./codex-fork');
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_RE = new RegExp(UUID, 'ig');
@@ -90,6 +91,7 @@ function codexOwnMeta(records, filenameId) {
     return {
       sessionId, cwd: session.cwd, kind: session.kind, parentSessionId: codexParentSessionId(record.payload),
       local: session.local, model: session.model || null, timestamp: session.ts || 0,
+      cliVersion: firstTrimmed(record.payload.cli_version),
     };
   }
   return null;
@@ -213,20 +215,26 @@ function codexRecordFacts(record) {
  * @param {number} now
  */
 function adaptCodexRecord(record, state, now) {
-  const rawSignals = codexRecordToSignals(record);
   const payload = plainObject(record.payload) ? record.payload : {};
   const recordType = safeToken(record.type);
+  // A fork's copied prefix (transcripts/codex-fork.js) holds the parent's records, not this rollout's.
+  if (state.copiedPrefix) return { state: leaveCopiedPrefix(recordType, payload, state), signals: [] };
+  const rawSignals = codexRecordToSignals(record);
   const ts = recordTimestamp(record.timestamp, payload.timestamp, now);
 
   if (recordType === 'session_meta') {
     const session = rawSignals.find((signal) => signal.type === 'session');
     if (!session) return { state, signals: [] };
     const ownId = codexOwnSessionId(session.sessionId, state.expectedSessionId);
-    if (!ownId) return { state, signals: [] };
+    if (!ownId) {
+      if (state.ownSessionSeen && state.marksForks) state.copiedPrefix = true;
+      return { state, signals: [] };
+    }
 
     state.sessionId = ownId;
     state.expectedSessionId = ownId;
     state.ownSessionSeen = true;
+    state.marksForks = codexMarksForks(payload.cli_version);
     state.cwd = session.cwd || state.cwd;
     state.kind = session.kind;
     state.parentSessionId = codexParentSessionId(payload);
@@ -240,8 +248,7 @@ function adaptCodexRecord(record, state, now) {
     return { state, signals: [sessionSignal] };
   }
 
-  // A forked rollout can begin with records copied from its parent. Never
-  // attribute those records to the child before its own matching metadata.
+  // Nothing before the rollout's own session_meta is its own.
   if (!state.ownSessionSeen || !state.sessionId) {
     return { state, signals: [] };
   }

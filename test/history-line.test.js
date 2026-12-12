@@ -6,7 +6,7 @@ const path = require('node:path');
 const { adaptLine, createAdapterState } = require('../src/main/provider-adapters');
 const { parseJsonLine, safeTimestamp } = require('../src/main/history/jsonl');
 const { parseHistoricalLine } = require('../src/main/history/historical-line');
-const { T0, SEC, claude, codex, iso } = require('./support/transcripts');
+const { T0, SEC, CODEX_FORKING_CLI, claude, codex, iso } = require('./support/transcripts');
 
 const NOW = T0 + 24 * 60 * 60 * 1000;
 const guard = (value) => safeTimestamp(value, NOW);
@@ -37,10 +37,12 @@ function viaAdaptLine(line, lineOffset, adapterState) {
   };
 }
 
+// A fork: its own session_meta, the records it copied from its parent, the event naming it.
 const lines = [
-  codex.meta(T0, PARENT, CWD),
+  codex.meta(T0, OWN, CWD, { model_provider: 'ollama', cli_version: CODEX_FORKING_CLI }),
+  codex.meta(T0 + 1 * SEC, PARENT, CWD),
   codex.call(T0 + 1 * SEC, 'call-parent', 'shell'),
-  codex.meta(T0 + 2 * SEC, OWN, CWD, { model_provider: 'ollama' }),
+  codex.applied(T0 + 2 * SEC, OWN),
   codex.event(T0 + 3 * SEC, 'task_started'),
   codex.call(T0 + 4 * SEC, 'call-1', 'shell'),
   codex.output(T0 + 5 * SEC, 'call-1'),
@@ -85,15 +87,15 @@ test('historical line: Codex records adapt exactly as adaptLine does, from one p
   }
 });
 
-test('historical line: a forked rollout ignores its parent until its own session_meta', () => {
+test('historical line: a forked rollout ignores the records it copied from its parent', () => {
   let state = createAdapterState('codex', { filename: FILE, sessionId: OWN });
   const types = [];
-  for (const text of lines.slice(0, 5)) {
+  for (const text of lines.slice(0, 6)) {
     const parsed = parseHistoricalLine(entry, Buffer.from(text), 0, state, false, guard);
     state = parsed.adapterState;
     types.push(parsed.signals.map((signal) => `${signal.type}:${signal.sessionId}`));
   }
-  assert.deepEqual(types, [[], [], [`session:${OWN}`], [`turn-start:${OWN}`], [`tool-start:${OWN}`]]);
+  assert.deepEqual(types, [[`session:${OWN}`], [], [], [], [`turn-start:${OWN}`], [`tool-start:${OWN}`]]);
 });
 
 test('historical line: a Claude source announces its session with its first record that shows work', () => {

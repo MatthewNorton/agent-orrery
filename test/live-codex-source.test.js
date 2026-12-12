@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { adaptLine, createAdapterState, classifyTool, canonicalProjectPath } = require('../src/main/provider-adapters');
 const {
-  SEC, MIN, T0, SLUG, CODEX_SESSION, TASK_ID, SHIP_ID, CODEX_SHIP_ID, fnv1a, hex8, appendJsonl,
+  SEC, MIN, T0, SLUG, CODEX_SESSION, CODEX_FORKING_CLI, TASK_ID, SHIP_ID, CODEX_SHIP_ID, fnv1a, hex8, appendJsonl,
   createWorld, writeState, ofType, pick, claude, codex, codexShipId, shipBuilds, v7,
 } = require('./support/transcripts');
 const { replayAt } = require('./support/both-models');
@@ -467,7 +467,7 @@ test('codex: a cold startup tail is dropped once its root is gone for three scan
 });
 
 // Ported from kit/done/multi-provider/edge-validation.mjs.
-test('codex adapter: records copied from a parent before the child session_meta are ignored', () => {
+test('codex adapter: records a fork copied from its parent after the child session_meta are ignored', () => {
   const childId = '019f0000-0000-7000-8000-000000000055';
   const parentId = '019f0000-0000-7000-8000-000000000044';
   let state = createAdapterState('codex', { sessionId: childId });
@@ -476,6 +476,12 @@ test('codex adapter: records copied from a parent before the child session_meta 
     state = result.state;
     return result.signals;
   };
+  const [session] = adapt({ type: 'session_meta', payload: {
+    id: childId, session_id: parentId, cwd: 'C:\\child', cli_version: CODEX_FORKING_CLI,
+    source: { subagent: {} }, parent_thread_id: parentId,
+  } });
+  assert.deepEqual(session, { type: 'session', sessionId: childId, cwd: 'C:\\child', kind: 'drone', provider: 'codex', ts: T0 });
+  assert.equal(state.parentSessionId, parentId);
   assert.deepEqual(adapt({ type: 'session_meta', payload: {
     id: parentId, session_id: parentId, cwd: 'C:\\parent', thread_source: 'user',
   } }), []);
@@ -483,11 +489,8 @@ test('codex adapter: records copied from a parent before the child session_meta 
     type: 'patch_apply_end', success: true, call_id: 'parent-call',
     changes: { 'C:\\parent\\secret.js': { type: 'update' } },
   } }), []);
-  const [session] = adapt({ type: 'session_meta', payload: {
-    id: childId, session_id: parentId, cwd: 'C:\\child',
-    source: { subagent: {} }, parent_thread_id: parentId,
-  } });
-  assert.deepEqual(session, { type: 'session', sessionId: childId, cwd: 'C:\\child', kind: 'drone', provider: 'codex', ts: T0 });
+  assert.deepEqual(adapt(codex.applied(T0, childId)), []);
+  assert.deepEqual(adapt(codex.patched(T0, 'child-call', ['C:\\child\\own.js'])).map((signal) => signal.type), ['build']);
   assert.equal(state.parentSessionId, parentId);
 });
 
@@ -503,11 +506,12 @@ test('codex: a forked child rollout found mid-run is a drone and skips its copie
 
   world.clock.set(T0 + 5 * SEC);
   appendJsonl(world.codexFile(childId), [
-    codex.meta(T0 + 1 * SEC, parentId, dir),
-    codex.patched(T0 + 2 * SEC, 'parent-call', [path.join(dir, 'src', 'parent.js')]),
-    codex.meta(T0 + 3 * SEC, childId, dir, {
-      session_id: parentId, thread_source: 'subagent', parent_thread_id: parentId,
+    codex.meta(T0 + 1 * SEC, childId, dir, {
+      session_id: parentId, thread_source: 'subagent', parent_thread_id: parentId, cli_version: CODEX_FORKING_CLI,
     }),
+    codex.meta(T0 + 2 * SEC, parentId, dir),
+    codex.patched(T0 + 2 * SEC, 'parent-call', [path.join(dir, 'src', 'parent.js')]),
+    codex.applied(T0 + 2 * SEC, childId),
     codex.patched(T0 + 4 * SEC, 'child-call', [path.join(dir, 'src', 'child.js')]),
   ], T0 + 5 * SEC);
   tracker.scan(false);

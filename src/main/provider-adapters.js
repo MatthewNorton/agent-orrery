@@ -274,6 +274,9 @@ function createAdapterState(provider, source = {}) {
     expectedSessionId: key === 'codex' ? sessionId : null,
     sessionId,
     ownSessionSeen: key !== 'codex',
+    // A Codex rollout whose CLI closes each copied fork prefix, and whether one is open now.
+    marksForks: false,
+    copiedPrefix: false,
     cwd,
     kind: key === 'codex' ? null : 'main',
     parentSessionId: null,

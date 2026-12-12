@@ -227,7 +227,16 @@ const codex = {
     payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] },
   }),
   event: (ts, type) => ({ timestamp: iso(ts), type: 'event_msg', payload: { type } }),
+  // The event Codex writes after a fork's copied prefix, naming the child (CLI 0.152.0 on), and
+  // on a settings change; with no thread id as 0.146 to 0.151 wrote it.
+  applied: (ts, threadId) => ({
+    timestamp: iso(ts), type: 'event_msg',
+    payload: { type: 'thread_settings_applied', ...(threadId ? { thread_id: threadId } : {}), thread_settings: { model: 'private' } },
+  }),
 };
+
+// A Codex CLI that closes each copied fork prefix with an event naming the child.
+const CODEX_FORKING_CLI = '0.174.0-alpha.17';
 
 // The file of the CODEX_SESSION thread's later rollout in a world.
 const codexLaterFile = (world) => world.codexFile(`${CODEX_SESSION}_${CODEX_LATER}`);
@@ -250,6 +259,7 @@ module.exports = {
   CODEX_SESSION,
   CODEX_LATER,
   CODEX_PARENT,
+  CODEX_FORKING_CLI,
   TASK_ID,
   SHIP_ID,
   CODEX_SHIP_ID,
