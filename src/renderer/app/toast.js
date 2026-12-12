@@ -40,9 +40,10 @@
     if (restyle) restyle();
   });
 
-  // One listener for every region: close does not bubble, so it is heard in the capture phase.
+  // One listener for every region: close does not bubble, so it is heard in the capture phase. What
+  // waited is written in a task after it, once the dialog's own close handling has moved focus.
   document.addEventListener('close', () => {
-    for (const [el, say] of [...S.unheard]) A.sayWhenHeard(el, say);
+    setTimeout(() => { for (const [el, say] of [...S.unheard]) A.sayWhenHeard(el, say); }, 0);
   }, true);
 
   /**

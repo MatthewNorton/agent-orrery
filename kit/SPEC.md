@@ -452,7 +452,10 @@ Design tokens (put in `:root`):
 - **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). In the Needs you panel's
   `#needs-you-status`, the cockpit's status line, the project card's lasting
   `#project-card-status`, the IDEAS panel's `#ideas-status`, the Tasks panel's `#tasks-status` and
-  the toast, what comes while a modal dialog (Settings, Go to) is open is said when it closes. A
+  the toast, what comes while a modal dialog (Settings, Go to) is open is said when it closes, in a
+  task after the close event: after the dialog's own close handling has moved focus (Settings to its
+  gear, Go to back to its opener), so the focus change does not cut it off. That order is by design;
+  it has not been checked with a screen reader. A
   region's text is written only when it changes, and a visible status line's look (its state, its
   error color) changes with its text, never apart. A toast told behind a dialog shows as it closes,
   its time starting then; only the latest one waits, the viewer's dismissal drops it, and the toast

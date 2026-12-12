@@ -109,6 +109,20 @@ test('toast: one waiting while a second dialog opens as the first closes waits f
   assert.deepEqual([t.shown(), t.running()], ['B', 1]);
 });
 
+test('toast: dismissed after its dialog\'s close event, before what waited is written, it does not come', () => {
+  const t = page();
+  const dialog = t.dialog();
+  dialog.showModal();
+  t.app.showToast('B');
+  const written = [];
+  const append = t.toast.appendChild;
+  t.toast.appendChild = (node) => { written.push(textOf(node)); return append(node); };
+  dialog.close();
+  t.document.queueTask(() => t.app.dismissToast()); // the viewer's Escape, say, right after the close event
+  t.document.runTasks();
+  assert.deepEqual([written, t.shown(), t.running()], [[], '', 0], 'never shown');
+});
+
 test('toast: a dialog opened over the toast on screen leaves it and its time running', () => {
   const t = page();
   t.app.showToast('A');
@@ -190,4 +204,17 @@ test('toast and live regions: what waits behind Go to keeps waiting when Setting
   p.goTo.close();
   p.document.runTasks();
   assert.deepEqual([p.shown, p.said], [['Fleet hidden'], ['Task added']], 'written once');
+});
+
+test('toast and live regions: what waited is written after the dialog\'s own close handling has moved focus', () => {
+  const p = settingsPage();
+  p.app.openProjectSettings();
+  p.app.showToast('Fleet hidden');
+  p.app.sayInRegion(p.region, 'Task added');
+  const atFocus = [];
+  // Settings' close handler puts focus back on the gear.
+  p.document.getElementById('settings-button').addEventListener('focusin', () => atFocus.push([...p.shown, ...p.said]));
+  p.settings.close();
+  p.document.runTasks();
+  assert.deepEqual([atFocus, p.shown, p.said], [[[]], ['Fleet hidden'], ['Task added']]);
 });
