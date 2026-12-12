@@ -197,15 +197,15 @@ in a closure, and anything shared is a field of `ctx`.
 | `live/model.js` | 104 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
 | `live/events.js` | 53 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep | — |
 | `live/attention.js` | 81 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
-| `live/state-file.js` | 118 | functions | Load / save `universe-state.json` | `provider-adapters`, `shared/atomic-write`, `shared/values`, `transcripts/fields` |
+| `live/state-file.js` | 122 | functions | Load / save `universe-state.json` | `provider-adapters`, `shared/atomic-write`, `shared/values`, `transcripts/fields` |
 | `live/saved-project.js` | 73 | functions | `savedProject`, the one reader of a saved project (an entry of `universe-state.json` or of a backup): each field checked once, a plain-text name, whole counts (a total at least the largest bucket), buckets a build could start (`isBucketName`) and whether they were counted under a path (`bucketsCounted`); `validKey` for a key or name from a file | `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields` |
 | `live/backup.js` | 123 | functions | Universe backups: `createBackup` (`universe-state.json` as the model stands, plus the IDEAS queue's ideas), `parseBackup` (the parts the import uses, a project's fields read as the state file's are), `importProjects` (adds the projects the model lacks; one it has keeps the larger count of each folder through `mergeBuckets`; removes nothing) | `provider-adapters`, `path-safety`, `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields`, `live/forgotten`, `live/projects`, `live/saved-project`, `live/state-file` |
 | `live/system-view.js` | 294 | functions | `getSystem`, `getPlanet` from the project folder on disk | `universe/planets`, `universe/public-shape`, `build-buckets`, `shared/hash`, `shared/values` |
-| `live/projects.js` | 251 | functions | Project registry: path → id, display path, folder still exists; `takeProjectPath`, the one way a project takes a path; restores the projects a state file or a backup keeps | `provider-adapters`, `path-safety`, `build-buckets`, `shared/hash`, `universe/public-shape`, `live/events`, `live/forgotten`, `live/saved-project` |
-| `live/project-edits.js` | 127 | functions | What the owner does to one project by hand: `remapProjectPath` points a missing project at the folder it moved to, `forgetProject` forgets it; each is saved to the state file before it shows | `provider-adapters`, `universe/public-shape`, `live/events`, `live/state-file`, `live/ships`, `live/projects` |
+| `live/projects.js` | 241 | functions | Project registry: path → id, display path, folder still exists; `takeProjectPath`, the one way a project takes a path; restores the projects a state file or a backup keeps | `provider-adapters`, `path-safety`, `build-buckets`, `shared/hash`, `universe/public-shape`, `live/events`, `live/forgotten`, `live/saved-project` |
+| `live/project-edits.js` | 121 | functions | What the owner does to one project by hand: `remapProjectPath` points a missing project at the folder it moved to, `forgetProject` forgets it; each is saved to the state file before it shows | `provider-adapters`, `universe/public-shape`, `live/events`, `live/state-file`, `live/ships`, `live/projects` |
 | `live/ships.js` | 180 | functions | Ships and drones: spawn, pending tool calls, departure | `provider-adapters`, `universe/ships`, `universe/public-shape`, `live/events` |
 | `live/builds.js` | 60 | functions | One verified edit → one build in its top-level folder; one that no bucket holds carries no planet key | `build-buckets`, `path-safety`, `shared/build-histogram`, `shared/values`, `live/events` |
-| `live/claude-source.js` | 144 | functions | Finds Claude projects and which transcripts to tail | `provider-adapters`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/forgotten`, `history/jsonl` |
+| `live/claude-source.js` | 143 | functions | Finds Claude projects and which transcripts to tail | `provider-adapters`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/forgotten`, `history/jsonl` |
 | `live/claude-records.js` | 206 | functions | Reads new Claude text, applies each record; counts a startup tail's head for the canary on a poll | `transcripts/claude`, `provider-adapters`, `path-safety`, `universe/public-shape`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift`, `history/jsonl` |
 | `live/codex-source.js` | 235 | functions | Finds Codex rollouts, one tail per session (also across `archived_sessions/`) | `provider-adapters`, `transcripts/codex`, `shared/hash`, `live/model`, `live/projects`, `live/ships`, `live/drift`, `history/jsonl` |
 | `live/signal-source.js` | 71 | functions | Signal ships from file stats only | `signal-sources`, `provider-adapters`, `live/projects`, `live/ships` |
@@ -221,9 +221,9 @@ in a closure, and anything shared is a field of `ctx`.
 | `history/order.js` | 74 | functions | Deterministic record order: compare function and heap | — |
 | `history/merge.js` | 78 | functions | k-way merge of the cursors | `history/order`, `history/record-reader` |
 | `history/apply-record.js` | 156 | functions | Reduces one merged record into the historical model | `provider-adapters`, `transcripts/fields`, `shared/hash`, `universe/public-shape` |
-| `history/model.js` | 313 | factory | The historical universe, its event batches, `getSystem` / `getPlanet` | `history/apply-record`, `universe/*`, `transcripts/fields`, `provider-adapters`, `build-buckets`, `path-safety`, `shared/hash`, `shared/values` |
+| `history/model.js` | 310 | factory | The historical universe, its event batches, `getSystem` / `getPlanet` | `history/apply-record`, `universe/*`, `transcripts/fields`, `provider-adapters`, `build-buckets`, `path-safety`, `shared/hash`, `shared/values` |
 | `history/checkpoint-plan.js` | 79 | function | Up to 32 checkpoint times that split the indexed bytes evenly | — |
-| `history/checkpoints.js` | 278 | factory | In-memory seek checkpoints: capture, restore, a 64 MB budget, and a guard that redoes a seek cold when a checkpoint is stale | `history/checkpoint-plan`, `history/model`, `shared/values` |
+| `history/checkpoints.js` | 281 | factory | In-memory seek checkpoints: capture, restore, a 64 MB budget, and a guard that redoes a seek cold when a checkpoint is stale | `history/checkpoint-plan`, `history/model`, `shared/values` |
 | `universe/galaxy.js` | 157 | functions | `deriveGalaxy` (live), `historyGalaxy` (history) | `provider-adapters`, `shared/hash` |
 | `universe/planets.js` | 49 | functions | `systemData`, a system's public shape in live and history alike: its eight biggest planets, each with its key (`planetKey`), and `planetTotal` when it has more; `proceduralSystem`, the stand-ins of a project with no folders, and `isStandInName` | `build-buckets`, `shared/hash` |
 | `universe/ships.js` | 33 | function | `createShipRecord` | — |
@@ -239,16 +239,16 @@ in a closure, and anything shared is a field of `ctx`.
 | `root-task-coordinator.js` | 386 | `class RootTaskCoordinator` | Assign / retry flow: write goal → start run → launch Codex | `goals` |
 | `goals.js` | 352 | functions | Line-preserving `GOALS.md` parse / write (temp file + rename, refuses symlinks) | — |
 | `root-tasks.js` | 344 | `class RootTaskStore` | IDEAS queue records and phase transitions → `root-tasks.json` | — |
-| `agent-launcher.js` | 391 | factory → `{launch}` | Finds the native `codex` binary on PATH, spawns `codex exec` detached | `path-safety` |
+| `agent-launcher.js` | 396 | factory → `{launch}` | Finds the native `codex` binary on PATH, spawns `codex exec` detached | `path-safety` |
 | `vcs-status/github-metadata-provider.js` | 301 | factory | Open-PR counts via `gh api graphql` (batches of 25, 5 min cache) | — |
-| `vcs-status/collector.js` | 284 | factories | Runs `git status --porcelain=v2` + remote lookup (4 s timeout) | — |
+| `vcs-status/collector.js` | 288 | factories | Runs `git status --porcelain=v2` + remote lookup (4 s timeout) | — |
 | `vcs-status/service.js` | 307 | factory | 15 s cache, ≤4 concurrent reads, merges GitHub data | — |
-| `terminal/launcher.js` | 206 | factory → `{open}` | dormant-project shell: `wt.exe -d <cwd>` or `open -a Terminal` | `path-safety` |
+| `terminal/launcher.js` | 215 | factory → `{open}` | dormant-project shell: `wt.exe -d <cwd>` or `open -a Terminal` | `path-safety` |
 | `terminal/target.js`, `focus.js` | <400 each | live target resolver; factory → `{focus}` | exact session → owning process → Windows console/tab/pane or macOS Terminal TTY; Linux unsupported | fixed native helpers; bounded `process.js` |
-| `project-paths.js` | 162 | functions | Bounded folder search for a moved project (depth 6, 12k dirs, 8 s) | — |
+| `project-paths.js` | 166 | functions | Bounded folder search for a moved project (depth 6, 12k dirs, 8 s) | — |
 | `vcs-status/controller.js` | 127 | factory | Tracker events → debounced (400 ms) per-project git refresh | — |
-| `path-safety.js` | 130 | functions | Shared "is this a canonical local path / inside that path" checks, `relativeInside` (a root and a file in one path syntax) | `path-rule` |
-| `path-rule.js` | 61 | pure functions | The local-path rule, by the spelling only: `isLocalProjectPath` (refuses UNC / device paths), `canonicalProjectPath` (project path keys), `pathFromKey` | `transcripts/fields` |
+| `path-safety.js` | 371 | functions | Shared "is this a canonical local path / inside that path" checks, `relativeInside` (a root and a file in one path syntax); the disk walk: a root's links read and their targets checked before the root is (`followRoot`, `isLocalDirectory`), and a root's real path through the same walk (`realLocalFolder`, `realLocalFolderAsync`) | `path-rule` |
+| `path-rule.js` | 154 | pure functions | The local-path rule, by the spelling only: `isLocalProjectPath` (refuses UNC / device paths, a drive path Windows reads as another one, a POSIX path through a network automount), `canonicalProjectPath` (project path keys), `pathFromKey`, `rootSpelling` (a root spelled for this host's disk) | `transcripts/fields` |
 | `window-security.js` | 55 | functions | Navigation / pop-up / permission lockdown, trusted-frame check | — |
 | `shared/bounded-process.js` | 96 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
 | `shared/atomic-write.js` | 28 | function | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`) | — |
@@ -266,12 +266,12 @@ in a closure, and anything shared is a field of `ctx`.
 | `user-data.js` | 39 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
 | `replay-control.js` | 227 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
 | `window.js` | 70 | Creates and hardens the `BrowserWindow`, loads `index.html` |
-| `ipc/register.js` | 84 | The one table of `ipcMain.handle` registrations; small handlers inline |
+| `ipc/register.js` | 103 | The one table of `ipcMain.handle` registrations; small handlers inline |
 | `ipc/guards.js` | 12 | `validProjectId`, `trustedMainFrame` |
-| `ipc/terminal.js` | 81 | Open Terminal checks, `liveProjectCwd` (also used by tasks and IDEAS) |
+| `ipc/terminal.js` | 77 | Open Terminal checks, `liveProjectCwd` (also used by tasks and IDEAS) |
 | `ipc/tasks.js` | 87 | `GOALS.md` handlers |
 | `ipc/root-tasks.js` | 112 | IDEAS handlers, `root-tasks-changed` push |
-| `ipc/project-paths.js` | 281 | Moved-project scan / locate / apply, one-time tokens, folder dialog |
+| `ipc/project-paths.js` | 280 | Moved-project scan / locate / apply, one-time tokens, folder dialog |
 | `preload.js` | 41 | `window.AU` bridge |
 
 **Test harness** — only runs with a test flag (1,580 lines): `harness/fixtures.js` (204),

@@ -78,10 +78,17 @@ test('liveProjectCwd never realpaths a root whose walk ends at no folder, though
   assert.deepEqual(under(asked, dir), []);
 });
 
-test('liveProjectCwd refuses a folder whose realpath is a network path', (t) => {
+test('liveProjectCwd refuses a folder whose realpath is a network path, or has a link along it by the time it is walked', (t) => {
   const { terminal, dir } = terminalCtx(t);
   const realpath = fs.realpathSync.native;
-  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => (String(p) === dir ? `${SHARE}${path.sep}alpha` : realpath(p, ...rest)));
+  let answer = `${SHARE}${path.sep}alpha`;
+  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => (String(p) === dir ? answer : realpath(p, ...rest)));
+  // The real path's spelling is a share: the spelling rule alone refuses it.
+  assert.equal(terminal.liveProjectCwd('alpha'), null);
+  // A real path has no link, so a link along it now, even to a local folder, is refused.
+  answer = path.join(dir, 'real');
+  fs.mkdirSync(answer);
+  fakeLinks(t, { [answer]: dir });
   assert.equal(terminal.liveProjectCwd('alpha'), null);
 });
 

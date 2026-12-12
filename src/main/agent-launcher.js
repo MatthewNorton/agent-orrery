@@ -9,6 +9,7 @@ const {
   isCanonicalPath,
   isCanonicalPathFor,
   isInsidePath,
+  isRealLocalFolder,
 } = require('./path-safety');
 const { validGoalId: validTaskId } = require('./shared/ids');
 
@@ -94,6 +95,10 @@ function createAgentLauncher(options = {}) {
         return failure('INVALID');
       }
       if (typeof spawnImpl !== 'function') return failure('FAILED');
+      // Security: cwd is the real path the request's check answered (realLocalFolder). Another
+      // process can swap a folder along it for a link while the task is set up, so it is walked
+      // again, with no link allowed, just before Codex starts in it.
+      if (!isRealLocalFolder(cwd, { platform, fsImpl })) return failure('INVALID');
       return spawnConfirmed(spawnImpl, spec, confirmTimeoutMs);
     },
   });

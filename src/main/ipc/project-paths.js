@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { scanProjectCandidates, isPathInside } = require('../project-paths');
-const { followRoot, isLocalDirectory } = require('../path-safety');
+const { followRoot, isLocalDirectory, realLocalFolder } = require('../path-safety');
 const { projectHasShips } = require('../live/ships');
 const guards = require('./guards');
 const { validProjectId } = guards;
@@ -205,16 +205,14 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
     if (!candidate || candidate.projectId !== projectId) return projectPathFailure('EXPIRED');
 
     try {
-      // Security: a candidate can become a link in the ten minutes its token lives, so the links
-      // along it, the scan root's included, are read and their targets checked, and the walk must end
-      // at a folder, before realpath opens it (followRoot).
-      const walked = followRoot(candidate.path);
-      if (walked !== 'folder') return projectPathFailure(walked === 'absent' ? 'FAILED' : 'INVALID');
+      // Security: a candidate can become a link in the ten minutes its token lives, so realpath
+      // opens it, and the scan root above it, only once the links along it are read and their
+      // targets checked, and the folder it answers must be local too (realLocalFolder).
+      const realCandidate = realLocalFolder(candidate.path);
+      if (!realCandidate) return projectPathFailure(followRoot(candidate.path) === 'absent' ? 'NOT_FOUND' : 'INVALID');
       const realRoot = path.normalize(fs.realpathSync.native(candidate.root));
-      const realCandidate = path.normalize(fs.realpathSync.native(candidate.path));
       if (!sameFilesystemPath(realRoot, candidate.root) ||
-          !sameFilesystemPath(realCandidate, candidate.path) ||
-          !fs.statSync(realCandidate).isDirectory() || !isPathInside(realRoot, realCandidate)) {
+          !sameFilesystemPath(realCandidate, candidate.path) || !isPathInside(realRoot, realCandidate)) {
         return projectPathFailure('INVALID');
       }
       const project = ctx.tracker.remapProjectPath(projectId, realCandidate);

@@ -5,6 +5,7 @@
 // fs.readlinkSync answer its target; every other path reaches the real disk. A link is matched by
 // its spelling, so it goes under a folder with no real link above it (tempDir gives a realpath).
 // watchPaths records the paths a call was asked about, so a test can show it never reached one.
+// virtualDisk is a disk of its own, for code that takes an fs to walk a root with.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -49,9 +50,45 @@ function watchPaths(t, owner, name) {
   return asked;
 }
 
+// `links` maps a path to the target its link holds, `errors` paths fail lstat with that code,
+// `missing` and `files` are what they say, and every other path is a folder. realpath, native or
+// promised, answers a folder's path from `real`, or the path itself. `seen` lists the paths each
+// was asked about, in order (`realpath` the native one's, `promised` the promise's). lstat's `dev`
+// is the volume: the last of `volumes` (Windows mount folders) a path is or lies under, else none.
+function virtualDisk(links = {}, { errors = {}, missing = [], files = [], real = {}, volumes = [] } = {}) {
+  const seen = { lstat: [], readlink: [], realpath: [], promised: [] };
+  const fail = (code) => { throw Object.assign(new Error(code), { code }); };
+  const dev = (p) => volumes.reduce((on, mount, index) => (p === mount || p.startsWith(`${mount}\\`) ? index + 1 : on), 0);
+  const fsImpl = {
+    lstatSync(p, options) {
+      seen.lstat.push(p);
+      if (Object.hasOwn(errors, p)) fail(errors[p]);
+      if (missing.includes(p)) return options && options.throwIfNoEntry === false ? undefined : fail('ENOENT');
+      return { isSymbolicLink: () => Object.hasOwn(links, p), isDirectory: () => !files.includes(p), dev: dev(p) };
+    },
+    readlinkSync(p) {
+      seen.readlink.push(p);
+      return Object.hasOwn(links, p) ? links[p] : fail('EINVAL');
+    },
+    realpathSync: Object.assign(() => fail('only native'), {
+      native(p) {
+        seen.realpath.push(p);
+        return Object.hasOwn(real, p) ? real[p] : p;
+      },
+    }),
+    promises: {
+      async realpath(p) {
+        seen.promised.push(p);
+        return Object.hasOwn(real, p) ? real[p] : p;
+      },
+    },
+  };
+  return { fsImpl, seen };
+}
+
 /** The paths in `asked` that are `root` or lie under it. */
 function under(asked, root) {
   return asked.filter((p) => p === root || p.startsWith(root + path.sep));
 }
 
-module.exports = { SHARE, fakeLinks, watchPaths, under };
+module.exports = { SHARE, fakeLinks, watchPaths, under, virtualDisk };

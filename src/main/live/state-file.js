@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { writeFileAtomic } = require('../shared/atomic-write');
 const { pathFromKey } = require('../provider-adapters');
-const { isLocalDirectory } = require('../path-safety');
+const { realLocalFolder } = require('../path-safety');
 const { bareCopy } = require('../shared/values');
 const { plainObject } = require('../transcripts/fields');
 
@@ -45,10 +45,10 @@ function migrate(state) {
     // An entry that is not a project record has no path to bring back; the restore passes it over.
     if (!plainObject(saved) || (saved.path && typeof saved.path === 'string') || !pathsById.get(id)) continue;
     const p = pathsById.get(id);
-    // Security: realpath opens the folder, so only once the links along it are read and their
-    // targets checked, and the walk ends at a folder (isLocalDirectory); otherwise the path stays as
-    // the key spells it.
-    try { saved.path = isLocalDirectory(p) ? path.normalize(fs.realpathSync.native(p)) : p; } catch { saved.path = p; }
+    // Security: realpath opens the folder only once the links along it are read and their targets
+    // checked, and a real path that is no local folder is not taken (realLocalFolder); the path
+    // then stays as the key spells it.
+    saved.path = realLocalFolder(p) || p;
   }
   state.version = STATE_VERSION;
 }

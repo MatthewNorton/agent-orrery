@@ -7,6 +7,7 @@ const { spawn } = require('node:child_process');
 const {
   validPathString,
   isAbsolutePosixPath,
+  isRealLocalFolder,
 } = require('../path-safety');
 
 const ALIAS_SEGMENTS = Object.freeze(['Microsoft', 'WindowsApps', 'wt.exe']);
@@ -19,7 +20,8 @@ const VALID_FAILURES = new Set(['INVALID', 'UNAVAILABLE', 'FAILED']);
  * @typedef {object} TerminalLauncherOptions
  * @property {string} [platform]
  * @property {NodeJS.ProcessEnv} [env]
- * @property {{ accessSync(target: string, mode?: number): void, constants?: { F_OK: number } }} [fsImpl]
+ * @property {Pick<typeof fs, 'accessSync' | 'lstatSync' | 'readlinkSync' | 'realpathSync'> &
+ *   { constants?: { F_OK: number } }} [fsImpl]
  * @property {(command: string, args: string[], options: object) =>
  *   { unref(): void, once?(event: string, listener: () => void): unknown }} [spawnImpl]
  */
@@ -58,7 +60,7 @@ function createTerminalLauncher(options = {}) {
         return failure('INVALID');
       }
 
-      const launched = launchDetached(spawnImpl, spec);
+      const launched = startIn(cwd, 'win32', fsImpl, () => launchDetached(spawnImpl, spec));
       return launched.ok ? { ok: true, terminal: 'windows-terminal' } : launched;
     },
   });
@@ -77,8 +79,15 @@ async function openMacTerminal({ cwd, fsImpl, spawnImpl }) {
   } catch {
     return failure('INVALID');
   }
-  const launched = launchDetached(spawnImpl, spec);
+  const launched = startIn(cwd, 'darwin', fsImpl, () => launchDetached(spawnImpl, spec));
   return launched.ok ? { ok: true, terminal: 'macos-terminal' } : launched;
+}
+
+// Security: cwd is the real path the request's check answered (realLocalFolder). Another process
+// can swap a folder along it for a link after that check, so it is walked again, with no link
+// allowed, just before the terminal starts in it; a swap after this walk is not seen.
+function startIn(cwd, platform, fsImpl, launch) {
+  return isRealLocalFolder(cwd, { platform, fsImpl }) ? launch() : failure('INVALID');
 }
 
 function launchDetached(spawnImpl, spec) {

@@ -195,6 +195,9 @@ if (failures.length === 0) {
           throw error;
         }
       },
+      // The launcher walks the folder just before the terminal starts (path-safety.js): a folder here.
+      lstatSync: () => ({ isSymbolicLink: () => false, isDirectory: () => true }),
+      readlinkSync() { throw new Error('no link here'); },
     };
 
     const resolved = resolveWindowsTerminal({

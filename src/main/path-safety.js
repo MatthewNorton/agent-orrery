@@ -76,7 +76,8 @@ function localAbsolutePath(value) {
  * @typedef {({ kind: 'absent' | 'refused' | 'folder' | 'other' } | { kind: 'link', target: string }) & { dev?: number }} FolderLook
  *   `dev`, lstat's volume, for a folder or a file.
  * @typedef {Map<string, FolderLook>} RootFolders what one walk, or one pass over many roots, has seen
- * @typedef {{ platform?: string, fsImpl?: Pick<typeof fs, 'lstatSync' | 'readlinkSync' | 'realpathSync'>, folders?: RootFolders }} RootOptions
+ * @typedef {{ platform?: string, fsImpl?: Pick<typeof fs, 'lstatSync' | 'readlinkSync' | 'realpathSync'>, folders?: RootFolders, links?: boolean }} RootOptions
+ *   `links: false` refuses a root with any link along it: a real path has none.
  */
 
 /**
@@ -139,7 +140,7 @@ function lookAt(at, fsImpl, folders) {
  * @param {RootOptions} [options]
  * @returns {'refused' | 'absent' | 'folder' | 'other'}
  */
-function followRoot(value, { platform = process.platform, fsImpl = fs, folders = new Map() } = {}) {
+function followRoot(value, { platform = process.platform, fsImpl = fs, folders = new Map(), links: follow = true } = {}) {
   const windows = platform === 'win32';
   const flavor = windows ? path.win32 : path.posix;
   if (!rootSpelling(value, platform)) return 'refused';
@@ -168,7 +169,8 @@ function followRoot(value, { platform = process.platform, fsImpl = fs, folders =
       reached = at;
       continue;
     }
-    if (++links > MAX_LINKS) return 'refused';
+    // Security: a real path has no link, so one along it now was put there after realpath answered.
+    if (!follow || ++links > MAX_LINKS) return 'refused';
     // The rest of the path, now under the target; a relative target is read from the link's folder.
     const { target } = seen;
     let next;
@@ -246,6 +248,63 @@ function isLocalDirectory(value, options) {
   return followRoot(value, options) === 'folder';
 }
 
+/**
+ * The real path of a project root that is a local folder now, or null. Security: realpath opens
+ * the root only once the walk ends at a folder (isLocalDirectory), and the folder it answers is
+ * walked too (localReal), so one on a mapped network drive, a UNC path to realpath, is none.
+ * @param {unknown} value
+ * @param {RootOptions} [options]
+ * @returns {string | null}
+ */
+function realLocalFolder(value, options = {}) {
+  if (!isLocalDirectory(value, options)) return null;
+  try {
+    return localReal((options.fsImpl || fs).realpathSync.native(String(value), { encoding: 'buffer' }), options);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * realLocalFolder with realpath asked through a promise, so realpath itself does not hold the main
+ * thread; the walks before and after it stay synchronous (followRoot), and a slow drive still holds
+ * those. Security: as realLocalFolder, realpath opens the root only once the walk ends at a folder.
+ * @param {unknown} value
+ * @param {RootOptions & { fsImpl?: { promises: { realpath(p: string, o?: object): Promise<string | Buffer> } } }} [options]
+ * @returns {Promise<string | null>}
+ */
+async function realLocalFolderAsync(value, options = {}) {
+  if (!isLocalDirectory(value, options)) return null;
+  try {
+    return localReal(await (options.fsImpl || fs).promises.realpath(String(value), { encoding: 'buffer' }), options);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Security: realpath's answer, read as the bytes the disk holds (exactName) and normalized, when
+ * it is still a local folder with no link along it (isRealLocalFolder), else null.
+ * @param {string | Buffer} answer
+ * @param {RootOptions} options
+ */
+function localReal(answer, options) {
+  const text = exactName(answer);
+  if (text === null) return null;
+  const real = ((options.platform || process.platform) === 'win32' ? path.win32 : path.posix).normalize(text);
+  return isRealLocalFolder(real, options) ? real : null;
+}
+
+/**
+ * Whether a real path (realLocalFolder's answer) is still a local folder with no link along it.
+ * Security: a caller walks it so just before it starts a process there, with no await between.
+ * @param {unknown} real
+ * @param {RootOptions} [options]
+ */
+function isRealLocalFolder(real, options = {}) {
+  return followRoot(real, { ...options, links: false }) === 'folder';
+}
+
 /** candidate equals or lies beneath root; both canonical and of the same flavor. */
 function isInsidePath(root, candidate) {
   if (!isCanonicalPath(root) || !isCanonicalPath(candidate)) return false;
@@ -300,6 +359,9 @@ module.exports = {
   followRoot,
   isLocalDirectory,
   exactName,
+  realLocalFolder,
+  realLocalFolderAsync,
+  isRealLocalFolder,
   isInsidePath,
   relativeInside,
   // Re-exported unchanged from path-rule.js, which owns them.

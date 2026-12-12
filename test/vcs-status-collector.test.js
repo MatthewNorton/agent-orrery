@@ -13,7 +13,7 @@ const {
   githubIdentity,
   selectGithubRemote,
 } = require('../src/main/vcs-status/collector');
-const { SHARE } = require('./support/fake-links');
+const { SHARE, virtualDisk } = require('./support/fake-links');
 
 // A path this host reads as local: C:\workspace\... on Windows, /workspace/... elsewhere.
 const hostPath = (...names) => path.join(path.parse(process.cwd()).root, 'workspace', ...names);
@@ -234,6 +234,54 @@ test('a project folder whose realpath is a network path is unavailable, and git 
   const collector = createLocalGitStatusCollector({ fsImpl, async runGit() { runs++; return gitResult(''); } });
   assert.deepEqual(await collector.read(projectPath), { ok: false, code: 'PROJECT_UNAVAILABLE' });
   assert.equal(runs, 0);
+});
+
+// A read of a root with no link on a virtual disk: what git was asked to run, and what the disk was asked.
+async function readOnDisk(projectPath, { links = {}, real = {}, onGit = () => {}, onRealpath = () => {} } = {}) {
+  const disk = virtualDisk(links, { real });
+  const realpath = disk.fsImpl.promises.realpath;
+  disk.fsImpl.promises.realpath = async (p) => { const answer = await realpath(p); onRealpath(links); return answer; };
+  const calls = [];
+  const collector = createLocalGitStatusCollector({
+    fsImpl: disk.fsImpl,
+    async runGit(realPath, args) {
+      calls.push([realPath, args[0]]);
+      onGit(links);
+      return calls.length === 1 ? gitResult('# branch.oid abc\0# branch.head main\0') : gitResult('');
+    },
+  });
+  return { result: (await collector.read(projectPath)).ok || 'refused', calls, seen: disk.seen };
+}
+
+test('the collector asks realpath through a promise, never realpathSync, for a root with no link', async () => {
+  const projectPath = hostPath('project');
+  const { result, calls, seen } = await readOnDisk(projectPath);
+  assert.deepEqual([result, calls.map(([, name]) => name)], [true, ['status', 'config']]);
+  assert.deepEqual([seen.realpath, seen.promised], [[], [projectPath]]);
+});
+
+// A folder a link could lead to that is spelled local: a mapped network drive, an SMB mount on macOS.
+const ELSEWHERE = process.platform === 'win32' ? 'Z:\\x' : '/Volumes/share';
+
+test('the folder is walked again before the second git starts, so one swapped for any link gets no second git', async () => {
+  const projectPath = hostPath('project');
+  assert.deepEqual((await readOnDisk(projectPath)).calls.length, 2);
+  for (const target of [SHARE, ELSEWHERE]) {
+    const { result, calls } = await readOnDisk(projectPath, { onGit: (links) => { links[projectPath] = target; } });
+    assert.deepEqual([result, calls.map(([, name]) => name)], ['refused', ['status']], target);
+  }
+});
+
+test('the real path realpath answers is walked with no link allowed, so one swapped for any link gets no git', async () => {
+  const projectPath = hostPath('project');
+  const realPath = hostPath('real', 'project');
+  const real = { [projectPath]: realPath };
+  assert.deepEqual((await readOnDisk(projectPath, { real })).calls[0], [realPath, 'status']);
+  // The swap lands after realpath answered, before the walk of the real path.
+  for (const target of [SHARE, ELSEWHERE]) {
+    const { result, calls } = await readOnDisk(projectPath, { real, onRealpath: (links) => { links[realPath] = target; } });
+    assert.deepEqual([result, calls], ['refused', []], target);
+  }
 });
 
 test('runner enforces the output limit and kills the Git child without waiting for close', async () => {

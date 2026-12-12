@@ -131,7 +131,7 @@ test('apply re-checks the candidate folder on disk', async (t) => {
   const { paths, tracker, search, event } = pathsCtx(t);
   const scan = await paths.handleProjectPathsScan(event);
   fs.rmSync(path.join(search, 'nested', 'alpha'), { recursive: true });
-  assert.deepEqual(paths.handleProjectPathApply(event, 'alpha', tokenFor(scan, 'alpha')), { ok: false, code: 'FAILED' });
+  assert.deepEqual(paths.handleProjectPathApply(event, 'alpha', tokenFor(scan, 'alpha')), { ok: false, code: 'NOT_FOUND' });
   fs.rmSync(path.join(search, 'beta'), { recursive: true });
   fs.writeFileSync(path.join(search, 'beta'), 'now a file');
   assert.deepEqual(paths.handleProjectPathApply(event, 'beta', tokenFor(scan, 'beta')), { ok: false, code: 'INVALID' });
@@ -272,7 +272,7 @@ test('apply never realpaths a candidate whose walk ends at no folder, though the
   const beta = path.join(search, 'beta');
   fakeLinks(t, { [beta]: `${beta}-gone` });
   const asked = watchPaths(t, fs.realpathSync, 'native');
-  assert.deepEqual(paths.handleProjectPathApply(event, 'beta', tokenFor(scan, 'beta')), { ok: false, code: 'FAILED' });
+  assert.deepEqual(paths.handleProjectPathApply(event, 'beta', tokenFor(scan, 'beta')), { ok: false, code: 'NOT_FOUND' });
   assert.deepEqual([under(asked, beta), tracker.remapped], [[], []]);
 });
 

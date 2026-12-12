@@ -86,6 +86,16 @@ test('migration never realpaths a state file key whose walk ends at no folder, t
   assert.deepEqual(under(asked, proj), []);
 });
 
+test('migration keeps a key as it is spelled when its folder\'s real path is a network path', (t) => {
+  const w = createWorld(t);
+  const key = canonicalProjectPath(fs.mkdtempSync(path.join(tempDir(t, 'au-migrate-mapped-'), 'Mapped-')));
+  const proj = String(pathFromKey(key));
+  const real = fs.realpathSync.native;
+  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => (p === proj ? `${SHARE}${path.sep}mapped` : real(p, ...rest)));
+  writeState(w.statePath, { projects: { mapped: { totalBuilds: 1 } }, pathIds: { [key]: 'mapped' } });
+  assert.equal(loadState(w.statePath).projects.mapped.path, proj);
+});
+
 test('loading keeps the file it found as the backup for the whole run', (t) => {
   const w = createWorld(t);
   writeState(w.statePath, { version: 2, projects: { kept: { totalBuilds: 3, firstSeen: 1 } } });

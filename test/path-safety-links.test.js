@@ -6,38 +6,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { followRoot, isLocalDirectory } = require('../src/main/path-safety');
+const { followRoot, isLocalDirectory, realLocalFolder, realLocalFolderAsync } = require('../src/main/path-safety');
+const { virtualDisk } = require('./support/fake-links');
 // Whether the walk refuses the root: a link along it, or its spelling, fails the local-path rule.
 const staysLocal = (value, options) => followRoot(value, options) !== 'refused';
 
-// `links` maps a path to the target its link holds, `errors` paths fail lstat with that code,
-// `missing` and `files` are what they say, and every other path is a folder. realpath answers a
-// folder's path from `real`, or the path itself. `seen` lists the paths each was asked about, in order.
-// lstat's `dev` is the volume: the last of `volumes` (Windows mount folders) a path is or lies under, else none.
-function virtualDisk(links = {}, { errors = {}, missing = [], files = [], real = {}, volumes = [] } = {}) {
-  const seen = { lstat: [], readlink: [], realpath: [] };
-  const fail = (code) => { throw Object.assign(new Error(code), { code }); };
-  const dev = (p) => volumes.reduce((on, mount, index) => (p === mount || p.startsWith(`${mount}\\`) ? index + 1 : on), 0);
-  const fsImpl = {
-    lstatSync(p, options) {
-      seen.lstat.push(p);
-      if (Object.hasOwn(errors, p)) fail(errors[p]);
-      if (missing.includes(p)) return options && options.throwIfNoEntry === false ? undefined : fail('ENOENT');
-      return { isSymbolicLink: () => Object.hasOwn(links, p), isDirectory: () => !files.includes(p), dev: dev(p) };
-    },
-    readlinkSync(p) {
-      seen.readlink.push(p);
-      return Object.hasOwn(links, p) ? links[p] : fail('EINVAL');
-    },
-    realpathSync: Object.assign(() => fail('only native'), {
-      native(p) {
-        seen.realpath.push(p);
-        return Object.hasOwn(real, p) ? real[p] : p;
-      },
-    }),
-  };
-  return { fsImpl, seen };
-}
 const on = (platform, disk, folders) => ({ platform, fsImpl: disk.fsImpl, folders });
 
 test('a Windows root that is, or sits under, a link to a share is refused, and only the link is read', () => {
@@ -187,6 +160,15 @@ test('a link target, or a real folder, is read as the bytes the disk holds: one 
   const surrogate = Buffer.from([0x43, 0x3a, 0x5c, 0xed, 0xa0, 0x80]);
   disk = virtualDisk({ 'C:\\p\\J\\l': 'x' }, { real: { 'C:\\p\\J': surrogate } });
   assert.equal(followRoot('C:\\p\\J\\l', on('win32', disk)), 'refused');
+});
+
+test('a real path is taken only as the bytes the disk holds, through either realpath', async () => {
+  const raw = Buffer.concat([Buffer.from('/srv/x'), Buffer.from([0xff])]);
+  let disk = virtualDisk({}, { real: { '/srv/p': raw } });
+  assert.deepEqual([realLocalFolder('/srv/p', on('linux', disk)), await realLocalFolderAsync('/srv/p', on('linux', disk))], [null, null]);
+  disk = virtualDisk({}, { real: { '/srv/p': Buffer.from('/srv/x�') } });
+  assert.deepEqual([realLocalFolder('/srv/p', on('linux', disk)), await realLocalFolderAsync('/srv/p', on('linux', disk))],
+    ['/srv/x�', '/srv/x�'], 'the same text spelled in UTF-8 is a name');
 });
 
 test('on Windows a relative link is read from the real folder walked, as Windows reads it past a junction to a volume', () => {

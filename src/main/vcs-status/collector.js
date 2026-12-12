@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { boundedInteger, bufferValue } = require('../shared/values');
 const { runBoundedProcess } = require('../shared/bounded-process');
-const { isLocalDirectory } = require('../path-safety');
+const { isRealLocalFolder, realLocalFolderAsync } = require('../path-safety');
 
 /** @import { ProcessLimits } from '../shared/bounded-process' */
 
@@ -225,18 +225,16 @@ function createLocalGitStatusCollector(options = {}) {
       const projectPath = normalizedProjectPath(inputPath);
       if (!projectPath) return failure('INVALID_PATH');
 
-      // Security: realpath opens the root and git starts in it, so the links along the root are read
-      // and their targets checked first, and the folder realpath answers is held to the same rule.
-      // Each walk looks afresh: a folders map shared across the refresh's reads, or over an await,
-      // would answer from a look taken before it.
-      if (!isLocalDirectory(projectPath, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
-      let realPath;
-      try {
-        realPath = path.normalize(await fsImpl.promises.realpath(projectPath));
-        if (!isLocalDirectory(realPath, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
-      } catch {
-        return failure('PROJECT_UNAVAILABLE');
-      }
+      // Security: git starts only in the root's real path, and only in a local folder's
+      // (realLocalFolderAsync): realpath opens the root only once the walk ends at a folder, and
+      // the real path it answers is walked with no link allowed. Another process can swap a folder
+      // along that path for a link while git runs, so it is walked so again just before the second
+      // git starts. The last walk before each git has no await after it: the one inside
+      // realLocalFolderAsync is followed only by that promise's resolution, a microtask, so no I/O
+      // callback or timer runs between it and the first git. A swap after a walk is not seen. Each
+      // walk looks afresh: a folders map shared over an await would answer from a look taken before it.
+      const realPath = await realLocalFolderAsync(projectPath, { fsImpl });
+      if (!realPath) return failure('PROJECT_UNAVAILABLE');
 
       const statusResult = await runGit(realPath, [
         'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal',
@@ -250,6 +248,7 @@ function createLocalGitStatusCollector(options = {}) {
       }
 
       const git = parsePorcelainV2(statusResult.stdout);
+      if (!isRealLocalFolder(realPath, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
       const remoteResult = await runGit(realPath, [
         'config', '--null', '--get-regexp', '^remote\\..*\\.url$',
       ]);

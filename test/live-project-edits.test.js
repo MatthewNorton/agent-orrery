@@ -103,3 +103,21 @@ test('live projects: remapProjectPath refuses a chosen folder under a folder it 
   assert.throws(() => remapProjectPath(model, 'missing', chosen), { code: 'INVALID' });
   assert.deepEqual(take(), []);
 });
+
+test('live projects: remapProjectPath refuses a chosen folder whose real path is a network path, and opens nothing there', (t) => {
+  const { root, model, dir, take } = newModel(t);
+  model.projects.set('missing', record('missing', path.join(root, 'gone'), false));
+  const mapped = dir('mapped');
+  const real = fs.realpathSync.native;
+  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => (p === mapped ? `${SHARE}${path.sep}mapped` : real(p, ...rest)));
+  // A stat of the share is recorded and refused here, so no test run reaches a network.
+  const stat = fs.statSync;
+  const asked = [];
+  t.mock.method(fs, 'statSync', (p, ...rest) => {
+    if (!String(p).startsWith(SHARE)) return stat(p, ...rest);
+    asked.push(String(p));
+    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+  });
+  assert.throws(() => remapProjectPath(model, 'missing', mapped), { code: 'INVALID' });
+  assert.deepEqual([asked, take()], [[], []]);
+});

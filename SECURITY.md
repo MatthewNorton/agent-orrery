@@ -39,7 +39,8 @@ especially welcome:
   target with readlink, which never follow the last link (on Windows each opens the link itself,
   and lstat calls a junction to a volume a folder, which the walk goes through as one), and it
   holds every target to the same local-path rule. The terminal, an agent and git start only in a
-  folder whose real path is local too, so a project on a mapped network drive gets none of them.
+  folder whose real path is local too, so a project on a mapped network drive gets none of them,
+  and the folder is walked again just before each starts.
   A drive-letter path counts as local by its spelling: a mapped network drive or a `subst` drive
   is read as a local one. The walk holds the root's own path only; a program started there reads
   what it reads. Git, for one, follows a `.git` file's `gitdir:`, a `commondir`, object
@@ -51,9 +52,12 @@ especially welcome:
   by what each folder's listing calls a folder, by the name the disk holds (an entry whose name is
   no text is skipped), and never goes into a link. It accepts that a
   folder swapped for a link, or for anything else, between a check and the read after it (the
-  root walk and the read, a parent's listing and a planet folder's own read, or Open Folder's
-  check and the shell's open) is read or opened through: that takes a process already writing
-  inside the project, the observed agents among them, on a local, single-user machine.
+  root walk and the read, a parent's listing and a planet folder's own read, the last walk and
+  the start of a terminal, an agent or git, or Open Folder's check and the shell's open) is read,
+  opened or started in. That takes a process that can write to the folder holding the one
+  swapped: inside the project for a planet folder, the project's parent or a folder above it for
+  the root. On a local, single-user machine that is one of the user's own processes, the
+  observed agents among them.
 
 ## Supported versions
 
