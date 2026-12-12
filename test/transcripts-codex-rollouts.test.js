@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {
-  codexSessionIdFromFilename, codexLaterRolloutKey, codexRolloutKey, codexOwnMeta, codexParentSessionId,
+  codexSessionIdFromFilename, codexRolloutName, codexOwnMeta, codexParentSessionId,
 } = require('../src/main/transcripts/codex');
 const { resolveTerminalTarget } = require('../src/main/terminal/target');
 const {
@@ -43,23 +43,20 @@ test('codex rollout names: a later rollout names its thread; any other name give
     assert.equal(codexSessionIdFromFilename(`${dir}rollout-2026-07-21T12-00-00-${THREAD}_${LATER}.jsonl`), THREAD);
     assert.equal(codexSessionIdFromFilename(
       `${dir}rollout-2026-07-21T12-00-00-${THREAD.toUpperCase()}_${LATER.toUpperCase()}.jsonl`), THREAD);
-    assert.equal(codexLaterRolloutKey(
-      `${dir}rollout-2026-07-21T12-00-00-${THREAD.toUpperCase()}_${LATER}.jsonl`), `${THREAD}/${LATER}`);
-    assert.equal(codexLaterRolloutKey(`${dir}rollout-2026-07-21T12-00-00-${THREAD}.jsonl`), null);
     for (const [leaf, key] of [
-      [`rollout-2026-07-21T12-00-00-${THREAD}_${LATER}.jsonl`, `${THREAD}/${LATER}`],
+      [`rollout-2026-07-21T12-00-00-${THREAD.toUpperCase()}_${LATER}.jsonl`, `${THREAD}/${LATER}`],
       [`rollout-2026-07-21T12-00-00-${THREAD.toUpperCase()}.jsonl`, THREAD],
       ['Some-Session.jsonl', `path:${dir}Some-Session.jsonl`],
-    ]) assert.equal(codexRolloutKey(`${dir}${leaf}`), key, leaf);
+    ]) assert.equal(codexRolloutName(`${dir}${leaf}`).rolloutKey, key, leaf);
   }
   for (const leaf of [
     `rollout-mixed-${THREAD}_${LATER}.jsonl`, `${THREAD}_${LATER}.jsonl`,
     `rollout-2026-07-21T12-00-00-${THREAD}_${LATER}.jsonl.bak`, `rollout-2026-07-21T12-00-00-${THREAD}__${LATER}.jsonl`,
   ]) {
     assert.equal(codexSessionIdFromFilename(leaf), LATER, leaf);
-    assert.equal(codexLaterRolloutKey(leaf), null, leaf);
+    assert.equal(codexRolloutName(leaf).rolloutKey, LATER, leaf);
   }
-  assert.equal(codexLaterRolloutKey(null), null);
+  assert.equal(codexSessionIdFromFilename(null), null);
 });
 
 test('codex: a session id or parent reference that is a UUID is kept in lower case, any other as written', () => {

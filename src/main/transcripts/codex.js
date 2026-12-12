@@ -14,18 +14,31 @@ const TASK_MARKER_RE = /(?:^|\s)agent-universe:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-
 const RECORD_TYPES = new Set(['session_meta', 'turn_context', 'response_item', 'event_msg']);
 
 /**
- * The session id a Codex rollout's POSIX or Windows filename gives. Codex names a thread's rollout
+ * What a Codex rollout's POSIX or Windows filename gives. Codex names a thread's rollout
  * `rollout-<time>-<thread id>.jsonl` and a later rollout of the same thread (thread/revert writes
  * one) `rollout-<time>-<thread id>_<rollout id>.jsonl`; the thread id is the session. Any other
- * name gives the last UUID in its leaf.
+ * name gives the last UUID in its leaf, or none. The key tells the file apart from the others both
+ * models find, from its name alone: a later rollout's thread and own id (the slash keeps it apart
+ * from every thread id), else the session id, else the path. What a file holds never chooses its
+ * key, so it cannot take that of a rollout Codex named.
+ * @param {string} filename
+ * @returns {{ sessionId: string | null, rolloutKey: string }}
+ */
+function codexRolloutName(filename) {
+  const leaf = fileLeaf(filename);
+  const later = LATER_ROLLOUT_RE.exec(leaf);
+  if (later) return { sessionId: later[1].toLowerCase(), rolloutKey: `${later[1]}/${later[2]}`.toLowerCase() };
+  const sessionId = lastUuid(leaf);
+  return { sessionId, rolloutKey: sessionId || `path:${filename}` };
+}
+
+/**
+ * The session id a Codex rollout's filename gives (codexRolloutName).
  * @param {unknown} filename
  * @returns {string | null}
  */
 function codexSessionIdFromFilename(filename) {
-  if (typeof filename !== 'string' || !filename) return null;
-  const leaf = fileLeaf(filename);
-  const later = LATER_ROLLOUT_RE.exec(leaf);
-  return later ? later[1].toLowerCase() : lastUuid(leaf);
+  return typeof filename === 'string' && filename ? codexRolloutName(filename).sessionId : null;
 }
 
 /**
@@ -90,28 +103,6 @@ function lastUuid(leaf) {
   let last = null;
   for (const match of leaf.matchAll(UUID_RE)) last = match[0];
   return last ? last.toLowerCase() : null;
-}
-
-/**
- * A key of its own for a thread's later rollout, which shares its session with the thread's other
- * rollouts; null for any other name. The slash keeps the key apart from every thread id.
- * @param {unknown} filename
- * @returns {string | null}
- */
-function codexLaterRolloutKey(filename) {
-  const later = typeof filename === 'string' ? LATER_ROLLOUT_RE.exec(fileLeaf(filename)) : null;
-  return later ? `${later[1]}/${later[2]}`.toLowerCase() : null;
-}
-
-/**
- * The key that tells a rollout file apart from the others both models find, from its name alone: a
- * later rollout's key, else the thread id its name gives, else, for a name that gives none, its
- * path. What a file holds never chooses its key, so it cannot take that of a rollout Codex named.
- * @param {string} filename
- * @returns {string}
- */
-function codexRolloutKey(filename) {
-  return codexLaterRolloutKey(filename) || codexSessionIdFromFilename(filename) || `path:${filename}`;
 }
 
 /**
@@ -371,8 +362,7 @@ function recordTimestamp(primary, secondary, fallback) {
 
 module.exports = {
   codexSessionIdFromFilename,
-  codexLaterRolloutKey,
-  codexRolloutKey,
+  codexRolloutName,
   codexRolloutV7Id,
   codexOwnMeta,
   codexRecordToSignals,
