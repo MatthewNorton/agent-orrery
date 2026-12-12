@@ -139,13 +139,18 @@ test('fake page: isEqualNode compares what a browser compares, and not listeners
     'text': (el) => { el.children[1].textContent = '3m'; },
     'children in order': (el) => { el.appendChild(el.children[0]); },
     'a child more': (el) => { el.appendChild(document.createElement('div')); },
+    // As a browser reflects them, false is the attribute never set.
+    'hidden set to false': (el) => { el.hidden = false; },
+    'disabled never set': (el) => { delete el.children[0].disabled; },
+    'inert set to false': (el) => { el.inert = false; },
   };
+  const same = new Set(['a listener only', 'hidden set to false', 'disabled never set', 'inert set to false']);
   const equal = Object.entries(changes).map(([name, change]) => {
     const other = row(document, () => {});
     change(other);
     return [name, base.isEqualNode(other)];
   });
-  assert.deepEqual(equal, Object.keys(changes).map((name) => [name, name === 'a listener only']));
+  assert.deepEqual(equal, Object.keys(changes).map((name) => [name, same.has(name)]));
 });
 
 test('fake page: querySelector finds an element by its class', () => {
