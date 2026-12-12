@@ -214,7 +214,7 @@ export interface LiveModel {
    * Rollouts the startup scan could not read, by file name in lower case when the name carries an
    * id, else by path: the path a scan last found each at, whether that scan listed it (else it lay
    * under a folder that scan could not list), and its size then (null when it could not stat it),
-   * until a scan reads it or it is gone.
+   * until a scan reads it; one kept by path also goes once that path is gone.
    */
   codexUnreadAtStartup: Map<string, { file: string; listed: boolean; size: number | null }>;
   /**

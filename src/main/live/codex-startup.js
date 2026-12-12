@@ -104,7 +104,7 @@ function madeAt(fp, meta) {
 }
 
 /**
- * After a later scan: forgets the marks of rollouts that are gone, and the folders it listed. A
+ * After a later scan: forgets the marks kept by a path that is gone, and the folders it listed. A
  * folder is listed once neither it nor a folder above it is unlisted; the folders under it that
  * the scan could not list then take its place. One that is gone counts as listed.
  * @param {LiveModel} model
@@ -112,10 +112,12 @@ function madeAt(fp, meta) {
  * @param {(fp: string) => boolean} gone
  */
 function forgetSeen(model, unlisted, gone) {
-  // A mark's file is the last a scan found its rollout at, so one that is gone has no candidate of
-  // that name.
+  // A mark kept by its path (its key is its file) goes with that path: a new file there would be
+  // another rollout. One kept by its name stays until a scan reads its rollout or the app restarts:
+  // it is one small entry per rollout the startup scan could not read, and its rollout may be at a
+  // path this scan could not see.
   for (const [key, mark] of model.codexUnreadAtStartup) {
-    if (gone(mark.file)) model.codexUnreadAtStartup.delete(key);
+    if (key === mark.file && gone(mark.file)) model.codexUnreadAtStartup.delete(key);
   }
   for (const dir of model.codexUnlistedAtStartup) {
     if (unlisted.includes(dir) || underAny(unlisted, dir)) continue;

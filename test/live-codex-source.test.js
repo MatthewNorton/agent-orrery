@@ -196,11 +196,11 @@ function savedRollout(t, startAt = T0 + 30 * MIN) {
   return { world, file, tracker, resume };
 }
 
-/** fs[method] throws EBUSY for `target` until the returned mock is restored. */
-function busy(t, method, target) {
+/** fs[method] throws EBUSY for each of `targets` until the returned mock is restored. */
+function busy(t, method, ...targets) {
   const real = fs[method];
   return t.mock.method(fs, method, (fp, ...rest) => {
-    if (fp === target) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    if (targets.includes(fp)) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
     return real(fp, ...rest);
   });
 }
@@ -269,13 +269,16 @@ for (const [cannot, method, target] of [
   });
 }
 
-test('codex: a rollout the startup scan cannot read is forgotten once its file is gone', (t) => {
+test('codex: a rollout whose name carries no id, which the startup scan cannot read, is forgotten once its file is gone', (t) => {
   const { file, tracker } = savedRollout(t);
-  const open = busy(t, 'openSync', file);
+  // Its mark is kept by its path; one kept by a name that carries an id stays until a scan reads it.
+  const unnamed = path.join(path.dirname(file), 'rollout.jsonl');
+  fs.renameSync(file, unnamed);
+  const open = busy(t, 'openSync', unnamed);
   tracker.scan(true);
   open.mock.restore();
   assert.equal(tracker.model.codexUnreadAtStartup.size, 1);
-  fs.rmSync(file);
+  fs.rmSync(unnamed);
   tracker.scan(false);
   assert.equal(tracker.model.codexUnreadAtStartup.size, 0);
 });
@@ -305,6 +308,40 @@ for (const [how, copied, unreadThere] of [
     await resume(copied ? file : archived);
   });
 }
+
+test('codex: a rollout the startup scan cannot read keeps its mark when its copy in archived_sessions, the last place a scan found it, is deleted and the next scan cannot list its folder in sessions, so a saved build counts once when its session resumes, as in replay', async (t) => {
+  const { world, file, tracker, resume } = savedRollout(t);
+  const archived = path.join(world.codexArchive, path.relative(world.codexRoot, file));
+  const open = busy(t, 'openSync', file);
+  tracker.scan(true);
+  open.mock.restore();
+  fs.mkdirSync(path.dirname(archived), { recursive: true });
+  fs.copyFileSync(file, archived);
+  fs.utimesSync(archived, new Date(T0 + 1 * SEC), new Date(T0 + 1 * SEC));
+  // A scan visits sessions before archived_sessions, so the mark is left at the copy.
+  const both = busy(t, 'openSync', file, archived);
+  tracker.scan(false);
+  both.mock.restore();
+  fs.rmSync(archived);
+  const readdir = busy(t, 'readdirSync', path.dirname(file));
+  tracker.scan(false);
+  readdir.mock.restore();
+  await resume();
+});
+
+test('codex: a rollout the startup scan cannot read keeps its mark when it moves into a folder in archived_sessions that a later scan cannot list, so a saved build counts once when its session resumes, as in replay', async (t) => {
+  const { world, file, tracker, resume } = savedRollout(t);
+  const archived = path.join(world.codexArchive, path.relative(world.codexRoot, file));
+  const open = busy(t, 'openSync', file);
+  tracker.scan(true);
+  open.mock.restore();
+  fs.mkdirSync(path.dirname(archived), { recursive: true });
+  fs.renameSync(file, archived);
+  const readdir = busy(t, 'readdirSync', path.dirname(archived));
+  tracker.scan(false);
+  readdir.mock.restore();
+  await resume(archived);
+});
 
 test('codex: a rollout whose name carries no id keeps its own startup mark when another session\'s rollout of the same name is read, so a saved build counts once when its session resumes, as in replay', async (t) => {
   const { world, file, tracker, resume } = savedRollout(t);
