@@ -91,10 +91,11 @@ function codexRecordToSignals(record) {
   }
 
   if (recordType !== 'event_msg') return [];
-  if (payloadType === 'patch_apply_end' && payload.success === true) {
-    const files = safeChangedPaths(payload.changes);
+  const patch = appliedPatch(payloadType, payload);
+  if (patch) {
+    const files = safeChangedPaths(patch.changes);
     if (files.length === 0) return [];
-    const callId = safeId(payload.call_id);
+    const callId = safeId(patch.callId);
     return [withTs({ type: 'build', files, ...(callId ? { callId } : {}) })];
   }
   if (payloadType === 'task_started') return [withTs({ type: 'turn-start' })];
@@ -204,6 +205,25 @@ function taskMarkerFromContent(content) {
     if (match) return match[1].toLowerCase();
   }
   return null;
+}
+
+/**
+ * The changes and call id of a patch Codex applied, or null. A legacy rollout records it as a
+ * successful patch_apply_end, a paginated one as a completed FileChange item. Codex's own
+ * conversions between the two copy the call id to the item id and back, so that id is the dedupe
+ * key in either form.
+ * @param {string} payloadType
+ * @param {Record<string, any>} payload
+ * @returns {{ changes: unknown, callId: unknown } | null}
+ */
+function appliedPatch(payloadType, payload) {
+  if (payloadType === 'patch_apply_end') {
+    return payload.success === true ? { changes: payload.changes, callId: payload.call_id } : null;
+  }
+  if (payloadType !== 'item_completed' || !plainObject(payload.item)) return null;
+  const { item } = payload;
+  return safeToken(item.type) === 'filechange' && safeToken(item.status) === 'completed'
+    ? { changes: item.changes, callId: item.id } : null;
 }
 
 function safeChangedPaths(changes) {

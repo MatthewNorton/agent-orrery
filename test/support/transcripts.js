@@ -158,6 +158,9 @@ const claude = {
   turnDone: (cwd, ts) => ({ type: 'system', subtype: 'turn_duration', timestamp: iso(ts), cwd }),
 };
 
+// A Codex patch's `changes`: every file under the same change.
+const changesFor = (files, change) => Object.fromEntries(files.map((file) => [file, change]));
+
 const codex = {
   meta: (ts, id, cwd, extra = {}) => ({
     timestamp: iso(ts), type: 'session_meta',
@@ -180,11 +183,27 @@ const codex = {
     timestamp: iso(ts), type: 'response_item',
     payload: { type: 'custom_tool_call_output', call_id: callId, output: 'private' },
   }),
-  patched: (ts, callId, files) => ({
+  // An applied patch as a legacy rollout records it. `payload` overrides its fields (success, changes).
+  patched: (ts, callId, files, payload = {}) => ({
     timestamp: iso(ts), type: 'event_msg',
     payload: {
       type: 'patch_apply_end', call_id: callId, success: true,
-      changes: Object.fromEntries(files.map((file) => [file, { type: 'update', content: 'private' }])),
+      changes: changesFor(files, { type: 'update', content: 'private' }),
+      ...payload,
+    },
+  }),
+  // The same applied patch as a paginated rollout records it: a completed FileChange item. `item`
+  // overrides its fields (status, changes).
+  fileChanged: (ts, id, files, item = {}) => ({
+    timestamp: iso(ts), type: 'event_msg',
+    payload: {
+      type: 'item_completed', thread_id: 'private-thread', turn_id: 'private-turn',
+      started_at_ms: ts, completed_at_ms: ts,
+      item: {
+        type: 'FileChange', id, status: 'completed', stdout: 'private', stderr: 'private',
+        changes: changesFor(files, { type: 'update', unified_diff: 'private', move_path: null }),
+        ...item,
+      },
     },
   }),
   userText: (ts, text) => ({

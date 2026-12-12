@@ -115,12 +115,13 @@ tailed, so the same rule runs over its head at discovery. `providers.json`
 errors show the same way.
 
 What each adapter depends on, last confirmed against Claude Code 2.1 and
-Codex CLI 0.167 (November 2026):
+Codex CLI 0.167 (November 2026), and Codex's `FileChange` edit record against
+the pre-release Codex CLI 0.174.0-alpha.17 (December 2026):
 
 | Provider | Files | Fields read |
 |---|---|---|
 | Claude Code | `~/.claude/projects/<slug>/<session>.jsonl` | `type` (`user`, `assistant`, `system` with `subtype: turn_duration`), `cwd`, `isSidechain`, `timestamp`, `version`; `message.role`, `message.model`, and in `message.content[]` the block `type` (`text`, `tool_use`, `tool_result`), `id`, `name`, `input.file_path` / `pattern` / `description`, `tool_use_id`; recognised and skipped: the bookkeeping kinds listed in `claudeRecordFacts` |
-| Codex | `~/.codex/sessions/**/rollout-*-<uuid>.jsonl` and `~/.codex/archived_sessions/**` | `type` (`session_meta`, `turn_context`, `response_item`, `event_msg`), `timestamp`; in `payload`: `id`, `session_id`, `cwd`, `thread_source`, `source`, `parent_thread_id`, `forked_from_id`, `agent_path`, `model`, `model_provider`, `cli_version`, `type` (`message`, `function_call`, `custom_tool_call`, their `_output` forms, `patch_apply_end`, `task_started`, `task_complete`, `turn_aborted`), `call_id`, `name`, `role`, `content[].text`, `changes`, `success` |
+| Codex | `~/.codex/sessions/**/rollout-*-<uuid>.jsonl` and `~/.codex/archived_sessions/**` | `type` (`session_meta`, `turn_context`, `response_item`, `event_msg`), `timestamp`; in `payload`: `id`, `session_id`, `cwd`, `thread_source`, `source`, `parent_thread_id`, `forked_from_id`, `agent_path`, `model`, `model_provider`, `cli_version`, `type` (`message`, `function_call`, `custom_tool_call`, their `_output` forms, `patch_apply_end`, `item_completed`, `task_started`, `task_complete`, `turn_aborted`), `call_id`, `name`, `role`, `content[].text`, `changes`, `success`; in an `item_completed` payload's `item`: `type` (`FileChange`), `status` (`completed`), `id`, `changes`. An applied patch is a `patch_apply_end` with `success: true` (a rollout in Codex's legacy history mode) or a completed `FileChange` item (one in its paginated history mode); either counts the paths its `changes` name |
 
 The adapters are `src/main/transcripts/claude.js` and
 `src/main/transcripts/codex.js`; the fixtures in `test/support/transcripts.js`
