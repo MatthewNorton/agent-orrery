@@ -3,7 +3,8 @@
 // optional action (Undo).
 // It leaves after a few seconds or when the next one replaces it. The element stays in place, empty
 // and invisible, so screen readers hear each toast through its live region.
-// Live regions, the toast's included, say what comes while a modal dialog is open once it closes.
+// Live regions, the toast's included, say what comes while a modal dialog is open once it closes,
+// and what comes while the cockpit leaves them inert once it exits.
 'use strict';
 
 (function () {
@@ -16,14 +17,15 @@
 
   /**
    * Runs `say`, which writes the live region `el`, now; or, while a modal dialog that does not hold
-   * `el` is open (it hides `el` from assistive technology), as the dialog closes. A later call for
-   * `el` replaces one still waiting. A page without the region (null) says nothing.
+   * `el` is open or `el` is inert (either hides `el` from assistive technology), once neither holds:
+   * as the dialog closes or the cockpit exits (A.sayWhatWaited). A later call for `el` replaces one
+   * still waiting. A page without the region (null) says nothing.
    * @param {Element | null} el @param {() => void} say
    */
   A.sayWhenHeard = function sayWhenHeard(el, say) {
     if (!el) return;
     const modal = document.querySelector('dialog:modal');
-    if (modal && !modal.contains(el)) {
+    if ((modal && !modal.contains(el)) || el.closest('[inert]')) {
       S.unheard.set(el, say);
       return;
     }
@@ -39,11 +41,14 @@
     if (el.textContent !== text) el.textContent = text;
   });
 
+  /** Says what waited for each region that can now be heard; the rest keeps waiting. */
+  A.sayWhatWaited = function sayWhatWaited() {
+    for (const [el, say] of [...S.unheard]) A.sayWhenHeard(el, say);
+  };
+
   // One listener for every region: close does not bubble, so it is heard in the capture phase. What
   // waited is written in a task after it, once the dialog's own close handling has moved focus.
-  document.addEventListener('close', () => {
-    setTimeout(() => { for (const [el, say] of [...S.unheard]) A.sayWhenHeard(el, say); }, 0);
-  }, true);
+  document.addEventListener('close', () => { setTimeout(A.sayWhatWaited, 0); }, true);
 
   /**
    * Shows a toast; behind a modal dialog, once it closes, its time starting then.
