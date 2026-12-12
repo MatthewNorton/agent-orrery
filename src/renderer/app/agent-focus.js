@@ -186,7 +186,7 @@
     document.body.classList.remove('agent-focus-active');
     setAgentFocusInert(false);
     A.renderChromeNow(FOCUS_CHROME);
-    // Said later, after focus is back (as for a dialog), so a ship switch that re-inerts it keeps it waiting.
+    // Said later, after focus is back (as for a dialog); a switch within the open system re-inerts it first.
     if (!restoreFocus) {
       setTimeout(A.sayWhatWaited, 0);
       return;

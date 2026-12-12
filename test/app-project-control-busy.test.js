@@ -6,14 +6,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp, settled } = require('./support/renderer-source');
-const { fakeDocument, fakeTimers, withClass } = require('./support/fake-dom');
+const { fakeDocument, fakeFrames, fakeTimers, withClass } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 
 // The system view of project p with its card drawn. Main holds each terminal and forget it is asked
 // for in `asked` until the test answers it; frames run when the test runs them. Given `ids`, the page
 // holds those elements, and what the card puts on it, and no others.
 function page(ids) {
-  const document = fakeDocument(ids), frames = [], asked = [], logged = [];
+  const document = fakeDocument(ids), { requestAnimationFrame, runFrames } = fakeFrames(), asked = [], logged = [];
   document.body.appendChild(document.getElementById('project-card'));
   const ask = (kind) => (id) => { const held = deferred(); asked.push({ kind, id, held }); return held.promise; };
   const project = (id) => ({ id, name: id, exists: true, totalBuilds: 0, lastActivity: 0 });
@@ -29,12 +29,11 @@ function page(ids) {
   runApp(['app/toast.js', 'app/chrome-queue.js', 'app/project/control.js', 'app/project/forget.js'], app, {
     document, window: { AU: { openTerminal: ask('terminal'), projectForget: ask('forget') } },
     aur: { ProjectVcsStatus: { renderDetails() {} }, log: (...args) => logged.push(args.join(' ')) },
-    globals: { requestAnimationFrame: (fn) => frames.push(fn), ...fakeTimers(document) },
+    globals: { requestAnimationFrame, ...fakeTimers(document) },
   });
   app.renderProjectCard();
   const button = (cls) => withClass(document.getElementById('project-card'), cls)[0];
   const shown = (cls) => [button(cls).textContent, button(cls).disabled];
-  const runFrames = () => { while (frames.length) frames.shift()(); };
   return { app, state, asked, logged, button, shown, runFrames, document };
 }
 

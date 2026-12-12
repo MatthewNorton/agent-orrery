@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readRenderer, runApp } = require('./support/renderer-source');
-const { fakeDocument, fakeTimers, spyText } = require('./support/fake-dom');
+const { fakeDocument, fakeFrames, fakeTimers, spyText } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
 
@@ -18,10 +18,10 @@ const IDS = ['agent-focus', 'agent-focus-frame', 'agent-focus-exit', 'agent-focu
 /**
  * The cockpit following ship `s` of project `p`, with main holding each terminal request in `asked`.
  * The cockpit's root holds its region, and the page has the history bar, which the cockpit makes inert,
- * with a live region of its own; `frames` holds each animation frame asked for, until run.
+ * with a live region of its own; `runFrames` runs the animation frames asked for.
  */
 function cockpit() {
-  const document = fakeDocument(IDS), asked = [], frames = [];
+  const document = fakeDocument(IDS), asked = [], { requestAnimationFrame, runFrames } = fakeFrames();
   const root = document.body.appendChild(document.getElementById('agent-focus'));
   root.appendChild(document.getElementById('agent-focus-action-region'));
   const bar = Object.assign(document.body.appendChild(document.createElement('section')), { id: 'history-bar' });
@@ -46,13 +46,13 @@ function cockpit() {
   runApp(['app/toast.js', 'app/project/control.js', 'app/agent-focus.js'], app, {
     document, window: { AU: { openTerminal() { const held = deferred(); asked.push(held); return held.promise; } }, matchMedia: () => ({ matches: false }) },
     aur: { providerMeta: () => ({ key: 'claude', label: 'Claude' }), attentionMeta: () => null, shipTint: () => '#fff', modelLabel: () => '' },
-    globals: { ...fakeTimers(document), requestAnimationFrame: (fn) => frames.push(fn), CSS: { escape: String } },
+    globals: { ...fakeTimers(document), requestAnimationFrame, CSS: { escape: String } },
   });
   app.wireAgentFocus();
   const status = document.getElementById('agent-focus-action-status');
   // Every write into the live region, the same text included.
   const said = spyText(document.getElementById('agent-focus-action-region'));
-  return { app, asked, said, document, status, bar, barRegion, frames };
+  return { app, asked, said, document, status, bar, barRegion, runFrames };
 }
 
 /** The cockpit page, out of the cockpit, with a second ship `t` and what entering needs; `barSaid` is every write into the history bar's region. */
@@ -63,14 +63,13 @@ function enterable() {
   S.store.ships.set('t', { id: 't', project: 'p', status: 'Building' });
   Object.assign(S.activeView, { focusShip: () => true, clearShipFocus() {} });
   Object.assign(app, { endTravel() {}, renderAgents() {} });
-  const runFrames = () => { for (const frame of page.frames.splice(0)) frame(); };
-  return { ...page, barSaid: spyText(page.barRegion), runFrames };
+  return { ...page, barSaid: spyText(page.barRegion) };
 }
 
 test('cockpit: a region the cockpit makes inert waits, and says only its latest write once, after focus is back on exit', async () => {
   const p = enterable();
   // The agent row the viewer entered from, which gets focus back.
-  const row = Object.defineProperty(p.bar.appendChild(p.document.createElement('button')), 'isConnected', { value: true });
+  const row = p.bar.appendChild(p.document.createElement('button'));
   row.focus();
   const atFocus = [];
   row.addEventListener('focusin', () => atFocus.push([...p.barSaid]));
