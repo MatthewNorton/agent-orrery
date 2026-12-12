@@ -131,13 +131,23 @@ first in a file whose name gives none, which Codex's own reader takes as the
 rollout's (later ones are copied from fork history). A Codex session id or parent
 reference that is a UUID is kept in lower case, and any other as written; a
 Claude session id keeps its file name's case. A thread's later rollout is read
-beside its other rollouts, under the same ship, and a patch that more than one
-of them records counts once. A rollout file whose name gives a UUID is told
-apart from the others by its name alone: by the thread id it gives (with a later
-rollout's own id). A file whose name gives none is told apart by its name, in
-either case, and the session its own `session_meta` names, so it keeps its tail
-when it moves between `sessions/` and `archived_sessions/`. Such a file never
-hides a rollout that Codex named, whatever thread its `session_meta` names.
+beside its other rollouts, under the same ship. A rollout file whose name gives
+a UUID is told apart from the others by its name alone: by the thread id it
+gives (with a later rollout's own id). A file whose name gives none is told
+apart by its name, in either case, and the session its own `session_meta` names,
+so it keeps its tail when it moves between `sessions/` and `archived_sessions/`.
+Such a file never hides a rollout that Codex named, whatever thread its
+`session_meta` names.
+
+Both models count the files of a Codex session's patches by one rule, in one
+record per session: a file counts once in it for the patch's call id (for its
+time when it has none), so an id that comes back naming other files counts
+those. One record of a patch counts at most 256 files. The record keeps the
+names of up to 2,048 counted files; past that, the patches named longest ago
+forget their files' names but stay counted, so neither they nor copies of them
+count a further file in it. It keeps up to 32,768 patches; past that, the patch
+named longest ago is dropped, and counts its files again if a rollout names it
+again. Claude edits are counted by a rule of their own.
 
 The adapters are `src/main/transcripts/claude.js` and
 `src/main/transcripts/codex.js`; the fixtures in `test/support/transcripts.js`

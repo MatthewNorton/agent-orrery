@@ -16,11 +16,12 @@ const { codexRecordFacts, codexOwnMeta, codexRolloutName } = require('../transcr
 const { hex8 } = require('../shared/hash');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS } = require('./model');
 const { ensureProjectForPath } = require('./projects');
+const { createCountedBuilds } = require('../universe/builds');
 const { ensureProviderShip, setModel } = require('./ships');
 const { noteHead, checkDrift } = require('./drift');
 const { HEAD_BLOCK_BYTES, completeLines, readHead } = require('../history/jsonl');
 
-/** @import { DriftCount, LiveModel, LiveTail } from '../../types/live-model' */
+/** @import { CountedBuilds, DriftCount, LiveModel, LiveTail } from '../../types/live-model' */
 
 const MISSING_SCANS_LIMIT = 3;
 
@@ -87,7 +88,7 @@ function scanCodex(model, isStartup) {
       tail = newCodexTail(fp, project.id, sessionId, meta, st, isStartup);
       // Tailed from its end, the head stands in for what the tail skipped; from zero, it reads its own.
       if (!tail.catchup) tail.drift = { ...head };
-      tail.seenSignals = sessionSeenSignals(model, sessionId);
+      tail.countedBuilds = sessionCountedBuilds(model, sessionId);
       model.files.set(fp, tail);
       model.codexTailsByRollout.set(rolloutKey, tail);
       if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
@@ -123,17 +124,17 @@ function scanCodex(model, isStartup) {
 }
 
 /**
- * The builds a session has counted: one set for the tails of all its rollouts, so that a patch
- * counts once in the session, as in replay.
+ * The builds a Codex session has counted: one record for the tails of all its rollouts, as history
+ * keeps one per session.
  * @param {LiveModel} model
  * @param {string} sessionId
- * @returns {Set<string>}
+ * @returns {CountedBuilds}
  */
-function sessionSeenSignals(model, sessionId) {
+function sessionCountedBuilds(model, sessionId) {
   for (const tail of model.codexTailsByRollout.values()) {
-    if (tail.session === sessionId && tail.seenSignals) return tail.seenSignals;
+    if (tail.session === sessionId && tail.countedBuilds) return tail.countedBuilds;
   }
-  return new Set();
+  return createCountedBuilds();
 }
 
 /**

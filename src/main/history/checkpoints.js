@@ -8,6 +8,7 @@
 // marks the checkpoint stale for that target, and the seek runs cold instead.
 
 const { bareCopy } = require('../shared/values');
+const { copyCountedBuilds } = require('../universe/builds');
 const { MAX_CHECKPOINTS } = require('./checkpoint-plan');
 const { safeExists } = require('./model');
 
@@ -50,6 +51,7 @@ function cloneModelState(state) {
     runtimeBySource,
     providerCounters: new Map(state.providerCounters),
     seenBuildSignals: new Set(state.seenBuildSignals),
+    countedBuilds: new Map([...state.countedBuilds].map(([key, counted]) => [key, copyCountedBuilds(counted)])),
     eventSequence: 0,
     pendingEvents: [],
   };
@@ -102,10 +104,19 @@ function estimateCheckpointBytes({ state, cursors }) {
   for (const project of state.projects.values()) buckets += Object.keys(project.buckets).length;
   let calls = 0;
   for (const ship of state.ships.values()) calls += ship.pending.size;
+  let keys = 0;
+  let kept = 0;
+  let files = 0;
+  for (const counted of state.countedBuilds.values()) {
+    keys += counted.keys.size;
+    kept += counted.kept.size;
+    files += counted.files;
+  }
   return cursors.size * 500 + pending * 8 + state.runtimeBySource.size * 160 +
     state.projects.size * 300 + buckets * 60 + state.ships.size * 300 + calls * 80 +
     state.feed.length * 8 + (state.projectIdByPath.size + state.seenBuildSignals.size +
-    state.providerCounters.size) * 40;
+    state.providerCounters.size) * 40 +
+    state.countedBuilds.size * 320 + keys * 60 + kept * 80 + files * 40;
 }
 
 /**

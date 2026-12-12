@@ -9,6 +9,7 @@ const { fnv1a } = require('../shared/hash');
 const { safeId, safePath } = require('../transcripts/fields');
 const { historyProject, historyShip } = require('../universe/public-shape');
 const { assignModel } = require('../universe/ships');
+const { createCountedBuilds, uncountedBuildFiles } = require('../universe/builds');
 
 /**
  * @import { HistoryModel } from './model'
@@ -129,6 +130,12 @@ function applyRecord(model, record, emit) {
     return;
   }
   if ((signal.type === 'build' || signal.type === 'build-files') && signal.success !== false) {
+    if (runtime.provider === 'codex') {
+      let counted = model.state.countedBuilds.get(runtime.sessionId);
+      if (!counted) model.state.countedBuilds.set(runtime.sessionId, counted = createCountedBuilds());
+      model.applyBuilds(project, ship, uncountedBuildFiles(counted, project, signal), record.ts, emit);
+      return;
+    }
     const callId = safeId(signal.callId || signal.id);
     const safeFiles = Array.isArray(signal.files)
       ? signal.files.map((value) => typeof value === 'string' ? value

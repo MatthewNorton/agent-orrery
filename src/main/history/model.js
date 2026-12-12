@@ -19,7 +19,7 @@ const { applyRecord } = require('./apply-record');
 
 /**
  * @import { FeedEntry, PlanetData, Project, Ship, SystemData } from '../../types/contract'
- * @import { LiveProject, LiveShip } from '../../types/live-model'
+ * @import { CountedBuilds, LiveProject, LiveShip } from '../../types/live-model'
  * @import { HistoryRecord } from './record-reader'
  * @import { HistoryRuntime } from './apply-record'
  */
@@ -36,7 +36,8 @@ const DRONE_WINDOW_MS = 15 * 60 * 1000;
  * @property {FeedEntry[]} feed
  * @property {Map<string, HistoryRuntime>} runtimeBySource
  * @property {Map<string, number>} providerCounters ship names count per provider
- * @property {Set<string>} seenBuildSignals
+ * @property {Set<string>} seenBuildSignals Claude builds, by session and call id
+ * @property {Map<string, CountedBuilds>} countedBuilds Codex builds, by session id
  * @property {number} eventSequence
  * @property {Record<string, any>[]} pendingEvents
  */
@@ -51,6 +52,7 @@ function emptyState() {
     runtimeBySource: new Map(),
     providerCounters: new Map(),
     seenBuildSignals: new Set(),
+    countedBuilds: new Map(),
     eventSequence: 0,
     pendingEvents: [],
   };

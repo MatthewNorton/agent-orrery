@@ -140,7 +140,7 @@ test('codex: a patch that two rollouts of one thread both record counts once in 
   }
 });
 
-test('codex: a later rollout that reuses an item id of the thread\'s first rollout for another file adds no build, in both models', async (t) => {
+test('codex: a later rollout that reuses an item id of the thread\'s first rollout for another file hides neither file, in both models', async (t) => {
   const { live, replay } = await runBoth(t, {
     files: (dir, world) => [
       { file: world.codexFile(), records: [codex.meta(T0, THREAD, dir), codex.fileChanged(T0 + 1 * SEC, 'item-x', edit(dir, 'a.js'))] },
@@ -148,11 +148,8 @@ test('codex: a later rollout that reuses an item id of the thread\'s first rollo
     ],
   });
   for (const side of [live, replay]) {
-    const counted = builds(side);
-    assert.equal(counted.length, 1);
-    assert.equal(counted[0][0], CODEX_SHIP_ID);
-    assert.ok(['src/a.js', 'src/b.js'].includes(counted[0][1]));
-    assert.deepEqual(ships(side.snapshot), [[CODEX_SHIP_ID, 1]]);
+    assert.deepEqual(builds(side), [[CODEX_SHIP_ID, 'src/a.js'], [CODEX_SHIP_ID, 'src/b.js']]);
+    assert.deepEqual(ships(side.snapshot), [[CODEX_SHIP_ID, 2]]);
   }
 });
 

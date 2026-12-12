@@ -9,6 +9,7 @@ const UUID_RE = new RegExp(UUID, 'ig');
 const LATER_ROLLOUT_RE = new RegExp(`^rollout-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-(${UUID})_(${UUID})\\.jsonl$`, 'i');
 const STRICT_UUID_RE = new RegExp(`^${UUID}$`, 'i');
 const UUID_V7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+// The most files one record of a build gives here, and the most of them live and history count.
 const MAX_BUILD_FILES = 256;
 const TASK_MARKER_RE = /(?:^|\s)agent-universe:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?=\s|$)/i;
 const RECORD_TYPES = new Set(['session_meta', 'turn_context', 'response_item', 'event_msg']);
@@ -374,4 +375,5 @@ module.exports = {
   codexRecordFacts,
   adaptCodexRecord,
   codexParentSessionId,
+  MAX_BUILD_FILES,
 };
