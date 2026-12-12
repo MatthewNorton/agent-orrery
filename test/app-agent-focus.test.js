@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { rendererSource, runApp } = require('./support/renderer-source');
+const { canMatch, selectorsOf } = require('./support/selector-reach');
 const { fakeDocument, fakeTimers, spyText } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
@@ -75,46 +76,18 @@ test('cockpit: a failure that comes back behind a modal dialog shows in the stat
 });
 
 // The cockpit's hidden live region and what holds it, as index.html places it: each element's tag,
-// id, classes and attributes, with the classes the app puts on body and html; `data-*` the app sets take any value.
+// id, classes and attributes, with the classes the app adds (.hidden on the cockpit, one each on body and html);
+// the `data-*` the app sets take any value.
 const REGION_AND_HOLDERS = [
   { tag: 'p', id: 'agent-focus-action-region', classes: ['sr-status'], attrs: { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' } },
   { tag: 'div', classes: ['agent-focus-actions'], attrs: {} },
-  { tag: 'section', id: 'agent-focus', classes: ['agent-focus'], attrs: { role: 'dialog', 'aria-modal': 'true' }, anyAttrs: ['data-camera', 'data-environment', 'data-provider', 'data-vantage'] },
-  { tag: 'body', classes: ['agent-focus-active'], attrs: {}, anyAttrs: ['data-view'] }, { tag: 'html', classes: ['keys-off'], attrs: {} },
+  { tag: 'section', id: 'agent-focus', classes: ['agent-focus', 'hidden'], attrs: { role: 'dialog', 'aria-modal': 'true' }, anyAttrs: ['data-camera', 'data-environment', 'data-provider', 'data-vantage'] },
+  { tag: 'body', classes: ['agent-focus-active'], attrs: {}, anyAttrs: ['data-view', 'data-playback-mode'] }, { tag: 'html', classes: ['keys-off'], attrs: {} },
 ];
 
-/** Whether one compound selector (`p:not(.sr-status)[data-state='failure']`, say) can match `node`; other pseudo-classes can. */
-function compoundMatches(compound, node) {
-  const type = /^(\*|[a-z][\w-]*)/.exec(compound);
-  if (type && type[1] !== '*' && type[1] !== node.tag) return false;
-  for (const [part] of compound.slice(type ? type[0].length : 0).matchAll(/:not\([^)]*\)|:[\w-]+(\([^)]*\))?|[#.][\w-]+|\[[^\]]+\]/g)) {
-    if (part.startsWith(':not(')) { if (compoundMatches(part.slice(5, -1), node)) return false; } else if (part[0] === '#') {
-      if (part.slice(1) !== node.id) return false;
-    } else if (part[0] === '.') { if (!node.classes.includes(part.slice(1))) return false; } else if (part[0] === '[') {
-      const [, name, value] = /^\[([\w-]+)(?:=['"]?([^'"\]]*)['"]?)?\]$/.exec(part);
-      if (!(node.anyAttrs || []).includes(name) && (!(name in node.attrs) || (value !== undefined && node.attrs[name] !== value))) return false;
-    }
-  }
-  return true;
-}
-
-/** Whether `selector` can match the first of `path`, the rest being its ancestors, nearest first. */
-function selectorMatches(selector, path) {
-  const parts = selector.replace(/\s*>\s*/g, ' > ').trim().split(/\s+/).reverse();
-  if (!compoundMatches(parts[0], path[0])) return false;
-  let at = 1;
-  for (let i = 1; i < parts.length; i++) {
-    if (parts[i] === '>') { i++; if (!path[at] || !compoundMatches(parts[i], path[at])) return false; at++; continue; }
-    while (path[at] && !compoundMatches(parts[i], path[at])) at++;
-    if (!path[at++]) return false;
-  }
-  return true;
-}
-
 test('cockpit: no stylesheet rule for the cockpit reaches its hidden live region', () => {
-  const css = rendererSource('styles', (file) => file.endsWith('.css')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const selectors = [...css.matchAll(/([^{}@;]+)\{/g)].flatMap(([, prelude]) => prelude.split(','))
-    .map((selector) => selector.trim()).filter((selector) => selector.includes('agent-focus'));
+  const selectors = selectorsOf(rendererSource('styles', (file) => file.endsWith('.css')))
+    .filter((selector) => selector.includes('agent-focus'));
   assert.ok(selectors.includes('.agent-focus-actions button'), 'the cockpit rules are read');
-  assert.deepEqual(selectors.filter((selector) => selectorMatches(selector, REGION_AND_HOLDERS)), []);
+  assert.deepEqual(selectors.filter((selector) => canMatch(selector, REGION_AND_HOLDERS)), []);
 });
