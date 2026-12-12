@@ -7,7 +7,7 @@
 
 const path = require('path');
 const { canonicalProjectPath } = require('../provider-adapters');
-const { followRoot, realLocalFolder } = require('../path-safety');
+const { lookUpRealFolder, realLocalFolder } = require('../path-safety');
 const { keyedProjectPath } = require('../path-rule');
 const { liveProject } = require('../universe/public-shape');
 const { queue, pushFeed, flush } = require('./events');
@@ -44,9 +44,10 @@ function remapProjectPath(model, projectId, nextPath) {
   }
   // Security: realpath opens the chosen folder only once the links along it are read and their
   // targets checked, and the folder it answers must be local too (realLocalFolder).
-  const real = realLocalFolder(nextPath);
+  // A folder that is missing or cannot be read is not found, as realpath's failure was before.
+  const { real, why } = lookUpRealFolder(nextPath);
   if (!real) {
-    if (followRoot(nextPath) === 'absent') throw trackerPathError('NOT_FOUND', 'project directory is unavailable');
+    if (why === 'absent' || why === 'unreadable') throw trackerPathError('NOT_FOUND', 'project directory is unavailable');
     throw trackerPathError('INVALID', 'project path must be a local directory');
   }
 

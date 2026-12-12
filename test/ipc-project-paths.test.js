@@ -266,6 +266,19 @@ test('locate starts above a link to a share, and apply refuses a candidate that 
   assert.deepEqual([under(asked.flat(), shared), under(asked.flat(), beta), tracker.remapped], [[], [], []]);
 });
 
+test('apply finds no candidate realpath cannot read, as it finds no missing one', async (t) => {
+  const { paths, tracker, search, event } = pathsCtx(t);
+  const scan = await paths.handleProjectPathsScan(event);
+  const beta = path.join(search, 'beta');
+  const native = fs.realpathSync.native;
+  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => {
+    if (p === beta) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+    return native(p, ...rest);
+  });
+  assert.deepEqual(paths.handleProjectPathApply(event, 'beta', tokenFor(scan, 'beta')), { ok: false, code: 'NOT_FOUND' });
+  assert.deepEqual(tracker.remapped, []);
+});
+
 test('apply never realpaths a candidate whose walk ends at no folder, though the kernel would reach one', async (t) => {
   const { paths, tracker, search, event } = pathsCtx(t);
   const scan = await paths.handleProjectPathsScan(event);

@@ -73,7 +73,7 @@ test('a link loop, a folder that cannot be read and a missing one each answer as
   assert.deepEqual([followRoot('/l0', on('linux', chain(40))), followRoot('/l0', on('linux', chain(41)))], ['folder', 'refused']);
 
   disk = virtualDisk({}, { errors: { '/home/alice': 'EACCES' } });
-  assert.equal(staysLocal('/home/alice/proj', on('linux', disk)), false);
+  assert.deepEqual([followRoot('/home/alice/proj', on('linux', disk)), isLocalDirectory('/home/alice/proj', on('linux', disk))], ['unreadable', false]);
 
   disk = virtualDisk({}, { missing: ['C:\\work\\gone'] });
   assert.equal(followRoot('C:\\work\\gone\\proj', on('win32', disk)), 'absent');

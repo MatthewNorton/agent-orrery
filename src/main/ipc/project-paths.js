@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { scanProjectCandidates, isPathInside } = require('../project-paths');
-const { followRoot, isLocalDirectory, realLocalFolder } = require('../path-safety');
+const { isLocalDirectory, lookUpRealFolder } = require('../path-safety');
 const { projectHasShips } = require('../live/ships');
 const guards = require('./guards');
 const { validProjectId } = guards;
@@ -208,8 +208,8 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
       // Security: a candidate can become a link in the ten minutes its token lives, so realpath
       // opens it, and the scan root above it, only once the links along it are read and their
       // targets checked, and the folder it answers must be local too (realLocalFolder).
-      const realCandidate = realLocalFolder(candidate.path);
-      if (!realCandidate) return projectPathFailure(followRoot(candidate.path) === 'absent' ? 'NOT_FOUND' : 'INVALID');
+      const { real: realCandidate, why } = lookUpRealFolder(candidate.path);
+      if (!realCandidate) return projectPathFailure(why === 'absent' || why === 'unreadable' ? 'NOT_FOUND' : 'INVALID');
       const realRoot = path.normalize(fs.realpathSync.native(candidate.root));
       if (!sameFilesystemPath(realRoot, candidate.root) ||
           !sameFilesystemPath(realCandidate, candidate.path) || !isPathInside(realRoot, realCandidate)) {

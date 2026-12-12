@@ -110,6 +110,21 @@ test('reuses fresh cache entries and force refreshes on demand', async () => {
   assert.equal(expired.git.dirty, true);
 });
 
+test('a fresh entry is reused for a project under a link, whose real path git ran in differs from its own', async () => {
+  let reads = 0;
+  const service = createProjectVcsStatusService({
+    collector: { async read() { reads++; return collected('C:\\real\\one'); } },
+    ttlMs: 100,
+    clock: () => 1_000,
+  });
+  const first = await service.refreshProject(project('one'));
+  assert.equal(first.projectPath, 'C:\\real\\one');
+  assert.equal(await service.refreshProject(project('one')), first);
+  assert.equal(reads, 1);
+  await service.refreshProject(project('one', 'C:\\workspace\\moved'));
+  assert.equal(reads, 2, 'a project that moved is read again');
+});
+
 test('path changes bypass cache and a stale in-flight path cannot overwrite the new status', async () => {
   const oldGate = deferred();
   const newGate = deferred();

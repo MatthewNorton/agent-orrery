@@ -90,17 +90,26 @@ test('live projects: remapProjectPath looks at each folder along the other proje
   assert.equal(looked.filter((p) => p === others).length, 1);
 });
 
-test('live projects: remapProjectPath refuses a chosen folder under a folder it cannot read', (t) => {
+test('live projects: remapProjectPath finds no chosen folder under a folder it cannot read, or one realpath cannot read, in one walk', (t) => {
   const { root, model, dir, take } = newModel(t);
   model.projects.set('missing', record('missing', path.join(root, 'gone'), false));
   const locked = dir('locked');
   const chosen = dir(path.join('locked', 'proj'));
   const lstat = fs.lstatSync;
+  let looks = 0;
   t.mock.method(fs, 'lstatSync', function (p, ...rest) {
-    if (p === locked) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+    if (p === locked && ++looks) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
     return lstat.call(this, p, ...rest);
   });
-  assert.throws(() => remapProjectPath(model, 'missing', chosen), { code: 'INVALID' });
+  assert.throws(() => remapProjectPath(model, 'missing', chosen), { code: 'NOT_FOUND' });
+  assert.equal(looks, 1, 'the walk says why; no second walk picks the code');
+  const other = dir('other');
+  const native = fs.realpathSync.native;
+  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => {
+    if (p === other) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+    return native(p, ...rest);
+  });
+  assert.throws(() => remapProjectPath(model, 'missing', other), { code: 'NOT_FOUND' });
   assert.deepEqual(take(), []);
 });
 

@@ -73,7 +73,7 @@ function localAbsolutePath(value) {
 }
 
 /**
- * @typedef {({ kind: 'absent' | 'refused' | 'folder' | 'other' } | { kind: 'link', target: string }) & { dev?: number }} FolderLook
+ * @typedef {({ kind: 'absent' | 'refused' | 'unreadable' | 'folder' | 'other' } | { kind: 'link', target: string }) & { dev?: number }} FolderLook
  *   `dev`, lstat's volume, for a folder or a file.
  * @typedef {Map<string, FolderLook>} RootFolders what one walk, or one pass over many roots, has seen
  * @typedef {{ platform?: string, fsImpl?: Pick<typeof fs, 'lstatSync' | 'readlinkSync' | 'realpathSync'>, folders?: RootFolders, links?: boolean }} RootOptions
@@ -115,7 +115,7 @@ function lookAt(at, fsImpl, folders) {
       seen = target === null ? { kind: 'refused' } : { kind: 'link', target };
     }
   } catch (error) {
-    seen = { kind: error && (error.code === 'ENOENT' || error.code === 'ENOTDIR') ? 'absent' : 'refused' };
+    seen = { kind: error && (error.code === 'ENOENT' || error.code === 'ENOTDIR') ? 'absent' : 'unreadable' };
   }
   folders.set(at, seen);
   return seen;
@@ -124,9 +124,10 @@ function lookAt(at, fsImpl, folders) {
 /**
  * Where a project root leads: 'refused' when its spelling fails rootSpelling, a link target's
  * along it fails the rule (isLocalSpelling, which leaves its `.` and `..` names to the walk) or is
- * not in the platform's syntax, a folder on the way cannot be read, or the walk passes MAX_LINKS
- * links or MAX_STEPS steps; 'absent' when it stops at a missing folder; otherwise 'folder' or
- * 'other', as lstat answers for the folder it ends at.
+ * not in the platform's syntax, or the walk passes MAX_LINKS links or MAX_STEPS steps;
+ * 'unreadable' when lstat or readlink fails on a folder on the way (a permission error); 'absent'
+ * when it stops at a missing folder; otherwise 'folder' or 'other', as lstat answers for the
+ * folder it ends at.
  * Security: each folder on the way is looked at with lstat, and a link's target read with readlink;
  * neither follows a link it can read (on Windows each opens the link itself), and a target is
  * checked before anything past the link is looked at, where stat and realpath would reach the
@@ -139,7 +140,7 @@ function lookAt(at, fsImpl, folders) {
  * target may take it above the mount folder, even on its way back below it (climbsAboveMount).
  * @param {unknown} value
  * @param {RootOptions} [options]
- * @returns {'refused' | 'absent' | 'folder' | 'other'}
+ * @returns {'refused' | 'unreadable' | 'absent' | 'folder' | 'other'}
  */
 function followRoot(value, { platform = process.platform, fsImpl = fs, folders = new Map(), links: follow = true } = {}) {
   const windows = platform === 'win32';
@@ -163,7 +164,7 @@ function followRoot(value, { platform = process.platform, fsImpl = fs, folders =
     }
     const at = reached.endsWith(flavor.sep) ? reached + name : reached + flavor.sep + name;
     const seen = lookAt(at, fsImpl, folders);
-    if (seen.kind === 'absent' || seen.kind === 'refused') return seen.kind;
+    if (seen.kind === 'absent' || seen.kind === 'refused' || seen.kind === 'unreadable') return seen.kind;
     if (seen.kind !== 'link') {
       // A file has nothing under it.
       if (seen.kind === 'other' && pending.length > 0) return 'absent';
@@ -259,12 +260,26 @@ function isLocalDirectory(value, options) {
  * @returns {string | null}
  */
 function realLocalFolder(value, options = {}) {
-  if (!isLocalDirectory(value, options)) return null;
+  return lookUpRealFolder(value, options).real;
+}
+
+/**
+ * realLocalFolder's answer and, when it has none, why: the walk's answer, 'unreadable' when
+ * realpath failed, or 'refused' when the real path is no local folder.
+ * @param {unknown} value
+ * @param {RootOptions} [options]
+ * @returns {{ real: string, why: 'folder' } | { real: null, why: 'refused' | 'unreadable' | 'absent' | 'other' }}
+ */
+function lookUpRealFolder(value, options = {}) {
+  const walked = followRoot(value, options);
+  if (walked !== 'folder') return { real: null, why: walked };
+  let real;
   try {
-    return localReal((options.fsImpl || fs).realpathSync.native(String(value), { encoding: 'buffer' }), options);
+    real = localReal((options.fsImpl || fs).realpathSync.native(String(value), { encoding: 'buffer' }), options);
   } catch {
-    return null;
+    return { real: null, why: 'unreadable' };
   }
+  return real ? { real, why: 'folder' } : { real: null, why: 'refused' };
 }
 
 /**
@@ -362,6 +377,7 @@ module.exports = {
   isLocalDirectory,
   exactName,
   realLocalFolder,
+  lookUpRealFolder,
   realLocalFolderAsync,
   isRealLocalFolder,
   isInsidePath,

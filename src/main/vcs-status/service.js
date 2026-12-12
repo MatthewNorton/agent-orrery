@@ -134,6 +134,8 @@ function createProjectVcsStatusService(options = {}) {
   );
   const maxProjects = boundedInteger(settings.maxProjects, DEFAULT_MAX_PROJECTS, 1, 2_000);
   const cache = new Map();
+  // The spelled path each cache entry was read for: a ready entry holds the real path git ran in.
+  const readFor = new Map();
   const inFlight = new Map();
   const generations = new Map();
 
@@ -153,7 +155,7 @@ function createProjectVcsStatusService(options = {}) {
 
   function cached(project, now, force) {
     const entry = cache.get(project.projectId);
-    if (!entry || force || entry.projectPath !== project.projectPath) return null;
+    if (!entry || force || readFor.get(project.projectId) !== project.projectPath) return null;
     return now - entry.checkedAt <= ttlMs ? entry : null;
   }
 
@@ -170,6 +172,7 @@ function createProjectVcsStatusService(options = {}) {
       );
       const previous = cache.get(project.projectId);
       cache.set(project.projectId, status);
+      readFor.set(project.projectId, project.projectPath);
       if (comparable(previous) !== comparable(status)) notify(status);
       return status;
     }
@@ -189,6 +192,7 @@ function createProjectVcsStatusService(options = {}) {
         const previous = cache.get(project.projectId);
         const next = retainGithubMetadata(previous, status);
         cache.set(project.projectId, next);
+        readFor.set(project.projectId, project.projectPath);
         if (comparable(previous) !== comparable(next)) notify(next);
         return next;
       })
