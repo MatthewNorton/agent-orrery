@@ -133,7 +133,7 @@ async function scanProjectCandidates(rootPath, projects, options = {}) {
           truncated = true;
           break;
         }
-        const name = exactName(/** @type {string | Buffer} */ (entry.name));
+        const name = exactName(entry.name);
         if (name === null || !entry.isDirectory() || entry.isSymbolicLink()) continue;
         if (SKIP_DIRECTORIES.has(name.toLocaleLowerCase()) || name.startsWith('.')) continue;
         if (children.length >= remainingCapacity) {
