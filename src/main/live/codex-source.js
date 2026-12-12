@@ -42,6 +42,7 @@ function scanCodex(model, isStartup) {
 
   const seenRollouts = new Set();
   const totals = new Map();
+  const countedBySession = sessionCountedBuilds(model);
   for (const { fp } of candidates) {
     let st;
     try { st = fs.statSync(fp); } catch { continue; }
@@ -68,8 +69,14 @@ function scanCodex(model, isStartup) {
     totals.set(project.id, (totals.get(project.id) || 0) + st.size);
     if (st.mtimeMs > project.lastActivity) project.lastActivity = st.mtimeMs;
 
-    if (!hot) continue;
     let tail = model.codexTailsByRollout.get(rolloutKey);
+    if (!hot) {
+      // Startup notes where a cold rollout ends too, so a session resumed later reads on from there.
+      if (isStartup && !tail) {
+        addCodexTail(model, countedBySession, rolloutKey, fp, project.id, meta, head, st, isStartup);
+      }
+      continue;
+    }
     if (tail && tail.path !== fp) {
       model.files.delete(tail.path);
       tail.path = fp;
@@ -85,12 +92,8 @@ function scanCodex(model, isStartup) {
       }
       model.files.set(fp, tail);
     } else if (!tail) {
-      tail = newCodexTail(fp, project.id, sessionId, meta, st, isStartup);
-      // Tailed from its end, the head stands in for what the tail skipped; from zero, it reads its own.
-      if (!tail.catchup) tail.drift = { ...head };
-      tail.countedBuilds = sessionCountedBuilds(model, sessionId);
+      tail = addCodexTail(model, countedBySession, rolloutKey, fp, project.id, meta, head, st, isStartup);
       model.files.set(fp, tail);
-      model.codexTailsByRollout.set(rolloutKey, tail);
       if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
         setModel(model, ensureProviderShip(
           model, 'codex', project.id, sessionId, meta.kind, st.mtimeMs, meta.parentSessionId
@@ -124,17 +127,41 @@ function scanCodex(model, isStartup) {
 }
 
 /**
- * The builds a Codex session has counted: one record for the tails of all its rollouts, as history
- * keeps one per session.
+ * A new tail for a rollout, kept by its key and sharing its session's counted builds.
  * @param {LiveModel} model
- * @param {string} sessionId
- * @returns {CountedBuilds}
+ * @param {Map<string, CountedBuilds>} countedBySession
+ * @param {string} rolloutKey
+ * @param {string} fp
+ * @param {string} projectId
+ * @param {any} meta
+ * @param {DriftCount} head
+ * @param {import('fs').Stats} st
+ * @param {boolean} isStartup
+ * @returns {LiveTail}
  */
-function sessionCountedBuilds(model, sessionId) {
+function addCodexTail(model, countedBySession, rolloutKey, fp, projectId, meta, head, st, isStartup) {
+  const tail = newCodexTail(fp, projectId, meta.sessionId, meta, st, isStartup);
+  // Tailed from its end, the head stands in for what the tail skipped; from zero, it reads its own.
+  if (!tail.catchup) tail.drift = { ...head };
+  let counted = countedBySession.get(meta.sessionId);
+  if (!counted) countedBySession.set(meta.sessionId, counted = createCountedBuilds());
+  tail.countedBuilds = counted;
+  model.codexTailsByRollout.set(rolloutKey, tail);
+  return tail;
+}
+
+/**
+ * The builds each Codex session has counted, by session: one record for the tails of all its
+ * rollouts, as history keeps one per session.
+ * @param {LiveModel} model
+ * @returns {Map<string, CountedBuilds>}
+ */
+function sessionCountedBuilds(model) {
+  const records = new Map();
   for (const tail of model.codexTailsByRollout.values()) {
-    if (tail.session === sessionId && tail.countedBuilds) return tail.countedBuilds;
+    if (tail.countedBuilds && !records.has(tail.session)) records.set(tail.session, tail.countedBuilds);
   }
-  return createCountedBuilds();
+  return records;
 }
 
 /**
