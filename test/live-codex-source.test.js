@@ -447,6 +447,21 @@ for (const [what, nameId, metaAt, metaId, unreadFirst] of [
   });
 }
 
+test('codex: a rollout under a folder the startup scan cannot list whose own id is dated past the clock keeps its end-of-file tail, as one that was there at startup', (t) => {
+  const { world, file, tracker } = savedRollout(t);
+  const id = v7(T0 + 2 * 24 * 60 * MIN);
+  const ahead = world.codexFile(id);
+  const change = codex.fileChanged(T0 + 1 * SEC, 'ahead-1', [path.join(world.projectDir, 'src', 'c.js')]);
+  appendJsonl(ahead, [codex.meta(T0, id, world.projectDir), change], T0 + 1 * SEC);
+  const readdir = busy(t, 'readdirSync', path.dirname(file));
+  tracker.scan(true);
+  readdir.mock.restore();
+  tracker.scan(false);
+  tracker.pollFiles();
+  assert.equal(tailOffset(tracker, ahead), fs.statSync(ahead).size);
+  assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
+});
+
 test('codex: a folder the startup scan cannot list is forgotten once it is gone', (t) => {
   const { file, tracker } = savedRollout(t);
   const readdir = busy(t, 'readdirSync', path.dirname(file));

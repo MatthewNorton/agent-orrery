@@ -67,8 +67,8 @@ function noteUnread(model, fp, name, listed, underUnlisted, st) {
  * Where a new tail of a rollout a scan has read starts: at its end at startup; for one the startup
  * scan listed but could not read, where it ended then when the stat said and it is no shorter now,
  * else at its end; for one under a folder it could not list (a later scan marked it, or
- * underUnlisted), at its end unless it was made after the startup scan (madeAt), so it was not
- * there then; else null, to read it from zero. Forgets the rollout's mark from the startup scan.
+ * underUnlisted), at its end unless it was made after the startup scan and no later than now
+ * (madeAt), so it was not there then; else null, to read it from zero. Forgets the rollout's mark from the startup scan.
  * @param {LiveModel} model
  * @param {string} fp
  * @param {RolloutName} name
@@ -84,17 +84,21 @@ function startOffset(model, fp, name, st, meta, isStartup, underUnlisted) {
   // kept by name whose rollout was deleted unread stays until restart; names are folded till then.)
   const key = marks.size ? markKey(fp, name) : null;
   const mark = key === null ? undefined : marks.get(key);
-  if (mark) marks.delete(/** @type {string} */ (key));
+  if (mark && key !== null) marks.delete(key);
   if (isStartup) return st.size;
   if (mark && mark.listed) return Math.min(mark.size ?? st.size, st.size);
   if (!mark && !underUnlisted) return null;
-  return madeAt(fp, meta) > model.codexStartedAt ? null : st.size;
+  const made = madeAt(fp, meta);
+  // A time ahead of this clock says nothing of when the rollout was made: taken as there at startup.
+  return made > model.codexStartedAt && made <= Date.now() ? null : st.size;
 }
 
 /**
  * When a rollout was made, as it says: the time in its own UUIDv7 id when its name carries one (the
  * last id of the name, a later rollout's own and not its thread's), else its session_meta's time,
- * which for a later rollout may be its thread's; 0 when it gives neither.
+ * which for a later rollout may be its thread's; 0 when it gives neither. This is when Codex made
+ * the id, which may be before it wrote the file: a rollout whose id predates the startup scan is
+ * taken as on disk then.
  * @param {string} fp
  * @param {CodexOwnMeta | null} meta
  * @returns {number}
