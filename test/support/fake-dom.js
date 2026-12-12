@@ -53,8 +53,11 @@ const NOT_ATTRIBUTES = new Set(['children', 'childNodes', 'firstChild', 'scrolle
 /** An object's entries that hold values, as `name=value`, sorted; the attribute list by its names. */
 const entries = (o) => (Array.isArray(o) ? o.map(({ name, value }) => [name, value]) : Object.entries(o))
   .filter(([, value]) => typeof value !== 'function').map(([key, value]) => key + '=' + value).sort().join('\n');
-/** Boolean fields a browser reflects as attributes: false removes the attribute, as never set. */
-const REFLECTED_BOOLEANS = new Set(['hidden', 'disabled', 'inert']);
+/**
+ * Boolean fields a browser reflects as attributes: false removes the attribute, as never set.
+ * (`inert` is kept as an attribute already.)
+ */
+const REFLECTED_BOOLEANS = new Set(['hidden', 'disabled']);
 
 /**
  * As isEqualNode: the same tag, the same attributes (here also the fields a browser reflects as

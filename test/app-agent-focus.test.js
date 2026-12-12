@@ -5,7 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readRenderer, runApp } = require('./support/renderer-source');
+const { readRenderer, rendererSource, runApp } = require('./support/renderer-source');
 const { fakeDocument, fakeTimers, spyText } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
@@ -99,11 +99,20 @@ test('cockpit: a request out for another agent shows in the status line and is n
   assert.deepEqual([status.textContent, said], ['', []], 'the viewer hears nothing of it from the cockpit');
 });
 
-// The stylesheets style the status line by its id, which the hidden live region beside it does not
-// carry: the region is only .sr-status, as index.html writes it.
 test('cockpit: the status line and its hidden live region are two elements, told apart by id', () => {
   const html = readRenderer('index.html');
   assert.ok(html.includes('<p id="agent-focus-action-status" aria-hidden="true"></p>'), 'the status line, styled by its id');
   assert.ok(html.includes('<p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>'),
     'the region, hidden by .sr-status');
+});
+
+test('cockpit: no stylesheet rule styles a <p> in the cockpit but the header\'s', () => {
+  // Such a rule outranks .sr-status, so it could show the hidden live region.
+  const cockpitP = /\.agent-focus[^{},]*[\s>~+]p(?![\w-])[^{},]*(?=\s*[{,])/g;
+  const found = (text) => (text.match(cockpitP) || []).map((selector) => selector.trim());
+  const css = rendererSource('styles', (name) => name.endsWith('.css'));
+  assert.deepEqual(found(css), ['.agent-focus-ident p']);
+  for (const selector of ['.agent-focus-actions p', '.agent-focus-actions > p:not(:first-child)', '.agent-focus:not(.hidden) p[role=status]']) {
+    assert.deepEqual(found(css + '\n' + selector + ' { position: static }'), ['.agent-focus-ident p', selector]);
+  }
 });
