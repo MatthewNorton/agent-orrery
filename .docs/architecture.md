@@ -178,7 +178,7 @@ const ctx = createAppContext({ flags, fixtures });     // app-context.js: ctx = 
                                                        //   activeSource, streamEpoch, services…, harness, start, cleanup }
 ctx.replay = createReplayControl(ctx);                 // replay-control.js
 ctx.ipc = { terminal, tasks, rootTasks, projectPaths } // ipc/*.js factories, each given ctx
-registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });  // ipc/register.js: the 20 ipcMain.handle calls
+registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });  // ipc/register.js: the 22 ipcMain.handle calls
 app.whenReady() → ctx.win = createWindow(ctx); ctx.start();   // window.js, then build every service
 app.on('before-quit', ctx.cleanup);
 ```
@@ -204,15 +204,15 @@ in a closure, and anything shared is a field of `ctx`.
 | `live/system-view.js` | 270 | functions | `getSystem`, `getPlanet` from the project folder on disk | `universe/planets`, `universe/public-shape`, `build-buckets`, `shared/hash`, `shared/values` |
 | `live/projects.js` | 251 | functions | Project registry: path → id, display path, folder still exists; `takeProjectPath`, the one way a project takes a path; restores the projects a state file or a backup keeps | `provider-adapters`, `path-safety`, `build-buckets`, `shared/hash`, `universe/public-shape`, `live/events`, `live/forgotten`, `live/saved-project` |
 | `live/project-edits.js` | 127 | functions | What the owner does to one project by hand: `remapProjectPath` points a missing project at the folder it moved to, `forgetProject` forgets it; each is saved to the state file before it shows | `provider-adapters`, `universe/public-shape`, `live/events`, `live/state-file`, `live/ships`, `live/projects` |
-| `live/ships.js` | 180 | functions | Ships and drones: spawn, pending tool calls, departure | `provider-adapters`, `universe/ships`, `universe/public-shape`, `live/events` |
+| `live/ships.js` | 205 | functions | Ships and drones: spawn, pending tool calls, departure | `provider-adapters`, `universe/ships`, `universe/public-shape`, `live/events` |
 | `live/builds.js` | 54 | functions | One verified edit → one build in its top-level folder; one that no bucket holds carries no planet key; a Codex build counts the files its session has yet to count (`universe/builds`) | `build-buckets`, `shared/build-histogram`, `shared/values`, `universe/builds`, `live/events` |
 | `live/claude-source.js` | 144 | functions | Finds Claude projects and which transcripts to tail | `provider-adapters`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/forgotten`, `history/jsonl` |
-| `live/claude-records.js` | 209 | functions | Reads new Claude text, applies each record; counts a startup tail's head for the canary on a poll | `transcripts/claude`, `provider-adapters`, `path-safety`, `universe/public-shape`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift`, `history/jsonl` |
+| `live/claude-records.js` | 209 | functions | Reads new Claude text, applies each record; counts a startup tail's head for the canary on a poll | `transcripts/claude`, `transcripts/fields`, `provider-adapters`, `path-safety`, `universe/public-shape`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift`, `history/jsonl` |
 | `live/codex-source.js` | 229 | functions | Finds Codex rollouts, one tail per rollout (also across `archived_sessions/`); a thread's rollouts share its ship and its counted builds | `provider-adapters`, `transcripts/codex`, `shared/hash`, `universe/builds`, `live/model`, `live/projects`, `live/ships`, `live/drift`, `history/jsonl` |
-| `live/signal-source.js` | 71 | functions | Signal ships from file stats only | `signal-sources`, `provider-adapters`, `live/projects`, `live/ships` |
+| `live/signal-source.js` | 65 | functions | Signal ships from file stats only | `signal-sources`, `provider-adapters`, `live/projects`, `live/ships` |
 | `live/provider-records.js` | 205 | functions | Codex / Signal bytes → `adaptLine` signals → ships, pending calls, builds | `provider-adapters`, `shared/hash`, `universe/public-shape`, `universe/builds`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift` |
 | `live/drift.js` | 108 | functions | Format canary: lines read vs records the adapter recognises (`claudeRecordFacts`, `codexRecordFacts`) per tail, a tail begun at a file's end counting its head first; one `warning` feed entry per provider, kept in `snapshot.warnings` | `live/events` |
-| `live/ollama-source.js` | 310 | functions | Local model ships, Ollama adapter: one `GET /api/ps` on the loopback server every 5 s (body read under a byte cap); a red ship per loaded model in the `Ollama` system, activity when `expires_at` changes, kept alive while listed past its expiry, "unloaded" and server offline/online in the feed | `provider-adapters`, `path-safety`, `shared/hash`, `transcripts/fields`, `transcripts/model`, `universe/public-shape`, `live/events`, `live/projects`, `live/ships`, `live/drift` |
+| `live/ollama-source.js` | 315 | functions | Local model ships, Ollama adapter: one `GET /api/ps` on the loopback server every 5 s (body read under a byte cap); a red ship per loaded model in the `Ollama` system, activity when `expires_at` changes, kept alive while listed past its expiry, "unloaded" and server offline/online in the feed | `provider-adapters`, `path-safety`, `shared/hash`, `transcripts/fields`, `transcripts/model`, `universe/public-shape`, `live/events`, `live/projects`, `live/ships`, `live/drift` |
 | `replay-source.js` | 359 | `class ReplaySource extends EventEmitter` | Façade over `history/`: indexes all history once at startup; rebuilds the universe at any timestamp, from the nearest seek checkpoint | `history/*` |
 | `history/options.js` | 107 | functions | Source roots and limits | — |
 | `history/index-builder.js` | 295 | functions | Finds every transcript and records its time range from bounded head / tail reads | `provider-adapters`, `transcripts/*`, `shared/hash`, `history/jsonl`, `history/order` |
@@ -223,7 +223,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `history/merge.js` | 78 | functions | k-way merge of the cursors | `history/order`, `history/record-reader` |
 | `history/apply-record.js` | 167 | functions | Reduces one merged record into the historical model; a Codex build counts the files its session has yet to count (`universe/builds`), a Claude build once per tool call | `provider-adapters`, `transcripts/fields`, `shared/hash`, `universe/public-shape`, `universe/ships`, `universe/builds` |
 | `history/model.js` | 320 | factory | The historical universe, its event batches, `getSystem` / `getPlanet` | `history/apply-record`, `universe/*`, `transcripts/fields`, `provider-adapters`, `build-buckets`, `path-safety`, `shared/hash`, `shared/values` |
-| `history/checkpoint-plan.js` | 79 | function | Up to 32 checkpoint times that split the indexed bytes evenly | — |
+| `history/checkpoint-plan.js` | 82 | function | Up to 32 checkpoint times that split the indexed bytes evenly | — |
 | `history/checkpoints.js` | 289 | factory | In-memory seek checkpoints: capture, restore, a 64 MB budget, and a guard that redoes a seek cold when a checkpoint is stale | `history/checkpoint-plan`, `history/model`, `shared/values`, `universe/builds` |
 | `universe/galaxy.js` | 157 | functions | `deriveGalaxy` (live), `historyGalaxy` (history) | `provider-adapters`, `shared/hash` |
 | `universe/planets.js` | 49 | functions | `systemData`, a system's public shape in live and history alike: its eight biggest planets, each with its key (`planetKey`), and `planetTotal` when it has more; `proceduralSystem`, the stand-ins of a project with no folders, and `isStandInName` | `build-buckets`, `shared/hash` |
@@ -238,9 +238,9 @@ in a closure, and anything shared is a field of `ctx`.
 | `transcripts/model.js` | 45 | pure functions | Is a session on a local model: Codex `model_provider`, Claude `message.model` | — |
 | `transcripts/fields.js` | 61 | functions | `safeId`, `safePath`, `plainObject`, `firstTrimmed`, `fileLeaf` for transcript fields | — |
 | `task-runs.js` | 397 | `class TaskRunTracker` | Matches a launched Codex run to its ship; ticks the `GOALS.md` box when done | `goals` |
-| `root-task-coordinator.js` | 386 | `class RootTaskCoordinator` | Assign / retry flow: write goal → start run → launch Codex | `goals` |
-| `goals.js` | 352 | functions | Line-preserving `GOALS.md` parse / write (temp file + rename, refuses symlinks) | — |
-| `root-tasks.js` | 344 | `class RootTaskStore` | IDEAS queue records and phase transitions → `root-tasks.json` | — |
+| `root-task-coordinator.js` | 398 | `class RootTaskCoordinator` | Assign / retry flow: write goal → start run → launch Codex | `goals` |
+| `goals.js` | 371 | functions | Line-preserving `GOALS.md` parse / write (temp file + rename, refuses symlinks) | — |
+| `root-tasks.js` | 364 | `class RootTaskStore` | IDEAS queue records and phase transitions → `root-tasks.json` | — |
 | `agent-launcher.js` | 391 | factory → `{launch}` | Finds the native `codex` binary on PATH, spawns `codex exec` detached | `path-safety` |
 | `vcs-status/github-metadata-provider.js` | 301 | factory | Open-PR counts via `gh api graphql` (batches of 25, 5 min cache) | — |
 | `vcs-status/collector.js` | 284 | factories | Runs `git status --porcelain=v2` + remote lookup (4 s timeout) | — |
@@ -263,17 +263,17 @@ in a closure, and anything shared is a field of `ctx`.
 |---|---|---|
 | `main.js` | 59 | Bootstrap (§5.1) |
 | `flags.js` | 45 | Parses `argv` into a frozen flags object |
-| `app-context.js` | 250 | Creates `ctx`; `start()` builds and wires every service; `cleanup()` tears down on quit |
-| `user-data.js` | 39 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
-| `replay-control.js` | 227 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
+| `app-context.js` | 255 | Creates `ctx`; `start()` builds and wires every service; `cleanup()` tears down on quit |
+| `user-data.js` | 43 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
+| `replay-control.js` | 237 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
 | `window.js` | 70 | Creates and hardens the `BrowserWindow`, loads `index.html` |
 | `ipc/register.js` | 84 | The one table of `ipcMain.handle` registrations; small handlers inline |
-| `ipc/guards.js` | 12 | `validProjectId`, `trustedMainFrame` |
-| `ipc/terminal.js` | 81 | Open Terminal checks, `liveProjectCwd` (also used by tasks and IDEAS) |
+| `ipc/guards.js` | 17 | `validProjectId`, `trustedMainFrame` |
+| `ipc/terminal.js` | 87 | Open Terminal checks, `liveProjectCwd` (also used by tasks and IDEAS) |
 | `ipc/tasks.js` | 87 | `GOALS.md` handlers |
-| `ipc/root-tasks.js` | 112 | IDEAS handlers, `root-tasks-changed` push |
+| `ipc/root-tasks.js` | 110 | IDEAS handlers, `root-tasks-changed` push |
 | `ipc/project-paths.js` | 281 | Moved-project scan / locate / apply, one-time tokens, folder dialog |
-| `preload.js` | 41 | `window.AU` bridge |
+| `preload.js` | 44 | `window.AU` bridge |
 
 **Test harness** — only runs with a test flag (1,596 lines): `harness/fixtures.js` (204),
 `harness/driver.js` (316), `harness/metrics.js` (195), `harness/asar-check.js` (107, what the main
@@ -473,13 +473,13 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `procedural-worlds.js` | 130 | Planet and asteroid surfaces (authored textures + generated normal maps) |
 | `ships/modules.js` | 33 | The registry the converted ship models load into: a module registers a factory with `AUR.shipModule` and runs the first time `AUR.useShipModule` asks for it, so loading the page builds no ship and the modules' script order does not matter; an adapter may read a module's constants as it loads, so its tag comes after them |
 | `ships/recipe.js` | 169 | `AUR.shipRecipe`, a built ship model kept as data so only the first scene that flies it pays for its build: `keep` takes the merged hull's vertices, each finish as Babylon serializes it and the maps the model painted, as canvases (it refuses a hull it cannot keep whole); `make` builds the hull from that in another scene, with materials of its own and maps drawn from the kept canvases; `remember` and `remade` hold one recipe per model, dropped for good when it cannot be kept or made |
-| `ships/models.js` | 379 | `AUR.shipModels`, the ship models built in code: a model flies the ranks of the manifest hulls it replaces (`inPlaceOf`), at a size per rank, as a hull entry per rank on one container; its container is the ship as one merged mesh with a sub-mesh per finish (a part the build instances becomes a mesh of its own first), built once and made for each later scene from its recipe, and owns its materials and textures; the reflections its finishes were tuned under are made once per scene and are the scene's; its trim is copied once per palette in the ship color (a lamp map painted in other colors as well is worn as one grey copy per model); the three model lights a view adds reach model hulls only; `nozzles` for the plumes (a model that names none trails nothing) |
+| `ships/models.js` | 390 | `AUR.shipModels`, the ship models built in code: a model flies the ranks of the manifest hulls it replaces (`inPlaceOf`), at a size per rank, as a hull entry per rank on one container; its container is the ship as one merged mesh with a sub-mesh per finish (a part the build instances becomes a mesh of its own first), built once and made for each later scene from its recipe, and owns its materials and textures; the reflections its finishes were tuned under are made once per scene and are the scene's; its trim is copied once per palette in the ship color (a lamp map painted in other colors as well is worn as one grey copy per model); the three model lights a view adds reach model hulls only; `nozzles` for the plumes (a model that names none trails nothing) |
 | `ships/petrel/` | 1,620 | Petrel, the Scout, and with its survey ring the Workhorse and the Capital: `model.js` (66) registers the bare ship in the Scout rank, in place of the manifest's interceptor, and the ringed one in the two ranks above it; `source/` (13 files, 1,554 lines, and `source.json`) builds both, written by `scripts/import-ship.mjs` from the ship's own modules and never edited by hand |
 | `ships/breakwater/` | 1,121 | Breakwater, the Flagship: a drydock with four Petrels parked on its berths. `model.js` (38) registers it in the Flagship rank, in place of the manifest's carrier, its work lights, rails, conduit and windows in the ship color and no nozzle named; `source/` (7 files, 1,083 lines, and `source.json`) builds it on the Petrel's modules, which it borrows instead of carrying copies, written by `scripts/import-ship.mjs` and never edited by hand |
-| `ship-assets.js` | 334 | Manifest, per-scene state, hull choice by rank (`builds` against the manifest ladder; a rank a ship model has taken flies the model), container loading (a scene's models are built one at a time, each in a task of its own), and the triangle budget a view's hulls stay under: 2.7M in a system or planet view (13 Breakwater yards, 66 ringed Petrels or 153 Scouts), 3.72M on the universe map (18, 91 or 212; in a near view a hull with levels of detail steps down to its far file first; a ship that does not fit keeps its dart or current hull) |
+| `ship-assets.js` | 336 | Manifest, per-scene state, hull choice by rank (`builds` against the manifest ladder; a rank a ship model has taken flies the model), container loading (a scene's models are built one at a time, each in a task of its own), and the triangle budget a view's hulls stay under: 2.7M in a system or planet view (13 Breakwater yards, 66 ringed Petrels or 153 Scouts), 3.72M on the universe map (18, 91 or 212; in a near view a hull with levels of detail steps down to its far file first; a ship that does not fit keeps its dart or current hull) |
 | `ships/livery.js` | 195 | What a hull wears, on `AUR.shipAssets`: the procedural studio sky its reflections show, a hull file's materials in the livery of a palette (a ship model keeps its own finishes and wears the ship color on its trim), and the root's provider evidence; loads between `ship-assets.js` and `ship-assets-hulls.js` |
-| `ship-assets-hulls.js` | 279 | Builds a hull from a loaded container, in its livery: instances of a hidden template per hull file and palette in every view, a template of its own for the ship focus mode shows apart, and in-place swaps on promotion or a fade |
-| `ship-assets-api.js` | 177 | `AUR.ships`: `instantiate`, `upgrade` a fallback dart, `refresh` in place on promotion or new colors, `fade` the fleet on its templates while focus mode follows a ship, `dispose` a scene's hull state |
+| `ship-assets-hulls.js` | 294 | Builds a hull from a loaded container, in its livery: instances of a hidden template per hull file and palette in every view, a template of its own for the ship focus mode shows apart, and in-place swaps on promotion or a fade |
+| `ship-assets-api.js` | 186 | `AUR.ships`: `instantiate`, `upgrade` a fallback dart, `refresh` in place on promotion or new colors, `fade` the fleet on its templates while focus mode follows a ship, `dispose` a scene's hull state |
 | `galaxy-layout.js` | 299 | Pure: galaxy grouping, spiral placement, Graveyard |
 | `polish-math.js` | 67 | Pure: label overlap, sun pulse |
 | `travel-math.js` | 94 | Pure: a camera travel's timing, the eased distance that carries the size of what it flies at through the swap, the streak's strength |
