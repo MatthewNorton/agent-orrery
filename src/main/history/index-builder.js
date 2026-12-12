@@ -253,25 +253,28 @@ async function* iterateFilesRecursive(root, extension, assertCurrent) {
 /**
  * The complete lines of a file's first and last block, and its size.
  * @param {string} filePath
+ * @param {number} [headBytes] the first block's size
  */
-async function inspectBlocks(filePath) {
+async function inspectBlocks(filePath, headBytes = HEAD_BLOCK_BYTES) {
   let handle;
   try {
     handle = await fs.promises.open(filePath, 'r');
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size <= 0) return null;
-    const headSize = Math.min(stat.size, HEAD_BLOCK_BYTES);
+    const headSize = Math.min(stat.size, headBytes);
     const tailStart = Math.max(0, stat.size - INDEX_BLOCK_BYTES);
-    const tailSize = stat.size - tailStart;
     const head = Buffer.alloc(headSize);
-    const tail = Buffer.alloc(tailSize);
     const headRead = await handle.read(head, 0, head.length, 0);
-    const tailRead = tailStart === 0
-      ? { bytesRead: headRead.bytesRead, buffer: head }
-      : await handle.read(tail, 0, tail.length, tailStart);
     const headBuffer = head.subarray(0, headRead.bytesRead);
-    const tailBuffer = tailStart === 0
-      ? headBuffer : tail.subarray(0, tailRead.bytesRead);
+    let tailBuffer;
+    // The last block is taken from the first only when the first holds the whole file.
+    if (headRead.bytesRead === stat.size) {
+      tailBuffer = headBuffer.subarray(tailStart);
+    } else {
+      const tail = Buffer.alloc(stat.size - tailStart);
+      const tailRead = await handle.read(tail, 0, tail.length, tailStart);
+      tailBuffer = tail.subarray(0, tailRead.bytesRead);
+    }
     return {
       size: stat.size,
       headLines: completeLines(headBuffer, false),
@@ -284,4 +287,4 @@ async function inspectBlocks(filePath) {
   }
 }
 
-module.exports = { collectIndexEntries, orderIndex, inspectClaudeFile, inspectCodexFile };
+module.exports = { collectIndexEntries, orderIndex, inspectClaudeFile, inspectCodexFile, inspectBlocks };
