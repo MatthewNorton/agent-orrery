@@ -49,4 +49,13 @@ function firstTrimmed(...values) {
   return null;
 }
 
-module.exports = { MAX_PATH_LENGTH, plainObject, safeId, safePath, firstTrimmed };
+/**
+ * The last segment of a POSIX or Windows path.
+ * @param {string} filename
+ * @returns {string}
+ */
+function fileLeaf(filename) {
+  return filename.split(/[\\/]/).pop() || '';
+}
+
+module.exports = { MAX_PATH_LENGTH, plainObject, safeId, safePath, firstTrimmed, fileLeaf };
