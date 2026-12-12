@@ -7,16 +7,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { runRenderer } = require('./support/renderer-source');
-
-// boot.js without its last statement, which boots the page. Line endings are made LF first: a
-// Windows checkout can have CRLF.
-function withoutBoot(code) {
-  const lf = code.replace(/\r\n/g, '\n');
-  const kept = lf.replace(/\n {2}boot\(\)\.catch\([^]*?\n {2}\}\);\n/, '\n');
-  assert.notEqual(kept, lf, 'the boot call was found');
-  return kept;
-}
+const { runRenderer, withoutBoot } = require('./support/renderer-source');
 
 // The app with the system view of project p shown. The helpers setView calls once a view is built
 // are noted in `calls`; `logged` holds what AUR.log was given.
@@ -36,7 +27,7 @@ function loadApp() {
     state, const: { CHROME: {} },
     clearProjectSearch: note('clearProjectSearch'), exitAgentFocus: note('exitAgentFocus'), stopTasksView: note('stopTasksView'),
     renderChrome: note('renderChrome'), startTasksView: note('startTasksView'), refreshProjectSearchFromStore: note('refreshProjectSearch'),
-    requestPlanetSystem: async () => null, planetSystemOpened() {},
+    requestPlanetSystem: async () => null, planetSystemOpened() {}, endTravel() {},
   };
   for (const file of ['app/replay.js', 'app/route.js']) runRenderer(file, { window, document });
   runRenderer('app/boot.js', { window, document }, withoutBoot);

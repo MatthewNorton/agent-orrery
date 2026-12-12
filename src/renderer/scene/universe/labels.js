@@ -110,6 +110,7 @@
     }
 
     function updateLabelLayout() {
+      if (scene.activeCamera !== camera) return; // a travel's: laid out when it ends (setTravelFade)
       const { searchMatchIds, hoveredProjectId } = view;
       labelLayoutDirty = false;
       const width = canvas.clientWidth;

@@ -27,6 +27,17 @@ function runRenderer(file, globals, edit = (code) => code) {
 }
 
 /**
+ * app/boot.js without its last statement, which boots the page: an `edit` for runRenderer. Line
+ * endings are made LF first, since a Windows checkout can have CRLF.
+ */
+function withoutBoot(code) {
+  const lf = code.replace(/\r\n/g, '\n');
+  const kept = lf.replace(/\n {2}boot\(\)\.catch\([^]*?\n {2}\}\);\n/, '\n');
+  if (kept === lf) throw new Error('the boot call was not found in app/boot.js');
+  return kept;
+}
+
+/**
  * Runs util.js, which makes window.AUR, and util-scene.js, which adds its Babylon helpers, as the
  * page loads them before any other renderer file. Returns AUR.
  */
@@ -90,5 +101,6 @@ async function settled(act) {
 }
 
 module.exports = {
-  appLayer, loadUtilLayer, logsOf, readRenderer, rendererFiles, rendererSource, runApp, runRenderer, scriptTags, settled, turns,
+  appLayer, loadUtilLayer, logsOf, readRenderer, rendererFiles, rendererSource,
+  runApp, runRenderer, scriptTags, settled, turns, withoutBoot,
 };

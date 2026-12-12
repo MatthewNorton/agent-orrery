@@ -19,19 +19,9 @@
     }, true);
     A.wireRenderQuality();
     A.wireScenery();
+    A.wireTravel();
     A.wirePanels();
-    S.engine.runRenderLoop(() => {
-      if (S.activeScene && !S.activeScene.isDisposed) {
-        try { S.activeScene.render(); } catch (e) { /* swallow transient swap frames */ }
-      }
-      if (S.agentFocus.shipId) {
-        const now = performance.now();
-        if (now - S.agentFocus.lastFlightUpdate >= 250) {
-          S.agentFocus.lastFlightUpdate = now;
-          A.renderAgentFocusFlightTarget();
-        }
-      }
-    });
+    S.engine.runRenderLoop(A.drawFrame);
     const onChromeResize = () => {
       A.refitRails();
       A.applyRenderScale();
@@ -158,6 +148,30 @@
     if (unseen.length) handleEvents(unseen);
   };
 
+  /**
+   * One frame of the render loop. Until a camera travel's swap (app/travel.js) the view it leaves
+   * is drawn, and the one it goes to is drawn under it until that is ready to draw.
+   */
+  A.drawFrame = function drawFrame() {
+    const trip = S.travel.trip;
+    const next = trip && trip.next;
+    if (next && !next.ready) draw(next.scene);
+    draw(next ? trip.leg.scene : S.activeScene);
+    if (S.agentFocus.shipId) {
+      const now = performance.now();
+      if (now - S.agentFocus.lastFlightUpdate >= 250) {
+        S.agentFocus.lastFlightUpdate = now;
+        A.renderAgentFocusFlightTarget();
+      }
+    }
+  };
+
+  /** @param {BABYLON.Scene} scene */
+  function draw(scene) {
+    if (!scene || scene.isDisposed) return;
+    try { scene.render(); } catch (e) { /* swallow transient swap frames */ }
+  }
+
   // ---------- event routing ----------
   /** @param {AUEvent[]} batch */
   function handleEvents(batch) {
@@ -204,21 +218,25 @@
   // The extras a view may leave out (kit/SPEC.md view contract), as no-ops.
   const VIEW_DEFAULTS = {
     resize() {}, setQuality() {}, setSkyLook() {}, setOrbitRings() {}, setSearchMatches() {}, setShipFocus() {},
-    focusShip: () => false, shipFocusState: () => null,
+    focusShip: () => false, shipFocusState: () => null, travelAnchor: () => null, setTravelFade() {},
   };
 
   function makeCtx() {
     return {
       store: S.store, galaxyFields: S.galaxyFields, worldMaps: S.worldMaps, quality: S.renderQuality,
       skyLook: S.skyLook, orbitRings: S.orbitRings,
-      openSystem: A.openSystem, openPlanet: A.openPlanet, defaultPanelRoom: A.defaultPanelRoom,
+      openSystem: A.goSystem, openPlanet: A.goPlanet, defaultPanelRoom: A.defaultPanelRoom,
       // The stream a view's scene is shown in, null once another view has its place (kit/SPEC.md view contract).
       shown: (scene) => (S.activeScene === scene ? String(S.streamEpoch) : null),
     };
   }
 
-  /** View `name` built from `data` takes the place of the one shown, with its route, or falls back (kit/SPEC.md view contract). */
-  A.setView = function setView(name, data) {
+  /**
+   * View `name` built from `data` takes the place of the one shown, with its route, or falls back (kit/SPEC.md view contract).
+   * With the route's camera travel, `trip` (app/travel.js), the old view goes after that travel's swap.
+   * @param {string} name @param {object} data @param {object} [trip]
+   */
+  A.setView = function setView(name, data, trip) {
     const factory = AUR.views[name];
     if (typeof factory !== 'function') {
       AUR.log('view factory missing:', name);
@@ -230,6 +248,7 @@
       next = AUR.buildView(factory, S.engine, data, makeCtx());
     } catch (e) {
       AUR.log('view build failed:', name, e && e.message);
+      A.endTravel();
       if (name !== 'universe') return A.showUniverse();
       return;
     }
@@ -239,12 +258,19 @@
     const old = S.activeView;
     A.clearProjectSearch();
     if (S.agentFocus.shipId) A.exitAgentFocus(false);
+    let handed = false;
+    try {
+      handed = Boolean(trip) && A.travelBook(trip, next, () => { if (old) disposeSettled(old); });
+    } catch (error) {
+      AUR.log('camera travel failed:', AUR.errorText(error)); // the view still opens, as a cut
+    }
+    if (!handed) A.endTravel();
     S.activeView = next;
     S.activeScene = next.scene;
     Object.assign(S.current, A.viewRoute(name, data));
     document.body.dataset.view = name;
     A.stopTasksView();
-    if (old) disposeSettled(old);
+    if (old && !handed) disposeSettled(old);
     A.renderChrome();
     if (name === 'system' && S.current.projectId) A.startTasksView(S.current.projectId);
     A.refreshProjectSearchFromStore();

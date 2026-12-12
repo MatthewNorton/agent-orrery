@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { fakeDocument, fakeElement } = require('./support/fake-dom');
 const { readRenderer, runRenderer } = require('./support/renderer-source');
-const { anything, assertNoDisposeErrors, fakeScene, fakeTimers } = require('./support/scene-fakes');
+const { assertNoDisposeErrors, fakeScene, loadView } = require('./support/scene-fakes');
 
 function loadCommon() {
   const window = {}, logged = [], hullsReleased = [];
@@ -68,29 +68,6 @@ test('buildView: app/boot.js builds every view through it', () => {
   assert.ok(boot.includes('AUR.buildView(factory, S.engine, data, makeCtx())'));
   assert.ok(!/\bfactory\(/.test(boot), 'no view factory is called bare');
 });
-
-// A view of `file` over stand-ins for Babylon, the page and its timers, with the parts of its
-// folder that `parts(real)` sets (given the parts the files loaded). Built through AUR.buildView.
-function loadView(file, { partFiles = [], parts = () => {}, aur = {} } = {}) {
-  const dialog = { listeners: 0, addEventListener() { this.listeners++; }, removeEventListener() { this.listeners--; } };
-  const document = Object.assign(fakeDocument(), { body: fakeElement('body'), querySelectorAll: () => [dialog] });
-  const timers = fakeTimers();
-  const window = { AUR_POLISH: anything(), AUR_GALAXY: anything() };
-  runRenderer('util.js', { window, document });
-  const real = Object.assign(window.AUR, { log: () => {}, ships: { dispose() {} } }, aur);
-  // What util.js and common.js do not define (the Babylon-facing helpers) accepts anything.
-  window.AUR = new Proxy(real, { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
-  const engine = { scenes: [], getRenderingCanvas: () => ({ style: {} }) };
-  const made = [];
-  const BABYLON = new Proxy({ Scene: function Scene(owner) { return made[made.push(fakeScene(owner)) - 1]; } },
-    { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
-  const globals = { window, document, BABYLON, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
-  runRenderer('scene/common.js', globals);
-  for (const part of partFiles) runRenderer(part, globals);
-  parts(real.sceneParts);
-  runRenderer(file, globals);
-  return { AUR: real, engine, document, dialog, timers, made };
-}
 
 // The universe view with its label part, and stand-ins for its other parts; `failAt` names the part
 // that throws once a label layout is due.

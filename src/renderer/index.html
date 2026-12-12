@@ -150,6 +150,15 @@
           <button class="settings-locate settings-toggle" id="orbit-rings" type="button"
             aria-labelledby="orbit-rings-title" aria-pressed="true">On</button>
         </div>
+        <div class="settings-summary-row settings-section">
+          <div>
+            <h3 id="camera-travel-title">Camera travel</h3>
+            <p>The camera flies between the star chart and a solar system. Following the system, it stays still when the system asks for reduced motion.</p>
+          </div>
+          <span class="settings-summary settings-quality-value" id="camera-travel-value"></span>
+        </div>
+        <!-- One button per choice in AUR.app.const.TRAVEL_CHOICES, added by app/travel.js. -->
+        <div class="settings-quality settings-choice" id="camera-travel" role="group" aria-labelledby="camera-travel-title"></div>
       </div>
       <div class="settings-body" id="settings-pane-panels" role="tabpanel"
         aria-labelledby="settings-tab-panels" tabindex="0" hidden>
@@ -552,6 +561,7 @@
   <script src="ship-assets-hulls.js"></script>
   <script src="ship-assets-api.js"></script>
   <script src="polish-math.js"></script>
+  <script src="travel-math.js"></script>
   <script src="galaxy-layout.js"></script>
   <script src="panel-layout.js"></script>
   <script src="shortcuts.js"></script>
@@ -560,6 +570,7 @@
   <script src="components/project-vcs-status.js"></script>
   <script src="scene/common.js"></script>
   <script src="scene/sky.js"></script>
+  <script src="scene/travel.js"></script>
   <script src="scene/universe/galaxies.js"></script>
   <script src="scene/universe/glyphs.js"></script>
   <script src="scene/universe/labels.js"></script>
@@ -595,6 +606,7 @@
   <script src="app/project/backup.js"></script>
   <script src="app/render-quality.js"></script>
   <script src="app/scenery.js"></script>
+  <script src="app/travel.js"></script>
   <script src="app/toast.js"></script>
   <script src="app/panels/look.js"></script>
   <script src="app/panels/layout.js"></script>
