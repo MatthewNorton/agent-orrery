@@ -515,7 +515,7 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `app/project/tasks.js` | 273 | TASKS panel |
 | `app/project/control.js` | 385 | Project card (its status said in one lasting live region), the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
 | `index.html` | 613 | All panels exist in the HTML up front; modules show / hide them |
-| `styles/*.css` | 2,090 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (488) are the cockpit |
+| `styles/*.css` | 2,091 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
 
 ### 6.3 Shared state and routing
 
