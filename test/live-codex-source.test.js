@@ -326,16 +326,32 @@ test('codex: a rollout under a folder the startup scan cannot list, unreadable a
   await resume();
 });
 
-test('codex: a rollout made under a folder the startup scan cannot list, before a scan lists it, is tailed from its end, as one there at startup would be', (t) => {
-  const { world, file, tracker } = savedRollout(t);
-  const readdir = busy(t, 'readdirSync', path.dirname(file));
-  tracker.scan(true);
-  const made = world.codexFile(OTHER_SESSION);
-  appendJsonl(made, [codex.meta(T0 + 30 * MIN, OTHER_SESSION, world.projectDir)], T0 + 30 * MIN);
-  readdir.mock.restore();
-  tracker.scan(false);
-  assert.equal(tailOffset(tracker, made), fs.statSync(made).size);
-});
+for (const unreadFirst of [false, true]) {
+  const then = unreadFirst ? ', unreadable at the first scan that lists it,' : '';
+  test(`codex: a rollout made after startup under a folder the startup scan cannot list${then} is read from its start, so its build counts once, as in replay`, async (t) => {
+    const { world, file, tracker } = savedRollout(t);
+    const readdir = busy(t, 'readdirSync', path.dirname(file));
+    tracker.scan(true);
+    const madeAt = T0 + 30 * MIN + 5 * SEC;
+    world.clock.set(madeAt);
+    const made = world.codexFile(OTHER_SESSION);
+    const change = codex.fileChanged(madeAt, 'other-1', [path.join(world.projectDir, 'src', 'c.js')]);
+    appendJsonl(made, [codex.meta(madeAt, OTHER_SESSION, world.projectDir), change], madeAt);
+    readdir.mock.restore();
+    if (unreadFirst) {
+      const open = busy(t, 'openSync', made);
+      tracker.scan(false);
+      open.mock.restore();
+    }
+    tracker.scan(false);
+    tracker.pollFiles();
+    assert.equal(tracker.snapshot().projects[0].totalBuilds, 2);
+    const { source } = world.replay();
+    await source.index();
+    await source.seek(madeAt);
+    assert.equal(source.snapshot().projects[0].totalBuilds, 2);
+  });
+}
 
 test('codex: a folder the startup scan cannot list is forgotten once it is gone', (t) => {
   const { file, tracker } = savedRollout(t);

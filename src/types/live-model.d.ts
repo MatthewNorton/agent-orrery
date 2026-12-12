@@ -220,6 +220,8 @@ export interface LiveModel {
    * it could not list then take its place) or they are gone.
    */
   codexUnlistedAtStartup: Set<string>;
+  /** When the startup scan ran (Date.now()); 0 before it. */
+  codexStartedAt: number;
   signalFiles: Map<string, { size: number; mtimeMs: number; sessionId: string }>;
   providerWarnings: Set<string>;
   /** The local model server; null when the Tracker was not given options.ollama. */
