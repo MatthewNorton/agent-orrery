@@ -206,7 +206,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `live/ships.js` | 180 | functions | Ships and drones: spawn, pending tool calls, departure | `provider-adapters`, `universe/ships`, `universe/public-shape`, `live/events` |
 | `live/builds.js` | 60 | functions | One verified edit → one build in its top-level folder; one that no bucket holds carries no planet key | `build-buckets`, `path-safety`, `shared/build-histogram`, `shared/values`, `live/events` |
 | `live/claude-source.js` | 144 | functions | Finds Claude projects and which transcripts to tail | `provider-adapters`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/forgotten`, `history/jsonl` |
-| `live/claude-records.js` | 206 | functions | Reads new Claude text, applies each record; counts a startup tail's head for the canary on a poll | `transcripts/claude`, `provider-adapters`, `path-safety`, `universe/public-shape`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift`, `history/jsonl` |
+| `live/claude-records.js` | 209 | functions | Reads new Claude text, applies each record; counts a startup tail's head for the canary on a poll | `transcripts/claude`, `provider-adapters`, `path-safety`, `universe/public-shape`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift`, `history/jsonl` |
 | `live/codex-source.js` | 235 | functions | Finds Codex rollouts, one tail per session (also across `archived_sessions/`) | `provider-adapters`, `transcripts/codex`, `shared/hash`, `live/model`, `live/projects`, `live/ships`, `live/drift`, `history/jsonl` |
 | `live/signal-source.js` | 71 | functions | Signal ships from file stats only | `signal-sources`, `provider-adapters`, `live/projects`, `live/ships` |
 | `live/provider-records.js` | 200 | functions | Codex / Signal bytes → `adaptLine` signals → ships, pending calls, builds | `provider-adapters`, `live/projects`, `live/ships`, `live/builds` |
@@ -214,10 +214,10 @@ in a closure, and anything shared is a field of `ctx`.
 | `live/ollama-source.js` | 310 | functions | Local model ships, Ollama adapter: one `GET /api/ps` on the loopback server every 5 s (body read under a byte cap); a red ship per loaded model in the `Ollama` system, activity when `expires_at` changes, kept alive while listed past its expiry, "unloaded" and server offline/online in the feed | `provider-adapters`, `path-safety`, `shared/hash`, `transcripts/fields`, `transcripts/model`, `universe/public-shape`, `live/events`, `live/projects`, `live/ships`, `live/drift` |
 | `replay-source.js` | 359 | `class ReplaySource extends EventEmitter` | Façade over `history/`: indexes all history once at startup; rebuilds the universe at any timestamp, from the nearest seek checkpoint | `history/*` |
 | `history/options.js` | 107 | functions | Source roots and limits | — |
-| `history/index-builder.js` | 295 | functions | Finds every transcript and records its time range from bounded head / tail reads | `provider-adapters`, `transcripts/*`, `shared/hash`, `history/jsonl`, `history/order` |
+| `history/index-builder.js` | 305 | functions | Finds every transcript and records its time range from bounded head / tail reads | `provider-adapters`, `transcripts/*`, `shared/hash`, `history/jsonl`, `history/order` |
 | `history/record-reader.js` | 267 | functions | Per-source cursors over the indexed byte ranges; 256 KB chunks, a read index into the cursor buffer, a shared pool of open handles | `provider-adapters`, `history/jsonl`, `history/historical-line` |
 | `history/jsonl.js` | 95 | functions | Line helpers and the bounded head read, shared by the index, the reader and the live sources | — |
-| `history/historical-line.js` | 119 | functions | One line → history signals (Codex through `adaptLine`, parsed once; Claude read by history's own rules) | `provider-adapters`, `transcripts/*`, `history/jsonl` |
+| `history/historical-line.js` | 124 | functions | One line → history signals (Codex through `adaptLine`, parsed once; Claude read by history's own rules) | `provider-adapters`, `transcripts/*`, `shared/hash`, `history/jsonl` |
 | `history/order.js` | 74 | functions | Deterministic record order: compare function and heap | — |
 | `history/merge.js` | 78 | functions | k-way merge of the cursors | `history/order`, `history/record-reader` |
 | `history/apply-record.js` | 156 | functions | Reduces one merged record into the historical model | `provider-adapters`, `transcripts/fields`, `shared/hash`, `universe/public-shape` |
@@ -232,7 +232,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `signal-sources.js` | 76 | functions | Which files a `providers.json` watch entry covers (listings and stats only) | `provider-adapters`, `shared/hash` |
 | `provider-adapters.js` | 368 | pure functions | Provider names, project path keys, the cross-provider tool vocabulary (`classifyTool`), Signal config, `adaptLine` | `transcripts/codex`, `transcripts/fields` |
 | `transcripts/codex.js` | 237 | pure functions | One Codex record → structural signals; rollout ownership; parent thread id | `transcripts/fields` |
-| `transcripts/claude.js` | 146 | pure functions | One Claude Code record → structural facts for both models, a tool's file path checked there once (`safePath`); Claude's own tool vocabulary (`claudeTool`) | `transcripts/fields`, `transcripts/model` |
+| `transcripts/claude.js` | 177 | pure functions | One Claude Code record → structural facts for both models, a tool's file path checked there once (`safePath`); Claude's own tool vocabulary (`claudeTool`) | `transcripts/fields`, `transcripts/model` |
 | `transcripts/model.js` | 31 | pure functions | Is a session on a local model: Codex `model_provider`, Claude `message.model` | — |
 | `transcripts/fields.js` | 52 | functions | `safeId`, `safePath`, `plainObject`, `firstTrimmed` for transcript fields | — |
 | `task-runs.js` | 397 | `class TaskRunTracker` | Matches a launched Codex run to its ship; ticks the `GOALS.md` box when done | `goals` |

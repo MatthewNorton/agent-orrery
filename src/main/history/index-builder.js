@@ -12,6 +12,7 @@ const {
   codexSessionIdFromFilename,
 } = require('../provider-adapters');
 const { fnv1a } = require('../shared/hash');
+const { claudeRecordToSignals } = require('../transcripts/claude');
 const { safeId, safePath } = require('../transcripts/fields');
 const { codexParentSessionId } = require('../transcripts/codex');
 const { completeLines, parseJsonLine } = require('./jsonl');
@@ -132,6 +133,12 @@ async function inspectClaudeFile(filePath, slug, safeTimestamp) {
     if (cwd && startMs !== null) break;
   }
   if (!cwd || startMs === null) return null;
+  // Read whole, a transcript with no dated record that shows work makes no ship: it takes no place.
+  const showsWork = (line) => {
+    const record = parseJsonLine(line);
+    return record && safeTimestamp(record.timestamp) !== null && claudeRecordToSignals(record).length > 0;
+  };
+  if (inspected.size <= INDEX_BLOCK_BYTES && !inspected.headLines.some(showsWork)) return null;
   let endMs = startMs;
   for (const line of inspected.tailLines) {
     const record = parseJsonLine(line);

@@ -123,7 +123,11 @@ that show work (`claudeRecordToSignals` in `transcripts/claude.js`): a turn
 end, an assistant message, a prompt or text from the user, or a tool result
 with an id. Only such a record makes a ship or moves its `lastEvent` and the
 project's `lastActivity`, and history announces a session with the first of
-them. So the records Claude Code writes of its own, dated too (attachments,
+them. A tool call's id is a string with text, whatever it spells: history
+carries one it does not carry as written under a hash of it, so a call and its
+result meet in both models. History's index gives no place to a Claude
+transcript it reads whole (up to 256 KB) that holds no such record; a larger
+one is indexed by its dated records and yields nothing. So the records Claude Code writes of its own, dated too (attachments,
 queue operations, other `system` records, links), put off no ship's done after
 a turn ends and bring back no ship that has gone. A message is read only from
 a `user` or `assistant` record: an `api-request-blob` repeats a message of an

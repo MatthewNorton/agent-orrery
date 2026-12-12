@@ -86,6 +86,7 @@ test('claude adapter: a record gives facts only when it shows work: it ends a tu
     ['tool result', claude.result(dir, T0, 'toolu_1'), true],
     ['tool result with an id history carries no call under', claude.result(dir, T0, 'toolu 1'), true],
     ['tool result with no id', claude.result(dir, T0, undefined), false],
+    ['tool result with an id that is no string', claude.result(dir, T0, 7), false],
     ['user image only', user([{ type: 'image' }]), false],
     ['user message with no content', user(null), false],
     ['assistant with no message', { type: 'assistant', timestamp: iso(T0) }, false],

@@ -5,6 +5,7 @@
 // adapter; Claude records get history's own reading below.
 
 const { classifyTool, createAdapterState, normalizeProvider } = require('../provider-adapters');
+const { fnv1a } = require('../shared/hash');
 const { claudeRecordToSignals } = require('../transcripts/claude');
 const { adaptCodexRecord } = require('../transcripts/codex');
 const { plainObject, safeId } = require('../transcripts/fields');
@@ -99,18 +100,25 @@ function historicalClaudeSignals(entry, record, lineOffset, ts, sessionEmitted) 
       if ((fact.user && fact.prompt) || fact.assistant) signals.push(signal('turn-start', facts));
       if (fact.blocks && fact.user && fact.text) signals.push(signal('turn-start'));
     } else if (fact.type === 'tool-start' && message.assistant) {
-      const callId = safeId(fact.callId) || `line-${lineOffset.toString(16)}`;
+      const callId = carriedId(fact.callId) || `line-${lineOffset.toString(16)}`;
       const classified = classifyTool(fact.tool);
       signals.push(signal('tool-start', { callId, tool: classified.tool, status: classified.status }));
       if (classified.build && fact.filePath) {
         signals.push(signal('build', { callId, files: [fact.filePath], success: true }));
       }
     } else if (fact.type === 'tool-end' && message.user) {
-      const callId = safeId(fact.callId);
+      const callId = carriedId(fact.callId);
       if (callId) signals.push(signal('tool-end', { callId }));
     }
   }
   return signals;
 }
+
+/**
+ * The id history carries a Claude call under: its own when it is one history carries as written,
+ * else a hash of it, so a call and its result still meet, as they do in live.
+ * @param {string | null} id
+ */
+const carriedId = (id) => safeId(id) || (id ? `id-${fnv1a(id).toString(16)}` : null);
 
 module.exports = { parseHistoricalLine, historicalClaudeSignals };

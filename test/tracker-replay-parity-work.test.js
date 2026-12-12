@@ -60,6 +60,19 @@ test('agree: a quiet spell in a turn with only records Claude Code writes lets t
   assert.deepEqual((await replayAt(world, T0 + 6 * MIN)).ships, []);
 });
 
+test('agree: a tool result under an id history does not carry as written is work, and closes its call', async (t) => {
+  const { world, live } = await runBoth(t, {
+    records: (dir) => [claude.prompt(dir, T0), claude.tool(dir, T0 + 1 * SEC, 'call|1', 'AskUserQuestion', {})],
+  });
+  world.clock.set(T0 + 6 * MIN);
+  appendJsonl(world.claudeFile(), [claude.result(world.projectDir, T0 + 6 * MIN, 'call|1')], T0 + 6 * MIN);
+  live.tracker.pollFiles();
+  live.tracker.sweepShips();
+  const facts = (snapshot) => snapshot.ships.map((ship) => [ship.id, ship.lastEvent - T0, ship.attention]);
+  assert.deepEqual(facts(live.tracker.snapshot()), [[SHIP_ID, 6 * MIN, null]]);
+  assert.deepEqual(facts(await replayAt(world, T0 + 6 * MIN)), [[SHIP_ID, 6 * MIN, null]]);
+});
+
 // The records a transcript can open with that show no work: undated ones, and dated ones of Claude Code's own.
 const OPENINGS = {
   undated: () => [{ type: 'mode', sessionId: CLAUDE_SESSION }, { type: 'permission-mode', sessionId: CLAUDE_SESSION }],

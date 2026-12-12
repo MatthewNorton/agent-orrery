@@ -58,7 +58,7 @@ const BOOKKEEPING_KINDS = new Set([
  *
  * @typedef {object} ClaudeToolEnd
  * @property {'tool-end'} type
- * @property {any} callId The tool_use_id as written.
+ * @property {string | null} callId The tool_use_id as written; none when it is not a string with text.
  *
  * @typedef {ClaudeSession | ClaudeTurnEnd | ClaudeMessage | ClaudeToolStart | ClaudeToolEnd} ClaudeSignal
  */
@@ -111,7 +111,7 @@ function structuralFacts(value) {
   });
   for (const block of blocks) {
     if (block.type === 'tool_use') signals.push(toolStart(block));
-    else if (block.type === 'tool_result') signals.push({ type: 'tool-end', callId: block.tool_use_id });
+    else if (block.type === 'tool_result') signals.push({ type: 'tool-end', callId: callId(block.tool_use_id) });
   }
   return signals;
 }
@@ -145,6 +145,9 @@ function showsWork(facts) {
     (fact.type === 'tool-end' && fact.callId));
 }
 
+/** A call's id in both models: a string with text, whatever it spells. @param {unknown} id */
+const callId = (id) => (typeof id === 'string' && id ? id : null);
+
 /**
  * @param {Record<string, any>} block
  * @returns {ClaudeToolStart}
@@ -158,7 +161,7 @@ function toolStart(block) {
   let detail = null;
   if (!named && typeof input.pattern === 'string') detail = input.pattern.slice(0, 60);
   else if (!named && typeof input.description === 'string') detail = input.description.slice(0, 60);
-  return { type: 'tool-start', callId: block.id, tool: block.name, filePath, detail };
+  return { type: 'tool-start', callId: callId(block.id), tool: block.name, filePath, detail };
 }
 
 /**
