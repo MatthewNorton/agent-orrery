@@ -111,3 +111,19 @@ test('historical line: a Claude source announces its session with its first reco
   });
   assert.deepEqual(read, [[[], false], [['session', 'turn-start'], true], [[], true], [['turn-end'], true]]);
 });
+
+test('historical line: a Claude id spelled like one history makes up is carried under a hash, and its own result still meets it', () => {
+  const source = { ...entry, provider: 'claude', sourceKey: `claude:${OWN}`, filePath: `/projects/demo/${OWN}.jsonl` };
+  const ids = (record, offset = 0) =>
+    parseHistoricalLine(source, Buffer.from(JSON.stringify(record)), offset, null, true, guard).signals
+      .filter((signal) => signal.type === 'tool-start' || signal.type === 'tool-end')
+      .map((signal) => signal.callId);
+  assert.deepEqual(ids(claude.tool(CWD, T0, undefined, 'Read'), 0x2a), ['line-2a-0']);
+  for (const written of ['line-2a-0', 'id-1a2b3c4d']) {
+    const [call] = ids(claude.tool(CWD, T0, written, 'Read'));
+    assert.match(call, /^id-[0-9a-f]+$/);
+    assert.notEqual(call, written);
+    assert.deepEqual(ids(claude.result(CWD, T0 + SEC, written)), [call]);
+  }
+  assert.deepEqual(ids(claude.tool(CWD, T0, 'toolu_1', 'Read')), ['toolu_1']);
+});

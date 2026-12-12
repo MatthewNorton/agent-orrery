@@ -123,10 +123,13 @@ function historicalClaudeSignals(entry, record, lineOffset, ts, sessionEmitted) 
 /**
  * The id history carries a Claude call under: its own when history carries it exactly as written,
  * else a hash of it, so a call and its result meet exactly where they do in live, by the same text.
- * The hash is 32 bits and is spelled like an id history carries as written: a written id of that
- * form, or two texts with one hash, would meet in history alone.
+ * An id spelled like one history makes up (`line-…`, `id-…`) is hashed too, so no written id
+ * meets a made-up one. The hash is 32 bits: two texts with one hash would meet in history alone.
  * @param {string | null} id
  */
-const carriedId = (id) => (id && safeId(id) === id ? id : id ? `id-${fnv1a(id).toString(16)}` : null);
+const carriedId = (id) => {
+  if (!id) return null;
+  return safeId(id) === id && !/^(line|id)-/.test(id) ? id : `id-${fnv1a(id).toString(16)}`;
+};
 
 module.exports = { parseHistoricalLine, historicalClaudeSignals };
