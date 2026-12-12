@@ -37,7 +37,7 @@ const builds = (side) => ofType(side.events, 'build')
   .map((event) => [event.shipId, event.file.replaceAll('\\', '/')]).sort();
 const ships = (snapshot) => snapshot.ships.map((ship) => [ship.id, ship.builds]).sort();
 
-test('codex rollout names: a later rollout names its thread; any other name gives its last UUID, as before, or is told apart by its path', () => {
+test('codex rollout names: a later rollout names its thread; any other name gives its last UUID, as before, or is told apart by its leaf and own session', () => {
   for (const dir of ['/home/u/.codex/sessions/2026/07/21/', 'C:\\Users\\u\\.codex\\sessions\\2026\\07\\21\\']) {
     assert.equal(codexSessionIdFromFilename(`${dir}rollout-2026-07-21T12-00-00-${THREAD}.jsonl`), THREAD);
     assert.equal(codexSessionIdFromFilename(`${dir}rollout-2026-07-21T12-00-00-${THREAD}_${LATER}.jsonl`), THREAD);
@@ -46,15 +46,15 @@ test('codex rollout names: a later rollout names its thread; any other name give
     for (const [leaf, key] of [
       [`rollout-2026-07-21T12-00-00-${THREAD.toUpperCase()}_${LATER}.jsonl`, `${THREAD}/${LATER}`],
       [`rollout-2026-07-21T12-00-00-${THREAD.toUpperCase()}.jsonl`, THREAD],
-      ['Some-Session.jsonl', `path:${dir}Some-Session.jsonl`],
-    ]) assert.equal(codexRolloutName(`${dir}${leaf}`).rolloutKey, key, leaf);
+      ['Some-Session.jsonl', `file:some-session.jsonl:${OTHER}`],
+    ]) assert.equal(codexRolloutName(`${dir}${leaf}`).rolloutKey(OTHER), key, leaf);
   }
   for (const leaf of [
     `rollout-mixed-${THREAD}_${LATER}.jsonl`, `${THREAD}_${LATER}.jsonl`,
     `rollout-2026-07-21T12-00-00-${THREAD}_${LATER}.jsonl.bak`, `rollout-2026-07-21T12-00-00-${THREAD}__${LATER}.jsonl`,
   ]) {
     assert.equal(codexSessionIdFromFilename(leaf), LATER, leaf);
-    assert.equal(codexRolloutName(leaf).rolloutKey, LATER, leaf);
+    assert.equal(codexRolloutName(leaf).rolloutKey(OTHER), LATER, leaf);
   }
   assert.equal(codexSessionIdFromFilename(null), null);
 });

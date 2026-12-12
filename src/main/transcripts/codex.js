@@ -17,19 +17,24 @@ const RECORD_TYPES = new Set(['session_meta', 'turn_context', 'response_item', '
  * What a Codex rollout's POSIX or Windows filename gives. Codex names a thread's rollout
  * `rollout-<time>-<thread id>.jsonl` and a later rollout of the same thread (thread/revert writes
  * one) `rollout-<time>-<thread id>_<rollout id>.jsonl`; the thread id is the session. Any other
- * name gives the last UUID in its leaf, or none. The key tells the file apart from the others both
- * models find, from its name alone: a later rollout's thread and own id (the slash keeps it apart
- * from every thread id), else the session id, else the path. What a file holds never chooses its
- * key, so it cannot take that of a rollout Codex named.
+ * name gives the last UUID in its leaf, or none. `rolloutKey` tells the file apart from the others
+ * both models find. A name that gives an id makes the key alone: a later rollout's thread and own
+ * id (the slash keeps it apart from every thread id), else the session id. For a name that gives
+ * none, the key is the leaf in lower case and the session the file's own session_meta names, so the
+ * file keeps its key when it moves between session folders; the `file:` prefix keeps it apart from
+ * every key a name makes.
  * @param {string} filename
- * @returns {{ sessionId: string | null, rolloutKey: string }}
+ * @returns {{ sessionId: string | null, rolloutKey: (ownSessionId: string) => string }}
  */
 function codexRolloutName(filename) {
   const leaf = fileLeaf(filename);
   const later = LATER_ROLLOUT_RE.exec(leaf);
-  if (later) return { sessionId: later[1].toLowerCase(), rolloutKey: `${later[1]}/${later[2]}`.toLowerCase() };
+  if (later) {
+    const key = `${later[1]}/${later[2]}`.toLowerCase();
+    return { sessionId: later[1].toLowerCase(), rolloutKey: () => key };
+  }
   const sessionId = lastUuid(leaf);
-  return { sessionId, rolloutKey: sessionId || `path:${filename}` };
+  return { sessionId, rolloutKey: (ownSessionId) => sessionId || `file:${leaf.toLowerCase()}:${ownSessionId}` };
 }
 
 /**

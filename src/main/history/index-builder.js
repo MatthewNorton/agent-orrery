@@ -186,7 +186,7 @@ async function inspectCodexFile(filePath, priority, safeTimestamp) {
   }
   return {
     provider: 'codex',
-    sourceKey: `codex:${name.rolloutKey}`,
+    sourceKey: `codex:${name.rolloutKey(metadata.sessionId)}`,
     filePath,
     sessionId: metadata.sessionId,
     projectPath: metadata.cwd,

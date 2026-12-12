@@ -2,8 +2,8 @@
 'use strict';
 
 // Discovers Codex rollouts under the session folders and keeps one tail per rollout, even when a
-// rollout whose name holds a UUID moves from sessions/ to archived_sessions/. A thread's later
-// rollout is tailed beside its first, under the same ship.
+// rollout moves from sessions/ to archived_sessions/. A thread's later rollout is tailed beside its
+// first, under the same ship.
 
 const fs = require('fs');
 const path = require('path');
@@ -57,7 +57,7 @@ function scanCodex(model, isStartup) {
     const projectKey = canonicalProjectPath(meta.cwd);
     if (!projectKey) continue;
     const sessionId = meta.sessionId;
-    const { rolloutKey } = name;
+    const rolloutKey = name.rolloutKey(sessionId);
     if (seenRollouts.has(rolloutKey)) continue;
     seenRollouts.add(rolloutKey);
 
