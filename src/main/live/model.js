@@ -72,6 +72,8 @@ function createLiveModel(statePath, options, publish) {
     projectPathIndex: new Map(),
     codexTailsByRollout: new Map(),
     codexMetaCache: new Map(),
+    codexUnreadAtStartup: new Map(),
+    codexUnlistedAtStartup: new Set(),
     signalFiles: new Map(),
     providerWarnings: new Set(),
     // The local model server (live/ollama-source.js); null means the source is off. The default

@@ -15,6 +15,7 @@ const {
   SEC, T0, CODEX_SESSION, CODEX_SHIP_ID, appendJsonl, createWorld, ofType, claude, codex,
 } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
+const { startCodex } = require('./support/live-session');
 
 const THREAD = CODEX_SESSION;
 const LATER = '019f0000-0000-7000-8000-000000000299';
@@ -89,6 +90,17 @@ test('builds: a failed build counts no file in either model, and a later build w
     history.applyRecord({ ts: signal.ts, provider: 'codex', sourceKey: `codex:${THREAD}`, offset: 0, ordinal: 0, entry, signal }, false);
   }
   for (const snapshot of [tracker.snapshot(), history.snapshot()]) assert.deepEqual(shipBuilds(snapshot), [[CODEX_SHIP_ID, 1]]);
+});
+
+test('builds: live keys a build with neither an id nor a time by the time it gives the build, so one file built at two times counts twice', (t) => {
+  const { tracker, world, dir } = startCodex(t);
+  const tail = [...tracker.files.values()][0];
+  const build = { type: 'build', provider: 'codex', sessionId: THREAD, files: [src(dir, 'a.js')] };
+  for (const at of [T0 + SEC, T0 + 2 * SEC]) {
+    world.clock.set(at);
+    tracker.applyProviderSignals([build], tail);
+  }
+  assert.deepEqual(shipBuilds(tracker.snapshot()), [[CODEX_SHIP_ID, 2]]);
 });
 
 test('builds: a later rollout that copies a session past its file limit counts none of it again, in both models', async (t) => {

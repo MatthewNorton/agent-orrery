@@ -17,11 +17,12 @@ const { hex8 } = require('../shared/hash');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS } = require('./model');
 const { ensureProjectForPath } = require('./projects');
 const { createCountedBuilds } = require('../universe/builds');
+const { relativeInside } = require('../path-safety');
 const { ensureProviderShip, setModel } = require('./ships');
 const { noteHead, checkDrift } = require('./drift');
 const { HEAD_BLOCK_BYTES, completeLines, readHead } = require('../history/jsonl');
 
-/** @import { CountedBuilds, DriftCount, LiveModel, LiveTail } from '../../types/live-model' */
+/** @import { CodexOwnMeta, CountedBuilds, DriftCount, LiveModel, LiveTail } from '../../types/live-model' */
 
 const MISSING_SCANS_LIMIT = 3;
 
@@ -32,22 +33,35 @@ const MISSING_SCANS_LIMIT = 3;
 function scanCodex(model, isStartup) {
   const now = Date.now();
   const candidates = [];
+  /** @type {string[]} */
+  const unlisted = [];
   for (let priority = 0; priority < model.codexSessionDirs.length; priority++) {
-    for (const fp of listFilesRecursive(model.codexSessionDirs[priority], '.jsonl')) {
+    for (const fp of listFilesRecursive(model.codexSessionDirs[priority], '.jsonl', unlisted)) {
       candidates.push({ fp, priority });
     }
   }
   candidates.sort((a, b) => a.priority - b.priority || a.fp.localeCompare(b.fp));
   const candidatePaths = new Set(candidates.map((item) => item.fp));
+  // A file under a folder this scan could not list is not known to be gone.
+  const gone = (fp) => !candidatePaths.has(fp) && !underAny(unlisted, fp);
+  if (isStartup) for (const dir of unlisted) model.codexUnlistedAtStartup.add(dir);
 
   const seenRollouts = new Set();
   const totals = new Map();
+  /** @type {Map<string, CountedBuilds> | null} */
+  let countedBySession = null;
   for (const { fp } of candidates) {
-    let st;
-    try { st = fs.statSync(fp); } catch { continue; }
+    // A rollout under a folder the startup scan could not list is one it could not see either.
+    const atStartup = isStartup || underAny(model.codexUnlistedAtStartup, fp);
+    let st = null;
+    try { st = fs.statSync(fp); } catch { /* not readable just now */ }
     const name = codexRolloutName(fp);
-    const read = readCodexMetadata(model, fp, name.sessionId, st);
-    if (read === null) continue;
+    const read = st && readCodexMetadata(model, fp, name.sessionId, st);
+    if (!read) {
+      if (atStartup) model.codexUnreadAtStartup.set(fp, isStartup && st ? st.size : null);
+      continue;
+    }
+    const startAt = startOffset(model, fp, st, atStartup);
     const { meta, head } = read;
     const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
     if (!meta || !meta.cwd) {
@@ -68,12 +82,21 @@ function scanCodex(model, isStartup) {
     totals.set(project.id, (totals.get(project.id) || 0) + st.size);
     if (st.mtimeMs > project.lastActivity) project.lastActivity = st.mtimeMs;
 
-    if (!hot) continue;
     let tail = model.codexTailsByRollout.get(rolloutKey);
-    if (tail && tail.path !== fp) {
+    if (!tail) {
+      // Startup notes where a cold rollout ends too, so a session resumed later reads on from
+      // there. Such a tail is kept by its key, and polled once its rollout is hot.
+      if (!hot && startAt === null) continue;
+      countedBySession ??= sessionCountedBuilds(model);
+      tail = addCodexTail(model, countedBySession, rolloutKey, fp, project.id, read, st, startAt);
+      if (startAt !== null && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
+        setModel(model, ensureProviderShip(
+          model, 'codex', project.id, sessionId, meta.kind, st.mtimeMs, meta.parentSessionId
+        ), meta);
+      }
+    } else if (tail.path !== fp) {
       model.files.delete(tail.path);
       tail.path = fp;
-      tail.project = project.id;
       if (tail.offset > st.size) {
         tail.offset = 0;
         tail.remainder = Buffer.alloc(0);
@@ -83,23 +106,9 @@ function scanCodex(model, isStartup) {
           sessionId,
         });
       }
-      model.files.set(fp, tail);
-    } else if (!tail) {
-      tail = newCodexTail(fp, project.id, sessionId, meta, st, isStartup);
-      // Tailed from its end, the head stands in for what the tail skipped; from zero, it reads its own.
-      if (!tail.catchup) tail.drift = { ...head };
-      tail.countedBuilds = sessionCountedBuilds(model, sessionId);
-      model.files.set(fp, tail);
-      model.codexTailsByRollout.set(rolloutKey, tail);
-      if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
-        setModel(model, ensureProviderShip(
-          model, 'codex', project.id, sessionId, meta.kind, st.mtimeMs, meta.parentSessionId
-        ), meta);
-      }
-    } else {
-      tail.project = project.id;
-      model.files.set(fp, tail);
     }
+    tail.project = project.id;
+    if (hot) model.files.set(fp, tail);
   }
 
   for (const [projectId, bytes] of totals) {
@@ -111,11 +120,24 @@ function scanCodex(model, isStartup) {
   for (const fp of model.codexMetaCache.keys()) {
     if (!candidatePaths.has(fp)) model.codexMetaCache.delete(fp);
   }
+  for (const fp of model.codexUnreadAtStartup.keys()) {
+    if (gone(fp)) model.codexUnreadAtStartup.delete(fp);
+  }
+  // A folder is listed once neither it nor a folder above it is unlisted; the folders under it
+  // that this scan could not list then take its place. One that is gone counts as listed.
+  for (const dir of isStartup ? [] : model.codexUnlistedAtStartup) {
+    if (unlisted.includes(dir) || underAny(unlisted, dir)) continue;
+    model.codexUnlistedAtStartup.delete(dir);
+    for (const below of unlisted) {
+      if (relativeInside(dir, below) !== null) model.codexUnlistedAtStartup.add(below);
+    }
+  }
   for (const [rolloutKey, tail] of model.codexTailsByRollout) {
     if (candidatePaths.has(tail.path)) {
       tail.missingScans = 0;
       continue;
     }
+    if (!gone(tail.path)) continue;
     tail.missingScans = (tail.missingScans || 0) + 1;
     if (tail.missingScans < MISSING_SCANS_LIMIT) continue;
     model.files.delete(tail.path);
@@ -124,35 +146,60 @@ function scanCodex(model, isStartup) {
 }
 
 /**
- * The builds a Codex session has counted: one record for the tails of all its rollouts, as history
- * keeps one per session.
+ * A new tail for a rollout, kept by its key and sharing its session's counted builds.
  * @param {LiveModel} model
- * @param {string} sessionId
- * @returns {CountedBuilds}
+ * @param {Map<string, CountedBuilds>} countedBySession
+ * @param {string} rolloutKey
+ * @param {string} fp
+ * @param {string} projectId
+ * @param {{ meta: CodexOwnMeta, head: DriftCount }} read
+ * @param {import('fs').Stats} st
+ * @param {number | null} startAt
+ * @returns {LiveTail}
  */
-function sessionCountedBuilds(model, sessionId) {
-  for (const tail of model.codexTailsByRollout.values()) {
-    if (tail.session === sessionId && tail.countedBuilds) return tail.countedBuilds;
-  }
-  return createCountedBuilds();
+function addCodexTail(model, countedBySession, rolloutKey, fp, projectId, { meta, head }, st, startAt) {
+  const tail = newCodexTail(fp, projectId, meta, st, startAt);
+  // Tailed from past its start, the head stands in for what the tail skipped; from zero, it reads
+  // its own.
+  if (!tail.catchup) tail.drift = { ...head };
+  let counted = countedBySession.get(meta.sessionId);
+  if (!counted) countedBySession.set(meta.sessionId, counted = createCountedBuilds());
+  tail.countedBuilds = counted;
+  model.codexTailsByRollout.set(rolloutKey, tail);
+  return tail;
 }
 
 /**
- * At startup a rollout is tailed from its end, so its adapter is primed with a session_meta
- * built from the head's metadata alone. Found mid-run, it is read from zero in catchup mode.
+ * The builds each Codex session has counted, by session: one record for the tails of all its
+ * rollouts, as history keeps one per session.
+ * @param {LiveModel} model
+ * @returns {Map<string, CountedBuilds>}
+ */
+function sessionCountedBuilds(model) {
+  const records = new Map();
+  for (const tail of model.codexTailsByRollout.values()) {
+    if (tail.countedBuilds) records.set(tail.session, tail.countedBuilds);
+  }
+  return records;
+}
+
+/**
+ * A tail that starts past the rollout's start (startOffset) has its adapter primed with a
+ * session_meta built from the head's metadata alone. With startAt null, found mid-run, the
+ * rollout is read from zero in catchup mode.
  * @param {string} fp
  * @param {string} projectId
- * @param {string} sessionId
- * @param {any} meta
+ * @param {CodexOwnMeta} meta
  * @param {import('fs').Stats} st
- * @param {boolean} isStartup
+ * @param {number | null} startAt
  * @returns {LiveTail}
  */
-function newCodexTail(fp, projectId, sessionId, meta, st, isStartup) {
+function newCodexTail(fp, projectId, meta, st, startAt) {
+  const sessionId = meta.sessionId;
   let adapterState = createAdapterState('codex', {
     sessionId,
   });
-  if (isStartup) {
+  if (startAt !== null) {
     const safeMetaLine = JSON.stringify({
       timestamp: meta.timestamp || st.mtimeMs,
       type: 'session_meta',
@@ -167,8 +214,8 @@ function newCodexTail(fp, projectId, sessionId, meta, st, isStartup) {
   }
   return {
     provider: 'codex', path: fp, project: projectId, session: sessionId,
-    offset: isStartup ? st.size : 0,
-    catchup: !isStartup,
+    offset: startAt ?? 0,
+    catchup: startAt === null,
     remainder: Buffer.alloc(0),
     adapterState,
     kind: meta.kind,
@@ -176,6 +223,33 @@ function newCodexTail(fp, projectId, sessionId, meta, st, isStartup) {
     local: meta.local,
     model: meta.model,
   };
+}
+
+/**
+ * Where a new tail of a rollout a scan has read starts: at its end at startup or under a folder the
+ * startup scan could not list (atStartup); for one the startup scan could not read, where it ended
+ * then when the stat said and it is no shorter now, else at its end; null to read it from zero.
+ * Forgets the rollout's mark from the startup scan.
+ * @param {LiveModel} model
+ * @param {string} fp
+ * @param {import('fs').Stats} st
+ * @param {boolean} atStartup
+ * @returns {number | null}
+ */
+function startOffset(model, fp, st, atStartup) {
+  const sizeThen = model.codexUnreadAtStartup.get(fp);
+  if (!model.codexUnreadAtStartup.delete(fp)) return atStartup ? st.size : null;
+  return sizeThen !== null && sizeThen <= st.size ? sizeThen : st.size;
+}
+
+/**
+ * @param {Iterable<string>} dirs
+ * @param {string} fp
+ * @returns {boolean} fp lies under one of the folders
+ */
+function underAny(dirs, fp) {
+  for (const dir of dirs) if (relativeInside(dir, fp) !== null) return true;
+  return false;
 }
 
 /**
@@ -196,13 +270,27 @@ function readCodexMetadata(model, fp, filenameId, stat) {
   return entry;
 }
 
-function listFilesRecursive(root, extension) {
+/**
+ * @param {string} root
+ * @param {string} extension
+ * @param {string[]} [unlisted] gets each folder, the root or one under it, that exists but cannot
+ *   be listed
+ * @returns {string[]}
+ */
+function listFilesRecursive(root, extension, unlisted) {
   const out = [];
   const queue = [root];
   while (queue.length) {
     const dir = queue.pop();
     let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      // A folder that is not there lists nothing; one that is there but cannot be read is unlisted.
+      const absent = error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
+      if (unlisted && !absent) unlisted.push(dir);
+      continue;
+    }
     for (const entry of entries) {
       const fp = path.join(dir, entry.name);
       if (entry.isDirectory()) queue.push(fp);

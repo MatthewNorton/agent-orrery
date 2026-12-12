@@ -39,14 +39,14 @@ function addBuild(model, project, ship, rel, ts, catchup) {
  * @param {LiveModel} model
  * @param {LiveShip} ship
  * @param {CountedBuilds} counted
- * @param {{ callId?: unknown, id?: unknown, ts?: unknown, files?: unknown, success?: unknown }} signal
- * @param {number} ts
+ * @param {{ callId?: unknown, id?: unknown, files?: unknown, success?: unknown }} signal
+ * @param {number} ts the signal's time, or the time it was read when it has none
  * @param {boolean} catchup
  */
 function applyProviderBuildFiles(model, ship, counted, signal, ts, catchup) {
   const project = model.projects.get(ship.project);
   if (!project) return;
-  for (const rel of uncountedBuildFiles(counted, project, signal)) {
+  for (const rel of uncountedBuildFiles(counted, project, signal, ts)) {
     addBuild(model, project, ship, rel.replaceAll('/', path.sep), ts, catchup);
   }
 }

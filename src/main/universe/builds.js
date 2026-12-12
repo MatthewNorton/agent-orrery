@@ -14,6 +14,8 @@ const { MAX_BUILD_FILES } = require('../transcripts/codex');
 const COUNTED_FILES_LIMIT = 2048;
 // The most builds a session keeps as counted, with their files or without.
 const COUNTED_BUILDS_LIMIT = 32768;
+// Live holds one record, within these bounds, per Codex session it keeps a tail for
+// (live/codex-source.js).
 
 /** @returns {CountedBuilds} */
 function createCountedBuilds() {
@@ -32,19 +34,20 @@ function copyCountedBuilds(counted) {
 
 /**
  * The files of a Codex build that the session's record has yet to count, noted as counted, by their
- * '/'-separated paths inside the project: each once per build id (per signal time with no id), from
+ * '/'-separated paths inside the project: each once per build id (per build time with no id), from
  * the first MAX_BUILD_FILES of its record; a failed build counts none. The record keeps the names
  * of COUNTED_FILES_LIMIT files and COUNTED_BUILDS_LIMIT builds. The rule in full, and what happens
  * past each bound, is in docs/MULTI-PROVIDER.md (Transcript formats).
  * @param {CountedBuilds} counted the session's record
  * @param {{ path: string | null }} project
- * @param {{ callId?: unknown, id?: unknown, ts?: unknown, files?: unknown, success?: unknown }} signal
+ * @param {{ callId?: unknown, id?: unknown, files?: unknown, success?: unknown }} signal
+ * @param {number} ts the build's time as the caller has it, which keys a build with no id
  * @returns {string[]}
  */
-function uncountedBuildFiles(counted, project, signal) {
+function uncountedBuildFiles(counted, project, signal, ts) {
   if (signal.success === false) return [];
   const callId = safeId(signal.callId || signal.id);
-  const buildKey = callId ? `id:${callId}` : `at:${signal.ts}`;
+  const buildKey = callId ? `id:${callId}` : `at:${ts}`;
   const keys = counted.keys.has(buildKey) ? counted.kept.get(buildKey) : new Set();
   if (!keys) {
     noteBuild(counted, buildKey, null);
