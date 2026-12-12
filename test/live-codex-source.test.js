@@ -127,31 +127,43 @@ test('codex: a rollout resumed after 15 min idle continues from its previous off
   assert.equal(tracker.snapshot().projects[0].totalBuilds, 2);
 });
 
-test('codex: a rollout already cold at startup reads on from its end when its session resumes, so a saved build counts once, as in replay', async (t) => {
-  const world = createWorld(t);
-  const dir = world.projectDir;
-  const file = world.codexFile();
-  const build = (at, callId, name) => codex.fileChanged(at, callId, [path.join(dir, 'src', name)]);
-  appendJsonl(file, [codex.meta(T0, CODEX_SESSION, dir), build(T0 + 1 * SEC, 'item-1', 'a.js')], T0 + 1 * SEC);
-  // What an earlier run counted and saved.
-  writeState(world.statePath, { version: 2, projects: { demo: { path: dir, buckets: { src: 1 }, totalBuilds: 1, firstSeen: T0 } } });
-  world.clock.set(T0 + 30 * MIN);
-  const { tracker } = world.live();
-  tracker.scan(true);
-  assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
+for (const moved of [false, true]) {
+  const then = moved ? ', and moved to archived_sessions since,' : '';
+  test(`codex: a rollout already cold at startup${then} reads on from its end when its session resumes, so a saved build counts once, as in replay`, async (t) => {
+    const world = createWorld(t);
+    const dir = world.projectDir;
+    const roots = { codexSessionDirs: [world.codexRoot, world.codexArchive] };
+    let file = world.codexFile();
+    const build = (at, callId, name) => codex.fileChanged(at, callId, [path.join(dir, 'src', name)]);
+    appendJsonl(file, [codex.meta(T0, CODEX_SESSION, dir), build(T0 + 1 * SEC, 'item-1', 'a.js')], T0 + 1 * SEC);
+    // What an earlier run counted and saved.
+    writeState(world.statePath, { version: 2, projects: { demo: { path: dir, buckets: { src: 1 }, totalBuilds: 1, firstSeen: T0 } } });
+    world.clock.set(T0 + 30 * MIN);
+    const { tracker } = world.live(roots);
+    tracker.scan(true);
+    assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
 
-  const resumedAt = T0 + 31 * MIN;
-  world.clock.set(resumedAt);
-  appendJsonl(file, [build(resumedAt, 'item-2', 'b.js')], resumedAt);
-  tracker.scan(false);
-  tracker.pollFiles();
-  assert.equal(tracker.snapshot().projects[0].totalBuilds, 2);
+    if (moved) {
+      const archived = path.join(world.codexArchive, path.relative(world.codexRoot, file));
+      fs.mkdirSync(path.dirname(archived), { recursive: true });
+      fs.renameSync(file, archived);
+      file = archived;
+      // More scans than a tail is kept for once its file is gone.
+      for (let scans = 0; scans < 4; scans++) tracker.scan(false);
+    }
+    const resumedAt = T0 + 31 * MIN;
+    world.clock.set(resumedAt);
+    appendJsonl(file, [build(resumedAt, 'item-2', 'b.js')], resumedAt);
+    tracker.scan(false);
+    tracker.pollFiles();
+    assert.equal(tracker.snapshot().projects[0].totalBuilds, 2);
 
-  const { source } = world.replay();
-  await source.index();
-  await source.seek(resumedAt);
-  assert.equal(source.snapshot().projects[0].totalBuilds, 2);
-});
+    const { source } = world.replay(roots);
+    await source.index();
+    await source.seek(resumedAt);
+    assert.equal(source.snapshot().projects[0].totalBuilds, 2);
+  });
+}
 
 // Ported from kit/done/multi-provider/edge-validation.mjs.
 test('codex adapter: records copied from a parent before the child session_meta are ignored', () => {

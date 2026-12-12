@@ -42,7 +42,8 @@ function scanCodex(model, isStartup) {
 
   const seenRollouts = new Set();
   const totals = new Map();
-  const countedBySession = sessionCountedBuilds(model);
+  /** @type {Map<string, CountedBuilds> | null} */
+  let countedBySession = null;
   for (const { fp } of candidates) {
     let st;
     try { st = fs.statSync(fp); } catch { continue; }
@@ -70,17 +71,20 @@ function scanCodex(model, isStartup) {
     if (st.mtimeMs > project.lastActivity) project.lastActivity = st.mtimeMs;
 
     let tail = model.codexTailsByRollout.get(rolloutKey);
-    if (!hot) {
-      // Startup notes where a cold rollout ends too, so a session resumed later reads on from there.
-      if (isStartup && !tail) {
-        addCodexTail(model, countedBySession, rolloutKey, fp, project.id, meta, head, st, isStartup);
+    if (!tail) {
+      // Startup notes where a cold rollout ends too, so a session resumed later reads on from
+      // there. Such a tail is kept by its key, and polled once its rollout is hot.
+      if (!hot && !isStartup) continue;
+      countedBySession ??= sessionCountedBuilds(model);
+      tail = addCodexTail(model, countedBySession, rolloutKey, fp, project.id, read, st, isStartup);
+      if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
+        setModel(model, ensureProviderShip(
+          model, 'codex', project.id, sessionId, meta.kind, st.mtimeMs, meta.parentSessionId
+        ), meta);
       }
-      continue;
-    }
-    if (tail && tail.path !== fp) {
+    } else if (tail.path !== fp) {
       model.files.delete(tail.path);
       tail.path = fp;
-      tail.project = project.id;
       if (tail.offset > st.size) {
         tail.offset = 0;
         tail.remainder = Buffer.alloc(0);
@@ -90,19 +94,9 @@ function scanCodex(model, isStartup) {
           sessionId,
         });
       }
-      model.files.set(fp, tail);
-    } else if (!tail) {
-      tail = addCodexTail(model, countedBySession, rolloutKey, fp, project.id, meta, head, st, isStartup);
-      model.files.set(fp, tail);
-      if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
-        setModel(model, ensureProviderShip(
-          model, 'codex', project.id, sessionId, meta.kind, st.mtimeMs, meta.parentSessionId
-        ), meta);
-      }
-    } else {
-      tail.project = project.id;
-      model.files.set(fp, tail);
     }
+    tail.project = project.id;
+    if (hot) model.files.set(fp, tail);
   }
 
   for (const [projectId, bytes] of totals) {
@@ -133,14 +127,13 @@ function scanCodex(model, isStartup) {
  * @param {string} rolloutKey
  * @param {string} fp
  * @param {string} projectId
- * @param {any} meta
- * @param {DriftCount} head
+ * @param {{ meta: any, head: DriftCount }} read
  * @param {import('fs').Stats} st
  * @param {boolean} isStartup
  * @returns {LiveTail}
  */
-function addCodexTail(model, countedBySession, rolloutKey, fp, projectId, meta, head, st, isStartup) {
-  const tail = newCodexTail(fp, projectId, meta.sessionId, meta, st, isStartup);
+function addCodexTail(model, countedBySession, rolloutKey, fp, projectId, { meta, head }, st, isStartup) {
+  const tail = newCodexTail(fp, projectId, meta, st, isStartup);
   // Tailed from its end, the head stands in for what the tail skipped; from zero, it reads its own.
   if (!tail.catchup) tail.drift = { ...head };
   let counted = countedBySession.get(meta.sessionId);
@@ -159,7 +152,7 @@ function addCodexTail(model, countedBySession, rolloutKey, fp, projectId, meta, 
 function sessionCountedBuilds(model) {
   const records = new Map();
   for (const tail of model.codexTailsByRollout.values()) {
-    if (tail.countedBuilds && !records.has(tail.session)) records.set(tail.session, tail.countedBuilds);
+    if (tail.countedBuilds) records.set(tail.session, tail.countedBuilds);
   }
   return records;
 }
@@ -169,13 +162,13 @@ function sessionCountedBuilds(model) {
  * built from the head's metadata alone. Found mid-run, it is read from zero in catchup mode.
  * @param {string} fp
  * @param {string} projectId
- * @param {string} sessionId
  * @param {any} meta
  * @param {import('fs').Stats} st
  * @param {boolean} isStartup
  * @returns {LiveTail}
  */
-function newCodexTail(fp, projectId, sessionId, meta, st, isStartup) {
+function newCodexTail(fp, projectId, meta, st, isStartup) {
+  const sessionId = meta.sessionId;
   let adapterState = createAdapterState('codex', {
     sessionId,
   });

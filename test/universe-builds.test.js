@@ -15,6 +15,7 @@ const {
   SEC, T0, CODEX_SESSION, CODEX_SHIP_ID, appendJsonl, createWorld, ofType, claude, codex,
 } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
+const { startCodex } = require('./support/live-session');
 
 const THREAD = CODEX_SESSION;
 const LATER = '019f0000-0000-7000-8000-000000000299';
@@ -92,11 +93,7 @@ test('builds: a failed build counts no file in either model, and a later build w
 });
 
 test('builds: live keys a build with neither an id nor a time by the time it gives the build, so one file built at two times counts twice', (t) => {
-  const world = createWorld(t);
-  const dir = world.projectDir;
-  appendJsonl(world.codexFile(), [codex.meta(T0, THREAD, dir)], T0);
-  const { tracker } = world.live();
-  tracker.scan(true);
+  const { tracker, world, dir } = startCodex(t);
   const tail = [...tracker.files.values()][0];
   const build = { type: 'build', provider: 'codex', sessionId: THREAD, files: [src(dir, 'a.js')] };
   for (const at of [T0 + SEC, T0 + 2 * SEC]) {
