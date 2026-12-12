@@ -17,10 +17,11 @@
   /**
    * Runs `say`, which writes the live region `el`, now; or, while a modal dialog that does not hold
    * `el` is open (it hides `el` from assistive technology), as the dialog closes. A later call for
-   * `el` replaces one still waiting.
-   * @param {Element} el @param {() => void} say
+   * `el` replaces one still waiting. A page without the region (null) says nothing.
+   * @param {Element | null} el @param {() => void} say
    */
   A.sayWhenHeard = function sayWhenHeard(el, say) {
+    if (!el) return;
     const modal = document.querySelector('dialog:modal');
     if (modal && !modal.contains(el)) {
       S.unheard.set(el, say);
@@ -32,7 +33,7 @@
 
   /**
    * Writes `text` into the live region `el` when it changes, so a redraw does not say it again.
-   * @param {Element} el @param {string} text
+   * @param {Element | null} el @param {string} text
    */
   A.sayInRegion = (el, text) => A.sayWhenHeard(el, () => {
     if (el.textContent !== text) el.textContent = text;

@@ -30,6 +30,19 @@ function page() {
   };
 }
 
+test('live regions: a page without the region says nothing, now or behind a dialog, and the close after runs clean', () => {
+  const t = page();
+  const region = t.document.body.appendChild(t.document.createElement('p'));
+  t.app.sayInRegion(null, 'x');
+  const dialog = t.dialog();
+  dialog.showModal();
+  t.app.sayInRegion(null, 'x');
+  t.app.sayInRegion(region, 'y');
+  assert.deepEqual([t.app.state.unheard.has(null), t.app.state.unheard.size], [false, 1]);
+  t.close(dialog);
+  assert.deepEqual([region.textContent, t.app.state.unheard.size], ['y', 0]);
+});
+
 test('toast: shown with its time running, and gone when it runs out', () => {
   const t = page();
   t.app.showToast('A');
