@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { codexRecordToSignals } = require('../src/main/transcripts/codex');
-const { SEC, T0, CODEX_SESSION, iso, ofType, codex } = require('./support/transcripts');
+const { SEC, T0, CODEX_SESSION, iso, ofType, posixPath, codex } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
 const SECRET = 'fixture-secret-text';
@@ -114,7 +114,7 @@ test('codex: a completed FileChange item builds in both models; a failed one doe
       codex.event(T0 + 6 * SEC, 'task_complete'),
     ],
   });
-  const builds = (events) => ofType(events, 'build').map((event) => [event.bucket, event.file.replaceAll('\\', '/'), event.isNew, event.ts]);
+  const builds = (events) => ofType(events, 'build').map((event) => [event.bucket, posixPath(event.file), event.isNew, event.ts]);
   assert.deepEqual(builds(live.events), [['src', 'src/x.js', true, T0 + 3 * SEC], ['(root)', 'notes.md', true, T0 + 3 * SEC]]);
   assert.deepEqual(builds(replay.events), builds(live.events));
   assert.deepEqual([live.snapshot.projects[0].totalBuilds, replay.snapshot.projects[0].totalBuilds], [2, 2]);
@@ -158,6 +158,6 @@ test('codex: a FileChange path on a share, on a device, relative or without a dr
     ],
   });
   for (const side of [live, replay]) {
-    assert.deepEqual(ofType(side.events, 'build').map((event) => event.file.replaceAll('\\', '/')), ['src/kept.js']);
+    assert.deepEqual(ofType(side.events, 'build').map((event) => posixPath(event.file)), ['src/kept.js']);
   }
 });

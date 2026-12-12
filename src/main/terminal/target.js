@@ -77,8 +77,10 @@ function rolloutRank(provider, transcriptPath, latestMadeAt) {
   if (provider === 'codex' && codexSessionIdFromFilename(transcriptPath) === null) return [-1, name, transcriptPath];
   const own = provider === 'codex' ? codexRolloutV7Id(transcriptPath) : null;
   if (!own) return [1, name, transcriptPath];
-  // Security: an id dated more than 24 h past this machine's clock ranks below every tail whose id
-  // is not. This guards against ids from a clock set ahead, not against planted files.
+  // Security: an id dated more than 24 h past this machine's clock ranks below every tail whose
+  // name gives a session id and whose id is not dated past the limit (a Codex tail whose name gives
+  // none still ranks below it). This guards against ids from a clock set ahead, not against
+  // planted files.
   return own.madeAt <= latestMadeAt ? [2, own.id, transcriptPath] : [0, name, transcriptPath];
 }
 

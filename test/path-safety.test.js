@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { isLocalProjectPath, canonicalProjectPath } = require('../src/main/provider-adapters');
 const { Tracker } = require('../src/main/tracker');
-const { SEC, T0, ofType, claude } = require('./support/transcripts');
+const { SEC, T0, ofType, posixPath, claude } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
 test('isLocalProjectPath accepts drive-rooted and POSIX-rooted paths only', () => {
@@ -231,7 +231,7 @@ test('under a POSIX root an edit path whose leading slashes are doubled builds i
     ],
   });
   for (const side of [live, replay]) {
-    assert.deepEqual(ofType(side.events, 'build').map((event) => [event.bucket, event.file.replaceAll('\\', '/')]),
+    assert.deepEqual(ofType(side.events, 'build').map((event) => [event.bucket, posixPath(event.file)]),
       [['src', 'src/a.js'], ['src', 'src/b.js'], ['lib', 'lib/c.js']]);
   }
   assert.equal(live.snapshot.projects[0].totalBuilds, 3);

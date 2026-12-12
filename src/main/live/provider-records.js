@@ -25,7 +25,6 @@ const { noteLine, noteVersion, checkDrift } = require('./drift');
 
 /** @import { LiveModel, LiveTail } from '../../types/live-model' */
 
-const SEEN_SIGNALS_LIMIT = 2048;
 const TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
@@ -106,12 +105,6 @@ function pollProviderFile(model, fp, tail, st) {
 function applyProviderSignals(model, signals, tail) {
   for (const signal of signals) {
     if (!signal || typeof signal !== 'object') continue;
-    if (signal.key) {
-      tail.seenSignals = tail.seenSignals || new Set();
-      if (tail.seenSignals.has(signal.key)) continue;
-      tail.seenSignals.add(signal.key);
-      while (tail.seenSignals.size > SEEN_SIGNALS_LIMIT) tail.seenSignals.delete(tail.seenSignals.values().next().value);
-    }
     const provider = normalizeProvider(signal.provider || tail.provider);
     const sessionId = signal.sessionId || tail.session;
     const ts = Number.isFinite(signal.ts) ? signal.ts : Date.now();
@@ -168,7 +161,7 @@ function applyProviderSignals(model, signals, tail) {
       ship.detail = null;
       queue(model, { type: 'ship-updated', ship: liveShip(ship) });
     } else if (signal.type === 'tool-use' || signal.type === 'tool-start') {
-      const pendingId = `${provider}:${sessionId}:${signal.id || signal.callId || signal.key || ts}`;
+      const pendingId = `${provider}:${sessionId}:${signal.id || signal.callId || ts}`;
       const classified = classifyTool(signal.tool);
       const tool = classified.tool;
       ship.status = signal.status || classified.status;

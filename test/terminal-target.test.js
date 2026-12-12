@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { resolveTerminalTarget } = require('../src/main/terminal/target');
-const { v7 } = require('./support/transcripts');
+const { codexShipId, v7 } = require('./support/transcripts');
 
 const NOW = Date.UTC(2026, 10, 1, 12);
 const HOUR = 60 * 60 * 1000;
@@ -20,7 +20,7 @@ const rollout = (time, thread, own) => path.join(DIR, `rollout-${time}-${thread}
 
 // The transcript Open Terminal asks about for a ship whose session has these tails, in this order.
 function chosen(provider, session, files) {
-  const shipId = provider === 'claude' ? `ship:alpha:${session}` : `ship:codex:${session}`;
+  const shipId = provider === 'claude' ? `ship:alpha:${session}` : codexShipId(session);
   const tracker = {
     ships: new Map([[shipId, { id: shipId, project: 'alpha', kind: 'main', provider, name: 'Ship-1' }]]),
     projects: new Map([['alpha', {}]]),
@@ -69,6 +69,13 @@ test('a Codex rollout id dated at time 0 ranks below every later UUIDv7 and abov
 test('a UUIDv4 thread\'s Codex rollout ranks above a tail of the thread whose name gives no session id', (t) => {
   t.mock.method(Date, 'now', () => NOW);
   ranksAbove('codex', V4_THREAD, rollout('2026-11-01T11-00-00', V4_THREAD), path.join(DIR, 'session.jsonl'));
+});
+
+test('a Codex rollout whose own id is dated past the limit still ranks above a tail of the thread whose name gives no session id', (t) => {
+  t.mock.method(Date, 'now', () => NOW);
+  const thread = v7(NOW - HOUR);
+  const future = rollout('2026-11-01T13-00-00', thread, v7(NOW + 25 * HOUR, '000000000002'));
+  ranksAbove('codex', thread, future, path.join(DIR, 'session.jsonl'));
 });
 
 test('Claude tails rank by file name, then by path, with no name read as a rollout id', (t) => {
