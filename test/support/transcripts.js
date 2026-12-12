@@ -17,9 +17,16 @@ const T0 = Date.UTC(2026, 6, 21, 12, 0, 0);
 const SLUG = 'C--workspace-demo';
 const CLAUDE_SESSION = '7c0d5f8e-1111-4222-8333-444455556666';
 const CODEX_SESSION = '019f0000-0000-7000-8000-000000000201';
+// A later rollout of the CODEX_SESSION thread, and the thread it was forked from.
+const CODEX_LATER = '019f0000-0000-7000-8000-000000000299';
+const CODEX_PARENT = '019f0000-0000-7000-8000-000000000111';
 const TASK_ID = '3f2a6c1e-8b4d-4e5f-9a6b-7c8d9e0f1a2b';
 const SHIP_ID = `ship:${SLUG}:${CLAUDE_SESSION}`;
 const codexShipId = (sessionId) => `ship:codex:${sessionId}`;
+// A build event's file with '/' between its folders, as history writes it and live does on POSIX.
+const posixPath = (file) => file.replaceAll('\\', '/');
+// Each ship of a snapshot as [id, builds], sorted.
+const shipBuilds = (snapshot) => snapshot.ships.map((ship) => [ship.id, ship.builds]).sort();
 const CODEX_SHIP_ID = codexShipId(CODEX_SESSION);
 
 // Independent oracle for the fnv1a id/seed contract shared by both models.
@@ -169,6 +176,12 @@ const codex = {
     timestamp: iso(ts), type: 'session_meta',
     payload: { id, session_id: id, cwd, thread_source: 'user', ...extra },
   }),
+  // A later rollout's session_meta as Codex writes it: the thread's own id, the thread it was forked
+  // from, and the prefix of the thread's earlier rollout it keeps.
+  laterMeta: (ts, cwd, extra = {}) => codex.meta(ts, CODEX_SESSION, cwd, {
+    forked_from_id: CODEX_PARENT, history_mode: 'paginated',
+    history_base: { thread_id: CODEX_SESSION, end_ordinal_exclusive: 885, end_byte_offset: 4096 }, ...extra,
+  }),
   turnContext: (ts, model) => ({ timestamp: iso(ts), type: 'turn_context', payload: { model } }),
   call: (ts, callId, name) => ({
     timestamp: iso(ts), type: 'response_item',
@@ -216,6 +229,9 @@ const codex = {
   event: (ts, type) => ({ timestamp: iso(ts), type: 'event_msg', payload: { type } }),
 };
 
+// The file of the CODEX_SESSION thread's later rollout in a world.
+const codexLaterFile = (world) => world.codexFile(`${CODEX_SESSION}_${CODEX_LATER}`);
+
 // pick(keys)(item): the item's `keys` only, to compare a few fields of an event or a record.
 const pick = (keys) => (item) => Object.fromEntries(keys.map((key) => [key, item[key]]));
 
@@ -232,11 +248,16 @@ module.exports = {
   SLUG,
   CLAUDE_SESSION,
   CODEX_SESSION,
+  CODEX_LATER,
+  CODEX_PARENT,
   TASK_ID,
   SHIP_ID,
   CODEX_SHIP_ID,
   codexShipId,
   v7,
+  posixPath,
+  shipBuilds,
+  codexLaterFile,
   fnv1a,
   hex8,
   iso,

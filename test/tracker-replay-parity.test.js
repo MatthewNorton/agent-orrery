@@ -12,7 +12,7 @@ const path = require('node:path');
 const { canonicalProjectPath } = require('../src/main/provider-adapters');
 const {
   SEC, T0, SLUG, CLAUDE_SESSION, CODEX_SESSION, TASK_ID, SHIP_ID, CODEX_SHIP_ID, hex8, appendJsonl, createWorld, ofType, countTypes,
-  pick, claude, codex,
+  pick, posixPath, claude, codex,
 } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
@@ -163,7 +163,7 @@ test('agree: a relative or drive-less edit path builds nothing in either model, 
       try {
         const { live, replay } = await runBoth(st, { provider, records });
         for (const side of [live, replay]) {
-          assert.deepEqual(ofType(side.events, 'build').map((event) => event.file.replaceAll('\\', '/')), ['src/b.js']);
+          assert.deepEqual(ofType(side.events, 'build').map((event) => posixPath(event.file)), ['src/b.js']);
         }
       } finally {
         process.chdir(cwd);
