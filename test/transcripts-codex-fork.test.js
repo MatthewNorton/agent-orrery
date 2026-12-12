@@ -196,3 +196,33 @@ test('codex fork: a copied prefix of forty lines and more counts as recognized a
   assert.deepEqual(tracker.snapshot().warnings, []);
   assert.deepEqual(shipBuilds(tracker.snapshot()), [[codexShipId(CHILD), 1]]);
 });
+
+// forked(dir) with the record at `index` replaced.
+const forkedWith = (index, record) => (dir) => forked(dir).with(index, record(dir));
+const untimed = ({ timestamp, ...record }) => record;
+
+test('codex fork: a copied session_meta that gives no session, for its cwd, still opens the prefix', async (t) => {
+  const cases = {
+    'no cwd': (dir) => codex.meta(AT, PARENT, undefined, { cli_version: CLI }),
+    'a cwd past the length limit': (dir) => codex.meta(AT, PARENT, `${dir}${'/x'.repeat(2100)}`, { cli_version: CLI }),
+  };
+  for (const [name, copiedMeta] of Object.entries(cases)) {
+    await t.test(name, async (st) => {
+      const { live, replay } = await runBoth(st, { files: childFile(forkedWith(1, copiedMeta)) });
+      for (const side of [live, replay]) assert.deepEqual(counted(side), own('child.js'));
+    });
+  }
+});
+
+test('codex fork: a copied session_meta or a closing event with no timestamp opens or closes the prefix in both models', async (t) => {
+  const cases = {
+    'the copied session_meta': forkedWith(1, (dir) => untimed(parentCopy(dir)[0])),
+    'the closing event': forkedWith(3, () => untimed(codex.applied(AT, CHILD))),
+  };
+  for (const [name, records] of Object.entries(cases)) {
+    await t.test(name, async (st) => {
+      const { live, replay } = await runBoth(st, { files: childFile(records) });
+      for (const side of [live, replay]) assert.deepEqual(counted(side), own('child.js'));
+    });
+  }
+});

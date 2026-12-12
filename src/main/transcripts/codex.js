@@ -1,9 +1,9 @@
 // @ts-check
 'use strict';
 
-const { plainObject, safeId, safePath, firstTrimmed, fileLeaf } = require('./fields');
+const { plainObject, safeId, safePath, firstTrimmed, fileLeaf, safeToken, sameId } = require('./fields');
 const { codexProviderIsLocal, modelName } = require('./model');
-const { codexMarksForks } = require('./codex-fork');
+const { codexMarksForks, copiedPrefixAfter } = require('./codex-fork');
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_RE = new RegExp(UUID, 'ig');
@@ -217,14 +217,11 @@ function codexRecordFacts(record) {
 function adaptCodexRecord(record, state, now) {
   const payload = plainObject(record.payload) ? record.payload : {};
   const recordType = safeToken(record.type);
-  // A fork's copied prefix (transcripts/codex-fork.js) holds the parent's records, not this rollout's,
-  // up to the event that names this rollout; a copied one names the parent, an earlier thread or none.
-  if (state.copiedPrefix) {
-    const named = recordType === 'event_msg' && safeToken(payload.type) === 'thread_settings_applied'
-      && firstTrimmed(payload.thread_id);
-    if (named && sameId(named, state.sessionId)) state.copiedPrefix = false;
-    return { state, signals: [] };
-  }
+  // A fork's copied prefix (transcripts/codex-fork.js) holds the parent's records, not this rollout's:
+  // neither the record that opens it, nor those inside it, nor the one that closes it gives a signal.
+  const wasCopied = state.copiedPrefix;
+  state.copiedPrefix = copiedPrefixAfter(record, state);
+  if (wasCopied || state.copiedPrefix) return { state, signals: [] };
   const rawSignals = codexRecordToSignals(record);
   const ts = recordTimestamp(record.timestamp, payload.timestamp, now);
 
@@ -232,10 +229,7 @@ function adaptCodexRecord(record, state, now) {
     const session = rawSignals.find((signal) => signal.type === 'session');
     if (!session) return { state, signals: [] };
     const ownId = codexOwnSessionId(session.sessionId, state.expectedSessionId);
-    if (!ownId) {
-      if (state.marksForks) state.copiedPrefix = true;
-      return { state, signals: [] };
-    }
+    if (!ownId) return { state, signals: [] };
 
     state.sessionId = ownId;
     state.expectedSessionId = ownId;
@@ -357,14 +351,6 @@ function safeToolName(value) {
   if (typeof value !== 'string') return 'unknown';
   const name = value.trim().slice(0, 64);
   return name && /^[A-Za-z0-9_.:-]+$/.test(name) ? name : 'unknown';
-}
-
-function safeToken(value) {
-  return typeof value === 'string' && /^[a-z][a-z0-9_]*$/i.test(value) ? value.toLowerCase() : '';
-}
-
-function sameId(a, b) {
-  return a.toLowerCase() === b.toLowerCase();
 }
 
 /** A finite number, or a parseable date string, from the first value that has one. */
