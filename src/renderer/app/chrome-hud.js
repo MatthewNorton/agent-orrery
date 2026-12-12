@@ -63,8 +63,8 @@
 
     const actions = AUR.el('div', 'needs-actions');
     const note = S.needsYouNote.shipId === ship.id ? S.needsYouNote.text : '';
-    // A ship id is any text from a transcript; encoded, it is a valid id, one per ship.
-    const noteId = 'needs-you-note-' + encodeURIComponent(String(ship.id));
+    // A ship id is any text from a transcript; its code points in hex are a valid id, one per ship.
+    const noteId = note && 'needs-you-note-' + Array.from(String(ship.id), (ch) => ch.codePointAt(0).toString(16)).join('-');
     // As on the project card, a project whose folder is gone offers no terminal.
     if (hasFolder(ship)) {
       const presentation = A.terminalPresentation(ship.project, ship.id);

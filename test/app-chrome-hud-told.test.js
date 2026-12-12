@@ -36,8 +36,9 @@ test('needs you: a row\'s failure is written once into the panel\'s live region;
   const note = withClass(page.document.getElementById('needs-you-list'), 'project-control-status')[0];
   assert.deepEqual([region.textContent, said, note.textContent, note.getAttribute('role'), note.getAttribute('aria-hidden')],
     ['Codex-1 · ' + NOT_FOUND, [], NOT_FOUND, null, 'true'], 'redraws do not write the region; the note is not a second copy for screen readers');
-  assert.deepEqual([page.terminalOf('Codex-1').getAttribute('aria-describedby'), note.id, page.terminalOf('Claude-3').getAttribute('aria-describedby')],
-    ['needs-you-note-Codex-1', 'needs-you-note-Codex-1', null], 'a screen reader that missed it finds it on the button');
+  assert.match(note.id, /^needs-you-note-/);
+  assert.deepEqual([page.terminalOf('Codex-1').getAttribute('aria-describedby'), page.terminalOf('Claude-3').getAttribute('aria-describedby')],
+    [note.id, null], 'a screen reader that missed it finds it on the button');
   page.terminalOf('Codex-1').fire('click');
   page.draw();
   assert.equal(page.terminalOf('Codex-1').getAttribute('aria-describedby'), null, 'gone with the note');
@@ -46,8 +47,8 @@ test('needs you: a row\'s failure is written once into the panel\'s live region;
   assert.deepEqual(said, ['', 'Codex-1 · ' + NOT_FOUND], 'the next request empties it, and the same failure is written again');
 });
 
-test('needs you: a row\'s note id is valid and its own for any ship id, spaces and colons included', async () => {
-  const ids = ['ship:codex:a b', 'ship:codex:a%20b'];
+test('needs you: a row\'s note id is valid and its own for any ship id: spaces, colons, half a surrogate pair', async () => {
+  const ids = ['ship:codex:a b', 'ship:codex:a%20b', 'drone:\ud800', 'drone:d800'];
   const page = needsYouPage({ ships: ids.map((id) => agent(id, 'q')) });
   page.draw();
   const notes = [];
@@ -58,7 +59,8 @@ test('needs you: a row\'s note id is valid and its own for any ship id, spaces a
     page.draw();
     notes.push(page.terminalOf(id).getAttribute('aria-describedby'));
   }
-  assert.deepEqual(notes, ['needs-you-note-ship%3Acodex%3Aa%20b', 'needs-you-note-ship%3Acodex%3Aa%2520b']);
+  for (const id of notes) assert.match(id, /^needs-you-note-[0-9a-f]+(-[0-9a-f]+)*$/);
+  assert.equal(new Set(notes).size, ids.length);
 });
 
 test('needs you: a row\'s failure that comes back behind a modal dialog is drawn under the row, and said once the dialog closes', async () => {
