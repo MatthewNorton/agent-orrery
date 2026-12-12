@@ -60,9 +60,9 @@ function noteUnread(model, fp, listed, underUnlisted, sizeThen) {
 /**
  * Where a new tail of a rollout a scan has read starts: at its end at startup; for one the startup
  * scan listed but could not read, where it ended then when the stat said and it is no shorter now,
- * else at its end; for one under a folder it could not list (a mark made then, or underUnlisted),
- * at its end unless the rollout was made after the startup scan (madeAt), so it was not there
- * then; else null, to read it from zero. Forgets the rollout's mark from the startup scan.
+ * else at its end; for one under a folder it could not list (a later scan marked it, or
+ * underUnlisted), at its end unless it was made after the startup scan (madeAt), so it was not
+ * there then; else null, to read it from zero. Forgets the rollout's mark from the startup scan.
  * @param {LiveModel} model
  * @param {string} fp
  * @param {import('fs').Stats} st

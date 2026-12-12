@@ -214,7 +214,6 @@ function newCodexTail(fp, projectId, meta, st, startAt) {
   };
 }
 
-
 /**
  * The rollout's metadata and head count, cached by size and mtime; null when the file cannot be
  * read just now, which is not cached, so the next scan reads it again.
