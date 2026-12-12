@@ -215,7 +215,7 @@ export interface LiveModel {
    * found each at, and its size then (null when it could not stat it), until a scan reads it or it
    * is gone.
    */
-  codexUnreadAtStartup: Map<string, { path: string; size: number | null }>;
+  codexUnreadAtStartup: Map<string, { file: string; size: number | null }>;
   /**
    * Folders the startup scan could not list, until a scan lists them (the folders under one that
    * it could not list then take its place) or they are gone.

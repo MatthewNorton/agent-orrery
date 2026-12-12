@@ -49,8 +49,8 @@ const markKey = (fp) => fileLeaf(fp).toLowerCase();
  */
 function noteUnread(model, fp, seen, sizeThen) {
   const mark = model.codexUnreadAtStartup.get(markKey(fp));
-  if (mark) mark.path = fp;
-  else if (seen) model.codexUnreadAtStartup.set(markKey(fp), { path: fp, size: sizeThen });
+  if (mark) mark.file = fp;
+  else if (seen) model.codexUnreadAtStartup.set(markKey(fp), { file: fp, size: sizeThen });
 }
 
 /**
@@ -85,10 +85,10 @@ function startOffset(model, fp, st, meta, isStartup, underUnlisted) {
  * @param {(fp: string) => boolean} gone
  */
 function forgetSeen(model, unlisted, gone) {
-  // A mark's path is the last a scan found its rollout at, so one that is gone has no candidate of
+  // A mark's file is the last a scan found its rollout at, so one that is gone has no candidate of
   // that name.
   for (const [key, mark] of model.codexUnreadAtStartup) {
-    if (gone(mark.path)) model.codexUnreadAtStartup.delete(key);
+    if (gone(mark.file)) model.codexUnreadAtStartup.delete(key);
   }
   for (const dir of model.codexUnlistedAtStartup) {
     if (unlisted.includes(dir) || underAny(unlisted, dir)) continue;
