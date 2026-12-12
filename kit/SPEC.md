@@ -111,7 +111,10 @@ AU.openProject(projectId)        -> Promise<string> // opens the folder in Explo
                                    // resolves the shell's error text, '' when it opened or main refused.
                                    // Main hands the shell only a path spelled local whose lstat walk
                                    // (each link read and its target checked) ends at a folder at the
-                                   // time of the click: never a file (nor, on macOS, an app bundle)
+                                   // time of the click: never a file, nor, on macOS, a folder with a
+                                   // package ending (.app, .prefpane, .saver, .workflow, .action,
+                                   // .bundle, .plugin, .pkg, .mpkg, .kext, .qlgenerator, .mdimporter,
+                                   // .wdgt) or one that holds Contents/Info.plist
 AU.openExternal(url)             -> Promise          // only https://github.com/<owner>/<repo>
 AU.openTerminal(targetId)        -> Promise<{ok:Boolean, code?:String}>
                                    // LIVE-only project or ship ID (win32/darwin)

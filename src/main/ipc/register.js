@@ -85,19 +85,38 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
   });
 }
 
+// Endings of folders macOS takes as packages: applications, preference panes, screen savers,
+// Automator workflows and actions, loadable bundles, plug-ins, installer packages, kernel
+// extensions, Quick Look and Spotlight plug-ins, widgets. An app can declare more.
+const MAC_PACKAGE = /\.(?:app|prefpane|saver|workflow|action|bundle|plugin|pkg|mpkg|kext|qlgenerator|mdimporter|wdgt)$/i;
+
 /**
  * Whether Open Folder may hand a project path to the shell: a local folder now (isLocalDirectory),
- * and on macOS no application bundle, a folder the shell launches rather than shows.
+ * and on macOS neither one with a package ending (MAC_PACKAGE) nor one laid out as a package
+ * (holdsPackageContents): the shell launches or installs a package rather than shows it.
  * @param {unknown} value
  */
 function openableFolder(value, platform = process.platform) {
   if (!isLocalDirectory(value)) return false;
   if (platform !== 'darwin') return true;
   try {
-    return !/\.app$/i.test(path.basename(fs.realpathSync(/** @type {string} */ (value))));
+    const real = fs.realpathSync(/** @type {string} */ (value));
+    // Security: a package by its ending, in any case, or by its layout, whatever its name.
+    return !MAC_PACKAGE.test(path.basename(real)) && !holdsPackageContents(real);
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether a folder holds `Contents/Info.plist`, as a macOS package of any name does. No link is
+ * followed: a `Contents` that is a link counts as holding it.
+ * @param {string} folder
+ */
+function holdsPackageContents(folder) {
+  const contents = fs.lstatSync(path.join(folder, 'Contents'), { throwIfNoEntry: false });
+  if (!contents || !contents.isDirectory()) return Boolean(contents && contents.isSymbolicLink());
+  return fs.lstatSync(path.join(folder, 'Contents', 'Info.plist'), { throwIfNoEntry: false }) !== undefined;
 }
 
 module.exports = { registerIpc, openableFolder };

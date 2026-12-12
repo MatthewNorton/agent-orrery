@@ -290,6 +290,32 @@ test('au:open on macOS opens no application bundle, nor a link to one', (t) => {
   assert.deepEqual(answers, [[false, true], [false, true], [true, true]]);
 });
 
+test('au:open on macOS opens no folder with a package ending, whatever its case', (t) => {
+  const dir = tempDir(t, 'au-open-package-');
+  const packages = [
+    'Tool.app', 'Pane.PrefPane', 'Drift.SAVER', 'Flow.workflow', 'Step.action', 'Kit.Bundle', 'Ext.plugin',
+    'Update.pkg', 'Update.MPKG', 'Driver.kext', 'Look.qlgenerator', 'Find.mdimporter', 'Clock.wdgt',
+  ];
+  for (const name of [...packages, 'plain', 'notes.bundles']) fs.mkdirSync(path.join(dir, name));
+  for (const name of packages) assert.equal(openableFolder(path.join(dir, name), 'darwin'), false, name);
+  for (const name of ['plain', 'notes.bundles']) assert.equal(openableFolder(path.join(dir, name), 'darwin'), true, name);
+});
+
+test('au:open on macOS opens no folder laid out as a package, whatever its name', (t) => {
+  const dir = tempDir(t, 'au-open-layout-');
+  const [packaged, linked, plain, elsewhere] = ['packaged', 'linked', 'plain', 'elsewhere'].map((name) => path.join(dir, name));
+  fs.mkdirSync(path.join(packaged, 'Contents'), { recursive: true });
+  fs.writeFileSync(path.join(packaged, 'Contents', 'Info.plist'), '');
+  // A Contents that is a link is not read through: it counts as a package's.
+  fs.mkdirSync(elsewhere);
+  fs.mkdirSync(linked);
+  linkTo(elsewhere, path.join(linked, 'Contents'));
+  // A Contents folder with no Info.plist, as a project may have, is no package.
+  fs.mkdirSync(path.join(plain, 'Contents'), { recursive: true });
+  const answers = [packaged, linked, plain].map((p) => [openableFolder(p, 'darwin'), openableFolder(p, 'linux')]);
+  assert.deepEqual(answers, [[false, true], [false, true], [true, true]]);
+});
+
 test('au:open never opens, nor stats, a folder whose path holds a link to a share', async (t) => {
   const { ctx, electron, invoke, dir } = wired(t);
   const shared = path.join(dir, 'share-link');
