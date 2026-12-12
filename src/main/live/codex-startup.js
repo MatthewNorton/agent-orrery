@@ -6,6 +6,7 @@
 // reads it, the tail startup would have given it.
 
 const { relativeInside } = require('../path-safety');
+const { fileLeaf } = require('../transcripts/fields');
 
 /** @import { CodexOwnMeta, LiveModel } from '../../types/live-model' */
 
@@ -31,14 +32,25 @@ function noteStartup(model, now, unlisted) {
 }
 
 /**
- * Marks a rollout the startup scan could not read, or one under a folder it could not list that a
- * later scan cannot read either, with its size at startup when the stat said.
+ * A mark is kept by the rollout's file name, folded as rollout keys fold it, so it follows the
+ * rollout when it moves between session folders before a scan reads it.
+ * @param {string} fp
+ */
+const markKey = (fp) => fileLeaf(fp).toLowerCase();
+
+/**
+ * For a rollout a scan cannot read: marks it when the startup scan could not see it (seen), with
+ * its size at startup when the stat said; a rollout already marked by its name keeps its mark,
+ * which now names this path.
  * @param {LiveModel} model
  * @param {string} fp
+ * @param {boolean} seen
  * @param {number | null} sizeThen
  */
-function noteUnread(model, fp, sizeThen) {
-  model.codexUnreadAtStartup.set(fp, sizeThen);
+function noteUnread(model, fp, seen, sizeThen) {
+  const mark = model.codexUnreadAtStartup.get(markKey(fp));
+  if (mark) mark.path = fp;
+  else if (seen) model.codexUnreadAtStartup.set(markKey(fp), { path: fp, size: sizeThen });
 }
 
 /**
@@ -56,12 +68,11 @@ function noteUnread(model, fp, sizeThen) {
  * @returns {number | null}
  */
 function startOffset(model, fp, st, meta, isStartup, underUnlisted) {
-  const marked = model.codexUnreadAtStartup.has(fp);
-  const sizeThen = model.codexUnreadAtStartup.get(fp) ?? null;
-  model.codexUnreadAtStartup.delete(fp);
+  const mark = model.codexUnreadAtStartup.get(markKey(fp));
+  model.codexUnreadAtStartup.delete(markKey(fp));
   if (isStartup) return st.size;
-  if (sizeThen !== null) return Math.min(sizeThen, st.size);
-  if (!marked && !underUnlisted) return null;
+  if (mark && mark.size !== null) return Math.min(mark.size, st.size);
+  if (!mark && !underUnlisted) return null;
   return meta && meta.timestamp > model.codexStartedAt ? null : st.size;
 }
 
@@ -74,8 +85,10 @@ function startOffset(model, fp, st, meta, isStartup, underUnlisted) {
  * @param {(fp: string) => boolean} gone
  */
 function forgetSeen(model, unlisted, gone) {
-  for (const fp of model.codexUnreadAtStartup.keys()) {
-    if (gone(fp)) model.codexUnreadAtStartup.delete(fp);
+  // A mark's path is the last a scan found its rollout at, so one that is gone has no candidate of
+  // that name.
+  for (const [key, mark] of model.codexUnreadAtStartup) {
+    if (gone(mark.path)) model.codexUnreadAtStartup.delete(key);
   }
   for (const dir of model.codexUnlistedAtStartup) {
     if (unlisted.includes(dir) || underAny(unlisted, dir)) continue;

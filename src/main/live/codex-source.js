@@ -58,7 +58,7 @@ function scanCodex(model, isStartup) {
     const name = codexRolloutName(fp);
     const read = st && readCodexMetadata(model, fp, name.sessionId, st);
     if (!read) {
-      if (isStartup || underUnlisted) noteUnread(model, fp, isStartup && st ? st.size : null);
+      noteUnread(model, fp, isStartup || underUnlisted, isStartup && st ? st.size : null);
       continue;
     }
     const { meta, head } = read;
