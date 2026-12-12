@@ -85,9 +85,9 @@ or the record of how the app was built.
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
 | `src/main/` + `src/preload.js` | 95 | 14,570 lines JS (1,596 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 130 | 17,585 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/renderer/` | 130 | 17,595 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 177 | 27,831 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 177 | 27,940 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -524,7 +524,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/ideas.js` | 155 | IDEAS panel |
 | `app/ideas-list.js` | 266 | IDEAS list rendering |
 | `app/chrome.js` | 260 | Command rail, project-name helpers, agent list, feed, summary, back button |
-| `app/agent-focus.js` | 321 | Cockpit overlay, hologram mini-map |
+| `app/agent-focus.js` | 326 | Cockpit overlay, hologram mini-map |
 | `app/project/settings.js` | 348 | Moved-project dialog |
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
 | `app/project/tasks.js` | 273 | TASKS panel |
