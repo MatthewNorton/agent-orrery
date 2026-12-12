@@ -14,6 +14,10 @@ const { MAX_BUILD_FILES } = require('../transcripts/codex');
 const COUNTED_FILES_LIMIT = 2048;
 // The most builds a session keeps as counted, with their files or without.
 const COUNTED_BUILDS_LIMIT = 32768;
+// Live keeps a session's record while it keeps a tail of one of the session's rollouts. It gives a
+// tail to every rollout it finds hot and, at startup, to every rollout whose session it reads, and
+// drops one once its file has been gone for three scans. So live holds one record, within these
+// bounds, per such session on disk; an empty one takes about 400 bytes of heap.
 
 /** @returns {CountedBuilds} */
 function createCountedBuilds() {
