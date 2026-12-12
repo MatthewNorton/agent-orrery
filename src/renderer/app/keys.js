@@ -3,7 +3,8 @@
 // this runs them from one document key handler, lists them in Settings › Shortcuts with an On/Off
 // for single keys, and gives the chrome their key chips (A.keyChips) and titles (A.titleWithKey).
 // Escape closes the panels menu, then Settings (the dialog closes itself), then the expanded feed,
-// then the toast; the agent view, the directory and the search take their own Escape first.
+// then the toast; the agent view (with no dialog over it), the directory and the search take their
+// own Escape first.
 'use strict';
 
 (function () {
