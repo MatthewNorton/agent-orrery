@@ -36,6 +36,13 @@ function loadUtilLayer(window = {}, BABYLON = undefined) {
   return window.AUR;
 }
 
+/** AUR.app as app/state.js makes it, its state and constants, on stubs of the two modules it calls at load. */
+function appLayer() {
+  const window = { AUR: { ProjectVcsStatus: { FILTERS: { ALL: 'all' } }, worlds: { textures: { create: () => ({}) } } } };
+  runRenderer('app/state.js', { window });
+  return window.AUR.app;
+}
+
 /**
  * Runs util.js and then `files` in a page whose AUR.app is `app`, and returns the page's AUR. `aur`
  * is what else AUR holds before the files run; `window` and `document` are the page's own, and
@@ -83,5 +90,5 @@ async function settled(act) {
 }
 
 module.exports = {
-  loadUtilLayer, logsOf, readRenderer, rendererFiles, rendererSource, runApp, runRenderer, scriptTags, settled, turns,
+  appLayer, loadUtilLayer, logsOf, readRenderer, rendererFiles, rendererSource, runApp, runRenderer, scriptTags, settled, turns,
 };

@@ -488,8 +488,8 @@
       <div class="history-readout">
         <time class="history-time" id="history-time">LIVE</time>
         <span class="history-builds" id="history-builds"></span>
-        <output class="history-project-event hidden" id="history-project-event"
-          aria-live="polite"></output>
+        <span class="history-project-event hidden" id="history-project-event" aria-hidden="true"></span>
+        <span class="sr-status" id="history-project-event-region" role="status" aria-live="polite" aria-atomic="true"></span>
       </div>
       <div class="history-track">
         <svg class="history-histogram" id="history-histogram" viewBox="0 0 480 20" preserveAspectRatio="none" aria-hidden="true"></svg>

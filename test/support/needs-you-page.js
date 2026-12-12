@@ -5,17 +5,11 @@
 // (app/replay.js), for the tests of the ways to an agent's terminal: a row's Open Terminal and Shift N.
 // Main holds each terminal request in `asked` until the test answers it.
 
-const { runApp, runRenderer } = require('./renderer-source');
+const { appLayer, runApp, runRenderer } = require('./renderer-source');
 const { fakeDocument, fakeTimers, withClass } = require('./fake-dom');
 const { deferred } = require('./main-wiring');
 
-/** The constants app/state.js defines, on stubs of the two modules it calls at load. */
-function appConst() {
-  const window = { AUR: { ProjectVcsStatus: { FILTERS: { ALL: 'all' } }, worlds: { textures: { create: () => ({}) } } } };
-  runRenderer('app/state.js', { window });
-  return window.AUR.app.const;
-}
-const { CHROME, TOAST_MS } = appConst();
+const { CHROME, TOAST_MS } = appLayer().const;
 
 /** The Fleet's order (app/chrome.js `shipsSorted`: attention rank, then the store's), over `state`. */
 function fleetOrder(state) {

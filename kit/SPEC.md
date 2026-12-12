@@ -459,8 +459,9 @@ Design tokens (put in `:root`):
   and no style meant for the line reaches the region. The regions: the Needs you panel's
   `#needs-you-status` (for a row's note), the project card's lasting
   `#project-card-status` (the card's last child, drawn before and never moved), and
-  `#agent-focus-action-region`, `#ideas-status-region` and `#tasks-status-region` for the cockpit's,
-  the IDEAS panel's and the Tasks panel's lines. A region's text is written only when it changes.
+  `#agent-focus-action-region`, `#ideas-status-region`, `#tasks-status-region` and
+  `#history-project-event-region` for the cockpit's, the IDEAS panel's and the Tasks panel's lines
+  and the Timeline's NEW SYSTEM line (a `<span>`: an `<output>` is a live region of itself). A region's text is written only when it changes.
   The card and the cockpit show `A terminal request is already in progress.` while another
   control's request is out, and their regions say nothing then: the request is the viewer's own.
   A refused forget's note on the card is shown and said in its place, as at any other time.
