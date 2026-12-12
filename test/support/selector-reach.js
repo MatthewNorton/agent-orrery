@@ -100,9 +100,9 @@ function mayReach(selector, element) {
       length = m[0].length;
       never = never || !named.includes(m[0]);
     } else if ((m = /^\[\s*([\w-]+)\s*(\|(?!=))?/.exec(rest))) {
-      if (m[2]) return true; // a namespace prefix, not the attribute's name
       length = bracketed(rest);
-      never = never || !element.attrs.includes(m[1].toLowerCase());
+      // With a namespace prefix the name read is the prefix, which says nothing of the element.
+      if (!m[2]) never = never || !element.attrs.includes(m[1].toLowerCase());
     } else if ((m = /^::?[\w-]+/.exec(rest))) {
       length = m[0].length;
       if (rest[length] === '(') {
