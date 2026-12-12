@@ -128,14 +128,15 @@ test('claude: pending tools raise question, permission and stalled attention; to
   const session = startClaude(t);
   const { dir } = session;
 
-  appendAndPoll(session, [claude.tool(dir, T0 + 1 * SEC, 'toolu_q', 'AskUserQuestion', {})], T0 + 1 * SEC);
+  // A result closes its call under any id, one history carries no call under included.
+  appendAndPoll(session, [claude.tool(dir, T0 + 1 * SEC, 'call|1', 'AskUserQuestion', {})], T0 + 1 * SEC);
   const question = pollAt(session, T0 + 3 * SEC);
   assert.deepEqual(question.map((event) => event.type), ['ship-updated', 'feed']);
   assert.deepEqual(pick(['attention', 'attentionSince'])(question[0].ship),
     { attention: 'question', attentionSince: T0 + 3 * SEC });
   assert.deepEqual([question[1].entry.kind, question[1].entry.text],
     ['attention', 'Claude-1 is asking you something in demo']);
-  const answered = appendAndPoll(session, [claude.result(dir, T0 + 4 * SEC, 'toolu_q')], T0 + 4 * SEC);
+  const answered = appendAndPoll(session, [claude.result(dir, T0 + 4 * SEC, 'call|1')], T0 + 4 * SEC);
   assert.deepEqual(answered.map((event) => [event.type, event.ship.attention]), [['ship-updated', null]]);
 
   appendAndPoll(session, [claude.tool(dir, T0 + 5 * SEC, 'toolu_e', 'Edit', {

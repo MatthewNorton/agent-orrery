@@ -112,7 +112,7 @@ test('record reader: offsets and signals match a whole-file split, across chunk 
     'turn-start', 'tool-end', 'turn-start', 'turn-start', 'tool-start', 'build',
   ]);
   const anonymous = records.find((record) => record.signal.type === 'tool-start' && record.signal.tool === 'Read');
-  assert.equal(anonymous.signal.callId, `line-${anonymous.offset.toString(16)}`);
+  assert.equal(anonymous.signal.callId, `line-${anonymous.offset.toString(16)}-0`);
   assert.equal(content.subarray(anonymous.offset, anonymous.offset + 1).toString(), '{');
   assert.equal(content[anonymous.offset - 1], 0x0a);
   const late = records.find((record) => record.signal.type === 'tool-end');
