@@ -214,16 +214,18 @@ const STATUS_LINES = [
   ['agent-focus-action-status', 'agent-focus-action-region', /<div class="agent-focus-actions">[\s\S]*?<\/div>/],
 ];
 
-test('live regions: each status line is plain text, beside one hidden polite live region that says it', () => {
+test('live regions: each status line is plain text hidden from screen readers, beside one hidden polite live region that says it', () => {
   const html = readRenderer('index.html');
   for (const [line, region, holder] of STATUS_LINES) {
     const inside = holder.exec(html)[0];
     const lineTag = new RegExp(`<p[^>]*id="${line}"[^>]*>`).exec(inside)[0];
     const regionTag = new RegExp(`<p[^>]*id="${region}"[^>]*>`).exec(inside)[0];
-    assert.deepEqual([line, /role=|aria-live/.test(lineTag), html.split(`id="${region}"`).length - 1,
+    assert.deepEqual([line, /role=|aria-live/.test(lineTag), lineTag.includes('aria-hidden="true"'), html.split(`id="${region}"`).length - 1,
       ['class="sr-status"', 'role="status"', 'aria-live="polite"', 'aria-atomic="true"'].every((part) => regionTag.includes(part))],
-    [line, false, 1, true]);
+    [line, false, true, 1, true]);
   }
+  // A description still comes from an element hidden from screen readers.
+  assert.match(html, /<button[^>]*id="agent-focus-terminal"[^>]*aria-describedby="agent-focus-action-status"/);
 });
 
 test('toast and live regions: what waited is written after the dialog\'s own close handling has moved focus', () => {

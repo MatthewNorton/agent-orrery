@@ -34,8 +34,8 @@ test('needs you: a row\'s failure is written once into the panel\'s live region;
   page.draw(); // a ship event
   page.draw();
   const note = withClass(page.document.getElementById('needs-you-list'), 'project-control-status')[0];
-  assert.deepEqual([region.textContent, said, note.textContent, note.getAttribute('role')],
-    ['Codex-1 · ' + NOT_FOUND, [], NOT_FOUND, null], 'redraws do not write the region');
+  assert.deepEqual([region.textContent, said, note.textContent, note.getAttribute('role'), note.getAttribute('aria-hidden')],
+    ['Codex-1 · ' + NOT_FOUND, [], NOT_FOUND, null, 'true'], 'redraws do not write the region; the note is not a second copy for screen readers');
   page.terminalOf('Codex-1').fire('click');
   page.asked[1].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
   await turns();
@@ -135,6 +135,15 @@ test('project card: its live region is the card\'s last child, the same element 
   const children = card.childNodes;
   assert.deepEqual([moved, children.length > 1, children[children.length - 1] === region, page.document.getElementById('project-card-status') === region],
     [[], true, true, true]);
+});
+
+test('project card: its visible status is hidden from screen readers, the region its one copy, and still the terminal button\'s description', () => {
+  const page = needsYouPage({ view: 'system', projectId: 'p' });
+  page.draw();
+  const card = page.document.getElementById('project-card');
+  const [status] = withClass(card, 'project-control-status'), [terminal] = withClass(card, 'project-terminal');
+  assert.deepEqual([status.id, status.getAttribute('aria-hidden'), page.document.getElementById('project-card-status').getAttribute('aria-hidden'),
+    terminal.getAttribute('aria-describedby')], ['project-control-status', 'true', null, 'project-control-status']);
 });
 
 /** A page whose row for Claude-3 (project p, shown) told a failure. */

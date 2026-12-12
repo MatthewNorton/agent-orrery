@@ -78,7 +78,11 @@
     }
     const note = S.needsYouNote.shipId === ship.id ? S.needsYouNote.text : '';
     // Drawn afresh with each redraw, so the panel's lasting #needs-you-status announces it instead.
-    if (note) actions.appendChild(AUR.el('div', 'project-control-status', note)).dataset.state = 'failure';
+    if (note) {
+      const shown = actions.appendChild(AUR.el('div', 'project-control-status', note));
+      shown.dataset.state = 'failure';
+      shown.setAttribute('aria-hidden', 'true');
+    }
     row.append(follow, actions);
     return row;
   }

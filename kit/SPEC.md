@@ -452,7 +452,10 @@ Design tokens (put in `:root`):
 - **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). What the viewer sees
   changes at once; only what a screen reader hears waits for a modal dialog (Settings, Go to) to
   close. A status line is plain text, its words and look written at once, and a hidden polite region
-  beside it says it: the Needs you panel's `#needs-you-status`, the project card's lasting
+  beside it says it. The two are one message: the visible line is `aria-hidden`, so the region is
+  the only copy a screen reader meets (a terminal button's `aria-describedby` still reads the line),
+  and no style meant for the line reaches the region. The regions: the Needs you panel's
+  `#needs-you-status` (for a row's note), the project card's lasting
   `#project-card-status` (the card's last child, drawn before and never moved), and
   `#agent-focus-action-region`, `#ideas-status-region` and `#tasks-status-region` for the cockpit's,
   the IDEAS panel's and the Tasks panel's lines. A region's text is written only when it changes.

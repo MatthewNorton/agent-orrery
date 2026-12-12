@@ -212,6 +212,7 @@
       const foot = AUR.el('div', 'pc-foot');
       const status = AUR.el('div', 'project-control-status', forgetNote || presentation.note);
       status.id = 'project-control-status';
+      status.setAttribute('aria-hidden', 'true'); // the card's region says it
       status.dataset.state = forgetNote ? 'failure' : presentation.phase;
       A.sayInRegion(region, forgetNote || presentation.note);
       foot.appendChild(status);
