@@ -250,7 +250,7 @@ test('live regions: no rule for the element around a hidden live region can show
   assert.deepEqual(declarations.map((part) => part.split(':')[0]), ['position', 'width', 'height', 'overflow', 'clip', 'white-space']);
   assert.ok(declarations.every((part) => part.endsWith(' !important')), 'each outranks an ordinary declaration, whatever its selector');
   // Only another !important could outrank one: the stylesheets mark none but these, which show nothing.
-  const marked = [...css.replace(rule, '').matchAll(/([\w-]+)\s*:[^;{}]*!\s*important/g)].map(([, property]) => property);
+  const marked = [...css.replace(rule, '').matchAll(/([\w-]+)\s*:[^;{}]*!\s*important/gi)].map(([, property]) => property.toLowerCase());
   assert.deepEqual([...new Set(marked)].sort(), ['background', 'border', 'box-shadow', 'display']);
 });
 
