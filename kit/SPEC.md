@@ -461,6 +461,9 @@ Design tokens (put in `:root`):
   `#project-card-status` (the card's last child, drawn before and never moved), and
   `#agent-focus-action-region`, `#ideas-status-region` and `#tasks-status-region` for the cockpit's,
   the IDEAS panel's and the Tasks panel's lines. A region's text is written only when it changes.
+  The card and the cockpit show `A terminal request is already in progress.` while another
+  control's request is out, and their regions say nothing then: the request is the viewer's own.
+  A refused forget's note on the card is shown and said in its place, as at any other time.
   What comes while a modal dialog is open is said when it closes, in a task after the close event:
   after the dialog's own close handling has moved focus (Settings to its gear, Go to back to its
   opener), so the focus change does not cut it off. That order is by design; it has not been checked

@@ -227,7 +227,7 @@
     A.applyTerminalPresentation(els.terminal, presentation);
     els.actionStatus.textContent = presentation.note;
     els.actionStatus.dataset.state = presentation.phase;
-    A.sayInRegion(els.actionRegion, presentation.note);
+    A.sayInRegion(els.actionRegion, presentation.elsewhere ? '' : presentation.note);
   };
 
   function renderAgentFocusHologram(project) {

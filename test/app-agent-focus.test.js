@@ -88,6 +88,18 @@ test('cockpit: Escape with a modal dialog over the cockpit is left to the dialog
   assert.deepEqual([next.prevented, exits], [1, [true]], 'with the dialog closed, Escape leaves the cockpit');
 });
 
+test('cockpit: a request out for another agent shows in the status line and is not said, where it would sound like a refusal', async () => {
+  const { app, asked, said, status } = cockpit();
+  app.renderAgentFocus();
+  const request = app.requestProjectTerminal('p', 'another'); // Shift N, say
+  app.renderAgentFocus();
+  assert.deepEqual([status.textContent, said], ['A terminal request is already in progress.', []]);
+  asked[0].resolve({ ok: true });
+  await request;
+  app.renderAgentFocus();
+  assert.deepEqual([status.textContent, said], ['', []], 'the viewer hears nothing of it from the cockpit');
+});
+
 // The cockpit's hidden live region as index.html writes it; the app changes nothing of it but its text.
 const REGION_HTML = '<p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>';
 const REGION = {
@@ -107,7 +119,7 @@ test('cockpit: no stylesheet rule for the cockpit reaches its hidden live region
   const css = rendererSource('styles', (file) => file.endsWith('.css'));
   assert.ok(selectorsOf(css).includes('.agent-focus-actions button'), 'the cockpit rules are read');
   assert.deepEqual(rendererSource('app').split('\n').filter((line) => /actionRegion|agent-focus-action-region/.test(line)).map((line) => line.trim()),
-    ["actionRegion: document.getElementById('agent-focus-action-region'),", 'A.sayInRegion(els.actionRegion, presentation.note);'],
+    ["actionRegion: document.getElementById('agent-focus-action-region'),", "A.sayInRegion(els.actionRegion, presentation.elsewhere ? '' : presentation.note);"],
     'where the app names the region, it writes only its text');
   const html = readRenderer('index.html');
   assert.ok(html.includes(REGION_HTML), 'the region is as REGION says');

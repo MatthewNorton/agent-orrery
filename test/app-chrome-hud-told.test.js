@@ -140,6 +140,38 @@ test('project card: its status is said once in the card\'s lasting region, and b
   assert.deepEqual(said, ['Opening terminal…', NOT_FOUND], 'written as it closes, once');
 });
 
+test('project card: a request out from a Needs you row shows on the card and is not said in its region, where it would sound like a refusal', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')], view: 'system', projectId: 'p' });
+  const region = page.document.getElementById('project-card-status');
+  page.draw();
+  // Every write, the same text included.
+  const said = spyText(region);
+  page.terminalOf('Claude-3').fire('click');
+  page.draw();
+  const [status] = withClass(page.document.getElementById('project-card'), 'project-control-status');
+  assert.deepEqual([status.textContent, said], ['A terminal request is already in progress.', []]);
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  page.draw();
+  assert.deepEqual(said, [], 'the viewer hears nothing of it from the card');
+});
+
+test('project card: a refused forget\'s note stays said while a row\'s request for another project is out, and is not said again after', async () => {
+  const page = needsYouPage({ ships: [agent('Codex-1', 'q')], view: 'system', projectId: 'p' });
+  const region = page.document.getElementById('project-card-status');
+  page.state.projectForget = { projectId: 'p', pending: false, note: 'This project is already gone.' };
+  page.draw();
+  assert.equal(region.textContent, 'This project is already gone.');
+  // Every write, the same text included.
+  const said = spyText(region);
+  page.terminalOf('Codex-1').fire('click');
+  page.draw();
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  page.draw();
+  assert.deepEqual([region.textContent, said], ['This project is already gone.', []]);
+});
+
 test('project card: its live region is the card\'s last child, the same element each draw, never taken out or put back', () => {
   const page = needsYouPage({ view: 'system', projectId: 'p' });
   page.draw();
