@@ -26,7 +26,9 @@ warning (see `docs/MULTI-PROVIDER.md`). Reports in these areas are
 especially welcome:
 
 - Path handling for transcript-supplied working directories (UNC, device, or
-  traversal paths).
+  traversal paths). A POSIX path spelled through `/net` or `/Network`, where macOS (and
+  often Linux) mounts a network share on lookup, is no local path on any host: the app never
+  stats, lists or opens it, and a Claude session there shows a project with no folder.
 - The `window.AU` preload bridge and the IPC handlers behind it.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
