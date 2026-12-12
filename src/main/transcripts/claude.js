@@ -50,7 +50,7 @@ const BOOKKEEPING_KINDS = new Set([
  *
  * @typedef {object} ClaudeToolStart
  * @property {'tool-start'} type
- * @property {any} callId The tool_use id as written.
+ * @property {string | null} callId The tool_use id when it is text; none for any other value.
  * @property {any} tool The tool name as written.
  * @property {string | null} filePath input.file_path, trimmed, when safePath keeps it.
  * @property {string | null} detail When the input names no file_path at all: the pattern or
@@ -58,7 +58,7 @@ const BOOKKEEPING_KINDS = new Set([
  *
  * @typedef {object} ClaudeToolEnd
  * @property {'tool-end'} type
- * @property {any} callId The tool_use_id as written.
+ * @property {string | null} callId The tool_use_id when it is text; none for any other value.
  *
  * @typedef {ClaudeSession | ClaudeTurnEnd | ClaudeMessage | ClaudeToolStart | ClaudeToolEnd} ClaudeSignal
  */
@@ -111,7 +111,7 @@ function structuralFacts(value) {
   });
   for (const block of blocks) {
     if (block.type === 'tool_use') signals.push(toolStart(block));
-    else if (block.type === 'tool_result') signals.push({ type: 'tool-end', callId: block.tool_use_id });
+    else if (block.type === 'tool_result') signals.push({ type: 'tool-end', callId: callId(block.tool_use_id) });
   }
   return signals;
 }
@@ -134,7 +134,7 @@ function claudeRecordFacts(value) {
 
 /**
  * Whether a record shows work, from its facts: a turn end, an assistant message, a prompt or text
- * from the user, or a user's tool result with an id a call can be met under (namesCall).
+ * from the user, or a user's tool result with an id.
  * @param {ClaudeSignal[]} facts
  * @returns {boolean}
  */
@@ -142,15 +142,15 @@ function showsWork(facts) {
   // A tool-end fact comes only after its message's fact, so an assistant's has already counted.
   return facts.some((fact) => fact.type === 'turn-end' ||
     (fact.type === 'message' && (fact.assistant || fact.prompt || fact.text)) ||
-    (fact.type === 'tool-end' && namesCall(fact.callId)));
+    (fact.type === 'tool-end' && fact.callId));
 }
 
 /**
- * Whether a call and its result can meet under `id` as written: any text, number or true. Live
- * keeps a call under its id as written, and two readings of one list or object are not one id.
+ * A call's id in both models: its text as written. Any other value is no id, so the call is one a
+ * result cannot meet: it opens no call in live and launches no drone in either model.
  * @param {unknown} id
  */
-const namesCall = (id) => Boolean(id) && typeof id !== 'object';
+const callId = (id) => (typeof id === 'string' && id ? id : null);
 
 /**
  * @param {Record<string, any>} block
@@ -165,7 +165,7 @@ function toolStart(block) {
   let detail = null;
   if (!named && typeof input.pattern === 'string') detail = input.pattern.slice(0, 60);
   else if (!named && typeof input.description === 'string') detail = input.description.slice(0, 60);
-  return { type: 'tool-start', callId: block.id, tool: block.name, filePath, detail };
+  return { type: 'tool-start', callId: callId(block.id), tool: block.name, filePath, detail };
 }
 
 /**
@@ -178,4 +178,4 @@ function claudeTool(tool) {
   return { status: TOOL_STATUS[tool] || 'Working', build: BUILD_TOOLS.has(tool), spawn: SPAWN_TOOLS.has(tool) };
 }
 
-module.exports = { claudeRecordToSignals, claudeRecordFacts, claudeTool, namesCall };
+module.exports = { claudeRecordToSignals, claudeRecordFacts, claudeTool };

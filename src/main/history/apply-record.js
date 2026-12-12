@@ -109,7 +109,8 @@ function applyRecord(model, record, emit) {
       type: 'activity', project: project.id, shipId: ship.id,
       tool: classification.tool, status: ship.status, detail: null, ts: record.ts,
     }, emit);
-    if (runtime.provider === 'claude' &&
+    // As in live, a call with no id of its own launches no drone: no result could bring it back.
+    if (runtime.provider === 'claude' && !signal.unnamed && safeId(signal.callId || signal.id) &&
         (classification.tool === 'Agent' || classification.tool === 'Task')) {
       model.spawnClaudeDrone(project, ship, runtime.sessionId, callId, record.ts, emit);
     }

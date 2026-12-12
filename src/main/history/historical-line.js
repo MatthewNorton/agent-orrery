@@ -6,7 +6,7 @@
 
 const { classifyTool, createAdapterState, normalizeProvider } = require('../provider-adapters');
 const { fnv1a } = require('../shared/hash');
-const { claudeRecordToSignals, namesCall } = require('../transcripts/claude');
+const { claudeRecordToSignals } = require('../transcripts/claude');
 const { adaptCodexRecord } = require('../transcripts/codex');
 const { plainObject, safeId } = require('../transcripts/fields');
 const { parseJsonLine } = require('./jsonl');
@@ -100,9 +100,12 @@ function historicalClaudeSignals(entry, record, lineOffset, ts, sessionEmitted) 
       if ((fact.user && fact.prompt) || fact.assistant) signals.push(signal('turn-start', facts));
       if (fact.blocks && fact.user && fact.text) signals.push(signal('turn-start'));
     } else if (fact.type === 'tool-start' && message.assistant) {
-      const callId = carriedId(fact.callId) || `line-${lineOffset.toString(16)}`;
+      const own = carriedId(fact.callId);
+      const callId = own || `line-${lineOffset.toString(16)}`;
       const classified = classifyTool(fact.tool);
-      signals.push(signal('tool-start', { callId, tool: classified.tool, status: classified.status }));
+      signals.push(signal('tool-start', {
+        callId, tool: classified.tool, status: classified.status, ...(own ? {} : { unnamed: true }),
+      }));
       if (classified.build && fact.filePath) {
         signals.push(signal('build', { callId, files: [fact.filePath], success: true }));
       }
@@ -115,10 +118,10 @@ function historicalClaudeSignals(entry, record, lineOffset, ts, sessionEmitted) 
 }
 
 /**
- * The id history carries a Claude call under: its own when it is one history carries as written,
- * else a hash of it, so a call and its result still meet wherever they do in live (namesCall).
- * @param {unknown} id
+ * The id history carries a Claude call under: its own when history carries it exactly as written,
+ * else a hash of it, so a call and its result meet exactly where they do in live, by the same text.
+ * @param {string | null} id
  */
-const carriedId = (id) => safeId(id) || (namesCall(id) ? `id-${fnv1a(JSON.stringify(id)).toString(16)}` : null);
+const carriedId = (id) => (id && safeId(id) === id ? id : id ? `id-${fnv1a(id).toString(16)}` : null);
 
 module.exports = { parseHistoricalLine, historicalClaudeSignals };
