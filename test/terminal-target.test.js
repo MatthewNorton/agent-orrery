@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { resolveTerminalTarget } = require('../src/main/terminal/target');
-const { v7 } = require('./support/transcripts');
+const { codexShipId, v7 } = require('./support/transcripts');
 
 const NOW = Date.UTC(2026, 10, 1, 12);
 const HOUR = 60 * 60 * 1000;
@@ -20,7 +20,7 @@ const rollout = (time, thread, own) => path.join(DIR, `rollout-${time}-${thread}
 
 // The transcript Open Terminal asks about for a ship whose session has these tails, in this order.
 function chosen(provider, session, files) {
-  const shipId = provider === 'claude' ? `ship:alpha:${session}` : `ship:codex:${session}`;
+  const shipId = provider === 'claude' ? `ship:alpha:${session}` : codexShipId(session);
   const tracker = {
     ships: new Map([[shipId, { id: shipId, project: 'alpha', kind: 'main', provider, name: 'Ship-1' }]]),
     projects: new Map([['alpha', {}]]),

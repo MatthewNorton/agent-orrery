@@ -10,7 +10,7 @@ const path = require('node:path');
 const { adaptLine, createAdapterState, classifyTool, canonicalProjectPath } = require('../src/main/provider-adapters');
 const {
   SEC, MIN, T0, SLUG, CODEX_SESSION, TASK_ID, SHIP_ID, CODEX_SHIP_ID, fnv1a, hex8, appendJsonl,
-  createWorld, writeState, ofType, pick, claude, codex, codexShipId, v7,
+  createWorld, writeState, ofType, pick, claude, codex, codexShipId, shipBuilds, v7,
 } = require('./support/transcripts');
 const { replayAt } = require('./support/both-models');
 const { startCodex, appendAndPoll, pollAt, shipOf } = require('./support/live-session');
@@ -518,8 +518,7 @@ test('codex: a forked child rollout found mid-run is a drone and skips its copie
     [{ id: codexShipId(childId), kind: 'drone', name: 'Codex-2' }]);
   assert.deepEqual(ofType(events, 'build'), [], 'a rollout found mid-run is read in catchup mode');
   assert.equal(tracker.snapshot().projects[0].totalBuilds, 1, 'only the child\'s own patch counts');
-  assert.deepEqual(tracker.snapshot().ships.map((ship) => [ship.id, ship.builds]),
-    [[codexShipId(parentId), 0], [codexShipId(childId), 1]]);
+  assert.deepEqual(shipBuilds(tracker.snapshot()), [[codexShipId(parentId), 0], [codexShipId(childId), 1]]);
 });
 
 // Ported from kit/done/multi-provider/edge-validation.mjs.
