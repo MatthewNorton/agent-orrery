@@ -85,7 +85,7 @@ test('fake page: given ids, getElementById finds an element placed under the bod
 });
 
 test('fake page: a selector the fake does not know throws, even where there is nothing to search', () => {
-  assert.throws(() => fakeElement('div').querySelector('.x'), /fake selectors are/);
+  assert.throws(() => fakeElement('div').querySelector('div.x'), /fake selectors are/);
 });
 
 test('fake page: blur() sends focus to the body, with focusout and no focusin', () => {
@@ -105,4 +105,51 @@ test('fake page: the window going away and back sends its blur and focus, around
   assert.deepEqual([document.hasFocus(), heard], [true, [
     ['focusin', 'button', null], ['focusout', 'button', null], ['window blur'], ['window focus'], ['focusin', 'input', null],
   ]]);
+});
+
+/** A row as the Needs you panel draws one: a button with a listener and a title, text in a span, a tint. */
+function row(document, onClick = () => {}) {
+  const el = document.createElement('div');
+  el.className = 'needs-row';
+  el.dataset.shipId = 's';
+  el.style.setProperty('--tint', '#fff');
+  const button = el.appendChild(document.createElement('button'));
+  Object.assign(button, { textContent: 'Open Terminal', title: 'Open terminal for s', disabled: false });
+  button.setAttribute('aria-label', 'Open terminal for s');
+  button.addEventListener('click', onClick);
+  const wait = el.appendChild(document.createElement('span'));
+  wait.className = 'needs-wait';
+  wait.textContent = '2m';
+  return el;
+}
+
+test('fake page: isEqualNode compares what a browser compares, and not listeners', () => {
+  const document = fakeDocument();
+  const base = row(document);
+  const changes = {
+    'a listener only': () => {},
+    'disabled': (el) => { el.children[0].disabled = true; },
+    'title': (el) => { el.children[0].title = 'Open terminal for s (Shift N)'; },
+    'an attribute': (el) => { el.children[0].setAttribute('aria-describedby', 'note'); },
+    'id': (el) => { el.children[0].id = 'x'; },
+    'class': (el) => { el.className = 'needs-row new'; },
+    'dataset': (el) => { el.dataset.shipId = 't'; },
+    'a style custom property': (el) => { el.style.setProperty('--tint', '#000'); },
+    'hidden': (el) => { el.hidden = true; },
+    'text': (el) => { el.children[1].textContent = '3m'; },
+    'children in order': (el) => { el.appendChild(el.children[0]); },
+    'a child more': (el) => { el.appendChild(document.createElement('div')); },
+  };
+  const equal = Object.entries(changes).map(([name, change]) => {
+    const other = row(document, () => {});
+    change(other);
+    return [name, base.isEqualNode(other)];
+  });
+  assert.deepEqual(equal, Object.keys(changes).map((name) => [name, name === 'a listener only']));
+});
+
+test('fake page: querySelector finds an element by its class', () => {
+  const document = fakeDocument();
+  const el = row(document);
+  assert.deepEqual([el.querySelector('.needs-wait').textContent, el.querySelector('.missing')], ['2m', null]);
 });

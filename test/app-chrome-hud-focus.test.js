@@ -1,12 +1,13 @@
 'use strict';
 
-// src/renderer/app/chrome-hud.js: keyboard focus in the Needs you rows, which every redraw builds
-// again; app-chrome-hud.test.js has the rest of the panel.
+// src/renderer/app/chrome-hud.js: keyboard focus in the Needs you rows, and which rows a redraw keeps
+// or draws anew; app-chrome-hud.test.js has the rest of the panel.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
 const { turns } = require('./support/renderer-source');
+const { withClass } = require('./support/fake-dom');
 
 test('test page: an element knows its document, its parent and the window without listing them, so a failing assertion does not print the page through it', () => {
   const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
@@ -166,4 +167,82 @@ test('needs you: a redraw takes no focus from outside the list, and gives none w
   assert.deepEqual([focused(page), page.document.activeElement === page.document.body], ['elsewhere', true],
     'no control of the list took it: focus went to the page with its row');
   assert.deepEqual(page.rows().map((r) => r.id), ['Codex-1']);
+});
+
+/** The class of every element `focus()` is called on from now on, of those the page makes after this. */
+function focusCalls(page) {
+  const calls = [];
+  const make = page.document.createElement;
+  page.document.createElement = (tag) => {
+    const el = make(tag);
+    const focus = el.focus;
+    el.focus = (...args) => { calls.push(el.className); return focus(...args); };
+    return el;
+  };
+  return calls;
+}
+
+test('needs you: a ship event for an agent that is not waiting keeps the rows, and the focused button, as they are', () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q'), agent('Calm', 'p', null)] });
+  const calls = focusCalls(page);
+  page.draw();
+  const terminal = page.terminalOf('Codex-1');
+  terminal.focus();
+  calls.length = 0;
+  page.state.store.ships.set('Calm', { ...agent('Calm', 'p', null), status: 'Gathering Resources' });
+  page.draw();
+  assert.deepEqual([page.terminalOf('Codex-1') === terminal, page.document.activeElement === terminal, calls], [true, true, []]);
+});
+
+test('needs you: a new wait time is written into the row in place, which keeps its focus', () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p')] });
+  page.draw();
+  const terminal = page.terminalOf('Claude-3');
+  terminal.focus();
+  const wait = () => withClass(page.terminalOf('Claude-3').parentNode.parentNode, 'needs-wait')[0].textContent;
+  const before = wait();
+  page.state.store.ships.get('Claude-3').attentionSince = Date.now() - 120000;
+  page.draw();
+  assert.deepEqual([page.terminalOf('Claude-3') === terminal, page.document.activeElement === terminal, wait() === before],
+    [true, true, false]);
+});
+
+test('needs you: a row whose Open Terminal changes is drawn anew each time, and focus goes back to it as before', async () => {
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')] });
+  page.draw();
+  const idle = page.terminalOf('Codex-1');
+  idle.focus();
+  idle.fire('click');
+  const pending = page.terminalOf('Codex-1');
+  page.asked[0].held.resolve({ ok: true });
+  await turns();
+  assert.deepEqual([pending === idle, page.terminalOf('Codex-1') === pending, focused(page)], [false, false, 'terminal Codex-1']);
+});
+
+test('needs you: when the first row leaves, the next is drawn anew as first, its title naming the key, and keeps focus', () => {
+  const titleWithKeyOnce = (el, label) => { el.title = label + ' (Shift N)'; };
+  const page = needsYouPage({ ships: [agent('Claude-3', 'p'), agent('Codex-1', 'q')], more: { app: { titleWithKeyOnce } } });
+  page.draw();
+  const second = page.terminalOf('Codex-1');
+  second.focus();
+  page.state.store.ships.set('Claude-3', agent('Claude-3', 'p', null));
+  page.draw();
+  const first = page.terminalOf('Codex-1');
+  assert.deepEqual([first === second, first.title, focused(page), page.rows().map((r) => r.id)],
+    [false, 'Open terminal for Codex-1 (Shift N)', 'terminal Codex-1', ['Codex-1']]);
+});
+
+test('needs you: a row is drawn anew as its failure note comes and goes, its button described by the note only while it shows', async () => {
+  const page = needsYouPage({ ships: [agent('Codex-1', 'q')] });
+  page.draw();
+  page.terminalOf('Codex-1').fire('click');
+  const pending = page.terminalOf('Codex-1');
+  page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
+  await turns();
+  const noted = page.terminalOf('Codex-1');
+  noted.fire('click'); // the next request drops the note
+  const cleared = page.terminalOf('Codex-1');
+  const note = withClass(noted.parentNode, 'project-control-status')[0];
+  assert.deepEqual([noted === pending, noted.getAttribute('aria-describedby') === note.id, cleared === noted, cleared.getAttribute('aria-describedby')],
+    [false, true, false, null]);
 });

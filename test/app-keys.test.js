@@ -81,7 +81,7 @@ test('keys: Shift N waits while single keys are off or Settings is open', async 
   assert.deepEqual(page.asked.map((a) => a.id), ['Claude-3']);
 });
 
-test('keys: Settings lists Shift N, and the first row\'s title names it while single keys are on', () => {
+test('keys: Settings lists Shift N, and the first row\'s title names it while single keys are on, drawn anew each switch', () => {
   const page = keysPage([agent('Claude-3', 'p'), agent('Codex-1', 'q')]);
   const rows = withClass(page.document.getElementById('key-list'), 'key-row').map(textOf);
   assert.ok(rows.includes('Open the terminal of the first agent that needs youShiftN'), rows.join(' | '));
@@ -90,7 +90,10 @@ test('keys: Settings lists Shift N, and the first row\'s title names it while si
   assert.deepEqual([first.title, first.getAttribute('aria-keyshortcuts')], ['Open terminal for Claude-3 (Shift N)', 'Shift+N']);
   page.document.getElementById('single-keys').fire('click'); // off: the rows are drawn again
   const off = page.terminalOf('Claude-3');
-  assert.deepEqual([off.title, off.getAttribute('aria-keyshortcuts')], ['Open terminal for Claude-3', null]);
+  assert.deepEqual([off === first, off.title, off.getAttribute('aria-keyshortcuts')], [false, 'Open terminal for Claude-3', null]);
+  page.document.getElementById('single-keys').fire('click'); // on again
+  const on = page.terminalOf('Claude-3');
+  assert.deepEqual([on === off, on.title, on.getAttribute('aria-keyshortcuts')], [false, 'Open terminal for Claude-3 (Shift N)', 'Shift+N']);
 });
 
 test('keys: Escape behind Settings is the dialog\'s, so a toast waiting there is not dismissed and shows as it closes', async () => {

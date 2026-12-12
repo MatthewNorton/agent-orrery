@@ -32,11 +32,13 @@ function bubble(node, type, event) {
   for (let at = node; at; at = at.parentNode) at.fire(type, event);
 }
 
-/** The attribute `[name="value"]` picks, or none for `dialog:modal`; any other selector throws. */
+/** The attribute `[name="value"]` or the class `.name` picks, or none for `dialog:modal`; any other selector throws. */
 function parseSelector(selector) {
   if (selector === 'dialog:modal') return {};
+  const [, className] = /^\.([\w-]+)$/.exec(selector) || [];
+  if (className) return { className };
   const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(selector) || [];
-  if (!name) throw new Error('fake selectors are [name="value"] and dialog:modal only: ' + selector);
+  if (!name) throw new Error('fake selectors are [name="value"], .name and dialog:modal only: ' + selector);
   return { name, value };
 }
 
@@ -44,6 +46,27 @@ function parseSelector(selector) {
 function holds(node, inner) {
   for (let at = inner; at; at = at.parentNode) if (at === node) return true;
   return false;
+}
+
+/** What a node holds that a browser keeps as attributes: its fields, bar its children and functions. */
+const NOT_ATTRIBUTES = new Set(['children', 'childNodes', 'firstChild', 'scrolledIntoView']);
+/** An object's entries that hold values, as `name=value`, sorted; the attribute list by its names. */
+const entries = (o) => (Array.isArray(o) ? o.map(({ name, value }) => [name, value]) : Object.entries(o))
+  .filter(([, value]) => typeof value !== 'function').map(([key, value]) => key + '=' + value).sort().join('\n');
+
+/**
+ * As isEqualNode: the same tag, the same attributes (here also the fields a browser reflects as
+ * attributes: id, className, title, disabled, hidden, dataset, the style's custom properties), the same
+ * text and equal children in order. Listeners are not compared.
+ */
+function sameNode(a, b) {
+  if (!a || typeof a !== 'object' || !b || typeof b !== 'object') return a === b;
+  const fields = (node) => Object.keys(node).filter((key) => !NOT_ATTRIBUTES.has(key) && typeof node[key] !== 'function');
+  for (const key of new Set([...fields(a), ...fields(b), 'textContent'])) {
+    const [x, y] = [a[key], b[key]];
+    if (x && typeof x === 'object' ? !(y && typeof y === 'object') || entries(x) !== entries(y) : x !== y) return false;
+  }
+  return a.children.length === b.children.length && a.children.every((child, i) => sameNode(child, b.children[i]));
 }
 
 function fakeElement(tag) {
@@ -117,11 +140,13 @@ function fakeElement(tag) {
       }
       return true;
     },
-    /** Whether `[name="value"]` or `dialog:modal` picks this element; no other selector is known. */
+    /** Whether `[name="value"]`, `.name` or `dialog:modal` picks this element; no other selector is known. */
     matches(selector) {
-      const { name, value } = parseSelector(selector);
+      const { name, value, className } = parseSelector(selector);
+      if (className) return element.classList.contains(className);
       return name ? element.getAttribute(name) === value : modal;
     },
+    isEqualNode: (other) => sameNode(element, other),
     /** The first element below this one that `selector` picks (see matches). */
     querySelector(selector) {
       parseSelector(selector);

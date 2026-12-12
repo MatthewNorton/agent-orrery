@@ -114,8 +114,17 @@
     // Focus that fell back to a follow button goes back to Open Terminal if it is still there.
     const back = place && place.kind === 'follow' && place.shipId === S.needsYouFocusBack;
     S.needsYouFocusBack = null;
-    AUR.clear(list);
-    waiting.forEach((s, i) => list.appendChild(needsRow(s, i === 0)));
+    // A row drawn as it is stays, with its focus: only one that differs is replaced.
+    const rows = /** @type {HTMLElement[]} */ ([...list.children]);
+    waiting.forEach((s, i) => {
+      const fresh = needsRow(s, i === 0), old = rows[i];
+      if (!old) return void list.appendChild(fresh);
+      // The wait ticks: a new time alone does not cost the row its place.
+      const wait = old.querySelector('.needs-wait'), freshWait = fresh.querySelector('.needs-wait');
+      if (wait && freshWait) wait.textContent = freshWait.textContent;
+      if (!old.isEqualNode(fresh)) list.replaceChild(fresh, old);
+    });
+    for (const gone of rows.slice(waiting.length)) gone.remove();
     restoreFocus(list, back ? { ...place, kind: 'terminal' } : place);
   };
 
@@ -147,10 +156,10 @@
     const row = /** @type {HTMLElement[]} */ ([...list.children]).find((r) => r.dataset.shipId === place.shipId);
     if (!row) return;
     const control = controlOf(row, place.kind);
-    if (control) control.focus({ preventScroll: true });
+    if (control && document.activeElement !== control) control.focus({ preventScroll: true });
     const follow = controlOf(row, 'follow');
     if (document.activeElement === control || !follow) return;
-    follow.focus({ preventScroll: true });
+    if (document.activeElement !== follow) follow.focus({ preventScroll: true });
     if (place.kind === 'terminal') S.needsYouFocusBack = place.shipId || null;
   }
 

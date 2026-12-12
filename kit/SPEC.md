@@ -444,9 +444,11 @@ Design tokens (put in `:root`):
   cockpit follows, from a row or Shift N, is told only in the cockpit's own status.
   A row's failure is also written into the panel's one lasting live region (`#needs-you-status`,
   visually hidden; see Live regions). The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
-  history command starts and settles and as the playback mode changes. A redraw keeps keyboard
-  focus in its row: on the same control, or on the row's follow button while its `Open Terminal` is
-  disabled, and back on `Open Terminal` once it is enabled again, unless focus has moved on; it
+  history command starts and settles and as the playback mode changes. A redraw keeps a row that
+  would be drawn the same, its wait time written in place, and replaces only one that differs, so
+  focus on a kept row is not touched. It gives focus back in a replaced row: on the same control,
+  or on the row's follow button while its `Open Terminal` is disabled, and back on `Open Terminal`
+  once it is enabled again, unless focus has moved on; it
   never takes focus from outside the list, nor moves focus the viewer put on a follow button (the
   window going away and coming back is not the viewer's move).
 - **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). What the viewer sees
