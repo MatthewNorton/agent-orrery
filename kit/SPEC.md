@@ -466,6 +466,51 @@ Design tokens (put in `:root`):
 - Agent rows and feed rows are clickable: clicking one opens the system view
   of that entry's project (no-op if already viewing that system; pointer
   cursor + hover tint signal it).
+- **Needs you** (left rail, `app/chrome-hud.js`; shown while an agent waits on a question or a
+  permission, with the top bar's alarm, which follows the first). One row per waiting agent: its
+  name, what it waits on, how long, and its project; a click on it follows the agent (agent focus).
+  Under it (unless the project's folder is gone, as on the card; Shift N then says the agent is
+  unavailable), the row's own `Open Terminal` (named `Open terminal for <agent>`, or `Opening terminal for <agent>`
+  while its request is out) asks `AU.openTerminal` for
+  that agent's ship ID through the card's request path (`A.requestProjectTerminal`). While any
+  terminal request is pending every terminal control is disabled and busy, and the requested one
+  reads `Opening…`, also when the rows are drawn again; in history the control stays, disabled. A
+  failure is told under the row in the card's words until the agent leaves the panel, the next
+  terminal request from a row, the card or the cockpit, or history playback starts (it stays gone
+  back in live); an agent that left, or stopped waiting, before the click is told in a toast, as is
+  a failure that comes back once history playback has started or while the rows are off screen
+  (not rendered, as with the module or the left rail folded, or inert under agent focus; no note
+  then waits for their return), and one that left is never asked for. A failure for the agent the
+  cockpit follows, from a row or Shift N, is told only in the cockpit's own status.
+  A row's failure is also written into the panel's one lasting live region (`#needs-you-status`,
+  visually hidden; see Live regions). The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
+  history command starts and settles and as the playback mode changes. A redraw keeps a row that
+  would be drawn the same, its wait time written in place, and replaces only one that differs, so
+  focus on a kept row is not touched. It gives focus back in a replaced row: on the same control,
+  or on the row's follow button while its `Open Terminal` is disabled, and back on `Open Terminal`
+  once it is enabled again, unless focus has moved on; it
+  never takes focus from outside the list, nor moves focus the viewer put on a follow button (the
+  window going away and coming back is not the viewer's move).
+- **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). What the viewer sees
+  changes at once; only what a screen reader hears waits for a modal dialog (Settings, Go to) to
+  close. A status line is plain text, its words and look written at once, and a hidden polite region
+  beside it says it. The two are one message: the visible line is `aria-hidden`, so the region is
+  the only copy a screen reader meets (a terminal button's `aria-describedby` still reads the line),
+  and no style meant for the line reaches the region. The regions: the Needs you panel's
+  `#needs-you-status` (for a row's note), the project card's lasting
+  `#project-card-status` (the card's last child, drawn before and never moved), and
+  `#agent-focus-action-region`, `#ideas-status-region`, `#tasks-status-region` and
+  `#history-project-event-region` for the cockpit's, the IDEAS panel's and the Tasks panel's lines
+  and the Timeline's NEW SYSTEM line (a `<span>`: an `<output>` is a live region of itself). A region's text is written only when it changes.
+  The card and the cockpit show `A terminal request is already in progress.` while another
+  control's request is out, and their regions say nothing then: the request is the viewer's own.
+  A refused forget's note on the card is shown and said in its place, as at any other time.
+  What comes while a modal dialog is open is said when it closes, in a task after the close event:
+  after the dialog's own close handling has moved focus (Settings to its gear, Go to back to its
+  opener), so the focus change does not cut it off. That order is by design; it has not been checked
+  with a screen reader. The toast is seen and heard in one element, so a toast told behind a dialog
+  shows as it closes, its time starting then; only the latest one waits, the viewer's dismissal
+  drops it, and the toast on screen running out does not.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.
@@ -482,10 +527,10 @@ Design tokens (put in `:root`):
     - **Keys and reset.** Arrow keys step 16 px, Shift 64; Home and End go to the least and greatest size; Enter or a double-click puts one size back; the panels menu's *Reset panel sizes* puts them all back. A hairline shows on hover and turns orange with a size badge while dragged or focused.
   - **Each run.** Every run starts from the At launch layout in Settings › Panels (`app/panels/launch.js`, stored in localStorage). By default Summary and Galaxies are hidden, Tasks and Ideas folded, and the rest open. The menu, the chevrons and the keys change only the run in progress. The first run with launch layouts carries over the panels folded before.
 - **Keyboard shortcuts** (`shortcuts.js`, a UMD table the Node tests share, run by `app/keys.js`). Settings › Shortcuts lists them and turns single keys on or off (`agent-universe.single-keys.v1`, on by default).
-  - **Go to and views.** `/` or Ctrl K opens the Go to palette (or returns to its field); Backspace goes back one level; N opens the first agent that needs you; Ctrl , opens Settings and ? opens it on Shortcuts. On macOS ⌘ stands in for Ctrl.
+  - **Go to and views.** `/` or Ctrl K opens the Go to palette (or returns to its field); Backspace goes back one level; N opens the first agent that needs you, and Shift N that agent's terminal (the first Needs you row's Open Terminal, which names the key in its title); Ctrl , opens Settings and ? opens it on Shortcuts. On macOS ⌘ stands in for Ctrl.
   - **Timeline.** Space plays or pauses history; L returns to live.
   - **Panels.** `[` and `]` fold or open the left and the right rail, `\` every panel, and Shift E expands the event feed or puts it back. A panel's `letter` in `panel-layout.js` hides or shows it: F Fleet, G Galaxies, E Event feed, I Ideas, S Summary, P Project, T Tasks. In a view without that panel, a toast says where it shows.
-  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
+  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view (with no dialog over it) or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
   - **Hints.** The panels menu and the At launch rows show each panel's key, the menu's actions theirs, the hiding toast says which key shows the panel again, the view hint ends with `? shortcuts`, and the search button, the panels button and the feed's expand button give theirs in their titles and `aria-keyshortcuts` (the title names the first key that works, `aria-keyshortcuts` every one: the search button says `/` and Ctrl K, or Ctrl K alone). Single-key hints go while single keys are off.
 - **Back control** (system + planet views, top-left under the project card or
   above it): `← Universe` / `← Orion System` style button.
@@ -869,7 +914,8 @@ route logs that and shows the universe instead (`app/route.js`).
   `Open Folder` button → `AU.openProject(id)` and a LIVE-only `Open Terminal`
   button → `AU.openTerminal(id)` (both hidden when `exists` is false). History
   replay keeps the terminal action visible but disabled. The renderer supplies
-  only the project ID, or the exact ship ID from the agent-focus overlay; main
+  only the project ID, or the exact ship ID from the agent-focus overlay, a Needs
+  you row or Shift N; main
   resolves and revalidates the live working directory and session. A project with
   one live agent focuses that session, several agents require selecting a ship,
   and a dormant project opens a new shell. Unavailable session terminals report

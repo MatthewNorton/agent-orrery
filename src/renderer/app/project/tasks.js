@@ -32,6 +32,7 @@
       input: document.getElementById('tasks-input'),
       add: document.getElementById('tasks-add'),
       status: document.getElementById('tasks-status'),
+      region: document.getElementById('tasks-status-region'),
     };
     const els = S.taskPanel.els;
     if (!els.panel || !els.count || !els.list || !els.form || !els.input || !els.add ||
@@ -245,6 +246,7 @@
     }
     els.status.textContent = S.taskPanel.status;
     els.status.classList.toggle('error', S.taskPanel.error);
+    A.sayInRegion(els.region, S.taskPanel.status);
     els.input.disabled = S.taskPanel.saving;
     els.add.disabled = S.taskPanel.saving;
     els.list.scrollTop = scrollTop;

@@ -13,8 +13,9 @@ const {
   splitCompleteLines,
   adaptLine,
 } = require('../provider-adapters');
-const { fnv1a, hex8 } = require('../shared/hash');
+const { hex8 } = require('../shared/hash');
 const { liveShip } = require('../universe/public-shape');
+const { createCountedBuilds } = require('../universe/builds');
 const { queue } = require('./events');
 const { READ_LIMIT_BYTES, LINE_LIMIT_BYTES } = require('./model');
 const { ensureProjectForPath } = require('./projects');
@@ -105,14 +106,10 @@ function pollProviderFile(model, fp, tail, st) {
 function applyProviderSignals(model, signals, tail) {
   for (const signal of signals) {
     if (!signal || typeof signal !== 'object') continue;
-    const dedupeKey = signal.key ||
-      ((signal.type === 'build-files' || signal.type === 'build')
-        ? `build:${signal.callId || fnv1a(JSON.stringify([signal.ts, signal.files || []])).toString(16)}`
-        : null);
-    if (dedupeKey) {
+    if (signal.key) {
       tail.seenSignals = tail.seenSignals || new Set();
-      if (tail.seenSignals.has(dedupeKey)) continue;
-      tail.seenSignals.add(dedupeKey);
+      if (tail.seenSignals.has(signal.key)) continue;
+      tail.seenSignals.add(signal.key);
       while (tail.seenSignals.size > SEEN_SIGNALS_LIMIT) tail.seenSignals.delete(tail.seenSignals.values().next().value);
     }
     const provider = normalizeProvider(signal.provider || tail.provider);
@@ -189,7 +186,8 @@ function applyProviderSignals(model, signals, tail) {
       const pendingId = `${provider}:${sessionId}:${signal.id || signal.callId || ''}`;
       clearPending(model, pendingId, ts);
     } else if (signal.type === 'build-files' || signal.type === 'build') {
-      if (signal.success !== false) applyProviderBuildFiles(model, ship, signal.files, ts, tail.catchup);
+      tail.countedBuilds = tail.countedBuilds || createCountedBuilds();
+      applyProviderBuildFiles(model, ship, tail.countedBuilds, signal, ts, tail.catchup);
     } else if (signal.type === 'activity' || signal.type === 'heartbeat' || signal.type === 'status') {
       if (signal.status) ship.status = signal.status;
       ship.detail = null;

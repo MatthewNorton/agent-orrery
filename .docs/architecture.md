@@ -3,8 +3,9 @@
 How the codebase is structured **today**, written for someone who finds it confusing.
 
 - Snapshot: `main` after the 2026-10-07 cleanup (PRs #14–#22) and the fleet-v2 ships (2026-10-10).
-  PR #11 had already split the old 2,217-line `src/main/main.js` into small files. Older docs
-  still quote line numbers in the old `main.js`; §5.3 maps those to where the code lives now.
+  PR #11 had already split the old 2,217-line `src/main/main.js` into small files. Older
+  notes and commit messages still quote line numbers in the old `main.js`; §5.3 maps those to
+  where the code lives now.
   The October 2026 file split then turned `tracker.js` and `replay-source.js` into façades over
   `src/main/live/`, `src/main/history/` and the shared `src/main/universe/`, and split the large
   renderer files; every source file is now 400 lines or fewer.
@@ -89,7 +90,7 @@ or the record of how the app was built.
 | `test/` | 129 | 18,645 lines | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 23 | — | Kit tooling, two stubs **and** 13 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 11 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
-| `docs/` | 16 | — | Feature notes and plans; four of them are also gate fixtures | No |
+| `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
 | root | 12 | — | README, AGENTS.md (CLAUDE.md imports it), SECURITY, LICENSE, NOTICE, `package.json` + lockfile, git config, 3 mockup PNGs | Mockups are the visual "gold samples" |
 | `.github/` | 4 | — | CI (Ubuntu + Windows), Dependabot, CODEOWNERS, PR template | No |
 
@@ -108,9 +109,9 @@ Start here when you want to change something. Paths under "Main process" are rel
 | **Universe / system / planet views** | `tracker.js` façade over `live/` (`live/system-view.js` `getSystem`, `getPlanet`); `ipc/register.js` | `snapshot`, `system`, `planet`, push `events` | `app/route.js` (routes), `app/boot.js` (event routing), `app/store.js` (`applyEvent`), `scene/universe/*.js`, `scene/system/*.js`, `scene/planet/view.js`, `scene/common.js` | `universe-state.json` (build counts) | `kit/grade.mjs`, polish + galaxy gates |
 | **Galaxy grouping** | `universe/galaxy.js`: `deriveGalaxy` (live), `historyGalaxy` (history) | in project payload | `galaxy-layout.js`, `scene/universe/galaxies.js` | — | `grade-galaxies.mjs` |
 | **Claude / Codex / Signal / local providers** | `provider-adapters.js`, `live/claude-source.js`, `live/codex-source.js`, `live/signal-source.js`, `live/ollama-source.js` (models loaded in the loopback Ollama server), `live/claude-records.js`, `live/provider-records.js`, `live/drift.js` (format canary) | push `events`, `snapshot.warnings` | `util.js` (`PROVIDERS`, colours), `app/panels/feed.js` (pinned warnings), `ship-assets*.js` (hulls) | `providers.json` (Signal config, read-only) | `grade-providers.mjs` |
-| **Needs-attention + desktop notifications** | `live/attention.js` `classifyAttention` | `ship-updated` events | `app/store.js` `maybeNotifyAttention`, `app/chrome.js` agent list, halos in scenes | — | `grade-attention.mjs` |
+| **Needs-attention + desktop notifications** | `live/attention.js` `classifyAttention` | `ship-updated` events | `app/store.js` `maybeNotifyAttention`, `app/chrome.js` agent list, `app/chrome-hud.js` Needs you panel, halos in scenes | — | `grade-attention.mjs` |
 | **History playback (scrubber)** | `replay-source.js` façade over `history/`, `replay-control.js` | `replay`, push `replay-state` | `app/playback.js` (history bar), `app/replay.js` (epochs, `issueReplay`), `app/history-metrics.js` (test metrics) | nothing (index in memory) | `grade-history.mjs`, `replay-source.test.js` |
-| **Open Terminal** (LIVE only) | `ipc/terminal.js` → `terminal/` (target, focus, launcher), `path-safety.js` | `open-terminal` | `app/project/control.js`, `app/agent-focus.js` | — | `grade-control.mjs`, `terminal-*.test.js`, `ipc-terminal.test.js` |
+| **Open Terminal** (LIVE only) | `ipc/terminal.js` → `terminal/` (target, focus, launcher), `path-safety.js` | `open-terminal` | `app/project/control.js`, `app/agent-focus.js`, `app/chrome-hud.js` (Needs you rows, Shift N) | — | `grade-control.mjs`, `terminal-*.test.js`, `ipc-terminal.test.js` |
 | **Open folder / GitHub link** | `ipc/register.js` (inline handlers) | `open`, `open-external` | `app/project/control.js` | — | — |
 | **Per-project TASKS panel** (`GOALS.md`) | `ipc/tasks.js` → `goals.js` | `tasks-get`, `task-add`, `task-set-done`, `task-remove`, push `tasks-changed` | `app/project/tasks.js` | `<project>/GOALS.md` | `grade-tasks.mjs`, `task-runs.test.js` |
 | **IDEAS queue → start Codex** (LIVE only) | `ipc/root-tasks.js` → `root-task-coordinator.js`, `root-tasks.js`, `task-runs.js`, `agent-launcher.js`, `goals.js` | `root-tasks-get`, `root-task-create/remove/assign/retry`, push `root-tasks-changed` | `app/ideas.js`, `app/ideas-list.js` | `root-tasks.json`, `task-runs.json`, `GOALS.md` | 4 unit test files |
@@ -150,7 +151,7 @@ Start here when you want to change something. Paths under "Main process" are rel
 | `snapshot` | `au:snapshot` | invoke | `ipc/register.js` → `replay-control.js` | `app/boot.js` |
 | `getSystem` / `getPlanet` | `au:system` / `au:planet` | invoke | `ipc/register.js` | `util.js` (`AUR.fetchSystem`, for the routes, the planet card and the system view's refetch), `app/route.js` (`getPlanet`) |
 | `openProject` / `openExternal` | `au:open` / `au:open-external` | invoke | `ipc/register.js` | `app/project/control.js`, `app/agent-focus.js` |
-| `openTerminal` | `au:open-terminal` | invoke | `ipc/terminal.js` | `app/project/control.js` |
+| `openTerminal` | `au:open-terminal` | invoke | `ipc/terminal.js` | `app/project/control.js` (for the card, the cockpit and the Needs you rows) |
 | `tasksGet`, `taskAdd`, `taskSetDone`, `taskRemove` | `au:tasks-get`, `au:task-*` | invoke | `ipc/tasks.js` | `app/project/tasks.js` |
 | `rootTasksGet`, `rootTaskCreate/Remove/Assign/Retry` | `au:root-task*` | invoke | `ipc/root-tasks.js` | `app/ideas.js` |
 | `projectPathsScan/Locate/Apply` | `au:project-path*` | invoke | `ipc/project-paths.js` | `app/project/settings.js` |
@@ -204,37 +205,38 @@ in a closure, and anything shared is a field of `ctx`.
 | `live/projects.js` | 251 | functions | Project registry: path → id, display path, folder still exists; `takeProjectPath`, the one way a project takes a path; restores the projects a state file or a backup keeps | `provider-adapters`, `path-safety`, `build-buckets`, `shared/hash`, `universe/public-shape`, `live/events`, `live/forgotten`, `live/saved-project` |
 | `live/project-edits.js` | 127 | functions | What the owner does to one project by hand: `remapProjectPath` points a missing project at the folder it moved to, `forgetProject` forgets it; each is saved to the state file before it shows | `provider-adapters`, `universe/public-shape`, `live/events`, `live/state-file`, `live/ships`, `live/projects` |
 | `live/ships.js` | 180 | functions | Ships and drones: spawn, pending tool calls, departure | `provider-adapters`, `universe/ships`, `universe/public-shape`, `live/events` |
-| `live/builds.js` | 60 | functions | One verified edit → one build in its top-level folder; one that no bucket holds carries no planet key | `build-buckets`, `path-safety`, `shared/build-histogram`, `shared/values`, `live/events` |
+| `live/builds.js` | 54 | functions | One verified edit → one build in its top-level folder; one that no bucket holds carries no planet key; a Codex build counts the files its session has yet to count (`universe/builds`) | `build-buckets`, `shared/build-histogram`, `shared/values`, `universe/builds`, `live/events` |
 | `live/claude-source.js` | 144 | functions | Finds Claude projects and which transcripts to tail | `provider-adapters`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/forgotten`, `history/jsonl` |
 | `live/claude-records.js` | 206 | functions | Reads new Claude text, applies each record; counts a startup tail's head for the canary on a poll | `transcripts/claude`, `provider-adapters`, `path-safety`, `universe/public-shape`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift`, `history/jsonl` |
-| `live/codex-source.js` | 235 | functions | Finds Codex rollouts, one tail per session (also across `archived_sessions/`) | `provider-adapters`, `transcripts/codex`, `shared/hash`, `live/model`, `live/projects`, `live/ships`, `live/drift`, `history/jsonl` |
+| `live/codex-source.js` | 229 | functions | Finds Codex rollouts, one tail per rollout (also across `archived_sessions/`); a thread's rollouts share its ship and its counted builds | `provider-adapters`, `transcripts/codex`, `shared/hash`, `universe/builds`, `live/model`, `live/projects`, `live/ships`, `live/drift`, `history/jsonl` |
 | `live/signal-source.js` | 71 | functions | Signal ships from file stats only | `signal-sources`, `provider-adapters`, `live/projects`, `live/ships` |
-| `live/provider-records.js` | 200 | functions | Codex / Signal bytes → `adaptLine` signals → ships, pending calls, builds | `provider-adapters`, `live/projects`, `live/ships`, `live/builds` |
+| `live/provider-records.js` | 205 | functions | Codex / Signal bytes → `adaptLine` signals → ships, pending calls, builds | `provider-adapters`, `shared/hash`, `universe/public-shape`, `universe/builds`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift` |
 | `live/drift.js` | 108 | functions | Format canary: lines read vs records the adapter recognises (`claudeRecordFacts`, `codexRecordFacts`) per tail, a tail begun at a file's end counting its head first; one `warning` feed entry per provider, kept in `snapshot.warnings` | `live/events` |
 | `live/ollama-source.js` | 310 | functions | Local model ships, Ollama adapter: one `GET /api/ps` on the loopback server every 5 s (body read under a byte cap); a red ship per loaded model in the `Ollama` system, activity when `expires_at` changes, kept alive while listed past its expiry, "unloaded" and server offline/online in the feed | `provider-adapters`, `path-safety`, `shared/hash`, `transcripts/fields`, `transcripts/model`, `universe/public-shape`, `live/events`, `live/projects`, `live/ships`, `live/drift` |
 | `replay-source.js` | 359 | `class ReplaySource extends EventEmitter` | Façade over `history/`: indexes all history once at startup; rebuilds the universe at any timestamp, from the nearest seek checkpoint | `history/*` |
 | `history/options.js` | 107 | functions | Source roots and limits | — |
-| `history/index-builder.js` | 295 | functions | Finds every transcript and records its time range from bounded head / tail reads | `provider-adapters`, `transcripts/*`, `shared/hash`, `history/jsonl`, `history/order` |
-| `history/record-reader.js` | 267 | functions | Per-source cursors over the indexed byte ranges; 256 KB chunks, a read index into the cursor buffer, a shared pool of open handles | `provider-adapters`, `history/jsonl`, `history/historical-line` |
-| `history/jsonl.js` | 95 | functions | Line helpers and the bounded head read, shared by the index, the reader and the live sources | — |
+| `history/index-builder.js` | 288 | functions | Finds every transcript and records its time range from bounded head / tail reads | `provider-adapters`, `transcripts/*`, `shared/hash`, `history/jsonl`, `history/order` |
+| `history/record-reader.js` | 265 | functions | Per-source cursors over the indexed byte ranges; 256 KB chunks, a read index into the cursor buffer, a shared pool of open handles; a record is ordered by its source's running time, and its signal keeps its own | `provider-adapters`, `history/jsonl`, `history/historical-line` |
+| `history/jsonl.js` | 98 | functions | Line helpers, the bounded head read, and `HEAD_BLOCK_BYTES`, the head in which both models look for a Codex rollout's own `session_meta`; shared by the index, the reader and the live sources | — |
 | `history/historical-line.js` | 119 | functions | One line → history signals (Codex through `adaptLine`, parsed once; Claude read by history's own rules) | `provider-adapters`, `transcripts/*`, `history/jsonl` |
 | `history/order.js` | 74 | functions | Deterministic record order: compare function and heap | — |
 | `history/merge.js` | 78 | functions | k-way merge of the cursors | `history/order`, `history/record-reader` |
-| `history/apply-record.js` | 156 | functions | Reduces one merged record into the historical model | `provider-adapters`, `transcripts/fields`, `shared/hash`, `universe/public-shape` |
-| `history/model.js` | 313 | factory | The historical universe, its event batches, `getSystem` / `getPlanet` | `history/apply-record`, `universe/*`, `transcripts/fields`, `provider-adapters`, `build-buckets`, `path-safety`, `shared/hash`, `shared/values` |
+| `history/apply-record.js` | 164 | functions | Reduces one merged record into the historical model; a Codex build counts the files its session has yet to count (`universe/builds`), a Claude build once per tool call | `provider-adapters`, `transcripts/fields`, `shared/hash`, `universe/public-shape`, `universe/ships`, `universe/builds` |
+| `history/model.js` | 320 | factory | The historical universe, its event batches, `getSystem` / `getPlanet` | `history/apply-record`, `universe/*`, `transcripts/fields`, `provider-adapters`, `build-buckets`, `path-safety`, `shared/hash`, `shared/values` |
 | `history/checkpoint-plan.js` | 79 | function | Up to 32 checkpoint times that split the indexed bytes evenly | — |
-| `history/checkpoints.js` | 278 | factory | In-memory seek checkpoints: capture, restore, a 64 MB budget, and a guard that redoes a seek cold when a checkpoint is stale | `history/checkpoint-plan`, `history/model`, `shared/values` |
+| `history/checkpoints.js` | 289 | factory | In-memory seek checkpoints: capture, restore, a 64 MB budget, and a guard that redoes a seek cold when a checkpoint is stale | `history/checkpoint-plan`, `history/model`, `shared/values`, `universe/builds` |
 | `universe/galaxy.js` | 157 | functions | `deriveGalaxy` (live), `historyGalaxy` (history) | `provider-adapters`, `shared/hash` |
 | `universe/planets.js` | 49 | functions | `systemData`, a system's public shape in live and history alike: its eight biggest planets, each with its key (`planetKey`), and `planetTotal` when it has more; `proceduralSystem`, the stand-ins of a project with no folders, and `isStandInName` | `build-buckets`, `shared/hash` |
-| `universe/ships.js` | 33 | function | `createShipRecord` | — |
+| `universe/ships.js` | 52 | functions | `createShipRecord`; `assignModel`, a ship's model facts from any carrier of them | — |
+| `universe/builds.js` | 103 | functions | `buildFilePath`: the string a value in a build's files names, for every build in both models; `uncountedBuildFiles`: which files of a Codex build a session's record has yet to count, returned as project-relative paths, the rule live and history share (each file once per build id, or per time with no id; known by its project-relative path; up to `MAX_BUILD_FILES` per record; a failed build counts none); the record, a `CountedBuilds`, keeps the names of 2,048 files and 32,768 builds: past the first, the builds named longest ago forget their files' names and count no further file in it; past the second, the build named longest ago is dropped | `path-safety`, `build-buckets`, `transcripts/fields`, `transcripts/codex` |
 | `universe/public-shape.js` | 83 | functions | `liveProject` / `liveShip`, `historyProject` / `historyShip`: the shapes the renderer receives | `universe/galaxy`, `provider-adapters`, `shared/hash` |
 | `build-buckets.js` | 318 | functions | Build counts per top-level folder; one bucket and one planet key (`planetKey`) per folder where the project's names ignore case (`namesIgnoreCase`, the one rule for it: a path in Windows syntax, as containment has it), found through an index of lower-cased keys kept on each buckets object (`setBucket` is the only write); a planet's name is one plain path segment (`isPlanetSegment`) and a bucket's one a build can start (`isBucketName`), 10,000 buckets at most; `countBuild` answers the planet key a build is counted under (none when no bucket holds it) and whether it is new; `setProjectPath` is the only write of a project's path and folds its buckets by it (`foldBuckets`: casings added up when they were counted under a path, `bucketsCounted`, never past the project's builds); `mergeBuckets` joins a backup's buckets into a project's | `path-safety`, `shared/ids`, `shared/values` |
 | `signal-sources.js` | 76 | functions | Which files a `providers.json` watch entry covers (listings and stats only) | `provider-adapters`, `shared/hash` |
-| `provider-adapters.js` | 368 | pure functions | Provider names, project path keys, the cross-provider tool vocabulary (`classifyTool`), Signal config, `adaptLine` | `transcripts/codex`, `transcripts/fields` |
-| `transcripts/codex.js` | 237 | pure functions | One Codex record → structural signals; rollout ownership; parent thread id | `transcripts/fields` |
+| `provider-adapters.js` | 376 | pure functions | Provider names, project path keys, the cross-provider tool vocabulary (`classifyTool`), Signal config, `adaptLine` | `transcripts/codex`, `transcripts/fields` |
+| `transcripts/codex.js` | 379 | pure functions | One Codex record → structural signals; the session a rollout's name gives and the key both models tell a rollout file apart by (`codexRolloutName`: from a name that gives an id alone, else from the leaf and the session the file's own session_meta names) and a rollout's own UUIDv7 id; rollout ownership and which session_meta is a rollout's own (`codexOwnMeta`, both models' head read); parent thread id; a UUID session id in lower case; `MAX_BUILD_FILES`, the most files one record of a build gives and live and history count | `transcripts/fields`, `transcripts/model` |
 | `transcripts/claude.js` | 146 | pure functions | One Claude Code record → structural facts for both models, a tool's file path checked there once (`safePath`); Claude's own tool vocabulary (`claudeTool`) | `transcripts/fields`, `transcripts/model` |
-| `transcripts/model.js` | 31 | pure functions | Is a session on a local model: Codex `model_provider`, Claude `message.model` | — |
-| `transcripts/fields.js` | 52 | functions | `safeId`, `safePath`, `plainObject`, `firstTrimmed` for transcript fields | — |
+| `transcripts/model.js` | 45 | pure functions | Is a session on a local model: Codex `model_provider`, Claude `message.model` | — |
+| `transcripts/fields.js` | 61 | functions | `safeId`, `safePath`, `plainObject`, `firstTrimmed`, `fileLeaf` for transcript fields | — |
 | `task-runs.js` | 397 | `class TaskRunTracker` | Matches a launched Codex run to its ship; ticks the `GOALS.md` box when done | `goals` |
 | `root-task-coordinator.js` | 386 | `class RootTaskCoordinator` | Assign / retry flow: write goal → start run → launch Codex | `goals` |
 | `goals.js` | 352 | functions | Line-preserving `GOALS.md` parse / write (temp file + rename, refuses symlinks) | — |
@@ -244,7 +246,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `vcs-status/collector.js` | 284 | factories | Runs `git status --porcelain=v2` + remote lookup (4 s timeout) | — |
 | `vcs-status/service.js` | 307 | factory | 15 s cache, ≤4 concurrent reads, merges GitHub data | — |
 | `terminal/launcher.js` | 206 | factory → `{open}` | dormant-project shell: `wt.exe -d <cwd>` or `open -a Terminal` | `path-safety` |
-| `terminal/target.js`, `focus.js` | <400 each | live target resolver; factory → `{focus}` | exact session → owning process → Windows console/tab/pane or macOS Terminal TTY; Linux unsupported | fixed native helpers; bounded `process.js` |
+| `terminal/target.js`, `focus.js` | <400 each | live target resolver; factory → `{focus}` | exact session (a Codex thread's newest rollout) → owning process → Windows console/tab/pane or macOS Terminal TTY; Linux unsupported | target: `provider-adapters`, `transcripts/codex`; focus: `provider-adapters`, `terminal/process` (bounded runs of fixed native helpers), `terminal/macos` |
 | `project-paths.js` | 162 | functions | Bounded folder search for a moved project (depth 6, 12k dirs, 8 s) | — |
 | `vcs-status/controller.js` | 127 | factory | Tracker events → debounced (400 ms) per-project git refresh | — |
 | `path-safety.js` | 130 | functions | Shared "is this a canonical local path / inside that path" checks, `relativeInside` (a root and a file in one path syntax) | `provider-adapters` |
@@ -285,8 +287,8 @@ callers are checked against it by `npm run typecheck` (§9).
 
 ### 5.3 Where the old `main.js` went
 
-Older docs (for example `docs/PUBLIC-RELEASE-TASKS.md`) quote line numbers in the pre-split
-`main.js`. Use this table to find that code today.
+Older notes and commit messages quote line numbers in the pre-split `main.js`. Use this table
+to find that code today.
 
 | Old `main.js` lines | What | Now in |
 |---|---|---|
@@ -494,11 +496,11 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `scene/system/ships.js` | 218 | Ships: build / remove, patrols, fly-to-planet builds, `refetchPlanets`, the view's `update` |
 | `scene/system/worlds.js` | 100 | The planets' generated worlds, lit from the sun: maps placeholder, then system size, and the hovered planet's detail map fetched ahead for the planet view; the sun's photosphere and billboards |
 | `scene/planet/view.js` | 195 | Planet close-up |
-| `app/state.js` | 236 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
+| `app/state.js` | 249 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
 | `app/store.js` | 131 | `seedStore`, `applyEvent`, `maybeNotifyAttention`, `refreshShipHulls`, `workedShipIds` |
-| `app/chrome-queue.js` | 75 | `chromeMaskFor`, `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
-| `app/playback.js` | 231 | History bar |
-| `app/replay.js` | 174 | Stream epochs, playback state, `issueReplay` |
+| `app/chrome-queue.js` | 78 | `chromeMaskFor`, `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
+| `app/playback.js` | 237 | History bar |
+| `app/replay.js` | 176 | Stream epochs, playback state, `issueReplay` |
 | `app/history-metrics.js` | 94 | `AUR.historyTestMetrics` for the history harness |
 | `app/project/search.js` | 229 | Go to palette (search button, `/` or Ctrl K), GitHub filter, universe match highlighting |
 | `app/project/search-rows.js` | 161 | A Go to row: the name's matched characters, the path's telling tail, the kind; a project's line in the IDEAS picker |
@@ -506,16 +508,16 @@ contract), `AUR`, `AUR_POLISH` and `AUR_GALAXY` (all `any` for now).
 | `app/project/directory.js` | 195 | ALL PROJECTS dialog, its rows on the shared listbox |
 | `app/route.js` | 131 | Routes: `showUniverse`, `openSystem`, `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
 | `app/boot.js` | 278 | Boot, event routing, view switching (`A.setView`) |
-| `app/ideas.js` | 154 | IDEAS panel |
-| `app/ideas-list.js` | 264 | IDEAS list rendering |
-| `app/chrome.js` | 258 | Command rail, project-name helpers, agent list, feed, summary, back button |
+| `app/ideas.js` | 155 | IDEAS panel |
+| `app/ideas-list.js` | 266 | IDEAS list rendering |
+| `app/chrome.js` | 260 | Command rail, project-name helpers, agent list, feed, summary, back button |
 | `app/agent-focus.js` | 321 | Cockpit overlay, hologram mini-map |
 | `app/project/settings.js` | 348 | Moved-project dialog |
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
-| `app/project/tasks.js` | 271 | TASKS panel |
-| `app/project/control.js` | 337 | Project card, Open Terminal button (busy through `AUR.settleBusy`), planet card |
-| `index.html` | 608 | All panels exist in the HTML up front; modules show / hide them |
-| `styles/*.css` | 2,041 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (445) are the cockpit |
+| `app/project/tasks.js` | 273 | TASKS panel |
+| `app/project/control.js` | 385 | Project card (its status said in one lasting live region), the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
+| `index.html` | 613 | All panels exist in the HTML up front; modules show / hide them |
+| `styles/*.css` | 2,091 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
 
 ### 6.3 Shared state and routing
 
@@ -705,10 +707,10 @@ not reproduced.
     `AUR.attentionLabel`. *(resolved)* The unread `focusStats`, `searchStats` and `vcsStats` scene hooks are gone.
 
 ### Stale documentation
-23. Older docs quote line numbers in the pre-split `main.js` (§5.3 maps them).
+23. Older notes and commit messages quote line numbers in the pre-split `main.js` (§5.3 maps them).
 24. *(resolved)* Every archived gate prints its `kit/done/` usage path.
-25. No single backlog: `ROADMAP`, `UX-IMPROVEMENTS`, `DESIGN-DIRECTION`, `TIMELINE-SLIDER`,
-    `PUBLIC-RELEASE-TASKS` Phase 5 and `kit/todo/` overlap.
+25. No single backlog: `ROADMAP`, `UX-IMPROVEMENTS`, `DESIGN-DIRECTION`, `TIMELINE-SLIDER`
+    and `kit/todo/` overlap.
 26. *(resolved)* One name: Agent Orrery for the repo, package, userData folder, window and docs.
     The `agent-universe:<uuid>` task marker keeps its spelling: it is already written into `GOALS.md` files.
 

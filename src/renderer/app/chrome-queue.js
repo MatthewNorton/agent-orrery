@@ -39,11 +39,14 @@
     [CHROME.IDEAS, 'renderIdeas'],
     [CHROME.FOCUS, 'renderAgentFocus'],
     [CHROME.HISTORY, 'renderHistory'],
+    [CHROME.NEEDS_YOU, 'renderNeedsYou'],
   ];
 
   /** Renders the panels in `mask` now; a frame already scheduled still renders its own. @param {number} mask */
   A.renderChromeNow = function renderChromeNow(mask) {
-    for (const [bit, name] of RENDERERS) if (mask & bit) A[name]();
+    // renderAgents draws the Needs you rows too.
+    const drawn = mask & CHROME.AGENTS ? mask & ~CHROME.NEEDS_YOU : mask;
+    for (const [bit, name] of RENDERERS) if (drawn & bit) A[name]();
   };
 
   let pendingChromeMask = 0;
