@@ -202,3 +202,28 @@ test('history index skips a Claude transcript whose cwd has no local project key
     assert.equal(await inspectClaudeFile(file, 'unc-project', (value) => safeTimestamp(value, now)), null, cwd);
   }
 });
+
+test('history index gives no place to a Claude transcript, read whole, with no record that shows work', async (t) => {
+  const { projectDir, claudeRoot, sessionDir } = createFixture(t, 'no-work-project');
+  const at = (minute) => new Date(Date.UTC(2026, 7, 4, 12, minute, 0)).toISOString();
+  const now = Date.UTC(2026, 7, 4, 13, 0, 0);
+  const real = path.join(sessionDir, 'real.jsonl');
+  const own = path.join(sessionDir, 'own.jsonl');
+  fs.writeFileSync(real, `${JSON.stringify({ type: 'user', timestamp: at(0), cwd: projectDir, message: { role: 'user', content: 'private' } })}\n`);
+  // Records of Claude Code's own, later than the real session's: invented contents.
+  fs.writeFileSync(own, [
+    { type: 'attachment', timestamp: at(10), cwd: projectDir, attachment: { type: 'note' } },
+    { type: 'system', subtype: 'note', timestamp: at(11), cwd: projectDir },
+  ].map((record) => `${JSON.stringify(record)}\n`).join(''));
+  const dated = (value) => safeTimestamp(value, now);
+  assert.equal(await inspectClaudeFile(own, 'no-work-project', dated), null);
+  assert.equal((await inspectClaudeFile(real, 'no-work-project', dated)).startMs, Date.parse(at(0)));
+
+  // With room for one source, the real session keeps it.
+  const source = new ReplaySource({ claudeProjectsDir: claudeRoot, codexSessionDirs: [], now: () => now, maxFiles: 1 });
+  t.after(() => source.stop());
+  await source.index();
+  await source.seek(Date.parse(at(0)));
+  await source.advanceTo(now);
+  assert.equal(source.snapshot().ships.length, 1);
+});

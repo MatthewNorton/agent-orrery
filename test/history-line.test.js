@@ -6,7 +6,7 @@ const path = require('node:path');
 const { adaptLine, createAdapterState } = require('../src/main/provider-adapters');
 const { parseJsonLine, safeTimestamp } = require('../src/main/history/jsonl');
 const { parseHistoricalLine } = require('../src/main/history/historical-line');
-const { T0, SEC, codex, iso } = require('./support/transcripts');
+const { T0, SEC, claude, codex, iso } = require('./support/transcripts');
 
 const NOW = T0 + 24 * 60 * 60 * 1000;
 const guard = (value) => safeTimestamp(value, NOW);
@@ -94,4 +94,37 @@ test('historical line: a forked rollout ignores its parent until its own session
     types.push(parsed.signals.map((signal) => `${signal.type}:${signal.sessionId}`));
   }
   assert.deepEqual(types, [[], [], [`session:${OWN}`], [`turn-start:${OWN}`], [`tool-start:${OWN}`]]);
+});
+
+test('historical line: a Claude source announces its session with its first record that shows work', () => {
+  const source = { ...entry, provider: 'claude', sourceKey: `claude:${OWN}`, filePath: `/projects/demo/${OWN}.jsonl` };
+  const records = [
+    { type: 'system', subtype: 'note', timestamp: iso(T0), cwd: CWD },
+    claude.prompt(CWD, T0 + 1 * SEC),
+    { type: 'attachment', timestamp: iso(T0 + 2 * SEC), cwd: CWD },
+    claude.turnDone(CWD, T0 + 3 * SEC),
+  ];
+  let announced = false;
+  const read = records.map((record) => {
+    const parsed = parseHistoricalLine(source, Buffer.from(JSON.stringify(record)), 0, null, announced, guard);
+    announced = parsed.claudeSessionEmitted;
+    return [parsed.signals.map((signal) => signal.type), announced];
+  });
+  assert.deepEqual(read, [[[], false], [['session', 'turn-start'], true], [[], true], [['turn-end'], true]]);
+});
+
+test('historical line: a Claude id spelled like one history makes up is carried under a hash, and its own result still meets it', () => {
+  const source = { ...entry, provider: 'claude', sourceKey: `claude:${OWN}`, filePath: `/projects/demo/${OWN}.jsonl` };
+  const ids = (record, offset = 0) =>
+    parseHistoricalLine(source, Buffer.from(JSON.stringify(record)), offset, null, true, guard).signals
+      .filter((signal) => signal.type === 'tool-start' || signal.type === 'tool-end')
+      .map((signal) => signal.callId);
+  assert.deepEqual(ids(claude.tool(CWD, T0, undefined, 'Read'), 0x2a), ['line-2a-0']);
+  for (const written of ['line-2a-0', 'id-1a2b3c4d']) {
+    const [call] = ids(claude.tool(CWD, T0, written, 'Read'));
+    assert.match(call, /^id-[0-9a-f]+$/);
+    assert.notEqual(call, written);
+    assert.deepEqual(ids(claude.result(CWD, T0 + SEC, written)), [call]);
+  }
+  assert.deepEqual(ids(claude.tool(CWD, T0, 'toolu_1', 'Read')), ['toolu_1']);
 });

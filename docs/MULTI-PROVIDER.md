@@ -118,13 +118,25 @@ history's timestamp test (`safeTimestamp` in `history/jsonl.js`) accepts it:
 a time from 2000 to a day past the clock (live's clock, history's index time).
 So the undated bookkeeping Claude Code writes after a turn ends, sometimes days
 later, moves no ship's `lastEvent` when live reads it. A line that is not a
-JSON object is skipped. A message is read only from a `user` or `assistant`
-record: an `api-request-blob` repeats a message of an API request, tool calls
-included. Live also dates things by file times, which this rule does not cover:
-at startup a Claude transcript modified in the last five minutes gets a ship at
-its file's time, whatever its records say, and each scan dates a project's
-activity by its transcripts' file times. Live Codex dates a record with no
-timestamp by its file's time.
+JSON object is skipped. Of the records so dated, each model applies only those
+that show work (`claudeRecordToSignals` in `transcripts/claude.js`): a turn
+end, an assistant message, a prompt or text from the user, or a tool result
+with an id. Only such a record makes a ship or moves its `lastEvent` and the
+project's `lastActivity`, and history announces a session with the first of
+them. A tool call's id is its text as written; any other value is no id, and a call
+with none opens no call a result could close and launches no drone, in either
+model. History carries an id it does not carry exactly as written under a hash
+of it, so a call and its result meet in both models by the same text. History's index gives no place to a Claude
+transcript it reads whole (up to 256 KB) that holds no such record; a larger
+one is indexed by its dated records and yields nothing. So the records Claude Code writes of its own, dated too (attachments,
+queue operations, other `system` records, links), put off no ship's done after
+a turn ends and bring back no ship that has gone. A message is read only from
+a `user` or `assistant` record: an `api-request-blob` repeats a message of an
+API request, tool calls included. Live also dates things by file times, which
+these rules do not cover: at startup a Claude transcript modified in the last
+five minutes gets a ship at its file's time, whatever its records say, and
+each scan dates a project's activity by its transcripts' file times. Live
+Codex dates a record with no timestamp by its file's time.
 
 What each adapter depends on, last confirmed against Claude Code 2.1 and
 Codex CLI 0.167 (November 2026), and Codex's `FileChange` edit record and the
