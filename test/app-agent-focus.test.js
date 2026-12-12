@@ -5,8 +5,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { rendererSource, runApp } = require('./support/renderer-source');
-const { canMatch, selectorsOf } = require('./support/selector-reach');
+const { readRenderer, rendererSource, runApp } = require('./support/renderer-source');
+const { mayReach, selectorsOf } = require('./support/selector-reach');
 const { fakeDocument, fakeTimers, spyText } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
@@ -75,19 +75,22 @@ test('cockpit: a failure that comes back behind a modal dialog shows in the stat
   assert.equal(said.length, 2, 'and once');
 });
 
-// The cockpit's hidden live region and what holds it, as index.html places it: each element's tag,
-// id, classes and attributes, with the classes the app adds (.hidden on the cockpit, one each on body and html);
-// the `data-*` the app sets take any value.
-const REGION_AND_HOLDERS = [
-  { tag: 'p', id: 'agent-focus-action-region', classes: ['sr-status'], attrs: { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' } },
-  { tag: 'div', classes: ['agent-focus-actions'], attrs: {} },
-  { tag: 'section', id: 'agent-focus', classes: ['agent-focus', 'hidden'], attrs: { role: 'dialog', 'aria-modal': 'true' }, anyAttrs: ['data-camera', 'data-environment', 'data-provider', 'data-vantage'] },
-  { tag: 'body', classes: ['agent-focus-active'], attrs: {}, anyAttrs: ['data-view', 'data-playback-mode'] }, { tag: 'html', classes: ['keys-off'], attrs: {} },
-];
+// The cockpit's hidden live region as index.html writes it; nothing in the app changes it but its text.
+const REGION_HTML = '<p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>';
+const REGION = {
+  tag: 'p', id: 'agent-focus-action-region', classes: ['sr-status'],
+  attrs: ['class', 'id', 'role', 'aria-live', 'aria-atomic'],
+};
 
 test('cockpit: no stylesheet rule for the cockpit reaches its hidden live region', () => {
   const selectors = selectorsOf(rendererSource('styles', (file) => file.endsWith('.css')))
     .filter((selector) => selector.includes('agent-focus'));
   assert.ok(selectors.includes('.agent-focus-actions button'), 'the cockpit rules are read');
-  assert.deepEqual(selectors.filter((selector) => canMatch(selector, REGION_AND_HOLDERS)), []);
+  const html = readRenderer('index.html');
+  assert.ok(html.includes(REGION_HTML), 'the region is as REGION says');
+  // The one rule for a <p> elsewhere in the cockpit: its header, which closes before the region.
+  const open = html.indexOf('<header class="agent-focus-ident">');
+  const ident = html.slice(open + 1).split('</header>')[0];
+  assert.ok(open >= 0 && !ident.includes('<header') && !ident.includes(REGION.id), 'the header does not hold the region');
+  assert.deepEqual(selectors.filter((selector) => mayReach(selector, REGION)), ['.agent-focus-ident p']);
 });

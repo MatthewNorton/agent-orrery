@@ -1,9 +1,11 @@
 'use strict';
 
-// Which stylesheet selectors can reach one element, for tests that keep a style off it. It fails
-// closed: what it does not understand (`+`, `~`, `:is()`, `:has()`, `:nth-child()`, an attribute
-// test other than `=`) throws instead of answering no. An element is { tag, id, classes, attrs },
-// with `anyAttrs` the attributes that may hold any value; a path is the element, then its ancestors.
+// Which stylesheet selectors may reach one element, for tests that keep a style off it. It reads a
+// selector's last compound alone and fails closed: ancestors, siblings, states, pseudo-classes and
+// anything it does not understand count as able to match. A selector is ruled out only by what the
+// element can never satisfy: another tag or id, a class or attribute it never has, or a top-level
+// `:not()` naming its tag, its id or one of its classes. The element is { tag, id, classes, attrs }
+// (attrs: its attribute names), for an element whose tag, id, classes and attributes never change.
 
 /** `text` cut at each character `isCut` takes outside (), [] and quotes: [piece, cut, piece, …]. */
 function scan(text, isCut) {
@@ -19,66 +21,82 @@ function scan(text, isCut) {
   return out;
 }
 
-/** A selector list's selectors, split on its own commas, not those inside `:not(.a, .b)`. */
-const selectorList = (text) => scan(text, (ch) => ch === ',').filter((_, i) => i % 2 === 0)
-  .map((selector) => selector.trim()).filter(Boolean);
+/** The pieces of `text` between the characters `isCut` takes at its top level, trimmed. */
+const pieces = (text, isCut) => scan(text, isCut).filter((_, i) => i % 2 === 0).map((piece) => piece.trim());
 
-/** Every rule's selectors in `css`, at-rule preludes left out. */
-function selectorsOf(css) {
-  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(@?)([^{}@;]+)\{/g)]
-    .flatMap(([, at, prelude]) => (at ? [] : selectorList(prelude)));
+/** The length of the (…) or […] run `text` opens with, quotes and nesting kept; 0 if it never closes. */
+function bracketed(text) {
+  let depth = 0, quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) { if (ch === quote) quote = ''; continue; }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(' || ch === '[') depth++;
+    else if ((ch === ')' || ch === ']') && --depth === 0) return i + 1;
+  }
+  return 0;
 }
 
-/** A test of one element for a compound selector (`p:not(.sr-status)[data-state='failure']`, say). */
-function compound(text, selector) {
-  const tests = [];
-  const type = /^(\*|[a-z][\w-]*)/.exec(text);
-  if (type && type[1] !== '*') tests.push((node) => node.tag === type[1]);
-  let rest = type ? text.slice(type[0].length) : text, m;
-  while (rest) {
-    if ((m = /^([#.])([\w-]+)/.exec(rest))) {
-      const [, kind, name] = m;
-      tests.push(kind === '#' ? (node) => node.id === name : (node) => node.classes.includes(name));
-    } else if ((m = /^\[([\w-]+)(?:=(['"]?)([^'"\]]*)\2)?\]/.exec(rest))) {
-      const [, name, , value] = m;
-      tests.push((node) => (node.anyAttrs || []).includes(name) ||
-        (name in node.attrs && (value === undefined || node.attrs[name] === value)));
-    } else if (rest.startsWith(':not(')) {
-      const inner = scan(rest.slice(5), (ch) => ch === ')')[0];
-      const either = selectorList(inner).map((part) => compound(part, selector));
-      tests.push((node) => !either.some((test) => test(node)));
-      m = [`:not(${inner})`];
-    } else if (!(m = /^::?[\w-]+(?![\w(-])/.exec(rest))) { // :hover, ::before and the like can hold
-      throw new Error(`not understood: "${rest}" in ${selector}`);
-    }
+/**
+ * Every style rule's selectors in `css`. At-rule preludes and keyframe steps are left out; a rule
+ * nested in a style rule throws, as its selector alone does not say what it reaches.
+ */
+function selectorsOf(css) {
+  const out = [], open = [];
+  let prelude = '', quote = '';
+  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
+    if (quote || ch === '"' || ch === "'") {
+      quote = quote ? (ch === quote ? '' : quote) : ch;
+      prelude += ch;
+    } else if (ch === '{') {
+      const text = prelude.trim();
+      const kind = /^@(-\w+-)?keyframes\b/.test(text) ? 'keyframes' : text.startsWith('@') ? 'at'
+        : open[open.length - 1] === 'keyframes' ? 'step' : 'style';
+      if (kind === 'style' && open.includes('style')) throw new Error(`a nested rule is not understood: ${text}`);
+      if (kind === 'style') out.push(...pieces(text, (cut) => cut === ',').filter(Boolean));
+      open.push(kind);
+      prelude = '';
+    } else if (ch === '}' || ch === ';') {
+      if (ch === '}') open.pop();
+      prelude = '';
+    } else prelude += ch;
+  }
+  return out;
+}
+
+/** Whether `selector` may match `element`: false only when its last compound can never hold for it. */
+function mayReach(selector, element) {
+  if (selector.includes('\\')) return true;
+  let rest = pieces(selector.trim(), (ch) => /[\s>+~]/.test(ch)).pop();
+  if (!rest) return true;
+  const named = [element.tag, '*', `#${element.id}`, ...element.classes.map((name) => `.${name}`)];
+  let never = false, m;
+  if ((m = /^(\*|[a-zA-Z][\w-]*)/.exec(rest))) {
+    never = m[1] !== '*' && m[1].toLowerCase() !== element.tag;
     rest = rest.slice(m[0].length);
   }
-  return (node) => tests.every((test) => test(node));
+  while (rest) {
+    let length;
+    if ((m = /^[#.][\w-]+/.exec(rest))) {
+      length = m[0].length;
+      never = never || !named.includes(m[0]);
+    } else if ((m = /^\[\s*([\w-]+)/.exec(rest))) {
+      length = bracketed(rest);
+      never = never || !element.attrs.includes(m[1].toLowerCase());
+    } else if ((m = /^::?[\w-]+/.exec(rest))) {
+      length = m[0].length;
+      if (rest[length] === '(') {
+        const run = bracketed(rest.slice(length));
+        if (!run) return true;
+        const inner = rest.slice(length + 1, length + run - 1);
+        if (m[0] === ':not') never = never || pieces(inner, (ch) => ch === ',').some((part) => named.includes(part));
+        length += run;
+      }
+    }
+    if (!length) return true;
+    rest = rest.slice(length);
+  }
+  return !never;
 }
 
-/** Whether `selector` can match `path[0]`, the rest of `path` being its ancestors, nearest first. */
-function canMatch(selector, path) {
-  const pieces = scan(selector.trim(), (ch) => /[\s>+~]/.test(ch));
-  const tests = [], links = [];
-  let gap = '';
-  pieces.forEach((piece, i) => {
-    if (i % 2) { gap += piece; return; }
-    if (!piece) return;
-    if (/[+~]/.test(gap)) throw new Error(`a sibling combinator is not understood: ${selector}`);
-    if (tests.length) links.push(gap.includes('>') ? '>' : ' ');
-    tests.push(compound(piece, selector));
-    gap = '';
-  });
-  if (/[+~]/.test(gap)) throw new Error(`a sibling combinator is not understood: ${selector}`);
-  tests.reverse();
-  links.reverse();
-  const reach = (i, at) => {
-    if (i === tests.length) return true;
-    if (links[i - 1] === '>') return at < path.length && tests[i](path[at]) && reach(i + 1, at + 1);
-    for (let k = at; k < path.length; k++) if (tests[i](path[k]) && reach(i + 1, k + 1)) return true;
-    return false;
-  };
-  return tests[0](path[0]) && reach(1, 1);
-}
-
-module.exports = { canMatch, selectorList, selectorsOf };
+module.exports = { mayReach, selectorsOf };
