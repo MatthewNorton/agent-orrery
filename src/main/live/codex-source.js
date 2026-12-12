@@ -43,23 +43,25 @@ function scanCodex(model, isStartup) {
   candidates.sort((a, b) => a.priority - b.priority || a.fp.localeCompare(b.fp));
   const candidatePaths = new Set(candidates.map((item) => item.fp));
   // A file under a folder this scan could not list is not known to be gone.
-  const gone = (fp) => !candidatePaths.has(fp) &&
-    !unlisted.some((dir) => relativeInside(dir, fp) !== null);
+  const gone = (fp) => !candidatePaths.has(fp) && !underAny(unlisted, fp);
+  if (isStartup) for (const dir of unlisted) model.codexUnlistedAtStartup.add(dir);
 
   const seenRollouts = new Set();
   const totals = new Map();
   /** @type {Map<string, CountedBuilds> | null} */
   let countedBySession = null;
   for (const { fp } of candidates) {
+    // A rollout under a folder the startup scan could not list is one it could not see either.
+    const atStartup = isStartup || underAny(model.codexUnlistedAtStartup, fp);
     let st = null;
     try { st = fs.statSync(fp); } catch { /* not readable just now */ }
     const name = codexRolloutName(fp);
     const read = st && readCodexMetadata(model, fp, name.sessionId, st);
     if (!read) {
-      if (isStartup) model.codexUnreadAtStartup.set(fp, st ? st.size : null);
+      if (atStartup) model.codexUnreadAtStartup.set(fp, isStartup && st ? st.size : null);
       continue;
     }
-    const startAt = startOffset(model, fp, st, isStartup);
+    const startAt = startOffset(model, fp, st, atStartup);
     const { meta, head } = read;
     const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
     if (!meta || !meta.cwd) {
@@ -120,6 +122,15 @@ function scanCodex(model, isStartup) {
   }
   for (const fp of model.codexUnreadAtStartup.keys()) {
     if (gone(fp)) model.codexUnreadAtStartup.delete(fp);
+  }
+  // A folder is listed once neither it nor a folder above it is unlisted; the folders under it
+  // that this scan could not list then take its place. One that is gone counts as listed.
+  for (const dir of isStartup ? [] : model.codexUnlistedAtStartup) {
+    if (unlisted.includes(dir) || underAny(unlisted, dir)) continue;
+    model.codexUnlistedAtStartup.delete(dir);
+    for (const below of unlisted) {
+      if (relativeInside(dir, below) !== null) model.codexUnlistedAtStartup.add(below);
+    }
   }
   for (const [rolloutKey, tail] of model.codexTailsByRollout) {
     if (candidatePaths.has(tail.path)) {
@@ -215,19 +226,30 @@ function newCodexTail(fp, projectId, meta, st, startAt) {
 }
 
 /**
- * Where a new tail of a rollout a scan has read starts: at its end at startup; for one the startup
- * scan could not read, where it ended then when the stat said and it is no shorter now, else at
- * its end; null to read it from zero. Forgets the rollout's mark from the startup scan.
+ * Where a new tail of a rollout a scan has read starts: at its end at startup or under a folder the
+ * startup scan could not list (atStartup); for one the startup scan could not read, where it ended
+ * then when the stat said and it is no shorter now, else at its end; null to read it from zero.
+ * Forgets the rollout's mark from the startup scan.
  * @param {LiveModel} model
  * @param {string} fp
  * @param {import('fs').Stats} st
- * @param {boolean} isStartup
+ * @param {boolean} atStartup
  * @returns {number | null}
  */
-function startOffset(model, fp, st, isStartup) {
+function startOffset(model, fp, st, atStartup) {
   const sizeThen = model.codexUnreadAtStartup.get(fp);
-  if (!model.codexUnreadAtStartup.delete(fp)) return isStartup ? st.size : null;
+  if (!model.codexUnreadAtStartup.delete(fp)) return atStartup ? st.size : null;
   return sizeThen !== null && sizeThen <= st.size ? sizeThen : st.size;
+}
+
+/**
+ * @param {Iterable<string>} dirs
+ * @param {string} fp
+ * @returns {boolean} fp lies under one of the folders
+ */
+function underAny(dirs, fp) {
+  for (const dir of dirs) if (relativeInside(dir, fp) !== null) return true;
+  return false;
 }
 
 /**

@@ -215,6 +215,11 @@ export interface LiveModel {
    * them), until a scan reads them or they are gone.
    */
   codexUnreadAtStartup: Map<string, number | null>;
+  /**
+   * Folders the startup scan could not list, until a scan lists them (the folders under one that
+   * it could not list then take its place) or they are gone.
+   */
+  codexUnlistedAtStartup: Set<string>;
   signalFiles: Map<string, { size: number; mtimeMs: number; sessionId: string }>;
   providerWarnings: Set<string>;
   /** The local model server; null when the Tracker was not given options.ollama. */
