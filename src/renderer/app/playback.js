@@ -133,7 +133,7 @@
   }
 
   function renderHistoryMarkers(hasRange) {
-    if (!S.historyEls.markers || !S.historyEls.projectEvent || !S.historyEls.projectEventRegion) return;
+    if (!S.historyEls.markers || !S.historyEls.projectEvent) return;
     const projects = [...S.store.projects.values()]
       .filter((project) => Number.isFinite(project.firstSeen))
       .sort((a, b) => a.firstSeen - b.firstSeen || a.id.localeCompare(b.id));

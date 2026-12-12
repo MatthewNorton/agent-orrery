@@ -11,15 +11,16 @@ const { fakeDocument, fakeTimers, spyText } = require('./support/fake-dom');
 const IDS = ['history-bar', 'history-play', 'history-speed', 'history-scrubber', 'history-time', 'history-live',
   'history-markers', 'history-project-event', 'history-project-event-region'];
 
-/** The Timeline in LIVE, over a range that holds project p, Orion. */
-function timeline() {
-  const document = fakeDocument(IDS);
+/** The Timeline in LIVE, over a range that holds project p, Orion; `ids` are the elements the page has. */
+function timeline(ids = IDS) {
+  const document = fakeDocument(ids);
   const app = appLayer(), S = app.state;
   Object.assign(S.playback, { mode: 'live', available: true, minTs: 0, maxTs: 1000 });
   S.store.projects.set('p', { id: 'p', name: 'Orion', firstSeen: 500 });
   runApp(['app/toast.js', 'app/playback.js'], app, { document, globals: fakeTimers(document) });
   app.wireHistoryBar();
-  const said = spyText(document.getElementById('history-project-event-region'));
+  const region = document.getElementById('history-project-event-region');
+  const said = region ? spyText(region) : [];
   return { app, S, document, said, line: document.getElementById('history-project-event') };
 }
 
@@ -46,4 +47,11 @@ test('timeline: with no history range the line goes, and its region is emptied t
   Object.assign(S.playback, { available: false, minTs: null, maxTs: null }); // the history index is gone
   app.renderHistory();
   assert.deepEqual([line.textContent, line.classList.contains('hidden'), said], ['', true, ['NEW SYSTEM · Orion', '']]);
+});
+
+test('timeline: a page without the hidden region still draws its markers and the line', () => {
+  const { app, S, document, line } = timeline(IDS.filter((id) => id !== 'history-project-event-region'));
+  S.liveProjectEvents.set('p', 1);
+  app.renderHistory();
+  assert.deepEqual([document.getElementById('history-markers').children.length, line.textContent], [1, 'NEW SYSTEM · Orion']);
 });
