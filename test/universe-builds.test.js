@@ -12,19 +12,15 @@ const {
 const { MAX_BUILD_FILES } = require('../src/main/transcripts/codex');
 const { createHistoryModel } = require('../src/main/history/model');
 const {
-  SEC, T0, CODEX_SESSION, CODEX_SHIP_ID, appendJsonl, createWorld, ofType, posixPath, claude, codex,
+  SEC, T0, CODEX_SESSION: THREAD, CODEX_SHIP_ID, codexLaterFile, appendJsonl, createWorld, ofType, posixPath, shipBuilds,
+  claude, codex,
 } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 const { startCodex } = require('./support/live-session');
 
-const THREAD = CODEX_SESSION;
-const LATER = '019f0000-0000-7000-8000-000000000299';
-const laterMeta = (ts, dir) => codex.meta(ts, THREAD, dir, { forked_from_id: '019f0000-0000-7000-8000-000000000111' });
-const laterFile = (world) => world.codexFile(`${THREAD}_${LATER}`);
 const src = (dir, name) => path.join(dir, 'src', name);
 const many = (dir, prefix, count) => Array.from({ length: count }, (_, i) => src(dir, `${prefix}-${i}.js`));
 const builds = (side) => ofType(side.events, 'build').map((event) => posixPath(event.file)).sort();
-const shipBuilds = (snapshot) => snapshot.ships.map((ship) => [ship.id, ship.builds]);
 const PROJECT = { path: '/work/demo' };
 const named = (prefix, count = MAX_BUILD_FILES) => Array.from({ length: count }, (_, i) => `/work/demo/${prefix}/${i}.js`);
 // Builds of a full record each that pass the file limit.
@@ -112,7 +108,7 @@ test('builds: a later rollout that copies a session past its file limit counts n
         (_, i) => codex.fileChanged(T0 + (from + i) * SEC, `item-${i}`, many(dir, `b${i}`, 64)));
       return [
         { file: world.codexFile(), records: [codex.meta(T0, THREAD, dir), ...copied(1)] },
-        { file: laterFile(world), records: [laterMeta(T0, dir), ...copied(count + 1)] },
+        { file: codexLaterFile(world), records: [codex.laterMeta(T0, dir), ...copied(count + 1)] },
       ];
     },
   });
@@ -149,8 +145,8 @@ test('builds: an edit with no item id that two rollouts record at one time, nami
       { file: world.codexFile(), records: [
         codex.meta(T0, THREAD, dir), codex.fileChanged(T0 + 1 * SEC, undefined, [src(dir, 'a.js'), src(dir, 'b.js')]),
       ] },
-      { file: laterFile(world), records: [
-        laterMeta(T0, dir), codex.fileChanged(T0 + 1 * SEC, undefined, [src(dir, 'b.js'), src(dir, 'a.js')]),
+      { file: codexLaterFile(world), records: [
+        codex.laterMeta(T0, dir), codex.fileChanged(T0 + 1 * SEC, undefined, [src(dir, 'b.js'), src(dir, 'a.js')]),
       ] },
     ],
   });
@@ -165,8 +161,8 @@ test('builds: an edit with no item id is keyed by its own time, even after a lat
         codex.fileChanged(T0 + 5 * SEC, undefined, [src(dir, 'a.js')]),
         codex.fileChanged(T0 + 3 * SEC, undefined, [src(dir, 'b.js')]),
       ] },
-      { file: laterFile(world), records: [
-        laterMeta(T0, dir),
+      { file: codexLaterFile(world), records: [
+        codex.laterMeta(T0, dir),
         codex.fileChanged(T0 + 3 * SEC, undefined, [src(dir, 'b.js')]),
         codex.event(T0 + 6 * SEC, 'task_complete'),
       ] },
