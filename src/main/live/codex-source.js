@@ -17,6 +17,7 @@ const { hex8 } = require('../shared/hash');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS } = require('./model');
 const { ensureProjectForPath } = require('./projects');
 const { createCountedBuilds } = require('../universe/builds');
+const { relativeInside } = require('../path-safety');
 const { ensureProviderShip, setModel } = require('./ships');
 const { noteHead, checkDrift } = require('./drift');
 const { HEAD_BLOCK_BYTES, completeLines, readHead } = require('../history/jsonl');
@@ -32,13 +33,18 @@ const MISSING_SCANS_LIMIT = 3;
 function scanCodex(model, isStartup) {
   const now = Date.now();
   const candidates = [];
+  /** @type {string[]} */
+  const unlisted = [];
   for (let priority = 0; priority < model.codexSessionDirs.length; priority++) {
-    for (const fp of listFilesRecursive(model.codexSessionDirs[priority], '.jsonl')) {
+    for (const fp of listFilesRecursive(model.codexSessionDirs[priority], '.jsonl', unlisted)) {
       candidates.push({ fp, priority });
     }
   }
   candidates.sort((a, b) => a.priority - b.priority || a.fp.localeCompare(b.fp));
   const candidatePaths = new Set(candidates.map((item) => item.fp));
+  // A file under a root this scan could not list is not known to be gone.
+  const gone = (fp) => !candidatePaths.has(fp) &&
+    !unlisted.some((root) => relativeInside(root, fp) !== null);
 
   const seenRollouts = new Set();
   const totals = new Map();
@@ -49,7 +55,13 @@ function scanCodex(model, isStartup) {
     try { st = fs.statSync(fp); } catch { continue; }
     const name = codexRolloutName(fp);
     const read = readCodexMetadata(model, fp, name.sessionId, st);
-    if (read === null) continue;
+    if (read === null) {
+      if (isStartup) model.codexUnreadAtStartup.add(fp);
+      continue;
+    }
+    // A rollout the startup scan could not read gets the tail startup would have given it, once
+    // a scan reads it.
+    const startupStyle = isStartup || model.codexUnreadAtStartup.delete(fp);
     const { meta, head } = read;
     const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
     if (!meta || !meta.cwd) {
@@ -74,9 +86,9 @@ function scanCodex(model, isStartup) {
     if (!tail) {
       // Startup notes where a cold rollout ends too, so a session resumed later reads on from
       // there. Such a tail is kept by its key, and polled once its rollout is hot.
-      if (!hot && !isStartup) continue;
+      if (!hot && !startupStyle) continue;
       countedBySession ??= sessionCountedBuilds(model);
-      tail = addCodexTail(model, countedBySession, rolloutKey, fp, project.id, read, st, isStartup);
+      tail = addCodexTail(model, countedBySession, rolloutKey, fp, project.id, read, st, startupStyle);
       if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
         setModel(model, ensureProviderShip(
           model, 'codex', project.id, sessionId, meta.kind, st.mtimeMs, meta.parentSessionId
@@ -108,11 +120,15 @@ function scanCodex(model, isStartup) {
   for (const fp of model.codexMetaCache.keys()) {
     if (!candidatePaths.has(fp)) model.codexMetaCache.delete(fp);
   }
+  for (const fp of model.codexUnreadAtStartup) {
+    if (gone(fp)) model.codexUnreadAtStartup.delete(fp);
+  }
   for (const [rolloutKey, tail] of model.codexTailsByRollout) {
     if (candidatePaths.has(tail.path)) {
       tail.missingScans = 0;
       continue;
     }
+    if (!gone(tail.path)) continue;
     tail.missingScans = (tail.missingScans || 0) + 1;
     if (tail.missingScans < MISSING_SCANS_LIMIT) continue;
     model.files.delete(tail.path);
@@ -159,7 +175,8 @@ function sessionCountedBuilds(model) {
 
 /**
  * At startup a rollout is tailed from its end, so its adapter is primed with a session_meta
- * built from the head's metadata alone. Found mid-run, it is read from zero in catchup mode.
+ * built from the head's metadata alone, as is one the startup scan could not read. Found mid-run,
+ * it is read from zero in catchup mode.
  * @param {string} fp
  * @param {string} projectId
  * @param {any} meta
@@ -216,13 +233,26 @@ function readCodexMetadata(model, fp, filenameId, stat) {
   return entry;
 }
 
-function listFilesRecursive(root, extension) {
+/**
+ * @param {string} root
+ * @param {string} extension
+ * @param {string[]} [unlisted] gets the root when it exists but cannot be listed
+ * @returns {string[]}
+ */
+function listFilesRecursive(root, extension, unlisted) {
   const out = [];
   const queue = [root];
   while (queue.length) {
     const dir = queue.pop();
     let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      // A root that is not there lists nothing; one that is there but cannot be read is unlisted.
+      const absent = error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
+      if (dir === root && unlisted && !absent) unlisted.push(root);
+      continue;
+    }
     for (const entry of entries) {
       const fp = path.join(dir, entry.name);
       if (entry.isDirectory()) queue.push(fp);

@@ -207,6 +207,8 @@ export interface LiveModel {
   /** One tail per rollout file, by its codexRolloutName key. */
   codexTailsByRollout: Map<string, LiveTail>;
   codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: any; head: DriftCount }>;
+  /** Rollouts the startup scan could not read, until a scan reads them or they are gone. */
+  codexUnreadAtStartup: Set<string>;
   signalFiles: Map<string, { size: number; mtimeMs: number; sessionId: string }>;
   providerWarnings: Set<string>;
   /** The local model server; null when the Tracker was not given options.ollama. */
