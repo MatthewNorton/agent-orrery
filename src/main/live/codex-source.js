@@ -22,7 +22,7 @@ const { ensureProviderShip, setModel } = require('./ships');
 const { noteHead, checkDrift } = require('./drift');
 const { HEAD_BLOCK_BYTES, completeLines, readHead } = require('../history/jsonl');
 
-/** @import { CountedBuilds, DriftCount, LiveModel, LiveTail } from '../../types/live-model' */
+/** @import { CodexOwnMeta, CountedBuilds, DriftCount, LiveModel, LiveTail } from '../../types/live-model' */
 
 const MISSING_SCANS_LIMIT = 3;
 
@@ -143,7 +143,7 @@ function scanCodex(model, isStartup) {
  * @param {string} rolloutKey
  * @param {string} fp
  * @param {string} projectId
- * @param {{ meta: any, head: DriftCount }} read
+ * @param {{ meta: CodexOwnMeta, head: DriftCount }} read
  * @param {import('fs').Stats} st
  * @param {boolean} isStartup
  * @returns {LiveTail}
@@ -179,7 +179,7 @@ function sessionCountedBuilds(model) {
  * it is read from zero in catchup mode.
  * @param {string} fp
  * @param {string} projectId
- * @param {any} meta
+ * @param {CodexOwnMeta} meta
  * @param {import('fs').Stats} st
  * @param {boolean} isStartup
  * @returns {LiveTail}

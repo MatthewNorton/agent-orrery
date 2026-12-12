@@ -105,6 +105,9 @@ export interface DriftCount {
   version: string | null;
 }
 
+/** A Codex rollout's own session_meta, as codexOwnMeta reads it (src/main/transcripts/codex.js). */
+export type CodexOwnMeta = NonNullable<ReturnType<typeof import('../main/transcripts/codex').codexOwnMeta>>;
+
 /**
  * Where a transcript is being read. Claude tails keep a string remainder, provider tails a
  * Buffer plus their adapter state.
@@ -206,7 +209,7 @@ export interface LiveModel {
   projectPathIndex: Map<string, string>;
   /** One tail per rollout file, by its codexRolloutName key. */
   codexTailsByRollout: Map<string, LiveTail>;
-  codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: any; head: DriftCount }>;
+  codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: CodexOwnMeta | null; head: DriftCount }>;
   /** Rollouts the startup scan could not read, until a scan reads them or they are gone. */
   codexUnreadAtStartup: Set<string>;
   signalFiles: Map<string, { size: number; mtimeMs: number; sessionId: string }>;
