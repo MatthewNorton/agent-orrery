@@ -8,7 +8,7 @@
 // without a thread id, and earlier versions wrote none. So only a rollout whose own session_meta
 // names 0.152.0 or later opens a prefix: any other is read as before.
 
-const { plainObject, safeId, firstTrimmed, safeToken, sameId } = require('./fields');
+const { plainObject, firstTrimmed, safeToken, sameId } = require('./fields');
 
 const MARKED_SINCE = [0, 152, 0];
 
@@ -30,8 +30,8 @@ function codexMarksForks(version) {
 /**
  * Whether a copied prefix is open after `record`, for a rollout whose adapter state is `state`.
  * In a rollout whose CLI marks forks, a session_meta that names another thread opens one, whatever
- * else it holds. The thread_settings_applied event that names the rollout's own session closes it;
- * a copied one names the parent, an earlier thread or none.
+ * else it holds and whatever the form of its id. The thread_settings_applied event that names the
+ * rollout's own session closes it; a copied one names the parent, an earlier thread or none.
  * @param {Record<string, any>} record
  * @param {Record<string, any>} state
  */
@@ -44,8 +44,8 @@ function copiedPrefixAfter(record, state) {
     return !(named && sameId(named, state.sessionId));
   }
   if (!state.marksForks || recordType !== 'session_meta') return false;
-  const metaId = safeId(firstTrimmed(payload.id, payload.session_id, record.session_id));
-  return Boolean(metaId) && !sameId(metaId, state.sessionId);
+  const metaId = firstTrimmed(payload.id, payload.session_id, record.session_id);
+  return metaId !== null && !sameId(metaId, state.sessionId);
 }
 
 module.exports = { codexMarksForks, copiedPrefixAfter };

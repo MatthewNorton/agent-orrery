@@ -201,10 +201,11 @@ test('codex fork: a copied prefix of forty lines and more counts as recognized a
 const forkedWith = (index, record) => (dir) => forked(dir).with(index, record(dir));
 const untimed = ({ timestamp, ...record }) => record;
 
-test('codex fork: a copied session_meta that gives no session, for its cwd, still opens the prefix', async (t) => {
+test('codex fork: a copied session_meta that gives no session, for its cwd or its id, still opens the prefix', async (t) => {
   const cases = {
     'no cwd': (dir) => codex.meta(AT, PARENT, undefined, { cli_version: CLI }),
     'a cwd past the length limit': (dir) => codex.meta(AT, PARENT, `${dir}${'/x'.repeat(2100)}`, { cli_version: CLI }),
+    'an id that is no session id': (dir) => codex.meta(AT, 'parent thread #1', dir, { cli_version: CLI }),
   };
   for (const [name, copiedMeta] of Object.entries(cases)) {
     await t.test(name, async (st) => {

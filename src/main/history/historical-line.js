@@ -8,7 +8,6 @@ const { classifyTool, createAdapterState, normalizeProvider } = require('../prov
 const { fnv1a } = require('../shared/hash');
 const { claudeRecordToSignals } = require('../transcripts/claude');
 const { adaptCodexRecord } = require('../transcripts/codex');
-const { copiedPrefixAfter } = require('../transcripts/codex-fork');
 const { plainObject, safeId } = require('../transcripts/fields');
 const { parseJsonLine } = require('./jsonl');
 
@@ -38,11 +37,10 @@ function parseHistoricalLine(entry, line, lineOffset, adapterState, claudeSessio
   const record = parseJsonLine(line);
   const ts = record ? safeTimestamp(record.timestamp) : null;
   if (!record || ts === null) {
-    // A Codex record dropped for its timestamp still opens or closes a fork's copied prefix, as live reads it.
-    const flips = record && adapterState && entry.provider === 'codex'
-      && copiedPrefixAfter(record, adapterState) !== Boolean(adapterState.copiedPrefix);
-    const state = flips ? { ...adapterState, copiedPrefix: !adapterState.copiedPrefix } : adapterState;
-    return { signals: [], adapterState: state, claudeSessionEmitted, recordTs: ts };
+    // A Codex record dropped for its timestamp still moves the adapter's state, as live reads it,
+    // so what opens or closes a fork's copied prefix does so here too.
+    const adapted = record && entry.provider === 'codex' ? adaptParsedCodexRecord(record, adapterState, 0) : null;
+    return { signals: [], adapterState: adapted ? adapted.state : adapterState, claudeSessionEmitted, recordTs: ts };
   }
   if (entry.provider === 'codex') {
     const adapted = adaptParsedCodexRecord(record, adapterState, ts);
