@@ -244,13 +244,13 @@ test('live regions: each status line is plain text hidden from screen readers, b
 });
 
 test('live regions: no rule for the element around a hidden live region can show it', () => {
-  const css = rendererSource('styles', (name) => name.endsWith('.css'));
+  const css = rendererSource('.', (name) => name.endsWith('.css'));
   const rule = /^\.sr-status \{[^}]*\}/m;
   const declarations = rule.exec(css)[0].slice('.sr-status {'.length, -1).split(';').map((part) => part.trim()).filter(Boolean);
   assert.deepEqual(declarations.map((part) => part.split(':')[0]), ['position', 'width', 'height', 'overflow', 'clip', 'white-space']);
   assert.ok(declarations.every((part) => part.endsWith(' !important')), 'each outranks an ordinary declaration, whatever its selector');
   // Only another !important could outrank one: the stylesheets mark none but these, which show nothing.
-  const marked = [...css.replace(rule, '').matchAll(/([\w-]+)\s*:[^;{}]*!important/g)].map(([, property]) => property);
+  const marked = [...css.replace(rule, '').matchAll(/([\w-]+)\s*:[^;{}]*!\s*important/g)].map(([, property]) => property);
   assert.deepEqual([...new Set(marked)].sort(), ['background', 'border', 'box-shadow', 'display']);
 });
 
