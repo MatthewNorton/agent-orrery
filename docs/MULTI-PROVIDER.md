@@ -146,10 +146,12 @@ those. A file counts only inside the session's project, known by its path
 relative to it, so spellings that differ only in separators or `.` segments
 count once, and so do casings where the project's names ignore case. A patch
 that names no file in the project is not kept, so its id can count a file later.
-History drops a patch record with no time that parses, its own or its payload's;
-live times it by the rollout's modification time at the poll that reads it, so
-two such patches of one file read in one poll count once, and one read in two
-polls counts twice. One record of a patch counts at most 256 files. The record
+History drops a patch record whose own `timestamp` does not parse, or falls
+before 2000 or more than 24 h past the index clock, even when its payload has a
+time. Live times a record by its own time, else its payload's, else the
+rollout's modification time at the poll that reads it, so two patches of one
+file with no time read in one poll count once, and one read in two polls counts
+twice. One record of a patch counts at most 256 files. The record
 keeps the names of up to 2,048 counted files; past that, the patches named
 longest ago forget their files' names but stay counted, so neither they nor
 copies of them count a further file in it. It keeps up to 32,768 patches; past
