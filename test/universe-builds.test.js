@@ -10,6 +10,7 @@ const {
   COUNTED_FILES_LIMIT, COUNTED_BUILDS_LIMIT, createCountedBuilds, uncountedBuildFiles,
 } = require('../src/main/universe/builds');
 const { MAX_BUILD_FILES } = require('../src/main/transcripts/codex');
+const { createHistoryModel } = require('../src/main/history/model');
 const {
   SEC, T0, CODEX_SESSION, CODEX_SHIP_ID, appendJsonl, createWorld, ofType, claude, codex,
 } = require('./support/transcripts');
@@ -62,26 +63,32 @@ test('builds: past its build limit a session drops the build named longest ago, 
   assert.equal(uncountedBuildFiles(counted, PROJECT, build(1)).length, 0);
 });
 
-test('builds: a failed build counts no file and keeps its id from counting one later; a failure of a counted id changes nothing', () => {
+test('builds: a failed build counts no file and is not noted, so its id counts files later; a failure of a counted id changes nothing', () => {
   const counted = createCountedBuilds();
   const [a, b] = ['/work/demo/a.js', '/work/demo/b.js'];
   assert.deepEqual(uncountedBuildFiles(counted, PROJECT, { callId: 'x', success: false, files: [a] }), []);
-  assert.deepEqual(uncountedBuildFiles(counted, PROJECT, { callId: 'x', files: [a, b] }), []);
-  assert.deepEqual(uncountedBuildFiles(counted, PROJECT, { callId: 'y', files: [a] }), [a]);
+  assert.equal(counted.keys.size, 0);
+  assert.deepEqual(uncountedBuildFiles(counted, PROJECT, { callId: 'x', files: [a, b] }), ['a.js', 'b.js']);
+  assert.deepEqual(uncountedBuildFiles(counted, PROJECT, { callId: 'y', files: [a] }), ['a.js']);
   assert.deepEqual(uncountedBuildFiles(counted, PROJECT, { callId: 'y', success: false, files: [b] }), []);
-  assert.deepEqual(uncountedBuildFiles(counted, PROJECT, { callId: 'y', files: [a, b] }), [b]);
-  assert.deepEqual([counted.keys.size, counted.files], [2, 2]);
+  assert.deepEqual(uncountedBuildFiles(counted, PROJECT, { callId: 'y', files: [a, b] }), ['b.js']);
+  assert.deepEqual([counted.keys.size, counted.files], [2, 4]);
 });
 
-test('builds: in live a failed build counts no file, and a later build with its id counts none either', (t) => {
+test('builds: a failed build counts no file in either model, and a later build with its id counts its files', (t) => {
   const world = createWorld(t);
   const dir = world.projectDir;
   appendJsonl(world.codexFile(), [codex.meta(T0, THREAD, dir)], T0);
   const { tracker } = world.live();
   tracker.scan(true);
-  const build = (success) => ({ type: 'build', provider: 'codex', sessionId: THREAD, callId: 'x', success, files: [src(dir, 'a.js')], ts: T0 + SEC });
-  tracker.applyProviderSignals([build(false), build(true)], [...tracker.files.values()][0]);
-  assert.deepEqual(shipBuilds(tracker.snapshot()), [[CODEX_SHIP_ID, 0]]);
+  const build = (success, ts) => ({ type: 'build', provider: 'codex', sessionId: THREAD, callId: 'x', success, files: [src(dir, 'a.js')], ts });
+  tracker.applyProviderSignals([build(false, T0 + SEC), build(true, T0 + 2 * SEC)], [...tracker.files.values()][0]);
+  const history = createHistoryModel({ batchSize: 1e9, onBatch: () => {}, preferredProjectId: () => null });
+  const entry = { sessionId: THREAD, projectPath: dir, kind: 'main', parentSessionId: null, projectIdHint: null };
+  for (const signal of [build(false, T0 + SEC), build(true, T0 + 2 * SEC)]) {
+    history.applyRecord({ ts: signal.ts, provider: 'codex', sourceKey: `codex:${THREAD}`, offset: 0, ordinal: 0, entry, signal }, false);
+  }
+  for (const snapshot of [tracker.snapshot(), history.snapshot()]) assert.deepEqual(shipBuilds(snapshot), [[CODEX_SHIP_ID, 1]]);
 });
 
 test('builds: a later rollout that copies a session past its file limit counts none of it again, in both models', async (t) => {
@@ -174,7 +181,7 @@ test('builds: a project with a Windows path counts a file once in any casing or 
   const windows = { path: 'C:\\work\\demo' };
   const counted = createCountedBuilds();
   assert.deepEqual(uncountedBuildFiles(counted, windows, { callId: 'c', files: ['C:\\work\\demo\\src\\A.JS', 'C:\\work\\demo\\src/a.js'] }),
-    ['C:\\work\\demo\\src\\A.JS']);
+    ['src/A.JS']);
   assert.deepEqual(uncountedBuildFiles(counted, windows, { callId: 'c', files: ['c:/WORK/demo/src/a.js'] }), []);
   assert.equal(uncountedBuildFiles(createCountedBuilds(), PROJECT,
     { callId: 'c', files: ['/work/demo/src/A.JS', '/work/demo/src/a.js'] }).length, 2);

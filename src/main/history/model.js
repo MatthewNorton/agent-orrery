@@ -12,7 +12,6 @@ const { bareCopy, wholeCount } = require('../shared/values');
 const { relativeInside } = require('../path-safety');
 const { bucketOf, bucketFor, countBuild, planetKey } = require('../build-buckets');
 const { safeId } = require('../transcripts/fields');
-const { MAX_BUILD_FILES } = require('../transcripts/codex');
 const { proceduralSystem, systemData } = require('../universe/planets');
 const { historyProject, historyShip } = require('../universe/public-shape');
 const { createShipRecord } = require('../universe/ships');
@@ -178,20 +177,25 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
   function applyBuilds(project, ship, files, ts, emit) {
     if (!Array.isArray(files)) return;
     const seen = new Set();
-    for (const value of files.slice(0, MAX_BUILD_FILES)) {
+    for (const value of files) {
       const relative = relativeInside(project.path, buildFilePath(value), { separator: '/' });
       if (!relative || seen.has(relative)) continue;
       seen.add(relative);
-      const bucket = bucketOf(relative, '/');
-      const { key, isNew } = countBuild(project, bucket);
-      project.totalBuilds = wholeCount(project.totalBuilds + 1);
-      ship.builds = wholeCount(ship.builds + 1);
-      queue({ type: 'build', project: project.id, bucket, key, file: relative, shipId: ship.id, isNew, ts }, emit);
-      if (isNew) pushFeed('form',
-        `Planet formation started: ${bucket} in ${project.name}`, project.id, ts, emit);
-      pushFeed('build', `${ship.name} building ${relative} in ${project.name}`,
-        project.id, ts, emit);
+      applyBuild(project, ship, relative, ts, emit);
     }
+  }
+
+  /** One build of a file, by its '/'-separated path inside the project. */
+  function applyBuild(project, ship, relative, ts, emit) {
+    const bucket = bucketOf(relative, '/');
+    const { key, isNew } = countBuild(project, bucket);
+    project.totalBuilds = wholeCount(project.totalBuilds + 1);
+    ship.builds = wholeCount(ship.builds + 1);
+    queue({ type: 'build', project: project.id, bucket, key, file: relative, shipId: ship.id, isNew, ts }, emit);
+    if (isNew) pushFeed('form',
+      `Planet formation started: ${bucket} in ${project.name}`, project.id, ts, emit);
+    pushFeed('build', `${ship.name} building ${relative} in ${project.name}`,
+      project.id, ts, emit);
   }
 
   function advanceLifecycle(now, emit) {
@@ -292,6 +296,7 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
     ensureShip,
     spawnClaudeDrone,
     applyBuilds,
+    applyBuild,
     advanceLifecycle,
     setAttention,
     departShip,

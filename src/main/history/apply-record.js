@@ -129,18 +129,22 @@ function applyRecord(model, record, emit) {
     }
     return;
   }
-  if ((signal.type === 'build' || signal.type === 'build-files') && signal.success !== false) {
+  if (signal.type === 'build' || signal.type === 'build-files') {
     if (runtime.provider === 'codex') {
       let counted = model.state.countedBuilds.get(runtime.sessionId);
       if (!counted) model.state.countedBuilds.set(runtime.sessionId, counted = createCountedBuilds());
-      model.applyBuilds(project, ship, uncountedBuildFiles(counted, project, signal), record.ts, emit);
+      for (const relative of uncountedBuildFiles(counted, project, signal)) {
+        model.applyBuild(project, ship, relative, record.ts, emit);
+      }
       return;
     }
+    if (signal.success === false) return;
     const callId = safeId(signal.callId || signal.id);
-    const safeFiles = Array.isArray(signal.files) ? signal.files.map(buildFilePath).filter(Boolean).sort() : [];
-    const buildKey = callId
-      ? `${runtime.provider}:${runtime.sessionId}:${callId}`
-      : `${runtime.provider}:${runtime.sessionId}:${record.ts}:${fnv1a(safeFiles.join('\n'))}`;
+    let buildKey = `${runtime.provider}:${runtime.sessionId}:${callId}`;
+    if (!callId) {
+      const files = Array.isArray(signal.files) ? signal.files.map(buildFilePath).filter(Boolean).sort() : [];
+      buildKey = `${runtime.provider}:${runtime.sessionId}:${record.ts}:${fnv1a(files.join('\n'))}`;
+    }
     if (model.state.seenBuildSignals.has(buildKey)) return;
     model.state.seenBuildSignals.add(buildKey);
     model.applyBuilds(project, ship, signal.files, record.ts, emit);

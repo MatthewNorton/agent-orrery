@@ -4,12 +4,11 @@
 // A verified edit grows its project: one build in the edited file's top-level folder.
 
 const path = require('path');
-const { relativeInside } = require('../path-safety');
 const { bucketOf, countBuild } = require('../build-buckets');
 const { queue, pushFeed } = require('./events');
 const { countBuild: countHistogramBuild } = require('../shared/build-histogram');
 const { wholeCount } = require('../shared/values');
-const { buildFilePath, uncountedBuildFiles } = require('../universe/builds');
+const { uncountedBuildFiles } = require('../universe/builds');
 
 /** @import { CountedBuilds, LiveModel, LiveProject, LiveShip } from '../../types/live-model' */
 
@@ -47,12 +46,8 @@ function addBuild(model, project, ship, rel, ts, catchup) {
 function applyProviderBuildFiles(model, ship, counted, signal, ts, catchup) {
   const project = model.projects.get(ship.project);
   if (!project) return;
-  const seen = new Set();
-  for (const item of uncountedBuildFiles(counted, project, signal)) {
-    const rel = relativeInside(project.path, buildFilePath(item));
-    if (!rel || seen.has(rel)) continue;
-    seen.add(rel);
-    addBuild(model, project, ship, rel, ts, catchup);
+  for (const rel of uncountedBuildFiles(counted, project, signal)) {
+    addBuild(model, project, ship, rel.replaceAll('/', path.sep), ts, catchup);
   }
 }
 
