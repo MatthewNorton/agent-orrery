@@ -225,15 +225,17 @@ const STATUS_LINES = [
   ['tasks-status', 'tasks-status-region', /<section[^>]*id="tasks-panel"[\s\S]*?<\/section>/],
   ['ideas-status', 'ideas-status-region', /<section[^>]*id="ideas-panel"[\s\S]*?<\/section>/],
   ['agent-focus-action-status', 'agent-focus-action-region', /<div class="agent-focus-actions">[\s\S]*?<\/div>/],
+  ['history-project-event', 'history-project-event-region', /<div class="history-readout">[\s\S]*?<\/div>/],
 ];
 
 test('live regions: each status line is plain text hidden from screen readers, beside one hidden polite live region that says it', () => {
   const html = readRenderer('index.html');
   for (const [line, region, holder] of STATUS_LINES) {
     const inside = holder.exec(html)[0];
-    const lineTag = new RegExp(`<p[^>]*id="${line}"[^>]*>`).exec(inside)[0];
-    const regionTag = new RegExp(`<p[^>]*id="${region}"[^>]*>`).exec(inside)[0];
-    assert.deepEqual([line, /role=|aria-live/.test(lineTag), lineTag.includes('aria-hidden="true"'), html.split(`id="${region}"`).length - 1,
+    const lineTag = new RegExp(`<(\\w+)[^>]*id="${line}"[^>]*>`).exec(inside);
+    const regionTag = new RegExp(`<\\w+[^>]*id="${region}"[^>]*>`).exec(inside)[0];
+    // An <output> is a live region of itself, role or not.
+    assert.deepEqual([line, lineTag[1] === 'output' || /role=|aria-live/.test(lineTag[0]), lineTag[0].includes('aria-hidden="true"'), html.split(`id="${region}"`).length - 1,
       ['class="sr-status"', 'role="status"', 'aria-live="polite"', 'aria-atomic="true"'].every((part) => regionTag.includes(part))],
     [line, false, true, 1, true]);
   }
