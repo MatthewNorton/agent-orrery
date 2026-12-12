@@ -59,6 +59,15 @@ test('codex rollout names: a later rollout names its thread; any other name give
   assert.equal(codexSessionIdFromFilename(null), null);
 });
 
+test('codex rollout names: two files whose names give no id, with one leaf in either case and one own session, are one rollout wherever they sit', () => {
+  const keys = [
+    '/home/u/.codex/sessions/2026/07/21/Some-Session.jsonl', '/home/u/.codex/archived_sessions/some-session.jsonl',
+    'C:\\Users\\u\\.codex\\sessions\\2026\\07\\22\\SOME-SESSION.jsonl',
+  ].map((file) => codexRolloutName(file).rolloutKey(OTHER));
+  assert.deepEqual(keys, Array(3).fill(`file:some-session.jsonl:${OTHER}`));
+  assert.notEqual(codexRolloutName('Some-Session.jsonl').rolloutKey(FORK), keys[0], 'another own session is another rollout');
+});
+
 test('codex: a session id or parent reference that is a UUID is kept in lower case, any other as written', () => {
   const upper = PARENT.toUpperCase();
   assert.equal(codexParentSessionId({ parent_thread_id: upper }), PARENT);

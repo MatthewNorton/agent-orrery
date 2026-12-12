@@ -161,7 +161,9 @@ gives (with a later rollout's own id). A file whose name gives none is told
 apart by its name, in either case, and the session its own `session_meta` names,
 so it keeps its tail when it moves between `sessions/` and `archived_sessions/`.
 Such a file never hides a rollout that Codex named, whatever thread its
-`session_meta` names.
+`session_meta` names. Two such files with the same name, in either case, whose
+`session_meta` names the same session are one rollout to both models, in
+whatever folders they sit.
 
 Both models count the files of a Codex session's patches by one rule, in one
 record per session: a file counts once in it for the patch's call id (for its
@@ -175,12 +177,12 @@ before 2000 or more than 24 h past the index clock, even when its payload has a
 time. Live times a record by its own time, else its payload's, else the
 rollout's modification time at the poll that reads it, so two patches of one
 file with neither a call id nor a time count once when read in one poll, and
-twice when read in two polls. One record of a patch counts at most 256 files. The record
-keeps the names of up to 2,048 counted files; past that, the patches named
-longest ago forget their files' names but stay counted, so neither they nor
-copies of them count a further file in it. It keeps up to 32,768 patches; past
-that, the patch named longest ago is dropped, and counts its files again if a
-rollout names it again. Claude edits are counted by a rule of their own.
+twice when read in two polls. One record of a patch counts at most 256 files.
+The record keeps the names of up to 2,048 counted files; past that, the patches
+named longest ago forget their files' names but stay counted, so neither they
+nor copies of them count a further file in it. It keeps up to 32,768 patches;
+past that, the patch named longest ago is dropped, and counts its files again if
+a rollout names it again. Claude edits are counted by a rule of their own.
 
 The adapters are `src/main/transcripts/claude.js` and
 `src/main/transcripts/codex.js`; the fixtures in `test/support/transcripts.js`

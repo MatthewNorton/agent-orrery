@@ -120,8 +120,8 @@ body:not([data-view="universe"]) .view-hint-universe { display: none; }
 .needs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 12px 8px 18px; }
 .needs-terminal { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 600; }
 .needs-actions .project-control-status { flex: 1 1 100%; }
-/* The hidden polite live region beside each status line (kit/SPEC.md, Live regions); the page shows the line itself. */
-.sr-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* The hidden polite live region beside each status line (kit/SPEC.md, Live regions); !important, so no rule around it shows it. */
+.sr-status { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; white-space: nowrap !important; }
 .needs-name { font-size: 13px; font-weight: 600; line-height: 16px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .needs-name em { font-style: normal; color: var(--tint); }
 .needs-wait { grid-row: 1; grid-column: 2; font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--tint); }

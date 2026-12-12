@@ -92,6 +92,6 @@ test('the chase camera keeps its ident and panels on one window anchor', () => {
 });
 
 test('the action status line lets clicks through to the buttons under it', () => {
-  assert.match(styles(), /^\.agent-focus-actions p:not\(\.sr-status\)\s*\{[^}]*pointer-events:\s*none;/m,
+  assert.match(styles(), /^#agent-focus-action-status\s*\{[^}]*pointer-events:\s*none;/m,
     'a long note that wraps over Exit View never takes its click, in any environment');
 });

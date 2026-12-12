@@ -5,8 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readRenderer, rendererSource, runApp } = require('./support/renderer-source');
-const { mayReach, selectorsOf } = require('./support/selector-reach');
+const { readRenderer, runApp } = require('./support/renderer-source');
 const { fakeDocument, fakeTimers, spyText } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
@@ -100,39 +99,9 @@ test('cockpit: a request out for another agent shows in the status line and is n
   assert.deepEqual([status.textContent, said], ['', []], 'the viewer hears nothing of it from the cockpit');
 });
 
-// The cockpit's hidden live region as index.html writes it; the app changes nothing of it but its text.
-const REGION_HTML = '<p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>';
-const REGION = {
-  tag: 'p', id: 'agent-focus-action-region', classes: ['sr-status'],
-  attrs: ['class', 'id', 'role', 'aria-live', 'aria-atomic'],
-};
-
-// The selectors in `css` that may reach the region, of the rules that name the cockpit or a status
-// region by its own class or attributes; one with an escape, or with a test of the class or id
-// attribute, could name either, so it is kept too.
-const REGION_NAMES = ['agent-focus', ...REGION.classes, ...REGION.attrs.filter((name) => name !== 'class' && name !== 'id')];
-const reachingRegion = (css) => selectorsOf(css)
-  .filter((selector) => /\\|\[\s*(?:(?:\*|[\w-]*)\|)?(class|id)\b/i.test(selector) || REGION_NAMES.some((name) => selector.toLowerCase().includes(name)))
-  .filter((selector) => mayReach(selector, REGION));
-
-test('cockpit: no stylesheet rule for the cockpit reaches its hidden live region', () => {
-  const css = rendererSource('styles', (file) => file.endsWith('.css'));
-  assert.ok(selectorsOf(css).includes('.agent-focus-actions button'), 'the cockpit rules are read');
-  assert.deepEqual(rendererSource('app').split('\n').filter((line) => /actionRegion|agent-focus-action-region/.test(line)).map((line) => line.trim()),
-    ["actionRegion: document.getElementById('agent-focus-action-region'),", "A.sayInRegion(els.actionRegion, presentation.elsewhere ? '' : presentation.note);"],
-    'where the app names the region, it writes only its text');
+test('cockpit: the status line and its hidden live region are two elements, told apart by id', () => {
   const html = readRenderer('index.html');
-  assert.ok(html.includes(REGION_HTML), 'the region is as REGION says');
-  // The one rule for a <p> elsewhere in the cockpit: its header, which closes before the region.
-  const open = html.indexOf('<header class="agent-focus-ident">');
-  const ident = html.slice(open + 1).split('</header>')[0];
-  assert.ok(open >= 0 && !ident.includes('<header') && !ident.includes(REGION.id), 'the header does not hold the region');
-  const expected = ['.agent-focus-ident p', '.sr-status'];
-  assert.deepEqual(reachingRegion(css), expected);
-  // Rules that would reach it, each caught when added to the stylesheets.
-  for (const selector of [
-    '.agent-focus-actions p', '.agent-focus:not(.hidden) .agent-focus-actions p', '.agent-focus-actions p:not(:first-child)',
-    '.agent-focus-actions #agent-focus-exit ~ p', 'p[role=status]', 'p[ROLE=status]', 'p[r\\6f le=status]', '.sr\\-status',
-    '[class*="status"]', 'p[ID$="-region"]', '[*|class*="status"]', 'p[|id$="-region"]',
-  ]) assert.deepEqual(reachingRegion(`${css}\n${selector} { position: static }`), [...expected, selector]);
+  assert.ok(html.includes('<p id="agent-focus-action-status" aria-hidden="true"></p>'), 'the status line, styled by its id');
+  assert.ok(html.includes('<p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>'),
+    'the region, hidden by .sr-status');
 });
