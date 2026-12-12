@@ -99,7 +99,8 @@ function applyRecord(model, record, emit) {
     const callId = safeId(signal.callId || signal.id) ||
       `line-${record.offset.toString(16)}-${record.ordinal}`;
     const pendingId = `${runtime.provider}:${runtime.sessionId}:${callId}`;
-    ship.pending.set(pendingId, { tool: classification.tool, ts: record.ts });
+    // As in live, a call with no id of its own opens no call: no result could close it.
+    if (!signal.unnamed) ship.pending.set(pendingId, { tool: classification.tool, ts: record.ts });
     ship.status = signal.status || classification.status;
     ship.turnDone = false;
     ship.detail = null;
@@ -109,7 +110,7 @@ function applyRecord(model, record, emit) {
       type: 'activity', project: project.id, shipId: ship.id,
       tool: classification.tool, status: ship.status, detail: null, ts: record.ts,
     }, emit);
-    // As in live, a call with no id of its own launches no drone: no result could bring it back.
+    // Nor does it launch a drone: no result could bring it back.
     if (runtime.provider === 'claude' && !signal.unnamed && safeId(signal.callId || signal.id) &&
         (classification.tool === 'Agent' || classification.tool === 'Task')) {
       model.spawnClaudeDrone(project, ship, runtime.sessionId, callId, record.ts, emit);

@@ -85,6 +85,7 @@ function historicalClaudeSignals(entry, record, lineOffset, ts, sessionEmitted) 
   const signal = (type, fields = {}) => ({ type, provider: 'claude', sessionId: entry.sessionId, ...fields, ts });
   const signals = [];
   let message = null;
+  let calls = 0;
   for (const fact of claudeRecordToSignals(record)) {
     if (fact.type === 'session') {
       if (!sessionEmitted) {
@@ -101,7 +102,9 @@ function historicalClaudeSignals(entry, record, lineOffset, ts, sessionEmitted) 
       if (fact.blocks && fact.user && fact.text) signals.push(signal('turn-start'));
     } else if (fact.type === 'tool-start' && message.assistant) {
       const own = carriedId(fact.callId);
-      const callId = own || `line-${lineOffset.toString(16)}`;
+      // A call with no id gets one of its own, by its place in its record, so its build counts once.
+      const callId = own || `line-${lineOffset.toString(16)}-${calls}`;
+      calls += 1;
       const classified = classifyTool(fact.tool);
       signals.push(signal('tool-start', {
         callId, tool: classified.tool, status: classified.status, ...(own ? {} : { unnamed: true }),
@@ -120,6 +123,8 @@ function historicalClaudeSignals(entry, record, lineOffset, ts, sessionEmitted) 
 /**
  * The id history carries a Claude call under: its own when history carries it exactly as written,
  * else a hash of it, so a call and its result meet exactly where they do in live, by the same text.
+ * The hash is 32 bits and is spelled like an id history carries as written: a written id of that
+ * form, or two texts with one hash, would meet in history alone.
  * @param {string | null} id
  */
 const carriedId = (id) => (id && safeId(id) === id ? id : id ? `id-${fnv1a(id).toString(16)}` : null);

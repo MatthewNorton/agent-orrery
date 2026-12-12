@@ -91,6 +91,20 @@ test('agree: a call and its result meet only by the same text: no drone for an i
   assert.deepEqual(kinds(await replayAt(world, T0 + 3 * SEC)), ['main', 'drone']);
 });
 
+test('agree: two edits in one record with no ids of their own count two builds', async (t) => {
+  const { world, live } = await runBoth(t, {
+    records: (dir) => {
+      const edit = (name) => claude.tool(dir, T0 + 1 * SEC, undefined, 'Edit', { file_path: `${dir}/src/${name}` }).message.content[0];
+      const both = claude.tool(dir, T0 + 1 * SEC, undefined, 'Edit', {});
+      both.message.content = [edit('a.js'), edit('b.js')];
+      return [claude.prompt(dir, T0), both];
+    },
+  });
+  const builds = (snapshot) => snapshot.projects[0].totalBuilds;
+  assert.equal(builds(live.tracker.snapshot()), 2);
+  assert.equal(builds(await replayAt(world, T0 + 1 * SEC)), 2);
+});
+
 // The records a transcript can open with that show no work: undated ones, and dated ones of Claude Code's own.
 const OPENINGS = {
   undated: () => [{ type: 'mode', sessionId: CLAUDE_SESSION }, { type: 'permission-mode', sessionId: CLAUDE_SESSION }],

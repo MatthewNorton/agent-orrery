@@ -86,6 +86,9 @@ test('history model: a Claude Task call launches a drone that returns with its r
   assert.deepEqual(events.map((event) => event.seq), events.map((_, index) => index + 1));
   assert.deepEqual(model.snapshot().ships.map((ship) => ship.id), ['ship:demo:s1'],
     'a call with no id launches no drone, as in live');
+  model.applyRecord(record(T0 + 4, { type: 'tool-start', tool: 'Read', callId: 'line-2a-0', unnamed: true }, 0x2a, 0), true);
+  assert.deepEqual([...model.state.ships.get('ship:demo:s1').pending.keys()], ['claude:s1:line-1f-2'],
+    'a call marked as having no id of its own opens none');
   assert.deepEqual(model.snapshot().feed.map((item) => item.text), [
     'Claude-1 entered demo',
     'Claude-1 launched Claude-2 in demo',
