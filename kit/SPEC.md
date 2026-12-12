@@ -57,8 +57,8 @@ loaders), then:
 
 | Layer | Files |
 |---|---|
-| Shared libraries | `util.js` (creates `window.AUR`; `fnv1a`/`mulberry32` copied from `src/main/shared/hash.js` so seeds agree), `util-scene.js` (Babylon helpers), `procedural-worlds.js` (world profiles: class, palette, hue, seed; asteroids), `worlds/` (kit 15: the pure map generator `noise.js` + `classes.js` + `maps.js`, run by `worker.js`, a worker file and not a page script; `textures.js`, the map service on `AUR.app.state.worldMaps`; `shaders.js`; `material.js`, a world's globe and shells; `sun.js`, the system sun's photosphere plugin and billboards), `ship-assets.js` + `ships/livery.js` (what a hull wears: its studio reflections and livery materials) + `ship-assets-hulls.js` + `ship-assets-api.js` (`AUR.ships`), `ships/` (ship models built in code: `modules.js`, the registry the converted modules load into; `models.js`, `AUR.shipModels`; `plate.js`, `AUR.shipPlate`, which letters a ship's own name and model on the stock plate of the hull it has apart in focus mode; one folder per model, `ships/petrel/` with its generated `source/` and the hand-written `model.js`), `polish-math.js`, `galaxy-layout.js` and `galaxy-field.js` (pure UMD; the field is a galaxy's emission/dust atlas and the stars drawn from it), `search-core.js`, `components/project-vcs-status.js` |
-| Views | `scene/common.js` (`AUR.sceneParts`), `scene/sky.js` (`AUR.addSky`, the system and planet views' baked sky), then for each view in `scene/<view>/` (universe, system, planet) its parts before its `view.js` |
+| Shared libraries | `util.js` (creates `window.AUR`; `fnv1a`/`mulberry32` copied from `src/main/shared/hash.js` so seeds agree), `util-scene.js` (Babylon helpers), `procedural-worlds.js` (world profiles: class, palette, hue, seed; asteroids), `worlds/` (kit 15: the pure map generator `noise.js` + `classes.js` + `maps.js`, run by `worker.js`, a worker file and not a page script; `textures.js`, the map service on `AUR.app.state.worldMaps`; `shaders.js`; `material.js`, a world's globe and shells; `sun.js`, the system sun's photosphere plugin and billboards), `ship-assets.js` + `ships/livery.js` (what a hull wears: its studio reflections and livery materials) + `ship-assets-hulls.js` + `ship-assets-api.js` (`AUR.ships`), `ships/` (ship models built in code: `modules.js`, the registry the converted modules load into; `models.js`, `AUR.shipModels`; `plate.js`, `AUR.shipPlate`, which letters a ship's own name and model on the stock plate of the hull it has apart in focus mode; one folder per model, `ships/petrel/` with its generated `source/` and the hand-written `model.js`), `polish-math.js`, `travel-math.js` (a camera travel's choreography), `galaxy-layout.js` and `galaxy-field.js` (pure UMD; the field is a galaxy's emission/dust atlas and the stars drawn from it), `search-core.js`, `components/project-vcs-status.js` |
+| Views | `scene/common.js` (`AUR.sceneParts`), `scene/sky.js` (`AUR.addSky`, the system and planet views' baked sky), `scene/travel.js` (`AUR.travelRig`, a travel's camera and streak), then for each view in `scene/<view>/` (universe, system, planet) its parts before its `view.js` |
 | App state | `app/state.js` — the only file that assigns `AUR.app` (`state`, `const`) |
 | App modules | every other file in `app/`, `app/project/` and `app/panels/`, in `index.html` order; the last of them is `app/route.js`, the routes (universe, system, planet, the back button, the debug views of §8) |
 | Boot | `app/boot.js` — boot, event routing, view switching (`A.setView`) |
@@ -81,8 +81,53 @@ project and planet its data names, `A.viewRoute` in `app/route.js`) the new view
 view is built. A system or planet view that cannot be built falls back to the universe; a universe
 that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
-`setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip` and `shipFocusState`;
+`setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
+`travelAnchor(route)` and `setTravelFade(level)`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
+Camera travel (`app/travel.js`, `travel-math.js`, `scene/travel.js`): the routes the viewer asks
+for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
+the travel's own at the mesh `travelAnchor(route)` returns, a sphere both views draw (the universe's
+glyph sun, at its full size even while it still grows in, and the system's sun), and hand it from
+one scene to the next at the same size, place and speed; a view that returns `null` gets the cut it
+always had, as a step to or from a planet does. To travel, a view needs:
+- an `ArcRotateCamera` as its scene's active camera, holding its rest framing. It never moves
+  during a travel, and it is the scene's camera again, with the pointer, once the travel ends;
+- per-frame code that reads `scene.activeCamera`, not its own camera, for what is drawn (the
+  travel's camera has the scene meanwhile);
+- `travelAnchor(route)`: a sphere whose parents are each scaled the same on every axis. Its
+  radius is its bounding box's half size times its largest world scale, read at booking;
+- `setTravelFade(level)`, which fades what it draws over the scene: from 0 at rest to 1 at full
+  speed, and 0 again once its own camera has the scene back. The universe also hides its repository
+  markers while a travel's camera has the scene and fades them back in once its own camera has it,
+  and lays its labels out at its own camera's framing throughout, so they fade in where they stay.
+
+Nothing moves until the next view is built, drawn and ready. The view shown keeps its camera, and
+the picture stays still, while the route's data comes. `A.setView(name, data, trip)` then builds
+the view and makes it the active view, so events reach it. The new view is drawn under the view
+shown (`A.drawFrame` in `app/boot.js`) until it is ready to draw: its textures loaded (the sky
+among them), its streak and visible meshes compiled; the check compiles what it asks about. The
+travel's clock starts when it is ready, or, once it has been drawn, 0.6 s of wall-clock time after
+it was built (`START_BY` in `travel-math.js`), ready or not. The swap waits for it to be ready,
+1 s at most, and a mesh added before the swap is drawn under again until it is compiled. A
+travel whose clock has not started 1.2 s after the click ends where it stands, and the view opens
+as a cut (once its data comes, if it has not). One whose clock has started ends once none of its
+frames has run for 1.2 s. The view left stays on screen until the
+travel's swap and is disposed in the task after the travel ends, or, when a route or agent focus
+ends the travel to build a view of its own, before that view is built (`A.endTravel(true)`; as at
+any view switch, a scene whose environment texture is still decoding goes once it is ready, 4 s at
+most): two
+scenes are alive from the moment the next view is built until then (§9).
+
+Boot's first view, a rebuilt route, a fallback and the views of §8 cut as before. So does a travel
+that Settings, agent focus or a test run turns off. Every route ends a travel under way that is not
+its own (`A.beginRoute` in `app/route.js`), and agent focus ends one before it takes the system's
+camera. Each of these ends the travel at once: Esc (which then does nothing else: the travel's key
+handler runs first and stops it) unless Settings, the Go to palette, the panels menu or the
+directory is open or a text field with text has focus, which take that Esc first and leave the
+travel going; a second navigation, a rebuilt route, a lost
+WebGL context, the old scene's disposal, and an error in a travel's frame. Then the view shown is
+at rest and one scene is left. A travel that throws as it starts or books its view is logged, and
+the route still opens, as a cut.
 Agent focus (`focusShip(id, settings)`, `setShipFocus(settings)`) takes `{ vantage, exterior }`:
 `exterior` (the default environment, a chase camera outside the hull that stands off by the hull's
 own span; a left drag orbits it and the wheel zooms, as in the system view, and a chosen vantage or
@@ -388,7 +433,10 @@ Design tokens (put in `:root`):
   Space backdrop picks the look of the system and planet views' sky from `AUR.app.const.SKY_LOOKS`
   (Vivid · Soft · Distant · Faint; Distant is the default), and Orbit rings turns the system
   view's orbit rings on or off (on by default). Both are kept per viewer in localStorage
-  (`app/scenery.js`) and change the open view at once. On Panels (`app/panels/look.js`, both
+  (`app/scenery.js`) and change the open view at once. Camera travel (`app/travel.js`, kept per
+  viewer; `C.TRAVEL_CHOICES`) is Follow system · Always · Never: Follow system, the default,
+  travels unless the system asks for reduced motion, and a stored value that is none of the three
+  reads as Follow system; a pick that turns travel off ends a travel under way. On Panels (`app/panels/look.js`, both
   kept per viewer), Panel opacity sets the fill of the rail modules, the compact rail buttons and
   the timeline from 20% to solid through one token, `--panel-fill`; 86%, the alpha of `--paper`, is
   the default, text and controls stay, and at 100% the panels drop their blur. Text size zooms the
@@ -426,6 +474,51 @@ Design tokens (put in `:root`):
 - Agent rows and feed rows are clickable: clicking one opens the system view
   of that entry's project (no-op if already viewing that system; pointer
   cursor + hover tint signal it).
+- **Needs you** (left rail, `app/chrome-hud.js`; shown while an agent waits on a question or a
+  permission, with the top bar's alarm, which follows the first). One row per waiting agent: its
+  name, what it waits on, how long, and its project; a click on it follows the agent (agent focus).
+  Under it (unless the project's folder is gone, as on the card; Shift N then says the agent is
+  unavailable), the row's own `Open Terminal` (named `Open terminal for <agent>`, or `Opening terminal for <agent>`
+  while its request is out) asks `AU.openTerminal` for
+  that agent's ship ID through the card's request path (`A.requestProjectTerminal`). While any
+  terminal request is pending every terminal control is disabled and busy, and the requested one
+  reads `Opening…`, also when the rows are drawn again; in history the control stays, disabled. A
+  failure is told under the row in the card's words until the agent leaves the panel, the next
+  terminal request from a row, the card or the cockpit, or history playback starts (it stays gone
+  back in live); an agent that left, or stopped waiting, before the click is told in a toast, as is
+  a failure that comes back once history playback has started or while the rows are off screen
+  (not rendered, as with the module or the left rail folded, or inert under agent focus; no note
+  then waits for their return), and one that left is never asked for. A failure for the agent the
+  cockpit follows, from a row or Shift N, is told only in the cockpit's own status.
+  A row's failure is also written into the panel's one lasting live region (`#needs-you-status`,
+  visually hidden; see Live regions). The rows are drawn again on their own (`CHROME.NEEDS_YOU`) as a
+  history command starts and settles and as the playback mode changes. A redraw keeps a row that
+  would be drawn the same, its wait time written in place, and replaces only one that differs, so
+  focus on a kept row is not touched. It gives focus back in a replaced row: on the same control,
+  or on the row's follow button while its `Open Terminal` is disabled, and back on `Open Terminal`
+  once it is enabled again, unless focus has moved on; it
+  never takes focus from outside the list, nor moves focus the viewer put on a follow button (the
+  window going away and coming back is not the viewer's move).
+- **Live regions** (`app/toast.js`: `A.sayInRegion`, `A.sayWhenHeard`). What the viewer sees
+  changes at once; only what a screen reader hears waits for a modal dialog (Settings, Go to) to
+  close. A status line is plain text, its words and look written at once, and a hidden polite region
+  beside it says it. The two are one message: the visible line is `aria-hidden`, so the region is
+  the only copy a screen reader meets (a terminal button's `aria-describedby` still reads the line),
+  and no style meant for the line reaches the region. The regions: the Needs you panel's
+  `#needs-you-status` (for a row's note), the project card's lasting
+  `#project-card-status` (the card's last child, drawn before and never moved), and
+  `#agent-focus-action-region`, `#ideas-status-region`, `#tasks-status-region` and
+  `#history-project-event-region` for the cockpit's, the IDEAS panel's and the Tasks panel's lines
+  and the Timeline's NEW SYSTEM line (a `<span>`: an `<output>` is a live region of itself). A region's text is written only when it changes.
+  The card and the cockpit show `A terminal request is already in progress.` while another
+  control's request is out, and their regions say nothing then: the request is the viewer's own.
+  A refused forget's note on the card is shown and said in its place, as at any other time.
+  What comes while a modal dialog is open is said when it closes, in a task after the close event:
+  after the dialog's own close handling has moved focus (Settings to its gear, Go to back to its
+  opener), so the focus change does not cut it off. That order is by design; it has not been checked
+  with a screen reader. The toast is seen and heard in one element, so a toast told behind a dialog
+  shows as it closes, its time starting then; only the latest one waits, the viewer's dismissal
+  drops it, and the toast on screen running out does not.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.
@@ -442,10 +535,10 @@ Design tokens (put in `:root`):
     - **Keys and reset.** Arrow keys step 16 px, Shift 64; Home and End go to the least and greatest size; Enter or a double-click puts one size back; the panels menu's *Reset panel sizes* puts them all back. A hairline shows on hover and turns orange with a size badge while dragged or focused.
   - **Each run.** Every run starts from the At launch layout in Settings › Panels (`app/panels/launch.js`, stored in localStorage). By default Summary and Galaxies are hidden, Tasks and Ideas folded, and the rest open. The menu, the chevrons and the keys change only the run in progress. The first run with launch layouts carries over the panels folded before.
 - **Keyboard shortcuts** (`shortcuts.js`, a UMD table the Node tests share, run by `app/keys.js`). Settings › Shortcuts lists them and turns single keys on or off (`agent-universe.single-keys.v1`, on by default).
-  - **Go to and views.** `/` or Ctrl K opens the Go to palette (or returns to its field); Backspace goes back one level; N opens the first agent that needs you; Ctrl , opens Settings and ? opens it on Shortcuts. On macOS ⌘ stands in for Ctrl.
+  - **Go to and views.** `/` or Ctrl K opens the Go to palette (or returns to its field); Backspace goes back one level; N opens the first agent that needs you, and Shift N that agent's terminal (the first Needs you row's Open Terminal, which names the key in its title); Ctrl , opens Settings and ? opens it on Shortcuts. On macOS ⌘ stands in for Ctrl.
   - **Timeline.** Space plays or pauses history; L returns to live.
   - **Panels.** `[` and `]` fold or open the left and the right rail, `\` every panel, and Shift E expands the event feed or puts it back. A panel's `letter` in `panel-layout.js` hides or shows it: F Fleet, G Galaxies, E Event feed, I Ideas, S Summary, P Project, T Tasks. In a view without that panel, a toast says where it shows.
-  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
+  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view (with no dialog over it) or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. During a camera travel, an Escape none of the palette, Settings, the panels menu, the directory or such a field takes ends the travel and does nothing else (§2). While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
   - **Hints.** The panels menu and the At launch rows show each panel's key, the menu's actions theirs, the hiding toast says which key shows the panel again, the view hint ends with `? shortcuts`, and the search button, the panels button and the feed's expand button give theirs in their titles and `aria-keyshortcuts` (the title names the first key that works, `aria-keyshortcuts` every one: the search button says `/` and Ctrl K, or Ctrl K alone). Single-key hints go while single keys are off.
 - **Back control** (system + planet views, top-left under the project card or
   above it): `← Universe` / `← Orion System` style button.
@@ -829,7 +922,8 @@ route logs that and shows the universe instead (`app/route.js`).
   `Open Folder` button → `AU.openProject(id)` and a LIVE-only `Open Terminal`
   button → `AU.openTerminal(id)` (both hidden when `exists` is false). History
   replay keeps the terminal action visible but disabled. The renderer supplies
-  only the project ID, or the exact ship ID from the agent-focus overlay; main
+  only the project ID, or the exact ship ID from the agent-focus overlay, a Needs
+  you row or Shift N; main
   resolves and revalidates the live working directory and session. A project with
   one live agent focuses that session, several agents require selecting a ship,
   and a dormant project opens a new shell. Unavailable session terminals report
@@ -927,6 +1021,18 @@ out. The view and the route take the planet's name from the answer
 Also: `app/boot.js` must catch and `console.error` any async boot failure — renderer
 console is forwarded to stdout in shots mode and scanned by the grader.
 
+A frame that throws is dropped and logged with its error's name (`frame failed: TypeError: …`). The
+log is a bounded sample to find the fault by, not a record of every error: a scene's first error,
+then each whose text differs from the last one logged, five per scene at most. Its text is cut
+where the message starts to name an absolute path or a URL, and at 200 characters. A test mode
+counts each renderer line its error scan matches (`RENDERER_ERRORS` in `src/main/window.js`, which names `TypeError` and `ReferenceError` among others) as a renderer
+error, so a frame that throws such an error fails that mode, on purpose.
+
+Every test mode starts only after the driver's `prepare` step (`src/main/harness/driver.js`) has
+called `AUR.app.holdTravel()`, so its navigations cut as they did before camera travel, for the
+page's lifetime, whatever the Camera travel setting says, and without storing anything. A hold
+that fails is logged, and the mode runs anyway.
+
 Item-02 adds a second test-only main-process mode:
 `electron . --polish-test --polish-output=<dir>`. It reads renderer state only
 to locate projected pick targets, then uses real Electron pointer input for
@@ -955,6 +1061,28 @@ targeting and safe Windows Terminal fallback arguments, and writes two screensho
   thin instances only, one GlowLayer per scene max, no per-frame allocations in
   observables (reuse Vector3s), dispose scenes fully on view switch
   (`scene.dispose()` and drop references).
+- A camera travel keeps two scenes alive, each with its meshes, textures, GUI layer and glow
+  layer (a system's sky cube beside the universe's galaxy volumes), from the moment the next view
+  is built until the task after the travel ends, or only until it ends when a route or agent focus
+  ends it to build a view of its own (§2). Planet-map requests are not doubled: the universe makes
+  none, and a system's epoch closes with its scene. On the synthetic profile the overlap lasted
+  1.03–1.30 s out of a system and 1.64–1.93 s into one, and the camera started moving 0.17–0.37 s
+  after the click out of a system and 0.41–0.62 s into one. The new view's build, first draws and
+  readiness come before the camera moves (§2): until it is ready to draw, the new scene is drawn
+  first in each frame and the view left over it, so its texture loads and shader compiles are paid
+  while the picture is still, and those of a mesh added once the camera moves are paid before the
+  swap, not at it. A travel's clock advances at
+  most 0.1 s a frame, so a slow frame stretches a travel rather than jump it; its timings are in
+  that clock. The swap waits for the new scene to be ready to draw (its sky loaded, its meshes
+  compiled) at most 1 s past the swap point, then swaps anyway. A travel whose clock has not
+  started 1.2 s after the click ends where it stands, and one whose clock has started ends once none
+  of its frames has run for 1.2 s (§2). A travel adds one camera and one
+  post-process to the scene it flies in; its radial streak samples less below High. From the
+  first travel on, the engine keeps one streak for the graphics tier that is never drawn
+  (`AUR.keepTravelStreak`), so the streak's shader stays compiled: Babylon frees a shader once the
+  last pass using it goes, and compiling it again took 4–15 ms each travel on the development machine.
+  It is disposed when Settings picks a new graphics tier or a Camera travel choice that turns
+  travel off, and at a test run's hold; the next travel keeps a new one.
 - Graphics tiers trade frame rate for detail: each sets the share of the display's
   pixels the engine renders (`setHardwareScalingLevel`), the galaxy volume's raymarch
   steps (a `STEPS` define), the share of resolved stars and the face size of the system and

@@ -40,6 +40,15 @@
       Object.freeze({ key: 'faint', label: 'Faint' }),
     ]),
     ORBIT_RINGS_STORAGE_KEY: 'agent-universe.orbit-rings.v1',
+    // Settings › Graphics › Camera travel (app/travel.js); `system` travels unless the system asks for reduced motion.
+    TRAVEL_STORAGE_KEY: 'agent-universe.camera-travel.v1',
+    TRAVEL_CHOICES: Object.freeze([
+      Object.freeze({ key: 'system', label: 'Follow system' }),
+      Object.freeze({ key: 'always', label: 'Always' }),
+      Object.freeze({ key: 'never', label: 'Never' }),
+    ]),
+    FRAME_ERRORS: 5, // the most errors logged for one scene (app/boot.js)
+    FRAME_ERROR_CHARS: 200, // the most of a frame error's text logged
     // Settings › Panels (app/panels/look.js): the panels' fill opacity in percent, and the text
     // size of the chrome as a zoom factor.
     PANEL_OPACITY_STORAGE_KEY: 'agent-universe.panel-opacity.v1',
@@ -82,6 +91,7 @@
       IDEAS: 1 << 9,
       FOCUS: 1 << 10,
       HISTORY: 1 << 11,
+      NEEDS_YOU: 1 << 12, // the Needs you rows alone; AGENTS draws them with the Fleet
     }),
   };
 
@@ -95,6 +105,18 @@
     },
 
     notificationByShip: new Map(),
+    // A failure told in an agent's Needs you row (app/chrome-hud.js), until it leaves the panel or any
+    // control's next terminal request (app/project/control.js), or history.
+    needsYouNote: { shipId: null, text: '' },
+    // The ship whose row's focus fell back from its disabled Open Terminal to its follow button, to
+    // go back once the button is enabled (app/chrome-hud.js).
+    needsYouFocusBack: /** @type {string | null} */ (null),
+    // The element focus comes back to with the window, until focus next moves: its focusin is not the
+    // viewer's move (app/chrome-hud.js).
+    windowFocusReturn: /** @type {Element | null} */ (null),
+    // What a live region, the toast included, has to say once the modal dialog over it closes, by
+    // region; the latest replaces any earlier one (app/toast.js A.sayWhenHeard).
+    unheard: /** @type {Map<Element, () => void>} */ (new Map()),
     liveProjectEvents: new Map(),
     galaxyFields: new Map(), // per galaxy key: its emission atlas and star samples (scene/universe/stars.js)
     worldMaps: AUR.worlds.textures.create(), // generated planet maps: their LRU and the workers that fill it (worlds/textures.js)
@@ -110,12 +132,15 @@
     canvas: null,
     activeView: null,   // what the view factory returned (kit/SPEC.md view contract)
     activeScene: null,
+    frameErrors: new WeakMap(), // a scene's last error logged and how many it has logged (A.drawFrame)
     current: { view: 'universe', projectId: null, planetName: null },
     // The open planet's system, for its card's solar-system rows: set as the planet opens, fetched
     // again (one request at a time) when a build starts a planet, also one that came while the
     // planet of project `awaited` was opening (`missed`) (app/project/control.js).
     planetSystem: { data: null, loading: false, stale: false, awaited: null, missed: false },
     routeRequestGeneration: 0,
+    // Camera travel (app/travel.js): the Settings choice, the test runs' hold, and the travel under way.
+    travel: { mode: 'system', testHold: false, trip: null, streak: null },
     booting: true,
     bootEventQueue: [],
     bootVcsQueue: [],

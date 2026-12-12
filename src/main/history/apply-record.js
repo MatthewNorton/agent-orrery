@@ -97,10 +97,13 @@ function applyRecord(model, record, emit) {
   }
   if (signal.type === 'tool-start' || signal.type === 'tool-use') {
     const classification = classifyTool(signal.tool);
-    const callId = safeId(signal.callId || signal.id) ||
-      `line-${record.offset.toString(16)}-${record.ordinal}`;
+    const own = safeId(signal.callId || signal.id);
+    const callId = own || `line-${record.offset.toString(16)}-${record.ordinal}`;
     const pendingId = `${runtime.provider}:${runtime.sessionId}:${callId}`;
-    ship.pending.set(pendingId, { tool: classification.tool, ts: record.ts });
+    // As in live, a Claude call with no id of its own opens no call and launches no drone: no
+    // result could meet it.
+    const met = runtime.provider !== 'claude' || Boolean(own && !signal.unnamed);
+    if (met) ship.pending.set(pendingId, { tool: classification.tool, ts: record.ts });
     ship.status = signal.status || classification.status;
     ship.turnDone = false;
     ship.detail = null;
@@ -110,7 +113,7 @@ function applyRecord(model, record, emit) {
       type: 'activity', project: project.id, shipId: ship.id,
       tool: classification.tool, status: ship.status, detail: null, ts: record.ts,
     }, emit);
-    if (runtime.provider === 'claude' &&
+    if (runtime.provider === 'claude' && met &&
         (classification.tool === 'Agent' || classification.tool === 'Task')) {
       model.spawnClaudeDrone(project, ship, runtime.sessionId, callId, record.ts, emit);
     }

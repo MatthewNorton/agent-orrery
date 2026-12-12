@@ -137,11 +137,12 @@
 
   // The teardown every view ends with, after its own. The scene goes even when a step before it
   // throws, and with it what the view tied to its dispose (its timers, its elements on the page).
+  // The cursor is the view's with the pointer: Babylon resets it as a scene lets the pointer go,
+  // at its dispose too, and a scene that let it go before (one a travel left) leaves it alone.
   AUR.disposeView = function (scene, gui) {
     try {
       scene.onBeforeRenderObservable.clear();
       scene.onPointerObservable.clear();
-      scene.getEngine().getRenderingCanvas().style.cursor = 'default';
       gui.dispose();
       AUR.ships.dispose(scene);
     } finally {

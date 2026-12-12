@@ -94,6 +94,7 @@
   z-index: 3;
   overflow: hidden;
   pointer-events: none;
+  transition: opacity 0.25s ease-out; /* back in after a camera travel (scene/universe/view.js) */
 }
 .universe-project-vcs-marker {
   position: absolute;

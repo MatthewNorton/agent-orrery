@@ -12,7 +12,6 @@
   // The overlay and the agent rows, which mark the focused ship.
   const FOCUS_CHROME = C.CHROME.FOCUS | C.CHROME.AGENTS;
   const MODE_LABEL = Object.freeze({ exterior: 'EXTERIOR', room: 'FIRST PERSON' });
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   // ---------- agent focus ----------
   // The chrome roots focus mode makes inert; focus-rooms.css fades whatever is [inert].
@@ -44,6 +43,7 @@
       terminal: document.getElementById('agent-focus-terminal'),
       exit: document.getElementById('agent-focus-exit'),
       actionStatus: document.getElementById('agent-focus-action-status'),
+      actionRegion: document.getElementById('agent-focus-action-region'),
     };
     const els = S.agentFocus.els;
     if (!els.root || !els.frame || !els.exit || !els.folder || !els.terminal) return;
@@ -67,7 +67,8 @@
       return ship ? A.requestProjectTerminal(ship.project, ship.id) : null;
     });
     document.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !S.agentFocus.shipId) return;
+      // A modal dialog over the cockpit (Settings, Go to) is on top: its Escape closes it alone.
+      if (event.key !== 'Escape' || !S.agentFocus.shipId || document.querySelector('dialog:modal')) return;
       event.preventDefault();
       event.stopPropagation();
       A.exitAgentFocus(true);
@@ -139,6 +140,7 @@
   }
 
   A.enterAgentFocus = async function enterAgentFocus(shipId) {
+    A.endTravel(true); // before the system it opens, so no travel holds the camera focus takes
     const id = String(shipId || '');
     if (!id || S.agentFocus.pendingShipId) return;
     if (S.agentFocus.shipId === id) {
@@ -222,12 +224,10 @@
     els.folder.disabled = !project || project.exists === false;
 
     const presentation = A.projectControlPresentation(ship.project, ship.id);
-    els.terminal.textContent = presentation.buttonText;
-    els.terminal.disabled = presentation.disabled;
-    els.terminal.setAttribute('aria-busy', String(presentation.busy));
-    els.terminal.dataset.state = presentation.phase;
+    A.applyTerminalPresentation(els.terminal, presentation);
     els.actionStatus.textContent = presentation.note;
     els.actionStatus.dataset.state = presentation.phase;
+    A.sayInRegion(els.actionRegion, presentation.elsewhere ? '' : presentation.note);
   };
 
   function renderAgentFocusHologram(project) {
@@ -284,7 +284,7 @@
   function renderAgentFocusNavigationMap(flight) {
     const els = S.agentFocus.els;
     if (!els || !els.hologramSystem) return;
-    const time = reducedMotion.matches ? 0 : performance.now() / 1000;
+    const time = AUR.reducedMotion() ? 0 : performance.now() / 1000;
     for (const orbit of els.hologramSystem.querySelectorAll('.agent-focus-hologram-orbit')) {
       const body = orbit.querySelector('b');
       if (!body) continue;

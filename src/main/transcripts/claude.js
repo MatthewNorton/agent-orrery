@@ -14,9 +14,10 @@ const TOOL_STATUS = Object.freeze({
 });
 const BUILD_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 const SPAWN_TOOLS = new Set(['Agent', 'Task']);
-// Records Claude Code writes beside a session's messages, which this adapter skips on purpose; the
-// format canary counts them as recognised. Seen in Claude Code 2.1 transcripts (November 2026),
-// where about half of the records are of these kinds.
+// Records Claude Code writes beside a session's messages, which the format canary counts as
+// recognised. Seen in Claude Code 2.1 transcripts (November 2026), where about half of the records
+// are of these kinds. Only api-request-blob carries a message: a copy of one message of an API
+// request, tool calls included, which the adapter never reads (it reads user and assistant only).
 const BOOKKEEPING_KINDS = new Set([
   'agent-name', 'ai-title', 'api-request', 'api-request-blob', 'api-request-shape', 'artifact-autoreact-ledger',
   'artifact-comment-monitor', 'atis-latch', 'attachment', 'continued-in', 'cost-state', 'custom-title',
@@ -37,8 +38,8 @@ const BOOKKEEPING_KINDS = new Set([
  * @typedef {object} ClaudeMessage The shape of the record's message; each model decides
  *   which shapes start a turn.
  * @property {'message'} type
- * @property {boolean} assistant The record or its message is the assistant's.
- * @property {boolean} user The record or its message is the user's.
+ * @property {boolean} assistant An `assistant` record.
+ * @property {boolean} user A `user` record.
  * @property {boolean} prompt The content is a plain string.
  * @property {boolean} blocks The content is an array of blocks.
  * @property {boolean} text A block is text.
@@ -49,7 +50,7 @@ const BOOKKEEPING_KINDS = new Set([
  *
  * @typedef {object} ClaudeToolStart
  * @property {'tool-start'} type
- * @property {any} callId The tool_use id as written.
+ * @property {string | null} callId The tool_use id when it is text; none for any other value.
  * @property {any} tool The tool name as written.
  * @property {string | null} filePath input.file_path, trimmed, when safePath keeps it.
  * @property {string | null} detail When the input names no file_path at all: the pattern or
@@ -57,19 +58,32 @@ const BOOKKEEPING_KINDS = new Set([
  *
  * @typedef {object} ClaudeToolEnd
  * @property {'tool-end'} type
- * @property {any} callId The tool_use_id as written.
+ * @property {string | null} callId The tool_use_id when it is text; none for any other value.
  *
  * @typedef {ClaudeSession | ClaudeTurnEnd | ClaudeMessage | ClaudeToolStart | ClaudeToolEnd} ClaudeSignal
  */
 
 /**
- * The structural facts in one parsed Claude Code transcript record, in record order: the
- * session first, then a turn end, the message shape, and one signal per tool call or result.
- * Any JSON value is accepted; a non-object is an empty record.
+ * The structural facts in one parsed Claude Code transcript record that shows work, in record
+ * order: the session first, then a turn end, the message shape, and one signal per tool call or
+ * result. A record that shows no work gives none, so neither model applies it: only a record that
+ * shows work moves a ship's time or makes its ship. Claude Code also writes records of its own,
+ * dated, after a turn ends: attachments, queue operations, system notes, links.
  * @param {unknown} value
  * @returns {ClaudeSignal[]}
  */
 function claudeRecordToSignals(value) {
+  const facts = structuralFacts(value);
+  return showsWork(facts) ? facts : [];
+}
+
+/**
+ * A message is read only from a user or assistant record; any other gives its session alone (and a
+ * turn end). Any JSON value is accepted; a non-object is an empty record.
+ * @param {unknown} value
+ * @returns {ClaudeSignal[]}
+ */
+function structuralFacts(value) {
   const record = plainObject(value) ? value : {};
   /** @type {ClaudeSignal[]} */
   const signals = [{
@@ -78,16 +92,17 @@ function claudeRecordToSignals(value) {
     kind: record.isSidechain === true ? 'drone' : 'main',
   }];
   if (record.type === 'system' && record.subtype === 'turn_duration') signals.push({ type: 'turn-end' });
+  if (record.type !== 'user' && record.type !== 'assistant') return signals;
 
   const message = record.message;
   if (!message || typeof message !== 'object') return signals;
   const content = message.content;
   const blocks = Array.isArray(content) ? content.filter(plainObject) : [];
-  const assistant = record.type === 'assistant' || message.role === 'assistant';
+  const assistant = record.type === 'assistant';
   signals.push({
     type: 'message',
     assistant,
-    user: record.type === 'user' || message.role === 'user',
+    user: !assistant,
     prompt: typeof content === 'string',
     blocks: Array.isArray(content),
     text: blocks.some((block) => block.type === 'text'),
@@ -96,26 +111,46 @@ function claudeRecordToSignals(value) {
   });
   for (const block of blocks) {
     if (block.type === 'tool_use') signals.push(toolStart(block));
-    else if (block.type === 'tool_result') signals.push({ type: 'tool-end', callId: block.tool_use_id });
+    else if (block.type === 'tool_result') signals.push({ type: 'tool-end', callId: callId(block.tool_use_id) });
   }
   return signals;
 }
 
 /**
  * What the format canary (live/drift.js) asks of a record: whether it is of a kind this adapter
- * recognises, a message or a system record it reads or a bookkeeping record it skips, and the
- * Claude Code version it names.
+ * recognises (a user or assistant message, a system record, or a bookkeeping record it skips), and
+ * the Claude Code version it names. A record of any other kind is unknown, a message or not.
  * @param {unknown} value
  * @returns {{ known: boolean, version: string | null }}
  */
 function claudeRecordFacts(value) {
   const record = plainObject(value) ? value : {};
   return {
-    known: plainObject(record.message) || record.type === 'system' ||
-      (typeof record.type === 'string' && BOOKKEEPING_KINDS.has(record.type)),
+    known: ((record.type === 'user' || record.type === 'assistant') && plainObject(record.message)) ||
+      record.type === 'system' || (typeof record.type === 'string' && BOOKKEEPING_KINDS.has(record.type)),
     version: typeof record.version === 'string' ? record.version : null,
   };
 }
+
+/**
+ * Whether a record shows work, from its facts: a turn end, an assistant message, a prompt or text
+ * from the user, or a user's tool result with an id.
+ * @param {ClaudeSignal[]} facts
+ * @returns {boolean}
+ */
+function showsWork(facts) {
+  // A tool-end fact comes only after its message's fact, so an assistant's has already counted.
+  return facts.some((fact) => fact.type === 'turn-end' ||
+    (fact.type === 'message' && (fact.assistant || fact.prompt || fact.text)) ||
+    (fact.type === 'tool-end' && fact.callId));
+}
+
+/**
+ * A call's id in both models: its text as written. Any other value is no id, so the call is one a
+ * result cannot meet: it opens no call in live and launches no drone in either model.
+ * @param {unknown} id
+ */
+const callId = (id) => (typeof id === 'string' && id ? id : null);
 
 /**
  * @param {Record<string, any>} block
@@ -130,7 +165,7 @@ function toolStart(block) {
   let detail = null;
   if (!named && typeof input.pattern === 'string') detail = input.pattern.slice(0, 60);
   else if (!named && typeof input.description === 'string') detail = input.description.slice(0, 60);
-  return { type: 'tool-start', callId: block.id, tool: block.name, filePath, detail };
+  return { type: 'tool-start', callId: callId(block.id), tool: block.name, filePath, detail };
 }
 
 /**

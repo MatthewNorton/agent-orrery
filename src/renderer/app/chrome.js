@@ -56,6 +56,8 @@
     });
     return arr;
   }
+  // The order of the Fleet and Needs you rows, which Shift N follows (app/chrome-hud.js).
+  A.shipsSorted = shipsSorted;
 
   A.projectName = function projectName(id) {
     const p = S.store.projects.get(id);

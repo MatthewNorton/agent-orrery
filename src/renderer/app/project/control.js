@@ -25,8 +25,13 @@
       '<path d="M12 3 L12 20 L3 20 Z" fill="#6c8cff" fill-opacity="0.45"/></svg>';
   }
 
+  // The terminal action's chrome: the card, the cockpit and the Needs you rows (app/chrome-hud.js).
+  const TERMINAL_CHROME = C.CHROME.PROJECT | C.CHROME.FOCUS | C.CHROME.NEEDS_YOU;
+
+  // Another project's card takes the control over, but not from a request still out: main answers
+  // one at a time and refuses the rest as BUSY.
   function ensureProjectControl(projectId) {
-    if (S.projectControl.projectId !== projectId) {
+    if (S.projectControl.projectId !== projectId && S.projectControl.phase !== 'pending') {
       S.projectControl = {
         projectId,
         requestId: ++S.terminalRequestSerial,
@@ -60,23 +65,53 @@
     ['idle', ''],
   ]);
 
-  A.projectControlPresentation = function projectControlPresentation(projectId, shipId = null) {
-    const state = ensureProjectControl(projectId);
-    const matches = (state.targetId || state.projectId) === (shipId || projectId);
+  /** A terminal control's look from `state`. One for another target is busy while a request is out: seen, not said. */
+  function presentationOf(state, projectId, shipId) {
+    const matches = state.projectId === projectId && (state.targetId || state.projectId) === (shipId || projectId);
     const phase = S.playback.mode !== 'live' ? 'replay'
       : S.replayTransitionPending || S.replayBusy ? 'transition'
         : state.phase === 'pending' ? 'pending'
           : matches && ['success', 'failure'].includes(state.phase) ? state.phase : 'idle';
     const busy = phase === 'transition' || phase === 'pending';
+    const elsewhere = phase === 'pending' && !matches;
+    // This control's own request is out.
+    const requested = phase === 'pending' && matches;
     return {
-      phase, disabled: busy || phase === 'replay', busy,
-      buttonText: phase === 'pending' ? 'Opening\u2026' : 'Open Terminal',
-      note: phase === 'failure' ? terminalFailureText(state.code) : CONTROL_NOTES.get(phase),
+      phase, disabled: busy || phase === 'replay', busy, requested, elsewhere,
+      buttonText: requested ? 'Opening\u2026' : 'Open Terminal',
+      note: phase === 'failure' ? terminalFailureText(state.code)
+        : elsewhere ? TERMINAL_FAILURES.get('BUSY') : CONTROL_NOTES.get(phase),
     };
+  }
+
+  A.projectControlPresentation = function projectControlPresentation(projectId, shipId = null) {
+    return presentationOf(ensureProjectControl(projectId), projectId, shipId);
   };
 
+  /** The same look, read without taking the control over: for controls of any project, such as the Needs you rows. */
+  A.terminalPresentation = function terminalPresentation(projectId, shipId = null) {
+    return presentationOf(S.projectControl, projectId, shipId);
+  };
+
+  /** Paints a terminal button from its presentation; each control keeps its own other attributes. */
+  A.applyTerminalPresentation = function applyTerminalPresentation(button, presentation) {
+    button.textContent = presentation.buttonText;
+    button.disabled = presentation.disabled;
+    button.setAttribute('aria-busy', String(presentation.busy));
+    button.dataset.state = presentation.phase;
+  };
+
+  A.terminalFailureText = terminalFailureText;
+  /** Drops the failure told under a Needs you row (app/chrome-hud.js). */
+  A.clearNeedsYouNote = () => { S.needsYouNote = { shipId: null, text: '' }; };
+
+  /**
+   * Asks main for a terminal. Resolves to main's answer, or to null when nothing was asked (the
+   * control was not free) or a newer request holds the control.
+   * @returns {Promise<{ ok: boolean, code: string | null } | null>}
+   */
   A.requestProjectTerminal = async function requestProjectTerminal(projectId, shipId = null) {
-    if (A.projectControlPresentation(projectId, shipId).disabled) return;
+    if (A.projectControlPresentation(projectId, shipId).disabled) return null;
 
     const requestId = ++S.terminalRequestSerial;
     const targetId = shipId || projectId;
@@ -86,30 +121,45 @@
     const result = await AUR.settleBusy({
       raise() {
         S.projectControl = { projectId, targetId, requestId, phase: 'pending', code: null };
-        A.renderChromeNow(C.CHROME.PROJECT | C.CHROME.FOCUS);
+        // Any request, from a row, the card or the cockpit, replaces a row's earlier failure.
+        A.clearNeedsYouNote();
+        A.renderChromeNow(TERMINAL_CHROME);
       },
       // Scheduled, not drawn here: a render that threw in raise() is not masked by a second one.
       lower(raised) {
         S.projectControl.phase = 'idle';
-        if (!raised) A.scheduleChrome(C.CHROME.PROJECT | C.CHROME.FOCUS);
+        if (!raised) A.scheduleChrome(TERMINAL_CHROME);
       },
       isCurrent,
     }, () => AU.openTerminal(targetId));
-    if (!isCurrent()) return;
+    if (!isCurrent()) return null;
 
     const ok = result.ok === true;
-    const code = !ok && typeof result.code === 'string' ? result.code : 'FAILED';
-    S.projectControl = {
-      projectId,
-      targetId,
-      requestId,
-      phase: ok ? 'success' : 'failure',
-      code: ok ? null : code,
-    };
-    A.renderChromeNow(C.CHROME.PROJECT | C.CHROME.FOCUS);
+    const code = ok ? null : typeof result.code === 'string' ? result.code : 'FAILED';
+    S.projectControl = { projectId, targetId, requestId, phase: ok ? 'success' : 'failure', code };
+    A.renderChromeNow(TERMINAL_CHROME);
+    return { ok, code };
   };
 
   // ---------- project card rendering ----------
+  /**
+   * Empties the card but for its status for screen readers: one live region, kept on the card as
+   * the card is drawn afresh, so it says only what changed and is hidden wherever the card is.
+   */
+  function clearCard(/** @type {HTMLElement} */ card) {
+    let region = document.getElementById('project-card-status');
+    if (!region) {
+      region = AUR.el('p', 'sr-status');
+      region.id = 'project-card-status';
+      region.setAttribute('role', 'status');
+      region.setAttribute('aria-live', 'polite');
+      region.setAttribute('aria-atomic', 'true');
+    }
+    for (const child of [...card.childNodes]) if (child !== region) card.removeChild(child);
+    if (region.parentNode !== card) card.appendChild(region);
+    return region;
+  }
+
   A.renderProjectCard = function renderProjectCard() {
     const card = document.getElementById('project-card');
     if (S.current.view === 'universe' || !S.current.projectId) { card.classList.add('hidden'); return; }
@@ -117,7 +167,7 @@
     if (!p) { card.classList.add('hidden'); return; }
     card.classList.remove('hidden');
     card.dataset.view = S.current.view;
-    AUR.clear(card);
+    const region = clearCard(card);
 
     const mark = document.createElement('span');
     mark.innerHTML = projectMarkSvg();
@@ -149,15 +199,11 @@
       actions.appendChild(folder);
 
       const presentation = A.projectControlPresentation(p.id);
-      const terminal = AUR.button(
-        'pc-btn project-terminal', presentation.buttonText, () => A.requestProjectTerminal(p.id)
-      );
+      const terminal = AUR.button('pc-btn project-terminal', null, () => A.requestProjectTerminal(p.id));
       terminal.id = 'project-terminal';
-      terminal.disabled = presentation.disabled;
+      A.applyTerminalPresentation(terminal, presentation);
       terminal.setAttribute('aria-label', 'Open Terminal');
       terminal.setAttribute('aria-describedby', 'project-control-status');
-      terminal.setAttribute('aria-busy', String(presentation.busy));
-      terminal.dataset.state = presentation.phase;
       actions.appendChild(terminal);
       card.appendChild(actions);
 
@@ -166,14 +212,16 @@
       const foot = AUR.el('div', 'pc-foot');
       const status = AUR.el('div', 'project-control-status', forgetNote || presentation.note);
       status.id = 'project-control-status';
+      status.setAttribute('aria-hidden', 'true'); // the card's region says it
       status.dataset.state = forgetNote ? 'failure' : presentation.phase;
-      status.setAttribute('role', 'status');
-      status.setAttribute('aria-live', 'polite');
-      status.setAttribute('aria-atomic', 'true');
+      A.sayInRegion(region, forgetNote || (presentation.elsewhere ? '' : presentation.note));
       foot.appendChild(status);
       if (S.current.view === 'system') foot.appendChild(forgetButton(p, ships, presentation));
       card.appendChild(foot);
-    }
+    } else A.sayInRegion(region, '');
+    // Drawn after the region, the card goes before it: the region stays last and is never moved,
+    // which could drop or repeat what it says.
+    for (const child of [...card.childNodes]) if (child !== region) card.insertBefore(child, region);
   };
 
   function forgetButton(p, ships, presentation) {

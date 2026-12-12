@@ -312,19 +312,6 @@ test('differs: attention — live raises done after 10 s of quiet; replay never 
   assert.equal(ofType(replay.events, 'feed').some((event) => event.entry.kind === 'done'), false);
 });
 
-test('differs: a record without a timestamp — live parses it at Date.now(), replay drops it', async (t) => {
-  const { live, replay } = await runBoth(t, {
-    records: (dir) => {
-      const undated = claude.tool(dir, T0, 'toolu_undated', 'Edit', { file_path: path.join(dir, 'src', 'a.js') });
-      delete undated.timestamp;
-      return [claude.prompt(dir, T0), undated, claude.result(dir, T0 + 2 * SEC, 'toolu_undated')];
-    },
-  });
-  assert.deepEqual(ofType(live.events, 'build').map((event) => event.ts), [T0 + 2 * SEC]);
-  assert.deepEqual(ofType(replay.events, 'build'), []);
-  assert.equal(replay.snapshot.projects[0].totalBuilds, 0);
-});
-
 test('differs: a repeated tool_use id — live counts the edit twice, replay dedupes the build by call id', async (t) => {
   const { live, replay } = await runBoth(t, {
     records: (dir) => [

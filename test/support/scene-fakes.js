@@ -1,9 +1,11 @@
 'use strict';
 
 // Stand-ins for running a view's code without Babylon or a page clock: a value that accepts
-// anything, a scene disposed in Babylon's order, and timers that can be read back.
+// anything, a scene disposed in Babylon's order, timers that can be read back, and a view built over them.
 
 const assert = require('node:assert/strict');
+const { fakeDocument, fakeElement } = require('./fake-dom');
+const { runRenderer } = require('./renderer-source');
 
 // Callable, constructible, and every property is another one: it stands in for Babylon and for
 // whatever a drawing helper returns.
@@ -19,12 +21,17 @@ function anything() {
 // pending data it is given. It disposes as Babylon 9.36 does: once; its onDisposeObservable first,
 // where an observer that throws skips the ones after it and its error is not thrown (it is kept in
 // `engine.disposeErrors`, which assertNoDisposeErrors reads); then it leaves the engine's list and
-// is disposed. What else a view asks of it (its other observables, its metadata) accepts anything.
+// is disposed. Setting its active camera notifies onActiveCameraChanged. What else a view asks of it
+// (its other observables, its metadata) accepts anything.
 function fakeScene(engine) {
-  const observers = [];
+  const observers = [], cameraObservers = [];
+  let activeCamera = null;
   if (!engine.disposeErrors) engine.disposeErrors = [];
   const scene = new Proxy({
     isDisposed: false, pendingData: new Set(),
+    get activeCamera() { return activeCamera; },
+    set activeCamera(camera) { activeCamera = camera; for (const fn of cameraObservers) fn(scene); },
+    onActiveCameraChanged: { add: (fn) => cameraObservers.push(fn) },
     getEngine: () => engine,
     onDisposeObservable: { add: (fn) => observers.push(fn), addOnce: (fn) => observers.push(fn) },
     addPendingData: (data) => scene.pendingData.add(data),
@@ -45,21 +52,52 @@ function fakeScene(engine) {
   return scene;
 }
 
-// setTimeout and clearTimeout to give a script; delays() lists the timers set and not yet cleared.
+// setTimeout and clearTimeout to give a script; delays() lists the timers set and not yet cleared,
+// and run() runs them, those they set included.
 function fakeTimers() {
   const pending = new Map();
   let next = 1;
   return {
-    setTimeout: (fn, ms) => { pending.set(next, ms); return next++; },
+    setTimeout: (fn, ms) => { pending.set(next, { fn, ms }); return next++; },
     clearTimeout: (id) => { pending.delete(id); },
-    delays: () => [...pending.values()],
+    delays: () => [...pending.values()].map((timer) => timer.ms),
+    run() {
+      for (let ran = 0; pending.size && ran < 100; ran++) {
+        const [id, timer] = pending.entries().next().value;
+        pending.delete(id);
+        timer.fn();
+      }
+    },
   };
 }
 
+// A view of `file` over stand-ins for Babylon, the page and its timers, with the parts of its
+// folder that `parts(real)` sets (given the parts the files loaded). Built through AUR.buildView.
+function loadView(file, { partFiles = [], parts = () => {}, aur = {} } = {}) {
+  const dialog = { listeners: 0, addEventListener() { this.listeners++; }, removeEventListener() { this.listeners--; } };
+  const document = Object.assign(fakeDocument(), { body: fakeElement('body'), querySelectorAll: () => [dialog] });
+  const timers = fakeTimers();
+  const window = { AUR_POLISH: anything(), AUR_GALAXY: anything() };
+  runRenderer('util.js', { window, document });
+  const real = Object.assign(window.AUR, { log: () => {}, ships: { dispose() {} } }, aur);
+  // What util.js and common.js do not define (the Babylon-facing helpers) accepts anything.
+  window.AUR = new Proxy(real, { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
+  const engine = { scenes: [], getRenderingCanvas: () => ({ style: {} }) };
+  const made = [];
+  const BABYLON = new Proxy({ Scene: function Scene(owner) { return made[made.push(fakeScene(owner)) - 1]; } },
+    { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
+  const globals = { window, document, BABYLON, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
+  runRenderer('scene/common.js', globals);
+  for (const part of partFiles) runRenderer(part, globals);
+  Object.assign(real, aur); // over what common.js defines too
+  parts(real.sceneParts);
+  runRenderer(file, globals);
+  return { AUR: real, engine, document, dialog, timers, made };
+}
 /** Asserts that no dispose observer of a stand-in scene of `engine` threw. */
 function assertNoDisposeErrors(engine) {
   const thrown = (engine.disposeErrors || []).map((error) => error && error.message);
   assert.deepEqual(thrown, [], 'a dispose observer threw');
 }
 
-module.exports = { anything, assertNoDisposeErrors, fakeScene, fakeTimers };
+module.exports = { anything, assertNoDisposeErrors, fakeScene, fakeTimers, loadView };

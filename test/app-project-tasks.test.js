@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runRenderer, settled } = require('./support/renderer-source');
-const { fakeDocument, withClass } = require('./support/fake-dom');
+const { fakeDocument, fakeTimers, spyText, withClass } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 
 // tasks.js with its edit function reachable as A.mutateTasks: the panel's buttons and form call it
@@ -25,18 +25,20 @@ function setup() {
       owner: 0, request: 0, projectId: 'p', items: [], trusted: true, saving: false, refreshAfterSave: false,
       status: '', error: false, focusAfterRender: null, interval: null, els: null,
     },
+    unheard: new Map(),
   };
   const window = { AU: {} }, document = fakeDocument(), frames = [], logged = [];
   runRenderer('util.js', { window, document });
   window.AUR.app = { state };
   window.AUR.log = (...args) => logged.push(args.join(' '));
+  runRenderer('app/toast.js', { window, document, ...fakeTimers(document) });
   runRenderer('app/project/tasks.js', { window, document, requestAnimationFrame: (fn) => frames.push(fn) }, exposed);
   const app = window.AUR.app;
   app.wireTasksPanel();
   const asked = [];
   let answer = async (text) => ({ ok: true, items: [{ text, done: false, line: 0 }] });
   const add = (text) => app.mutateTasks(() => { asked.push(text); return answer(text); }, true, { successText: 'Task added' });
-  return { app, state, asked, add, frames, logged, answerWith: (next) => { answer = next; } };
+  return { app, state, asked, add, frames, logged, document, answerWith: (next) => { answer = next; } };
 }
 
 test('tasks: one edit at a time, and the panel takes the next once it is answered', async () => {
@@ -104,4 +106,22 @@ test('tasks: an edit the panel has moved on from leaves the flag to the next ses
   next.resolve({ ok: true, items: [{ text: 'new', done: false, line: 0 }] });
   await current;
   assert.deepEqual([state.taskPanel.saving, state.taskPanel.items.map((item) => item.text)], [false, ['new']]);
+});
+
+test('tasks: an edit\'s answer that comes back behind a modal dialog shows in the status line at once, and is said once the dialog closes', async () => {
+  const { state, add, document, answerWith } = setup();
+  const { status, region } = state.taskPanel.els;
+  // Every write into the live region, the same text included.
+  const said = spyText(region);
+  const seen = () => [status.textContent, status.classList.contains('error')];
+  await add('one');
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  dialog.showModal(); // Settings, opened while the next edit is out
+  answerWith(async () => ({ ok: false }));
+  await add('two');
+  assert.deepEqual([seen(), said], [['The task could not be updated.', true], ['Task added']],
+    'seen at once, text and look; the region, hidden behind the dialog, waits');
+  dialog.close();
+  document.runTasks();
+  assert.deepEqual(said, ['Task added', 'The task could not be updated.'], 'said as it closes');
 });

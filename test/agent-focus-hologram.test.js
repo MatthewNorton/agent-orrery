@@ -17,7 +17,7 @@ test('first-person environments render a live orbital hologram', () => {
   assert.match(app, /systemPlanets\.slice\(0, 7\)/);
   assert.match(app, /agent-focus-hologram-orbit/);
   assert.match(app, /renderAgentFocusNavigationMap/);
-  assert.match(app, /prefers-reduced-motion: reduce/);
+  assert.match(app, /AUR\.reducedMotion\(\) \? 0 : performance\.now\(\)/, 'still under reduced motion');
   assert.match(css, /agent-focus-hologram-belt/);
   assert.match(css, /agent-focus-hologram-ship/);
   assert.match(css, /\.agent-focus\s*\{[^}]*pointer-events:\s*none;/, 'the scene keeps the pointer; the button groups opt back in');
@@ -92,6 +92,6 @@ test('the chase camera keeps its ident and panels on one window anchor', () => {
 });
 
 test('the action status line lets clicks through to the buttons under it', () => {
-  assert.match(styles(), /^\.agent-focus-actions p\s*\{[^}]*pointer-events:\s*none;/m,
+  assert.match(styles(), /^#agent-focus-action-status\s*\{[^}]*pointer-events:\s*none;/m,
     'a long note that wraps over Exit View never takes its click, in any environment');
 });

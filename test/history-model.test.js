@@ -84,13 +84,15 @@ test('history model: a Claude Task call launches a drone that returns with its r
   model.flush();
   const events = batches.flat();
   assert.deepEqual(events.map((event) => event.seq), events.map((_, index) => index + 1));
-  assert.deepEqual(model.snapshot().ships.map((ship) => ship.id),
-    ['ship:demo:s1', 'drone:claude:s1:line-1f-2'], 'an id-less call falls back to its line offset');
+  assert.deepEqual(model.snapshot().ships.map((ship) => ship.id), ['ship:demo:s1'],
+    'a call with no id launches no drone, as in live');
+  model.applyRecord(record(T0 + 4, { type: 'tool-start', tool: 'Read', callId: 'line-2a-0', unnamed: true }, 0x2a, 0), true);
+  assert.deepEqual([...model.state.ships.get('ship:demo:s1').pending.keys()], [],
+    'a Claude call with no id, or marked as having none of its own, opens no call');
   assert.deepEqual(model.snapshot().feed.map((item) => item.text), [
     'Claude-1 entered demo',
     'Claude-1 launched Claude-2 in demo',
     'Claude-2 returned to Claude-1',
-    'Claude-1 launched Claude-3 in demo',
   ]);
 });
 

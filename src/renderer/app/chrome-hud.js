@@ -1,10 +1,11 @@
 // @ts-check
 'use strict';
-// HUD chrome: the view's name over the universe, the live clock, and the needs-you alarm and module.
+// HUD chrome: the view's name over the universe, the live clock, and the needs-you alarm and module,
+// whose rows and key (Shift N) open an agent's terminal.
 (function () {
   const A = AUR.app;
   if (!A) throw new Error('app/state.js must load before app/chrome-hud.js');
-  const S = A.state;
+  const S = A.state, C = A.const;
 
   const VIEW_KIND = { universe: 'Star chart · live view', system: 'System · live view', planet: 'Planet · live view' };
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -40,22 +41,58 @@
   };
 
   // ---------- needs you: the alarm in the top bar and the module in the left rail ----------
-  function needsRow(ship) {
+  // Each row follows its agent on a click, and has its own Open Terminal under it.
+
+  /** Whether the ship's project still has its folder on disk. */
+  const hasFolder = (ship) => Boolean(S.store.projects.get(ship.project)?.exists);
+  function needsRow(ship, first) {
     const meta = AUR.attentionMeta(ship.attention);
-    const row = AUR.button('needs-row', null, () => A.enterAgentFocus(ship.id));
+    const row = AUR.el('div', 'needs-row');
+    row.dataset.shipId = String(ship.id);
     row.style.setProperty('--tint', meta ? meta.color : '');
-    row.setAttribute('aria-label', 'Open ' + ship.name + ' in agent focus');
+    const follow = AUR.button('needs-follow', null, () => A.enterAgentFocus(ship.id));
+    follow.setAttribute('aria-label', 'Open ' + ship.name + ' in agent focus');
+    follow.setAttribute('data-needs-control', 'follow');
     const name = AUR.el('span', 'needs-name', ship.name + ' · ');
     name.appendChild(AUR.el('em', null, meta ? meta.label : ''));
-    row.append(
+    follow.append(
       name,
       AUR.el('span', 'needs-wait', AUR.relTime(ship.attentionSince ?? ship.lastEvent, A.playbackReferenceTs())),
       AUR.el('span', 'needs-sub', A.projectName(ship.project) + ' · ' + ship.status)
     );
+
+    const actions = AUR.el('div', 'needs-actions');
+    const note = S.needsYouNote.shipId === ship.id ? S.needsYouNote.text : '';
+    // A ship id is any text from a transcript; its code points in hex are a valid id, one per ship.
+    const noteId = note && 'needs-you-note-' + Array.from(String(ship.id), (ch) => ch.codePointAt(0).toString(16)).join('-');
+    // As on the project card, a project whose folder is gone offers no terminal.
+    if (hasFolder(ship)) {
+      const presentation = A.terminalPresentation(ship.project, ship.id);
+      // The name says what the visible text does, Open Terminal or Opening…, and whose terminal.
+      const label = (presentation.requested ? 'Opening' : 'Open') + ' terminal for ' + ship.name;
+      const terminal = AUR.button('btn btn--line needs-terminal', null, () => A.openShipTerminal(ship, 'row'));
+      A.applyTerminalPresentation(terminal, presentation);
+      terminal.setAttribute('aria-label', label);
+      terminal.setAttribute('data-needs-control', 'terminal');
+      if (note) terminal.setAttribute('aria-describedby', noteId);
+      // Shift N opens the first row's terminal, so that row's title names the key.
+      if (first) A.titleWithKeyOnce(terminal, label, 'needs-you-terminal');
+      else terminal.title = label;
+      actions.appendChild(terminal);
+    }
+    // Drawn afresh with each redraw, so the panel's lasting #needs-you-status announces it instead.
+    if (note) {
+      const shown = actions.appendChild(AUR.el('div', 'project-control-status', note));
+      shown.id = noteId;
+      shown.dataset.state = 'failure';
+      shown.setAttribute('aria-hidden', 'true');
+    }
+    row.append(follow, actions);
     return row;
   }
 
-  A.renderNeedsYou = function renderNeedsYou(ships) {
+  /** The rows of the agents in `ships` that need you, in that order (the Fleet's, A.shipsSorted). */
+  A.renderNeedsYou = function renderNeedsYou(ships = A.shipsSorted()) {
     const panel = document.getElementById('needs-you-panel');
     const list = document.getElementById('needs-you-list');
     const count = document.getElementById('needs-you-panel-count');
@@ -63,22 +100,140 @@
     const alarmCount = document.getElementById('needs-you-count');
     if (!panel || !list || !alarm) return;
     const waiting = ships.filter((s) => AUR.needsYou(s.attention));
+    // A row's note goes with its row, and with live: history cannot make the request it tells of.
+    const noted = waiting.find((s) => s.id === S.needsYouNote.shipId);
+    if (S.playback.mode !== 'live' || !noted) A.clearNeedsYouNote();
+    const status = document.getElementById('needs-you-status');
+    if (status) A.sayInRegion(status, noted && S.needsYouNote.text ? noted.name + ' · ' + S.needsYouNote.text : '');
     panel.classList.toggle('hidden', waiting.length === 0);
     alarm.classList.toggle('hidden', waiting.length === 0);
     if (count) count.textContent = pad(waiting.length);
     if (alarmCount) alarmCount.textContent = String(waiting.length);
     alarm.setAttribute('aria-label', waiting.length + ' agents need you; open the first');
-    AUR.clear(list);
-    for (const s of waiting) list.appendChild(needsRow(s));
+    const place = focusedPlace(list);
+    // Focus that fell back to a follow button goes back to Open Terminal if it is still there.
+    const back = place && place.kind === 'follow' && place.shipId === S.needsYouFocusBack;
+    S.needsYouFocusBack = null;
+    // A row drawn as it is stays, with its focus: only one that differs is replaced.
+    const rows = /** @type {HTMLElement[]} */ ([...list.children]);
+    waiting.forEach((s, i) => {
+      const fresh = needsRow(s, i === 0), old = rows[i];
+      if (!old) return void list.appendChild(fresh);
+      // The wait ticks: a new time alone does not cost the row its place.
+      const wait = old.querySelector('.needs-wait'), freshWait = fresh.querySelector('.needs-wait');
+      if (wait && freshWait) wait.textContent = freshWait.textContent;
+      if (!old.isEqualNode(fresh)) list.replaceChild(fresh, old);
+    });
+    for (const gone of rows.slice(waiting.length)) gone.remove();
+    restoreFocus(list, back ? { ...place, kind: 'terminal' } : place);
   };
+
+  /** @param {Element} row @param {string} kind */
+  const controlOf = (row, kind) => /** @type {HTMLElement | null} */ (row.querySelector('[data-needs-control="' + kind + '"]'));
+
+  /**
+   * The row and the control in it that has focus, for a redraw to give back; null when focus is
+   * elsewhere (app/ideas-list.js keeps the IDEAS rows' place the same way).
+   * @param {HTMLElement} list
+   */
+  function focusedPlace(list) {
+    for (const row of /** @type {HTMLElement[]} */ ([...list.children])) {
+      for (const kind of ['follow', 'terminal']) {
+        if (controlOf(row, kind) === document.activeElement) return { shipId: row.dataset.shipId, kind };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Focus back on the same control of the same row, or on its follow button when that control
+   * cannot take it (a terminal button is disabled while its request is out), until a later redraw
+   * finds the terminal button enabled. A row gone takes none.
+   * @param {HTMLElement} list @param {{ shipId: string | undefined, kind: string } | null} place
+   */
+  function restoreFocus(list, place) {
+    if (!place) return;
+    const row = /** @type {HTMLElement[]} */ ([...list.children]).find((r) => r.dataset.shipId === place.shipId);
+    if (!row) return;
+    const control = controlOf(row, place.kind);
+    if (control && document.activeElement !== control) control.focus({ preventScroll: true });
+    const follow = controlOf(row, 'follow');
+    if (document.activeElement === control || !follow) return;
+    if (document.activeElement !== follow) follow.focus({ preventScroll: true });
+    if (place.kind === 'terminal') S.needsYouFocusBack = place.shipId || null;
+  }
 
   A.wireNeedsYou = function wireNeedsYou() {
     const alarm = document.getElementById('needs-you');
-    if (!alarm) return;
+    const list = document.getElementById('needs-you-list');
+    if (!alarm || !list) return;
+    // Focus the viewer moves within the list is theirs: no later redraw moves it back to Open Terminal.
+    // The window coming back is not a move: its focus event comes first, then focusin on the element
+    // that held focus. restoreFocus sets the wish after its own focus().
+    window.addEventListener('focus', () => {
+      const active = document.activeElement;
+      S.windowFocusReturn = active && active !== document.body ? active : null;
+    });
+    list.addEventListener('focusin', (event) => {
+      if (event.target !== S.windowFocusReturn) S.needsYouFocusBack = null;
+    });
+    // Run after the list's own: any move ends the return.
+    for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => { S.windowFocusReturn = null; });
     alarm.addEventListener('click', () => {
-      const first = /** @type {HTMLElement | null} */ (document.querySelector('#needs-you-list .needs-row'));
+      const first = /** @type {HTMLElement | null} */ (document.querySelector('#needs-you-list .needs-follow'));
       if (first) first.click();
     });
+  };
+
+  /**
+   * Asks main for the terminal of the agent `shown` names, by the ship's own ID: main focuses that
+   * session's terminal and never opens a new shell for it. A refusal or a failure is told in the
+   * agent's Needs you row when the row asked and still shows in live; otherwise in a toast that names it.
+   * @param {{ id: string, name: string }} shown the agent as the row or the key knew it
+   * @param {'row' | 'toast'} via
+   */
+  A.openShipTerminal = async function openShipTerminal(shown, via) {
+    const ship = S.store.ships.get(shown.id);
+    if (!ship || !hasFolder(ship)) return tell(shown, via, A.terminalFailureText('NOT_FOUND'));
+    const presentation = A.terminalPresentation(ship.project, ship.id);
+    // A row's control shows itself disabled; the key says why.
+    if (presentation.disabled) return via === 'row' ? undefined : tell(shown, via, presentation.note);
+    const result = await A.requestProjectTerminal(ship.project, ship.id);
+    // The cockpit following this agent says the failure in its own status (app/agent-focus.js).
+    const cockpit = S.agentFocus.shipId === ship.id && onScreen(document.getElementById('agent-focus-action-status'));
+    if (result && !result.ok && !cockpit) tell(shown, via, A.terminalFailureText(result.code));
+  };
+
+  /**
+   * Whether `el` is seen and heard: rendered and not faded out (a folded module or rail hides it,
+   * styles/modules.css), and not in the chrome agent focus makes inert, which may still be fading.
+   * @param {HTMLElement | null} el
+   */
+  const onScreen = (el) => Boolean(el) && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+    !el.closest('[inert]');
+
+  /** @param {{ id: string, name: string }} shown @param {'row' | 'toast'} via @param {string} text */
+  function tell(shown, via, text) {
+    const ship = S.store.ships.get(shown.id);
+    // A row's note lives in live only (renderNeedsYou), and only a row on screen is seen or heard:
+    // otherwise the failure is a toast, and no note is kept to show it a second time.
+    if (via === 'row' && S.playback.mode === 'live' && ship && AUR.needsYou(ship.attention) &&
+      onScreen(document.getElementById('needs-you-status'))) {
+      S.needsYouNote = { shipId: ship.id, text };
+      A.renderChromeNow(C.CHROME.NEEDS_YOU);
+    } else {
+      A.showToast(shown.name + ' · ' + text);
+    }
+  }
+
+  /** Shift N: the terminal of the first agent that needs you, in the panel's order. */
+  A.openFirstNeedsYouTerminal = function openFirstNeedsYouTerminal() {
+    const first = A.shipsSorted().find((/** @type {{ attention: string | null }} */ s) => AUR.needsYou(s.attention));
+    if (!first) {
+      A.showToast('No agent needs you right now');
+      return Promise.resolve();
+    }
+    return A.openShipTerminal(first, 'toast');
   };
 
   // ---------- galaxies: one row per group, with its systems, agents and builds ----------

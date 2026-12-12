@@ -6,8 +6,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { claudeRecordToSignals } = require('../src/main/transcripts/claude');
-const { SEC, T0, ofType, claude } = require('./support/transcripts');
+const { claudeRecordToSignals, claudeRecordFacts } = require('../src/main/transcripts/claude');
+const { SEC, T0, ofType, claude, iso } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
 // The tool-start signal of one tool_use block with `input`.
@@ -41,4 +41,59 @@ test('claude adapter: both models build the same from paths it keeps, trimmed, a
   assert.deepEqual(builds(live.events), [['edge', 'edge/a.js'], ['src', 'src/a.js']]);
   assert.deepEqual(builds(replay.events), builds(live.events));
   assert.deepEqual([live.snapshot.projects[0].totalBuilds, replay.snapshot.projects[0].totalBuilds], [2, 2]);
+});
+
+test('claude adapter: an api-request-blob copy of a tool call, before or after it, adds no build or activity in either model', async (t) => {
+  const { live, replay } = await runBoth(t, {
+    records: (dir) => {
+      const edit = claude.tool(dir, T0 + 1 * SEC, 'toolu_edit', 'Edit', { file_path: path.join(dir, 'src', 'a.js') });
+      const read = claude.tool(dir, T0 + 3 * SEC, 'toolu_read', 'Read', { file_path: path.join(dir, 'src', 'a.js') });
+      return [
+        claude.prompt(dir, T0),
+        claude.blob(edit), edit, claude.result(dir, T0 + 2 * SEC, 'toolu_edit'), claude.blob(edit),
+        read, claude.result(dir, T0 + 4 * SEC, 'toolu_read'), claude.blob(read),
+        claude.turnDone(dir, T0 + 5 * SEC),
+      ];
+    },
+  });
+  assert.deepEqual([live.snapshot.projects[0].totalBuilds, replay.snapshot.projects[0].totalBuilds], [1, 1]);
+  assert.deepEqual([ofType(live.events, 'build').length, ofType(replay.events, 'build').length], [1, 1]);
+  assert.deepEqual(ofType(live.events, 'activity').map((event) => [event.tool, event.ts]), [['Read', T0 + 3 * SEC]]);
+});
+
+test('claude adapter: a message is read from a user or assistant record only; the canary counts another kind with one as unknown', () => {
+  const call = claude.tool('/work/demo', T0, 'toolu_1', 'Edit', { file_path: '/work/demo/a.js' });
+  const kinds = (record) => claudeRecordToSignals(record).map((signal) => signal.type);
+  assert.deepEqual(kinds(call), ['session', 'message', 'tool-start']);
+  assert.deepEqual(kinds({ ...call, type: 'assistant-copy' }), []);
+  assert.deepEqual(kinds(claude.blob(call)), []);
+  const said = { ...call, message: { ...call.message, content: [...call.message.content, { type: 'text', text: 'private' }] } };
+  assert.deepEqual(claudeRecordToSignals({ ...said, type: 'user' }).filter((signal) => signal.type === 'message')
+    .map((signal) => [signal.user, signal.assistant]), [[true, false]], 'the record kind, not the role, says who wrote it');
+  assert.deepEqual([call, { ...call, type: 'assistant-copy' }, claude.blob(call), { type: 'user' }, { type: 'system' }]
+    .map((record) => claudeRecordFacts(record).known), [true, false, true, false, true]);
+});
+
+test('claude adapter: a record gives facts only when it shows work: it ends a turn, is an assistant message, a prompt or text from the user, or a tool result with an id', () => {
+  const dir = '/work/demo';
+  const user = (content) => ({ type: 'user', timestamp: iso(T0), cwd: dir, message: { role: 'user', content } });
+  const cases = [
+    ['turn end', claude.turnDone(dir, T0), true],
+    ['assistant tool call', claude.tool(dir, T0, 'toolu_1', 'Read'), true],
+    ['assistant text', { type: 'assistant', timestamp: iso(T0), message: { content: 'private' } }, true],
+    ['prompt', claude.prompt(dir, T0), true],
+    ['user text block', user([{ type: 'text', text: 'private' }]), true],
+    ['tool result', claude.result(dir, T0, 'toolu_1'), true],
+    ['tool result with an id history carries no call under', claude.result(dir, T0, 'toolu 1'), true],
+    ['tool result with no id', claude.result(dir, T0, undefined), false],
+    ['tool result with a number for an id', claude.result(dir, T0, 7), false],
+    ['user image only', user([{ type: 'image' }]), false],
+    ['user message with no content', user(null), false],
+    ['assistant with no message', { type: 'assistant', timestamp: iso(T0) }, false],
+    ['another system record', { type: 'system', subtype: 'note', timestamp: iso(T0), cwd: dir }, false],
+    ['attachment', { type: 'attachment', timestamp: iso(T0), cwd: dir }, false],
+    ['request copy of a prompt', claude.blob(claude.prompt(dir, T0)), false],
+  ];
+  assert.deepEqual(cases.map(([name, record]) => [name, claudeRecordToSignals(record).length > 0]),
+    cases.map(([name, , work]) => [name, work]));
 });

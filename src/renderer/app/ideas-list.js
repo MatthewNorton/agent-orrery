@@ -258,7 +258,9 @@
     els.input.setAttribute('aria-disabled', String(disabled));
     els.create.disabled = false;
     els.create.setAttribute('aria-disabled', String(disabled));
-    els.status.textContent = replay ? 'Return to LIVE to create or start tasks.' : S.ideaPanel.status;
+    const status = replay ? 'Return to LIVE to create or start tasks.' : S.ideaPanel.status;
+    els.status.textContent = status;
     els.status.classList.toggle('error', !replay && S.ideaPanel.error);
+    A.sayInRegion(els.region, status);
   };
 })();
