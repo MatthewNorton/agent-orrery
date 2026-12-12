@@ -6,13 +6,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const {
-  canonicalProjectPath,
-  codexSessionIdFromFilename,
-} = require('../provider-adapters');
+const { canonicalProjectPath } = require('../provider-adapters');
 const { fnv1a } = require('../shared/hash');
 const { safeId, safePath } = require('../transcripts/fields');
-const { codexLaterRolloutKey, codexOwnMeta } = require('../transcripts/codex');
+const { codexOwnMeta, codexRolloutName } = require('../transcripts/codex');
 const { HEAD_BLOCK_BYTES, completeLines, parseJsonLine } = require('./jsonl');
 const { compareIndexEntries, providerRank } = require('./order');
 
@@ -178,7 +175,8 @@ async function inspectCodexFile(filePath, priority, safeTimestamp) {
       yield record;
     }
   }
-  const metadata = codexOwnMeta(headRecords(), codexSessionIdFromFilename(filePath));
+  const name = codexRolloutName(filePath);
+  const metadata = codexOwnMeta(headRecords(), name.sessionId);
   if (!metadata || startMs === null) return null;
   let endMs = startMs;
   for (const line of inspected.tailLines) {
@@ -188,7 +186,7 @@ async function inspectCodexFile(filePath, priority, safeTimestamp) {
   }
   return {
     provider: 'codex',
-    sourceKey: `codex:${codexLaterRolloutKey(filePath) || metadata.sessionId}`,
+    sourceKey: `codex:${name.rolloutKey(metadata.sessionId)}`,
     filePath,
     sessionId: metadata.sessionId,
     projectPath: metadata.cwd,

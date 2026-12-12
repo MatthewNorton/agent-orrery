@@ -132,7 +132,12 @@ rollout's (later ones are copied from fork history). A Codex session id or paren
 reference that is a UUID is kept in lower case, and any other as written; a
 Claude session id keeps its file name's case. A thread's later rollout is read
 beside its other rollouts, under the same ship, and a patch that more than one
-of them records counts once.
+of them records counts once. A rollout file whose name gives a UUID is told
+apart from the others by its name alone: by the thread id it gives (with a later
+rollout's own id). A file whose name gives none is told apart by its name, in
+either case, and the session its own `session_meta` names, so it keeps its tail
+when it moves between `sessions/` and `archived_sessions/`. Such a file never
+hides a rollout that Codex named, whatever thread its `session_meta` names.
 
 The adapters are `src/main/transcripts/claude.js` and
 `src/main/transcripts/codex.js`; the fixtures in `test/support/transcripts.js`

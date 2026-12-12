@@ -1,19 +1,18 @@
 // @ts-check
 'use strict';
 
-// Discovers Codex rollouts under the session folders and keeps one tail per rollout, even when
-// it moves from sessions/ to archived_sessions/. A thread's later rollout is tailed beside its
+// Discovers Codex rollouts under the session folders and keeps one tail per rollout, even when a
+// rollout moves from sessions/ to archived_sessions/. A thread's later rollout is tailed beside its
 // first, under the same ship.
 
 const fs = require('fs');
 const path = require('path');
 const {
   canonicalProjectPath,
-  codexSessionIdFromFilename,
   createAdapterState,
   adaptLine,
 } = require('../provider-adapters');
-const { codexRecordFacts, codexLaterRolloutKey, codexOwnMeta } = require('../transcripts/codex');
+const { codexRecordFacts, codexOwnMeta, codexRolloutName } = require('../transcripts/codex');
 const { hex8 } = require('../shared/hash');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS } = require('./model');
 const { ensureProjectForPath } = require('./projects');
@@ -45,7 +44,8 @@ function scanCodex(model, isStartup) {
   for (const { fp } of candidates) {
     let st;
     try { st = fs.statSync(fp); } catch { continue; }
-    const read = readCodexMetadata(model, fp, codexSessionIdFromFilename(fp), st);
+    const name = codexRolloutName(fp);
+    const read = readCodexMetadata(model, fp, name.sessionId, st);
     if (read === null) continue;
     const { meta, head } = read;
     const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
@@ -57,7 +57,7 @@ function scanCodex(model, isStartup) {
     const projectKey = canonicalProjectPath(meta.cwd);
     if (!projectKey) continue;
     const sessionId = meta.sessionId;
-    const rolloutKey = codexLaterRolloutKey(fp) || sessionId;
+    const rolloutKey = name.rolloutKey(sessionId);
     if (seenRollouts.has(rolloutKey)) continue;
     seenRollouts.add(rolloutKey);
 
