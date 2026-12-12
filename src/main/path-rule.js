@@ -68,17 +68,50 @@ function pathFromKey(key) {
 }
 
 /**
+ * Security: the path a project takes from a spelled one, or null: the path its key names. The
+ * whitespace around the whole path (String.prototype.trim: spaces, tabs, line ends, NBSP, U+3000,
+ * U+FEFF and the rest of Unicode's) is dropped first, on every host, as every flow and the key do,
+ * and what is left is held to the local-path rule: `C:\work\proj ` is `C:\work\proj`, which is
+ * also how Win32 reads a trailing space, while a space or dot ending a name inside the path still
+ * makes it no local path. Win32 keeps the other characters trim drops, and POSIX keeps them all, so
+ * a session in a folder whose name ends in one is shown under the trimmed path.
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+function keyedProjectPath(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return canonicalProjectPath(trimmed) ? trimmed : null;
+}
+
+/**
  * Accept only a local, absolutely rooted project path: a drive-letter root or a
  * single-slash POSIX root. Transcript content is attacker-controlled, and any
  * stat/exists/realpath on a UNC (`\\host\share`), `//host/share`, or `\\?\`
  * device path would make the host open a network connection (SMB/NTLM
  * forced-authentication) without user interaction. Reject those at the boundary,
- * a drive path Windows reads as another one (readsAsAnother), and a POSIX path
- * spelled through a folder no project lives in (throughReservedFolder).
+ * a path with a `.` or `..` name, and what isLocalSpelling rejects.
  */
 function isLocalProjectPath(value) {
+  // Security: Claude Code and Codex write a resolved working folder, so a `.` or `..` name makes no
+  // project path: one could spell a known project's folder another way, or step out of a link.
+  return isLocalSpelling(value) && !value.split(/[\\/]/).some((name) => name === '.' || name === '..');
+}
+
+/**
+ * A spelling the local-path rule takes, `.` and `..` names aside: a link target's, which the root
+ * walk resolves. Rejects UNC and device paths, a drive path Windows reads as another one
+ * (readsAsAnother), and a POSIX path spelled through a folder no project lives in
+ * (throughReservedFolder).
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+function isLocalSpelling(value) {
   if (typeof value !== 'string') return false;
   if (!value || value.length > MAX_PATH_LENGTH || /[\0\r\n]/.test(value)) return false;
+  // Security: Node's fs writes a lone surrogate as U+FFFD while the shell keeps it, so such a
+  // spelling names one folder to the walk and another to what opens it.
+  if (!(/** @type {string & { isWellFormed(): boolean }} */ (value)).isWellFormed()) return false;
   if (/^[\\/]{2}/.test(value)) return false;
   // Security: a drive path is held to the Windows-name rule and a POSIX one to the reserved
   // folders, on every host, so a spelling is no local path anywhere it reads as another one.
@@ -151,4 +184,6 @@ function rootSpelling(value, platform) {
   return typeof value === 'string' && isLocalProjectPath(value) && flavorFor(value, platform);
 }
 
-module.exports = { isLocalProjectPath, canonicalProjectPath, pathFromKey, pathFlavor, flavorFor, rootSpelling };
+module.exports = {
+  isLocalProjectPath, isLocalSpelling, canonicalProjectPath, pathFromKey, keyedProjectPath, pathFlavor, flavorFor, rootSpelling,
+};

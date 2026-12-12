@@ -182,10 +182,10 @@ test('path-safety exports the shared classifier and re-exports the project-path 
 
 test('localAbsolutePath normalizes a local absolute path and refuses UNC, device and relative ones', () => {
   const { localAbsolutePath } = pathSafety;
-  for (const bad of ['\\\\server\\share', '//server/share', '\\\\?\\C:\\x', 'C://?/x', 'rel/p', 'C:x', '', null, 7]) {
+  for (const bad of ['\\\\server\\share', '//server/share', '\\\\?\\C:\\x', 'C://?/x', 'rel/p', 'C:x', '', null, 7, 'C:/Work/a/../b', '/work/a/../b']) {
     assert.equal(localAbsolutePath(bad), null, String(bad));
   }
-  const local = process.platform === 'win32' ? 'C:/Work/a/../b' : '/work/a/../b';
+  const local = process.platform === 'win32' ? 'C:/Work/a//b/' : '/work/a//b/';
   assert.equal(localAbsolutePath(local), path.normalize(local));
 });
 

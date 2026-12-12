@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { canonicalProjectPath } = require('../provider-adapters');
+const { keyedProjectPath } = require('../path-rule');
 const { claudeRecordToSignals, claudeRecordFacts, claudeTool } = require('../transcripts/claude');
 const { relativeInside } = require('../path-safety');
 const { liveShip } = require('../universe/public-shape');
@@ -145,7 +145,10 @@ function parseLine(model, line, tail) {
  * @returns {LiveShip}
  */
 function applyClaudeSession(model, project, tail, session, ts) {
-  if (!project.path && canonicalProjectPath(session.cwd)) adoptProjectPath(model, project, session.cwd);
+  // Security: a cwd by the rule the take holds it to (keyedProjectPath), so one it would refuse is
+  // not adopted again on each record.
+  const cwd = project.path ? null : keyedProjectPath(session.cwd);
+  if (cwd) adoptProjectPath(model, project, cwd);
   if (ts > project.lastActivity) project.lastActivity = ts;
   const ship = ensureShip(model, tail.project, tail.session, session.kind === 'drone', ts);
   ship.lastEvent = Math.max(ship.lastEvent, ts);

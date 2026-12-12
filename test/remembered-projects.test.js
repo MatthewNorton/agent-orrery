@@ -10,8 +10,8 @@ const path = require('node:path');
 const { loadState } = require('../src/main/live/state-file');
 const { canonicalProjectPath, pathFromKey } = require('../src/main/provider-adapters');
 const { createWorld, readState, writeState } = require('./support/transcripts');
-const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
-const { tempDir } = require('./support/main-wiring');
+const { SHARE, fakeLinks, mountAtSrv, under, virtualDisk, watchPaths } = require('./support/fake-links');
+const { setPlatform, tempDir } = require('./support/main-wiring');
 
 test('a version 1 file with no transcripts left still yields its projects, folder casing restored', (t) => {
   const w = createWorld(t);
@@ -94,6 +94,16 @@ test('migration keeps a key as it is spelled when its folder\'s real path is a n
   t.mock.method(fs.realpathSync, 'native', (p, ...rest) => (p === proj ? `${SHARE}${path.sep}mapped` : real(p, ...rest)));
   writeState(w.statePath, { projects: { mapped: { totalBuilds: 1 } }, pathIds: { [key]: 'mapped' } });
   assert.equal(loadState(w.statePath).projects.mapped.path, proj);
+});
+
+test('migration keeps a key as it is spelled when its folder\'s real path is one the key rule would change', (t) => {
+  const w = createWorld(t);
+  setPlatform(t, 'linux');
+  // A POSIX disk under /srv: the key's folder's real path is `/srv/real `, whose key is `/srv/real`.
+  mountAtSrv(t, virtualDisk({}, { real: { '/srv/kept': '/srv/real ', '/srv/moved': '/srv/real' } }));
+  writeState(w.statePath, { projects: { kept: { totalBuilds: 1 }, moved: { totalBuilds: 1 } }, pathIds: { 'posix:/srv/kept': 'kept', 'posix:/srv/moved': 'moved' } });
+  const { projects } = loadState(w.statePath);
+  assert.deepEqual([projects.kept.path, projects.moved.path], ['/srv/kept', '/srv/real']);
 });
 
 test('loading keeps the file it found as the backup for the whole run', (t) => {

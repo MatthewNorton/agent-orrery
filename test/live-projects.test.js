@@ -66,6 +66,28 @@ test('live projects: a saved override wins over the discovered path; network pat
   assert.equal(preferredProjectPath(model, 'p3', '\\\\host\\share\\x'), null);
 });
 
+test('live projects: a project takes the path its key names: a restored or a new one drops the whitespace around it', (t) => {
+  const { model } = newModel(t);
+  const restored = restoreProject(model, 'kept', savedProject({ path: '/srv/kept ' }));
+  const created = createProject(model, 'made', ' /srv/made\t', {});
+  assert.deepEqual([restored.path, created.path], ['/srv/kept', '/srv/made']);
+  assert.deepEqual([canonicalProjectPath(restored.path), model.pathIds['posix:/srv/kept']], ['posix:/srv/kept', 'kept']);
+  // A drive path ending in a space is the folder Win32 reads; a name the trim leaves ending in a
+  // dot, or a `.` or `..` name, still makes no path.
+  assert.deepEqual(['C:\\work\\proj ', 'C:\\work\\proj. ', '/srv/./p'].map((p) => createProject(model, p, p, {}).path), ['C:\\work\\proj', null, null]);
+  // What a project would adopt is held to the same rule, so it never adopts a path the take refuses.
+  const preferred = ['/srv/p ', '/net ', 'C:\\work\\proj ', '/srv/p\n', '/srv/../p'].map((p) => preferredProjectPath(model, 'none', p));
+  assert.deepEqual(preferred, ['/srv/p', null, 'C:\\work\\proj', '/srv/p', null]);
+});
+
+test('live projects: an override the take would refuse is none, and the discovered path is preferred', {
+  skip: process.platform === 'win32' && 'a Windows host keeps no POSIX override (localAbsolutePath)',
+}, (t) => {
+  const { model } = newModel(t);
+  model.pathOverrides.p1 = '/net ';
+  assert.equal(preferredProjectPath(model, 'p1', '/srv/found'), '/srv/found');
+});
+
 test('live projects: a transcript path spelled through a folder that mounts network shares makes no project and is never looked at', (t) => {
   const { model, take } = newModel(t);
   const asked = [];

@@ -4,7 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isLocalProjectPath, canonicalProjectPath, pathFromKey } = require('../src/main/path-rule');
+const { isLocalProjectPath, isLocalSpelling, canonicalProjectPath, keyedProjectPath, pathFromKey } = require('../src/main/path-rule');
 const { localAbsolutePath } = require('../src/main/path-safety');
 const { MAX_PATH_LENGTH } = require('../src/main/transcripts/fields');
 
@@ -22,10 +22,18 @@ test('the local-path rule refuses a drive path Windows reads as another one, on 
   assert.deepEqual([canonicalProjectPath('C:\\work\\proj '), canonicalProjectPath('C:\\work\\proj.')], ['win:c:/work/proj', null]);
   assert.equal(pathFromKey('win:c:/work/run.js.'), null);
   for (const ok of [
-    'C:\\work\\.git', 'C:\\work\\.\\proj', 'C:\\work\\..\\proj', 'C:\\work\\a b\\c.d', 'C:\\work\\proj\\', 'C:\\',
-    '/work/.git', '/work/./proj', '/work/../proj', '/work/a b/c.d', '/work/proj/', '/',
+    'C:\\work\\.git', 'C:\\work\\a b\\c.d', 'C:\\work\\proj\\', 'C:\\',
+    '/work/.git', '/work/.../proj', '/work/a b/c.d', '/work/proj/', '/',
   ]) {
     assert.equal(isLocalProjectPath(ok), true, ok);
+  }
+});
+
+test('a project path has no . or .. name, in every flow; a link target\'s spelling, which the walk resolves, may', () => {
+  for (const dotted of ['C:\\work\\.\\proj', 'C:\\work\\..\\proj', 'C:/work/x/..', '/work/./proj', '/work/../proj', '/srv/link/..', '/srv/proj/.']) {
+    assert.deepEqual([isLocalProjectPath(dotted), canonicalProjectPath(dotted), keyedProjectPath(dotted), localAbsolutePath(dotted)],
+      [false, null, null, null], dotted);
+    assert.equal(isLocalSpelling(dotted), true, dotted);
   }
 });
 
@@ -74,9 +82,10 @@ test('isLocalProjectPath refuses a POSIX path spelled through a folder that moun
     assert.equal(isLocalProjectPath(bad), false, bad);
     assert.equal(canonicalProjectPath(bad), null, bad);
   }
-  for (const ok of ['/netx/proj', '/network2/proj', '/Users/alice/net/proj', '/srv/network/x', '/Volumes/Work/proj', '/srv/x/../net2']) {
+  for (const ok of ['/netx/proj', '/network2/proj', '/Users/alice/net/proj', '/srv/network/x', '/Volumes/Work/proj']) {
     assert.equal(isLocalProjectPath(ok), true, ok);
   }
+  assert.equal(isLocalSpelling('/srv/x/../net2'), true, 'a link target stepping back past no reserved folder');
 });
 
 test('isLocalProjectPath refuses a POSIX path spelled through a top-level dot folder or Linux\'s process folders', () => {
@@ -115,8 +124,9 @@ test('the reserved folders a POSIX spelling passes through, pinned: what is refu
     '/netx', '/network2/x', '/srv/net/x', '/home/.config/x', '/proc2', '/System/Volumes/Data/Users/x',
     '/a/b/c/d/net', '/System/Volumes/net', '/srv/..x/net', `/srv/${fw('..')}/net`, '/a/b/c/d/e/../../../../../srv',
   ];
-  assert.deepEqual(refused.filter((p) => isLocalProjectPath(p)), []);
-  assert.deepEqual(kept.filter((p) => !isLocalProjectPath(p)), []);
+  // Pinned on the spelling a link target is held to: a project path also has no `.` or `..` name.
+  assert.deepEqual(refused.filter((p) => isLocalSpelling(p) || isLocalProjectPath(p)), []);
+  assert.deepEqual(kept.filter((p) => !isLocalSpelling(p)), []);
 });
 
 test('a long POSIX path costs folds linear in its length, not one fold of each prefix', (t) => {
@@ -128,7 +138,23 @@ test('a long POSIX path costs folds linear in its length, not one fold of each p
   });
   for (const value of ['/' + 'ﷺ/'.repeat(2047), '/a' + '/b/..'.repeat(818), `/${'x'.repeat(4000)}/y`]) {
     folded = 0;
-    assert.equal(isLocalProjectPath(value), true);
+    assert.equal(isLocalSpelling(value), true);
     assert.ok(folded <= value.length, `${folded} characters folded for a path of ${value.length}`);
   }
+});
+
+test('keyedProjectPath drops the whitespace around a whole path first, then holds what is left to the rule', () => {
+  const kept = ['/srv/proj ', '  /srv/proj\t', 'C:\\work\\proj', ' C:\\work\\proj', 'C:\\work\\proj ', 'C:\\work\\proj \t'];
+  assert.deepEqual(kept.map(keyedProjectPath), ['/srv/proj', '/srv/proj', 'C:\\work\\proj', 'C:\\work\\proj', 'C:\\work\\proj', 'C:\\work\\proj']);
+  // A space or dot ending an inner name, or the last name after the trim, is still refused.
+  const refused = ['C:\\work\\proj. ', 'C:\\work\\a \\proj', 'C:\\work\\a.\\proj ', '/net ', '\\\\host\\share ', '   ', null];
+  assert.deepEqual(refused.map(keyedProjectPath), refused.map(() => null));
+});
+
+test('a spelling holding a lone surrogate is no local path, as Node\'s fs and the shell read it as two names', () => {
+  for (const bad of ['C:\\x\\a\ud800', '/home/u/a\udc00b']) {
+    assert.deepEqual([isLocalSpelling(bad), isLocalProjectPath(bad), canonicalProjectPath(bad), keyedProjectPath(bad)],
+      [false, false, null, null], JSON.stringify(bad));
+  }
+  assert.equal(isLocalSpelling('/home/u/a\ud83d\ude00b'), true, 'a surrogate pair is one character');
 });

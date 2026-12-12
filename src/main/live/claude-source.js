@@ -6,7 +6,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapters');
+const { canonicalProjectPath } = require('../provider-adapters');
+const { keyedProjectPath } = require('../path-rule');
 const { pushFeed } = require('./events');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS, HEAD_BYTES } = require('./model');
 const {
@@ -73,7 +74,10 @@ function scanClaude(model, isStartup) {
       if (!project) {
         project = createProject(model, projectId, projPath, { lastActivity: newest, totalBytes, claudeBytes: totalBytes });
         if (!isStartup) pushFeed(model, 'discover', `New system discovered: ${project.name}`, project.id);
-      } else if (projPath) {
+      } else if (projPath && !project.path) {
+        // Security: the scan never re-points a project that has a path. The owner's Locate
+        // (remapProjectPath) replaces it, and so does a path override an imported backup brought,
+        // from the next restore on (preferredProjectPath).
         adoptProjectPath(model, project, projPath);
       }
       if (pathKey) {
@@ -135,8 +139,8 @@ function readCwd(file) {
   const m = (head === null ? '' : head.toString('utf8')).match(/"cwd":"((?:[^"\\]|\\.)*)"/);
   if (!m) return null;
   try {
-    const cwd = JSON.parse(`"${m[1]}"`);
-    return isLocalProjectPath(cwd) ? cwd : null;
+    // Security: the path its key names, without the whitespace around it (keyedProjectPath).
+    return keyedProjectPath(JSON.parse(`"${m[1]}"`));
   } catch { return null; }
 }
 

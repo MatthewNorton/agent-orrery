@@ -8,6 +8,7 @@
 const path = require('path');
 const { canonicalProjectPath } = require('../provider-adapters');
 const { followRoot, realLocalFolder } = require('../path-safety');
+const { keyedProjectPath } = require('../path-rule');
 const { liveProject } = require('../universe/public-shape');
 const { queue, pushFeed, flush } = require('./events');
 const { saveState, serializeState, writeState } = require('./state-file');
@@ -49,8 +50,10 @@ function remapProjectPath(model, projectId, nextPath) {
     throw trackerPathError('INVALID', 'project path must be a local directory');
   }
 
+  // Security: a folder is taken only by the path its key names; one whose real name ends in a
+  // space would be taken as its sibling (keyedProjectPath).
   const key = canonicalProjectPath(real);
-  if (!key) throw trackerPathError('INVALID', 'project path is invalid');
+  if (!key || keyedProjectPath(real) !== real) throw trackerPathError('INVALID', 'project path is invalid');
   const owner = projectIdAtPath(model, key);
   if (owner && owner !== projectId && model.projects.has(owner)) {
     throw trackerPathError('IN_USE', 'project path is already assigned');

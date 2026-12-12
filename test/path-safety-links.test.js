@@ -93,18 +93,26 @@ test('a file, or a link to one, is no folder, with or without a trailing separat
   assert.equal(isLocalDirectory('C:\\work\\proj\\', on('win32', disk)), true, 'a folder with a trailing separator');
 });
 
-test('a root is read as the platform reads it: Windows by its spelling, POSIX at the folder reached', () => {
-  let disk = virtualDisk({ 'C:\\work\\link': '\\\\host\\share' });
-  assert.equal(followRoot('C:\\work\\link\\..\\x', on('win32', disk)), 'folder');
-  assert.deepEqual(disk.seen.lstat, ['C:\\work', 'C:\\work\\x'], 'Windows never reaches the link');
+test('a link target\'s .. is read as the platform reads it: Windows by its spelling, POSIX at the folder reached', () => {
+  let disk = virtualDisk({ 'C:\\work\\l': 'link\\..\\x', 'C:\\work\\link': '\\\\host\\share' });
+  assert.equal(followRoot('C:\\work\\l', on('win32', disk)), 'folder');
+  // The drive root is looked at for a mount point above the link (climbsAboveMount).
+  assert.deepEqual(disk.seen.lstat, ['C:\\work', 'C:\\work\\l', 'C:\\', 'C:\\work\\x'], 'Windows never reaches the link');
 
-  disk = virtualDisk({ '/work/link': '/srv/deep' });
-  assert.equal(followRoot('/work/link/../x', on('linux', disk)), 'folder');
-  assert.deepEqual(disk.seen.lstat, ['/work', '/work/link', '/srv', '/srv/deep', '/srv/x'], 'POSIX steps back from the target');
+  disk = virtualDisk({ '/work/l': 'link/../x', '/work/link': '/srv/deep' });
+  assert.equal(followRoot('/work/l', on('linux', disk)), 'folder');
+  assert.deepEqual(disk.seen.lstat, ['/work', '/work/l', '/work/link', '/srv', '/srv/deep', '/srv/x'], 'POSIX steps back from the target');
 
-  disk = virtualDisk({ '/srv/up': '/' });
-  assert.equal(staysLocal('/srv/up/../net/host', on('darwin', disk)), false, 'out of a link and into an automount folder');
-  assert.deepEqual(disk.seen.lstat, ['/srv', '/srv/up']);
+  disk = virtualDisk({ '/srv/l': 'up/../net/host', '/srv/up': '/' });
+  assert.equal(staysLocal('/srv/l', on('darwin', disk)), false, 'out of a link and into an automount folder');
+  assert.deepEqual(disk.seen.lstat, ['/srv', '/srv/l', '/srv/up']);
+
+  // A root's own `.` or `..` name makes no project path: refused before the disk is asked.
+  disk = virtualDisk();
+  for (const root of ['C:\\work\\link\\..\\x', '/work/link/../x', '/work/./x']) {
+    assert.equal(followRoot(root, on(root.startsWith('C:') ? 'win32' : 'linux', disk)), 'refused', root);
+  }
+  assert.deepEqual(disk.seen.lstat, []);
 });
 
 // A colon, a trailing dot and a trailing space: ordinary names on macOS and Linux.
@@ -160,6 +168,11 @@ test('a link target, or a real folder, is read as the bytes the disk holds: one 
   const surrogate = Buffer.from([0x43, 0x3a, 0x5c, 0xed, 0xa0, 0x80]);
   disk = virtualDisk({ 'C:\\p\\J\\l': 'x' }, { real: { 'C:\\p\\J': surrogate } });
   assert.equal(followRoot('C:\\p\\J\\l', on('win32', disk)), 'refused');
+});
+
+test('a link target holding a lone surrogate is refused, as Node\'s fs and the shell read it as two names', () => {
+  const disk = virtualDisk({ 'C:\\p\\l': 'D:\\a\ud800', '/srv/l': '/srv/a\udc00b' });
+  assert.deepEqual([followRoot('C:\\p\\l', on('win32', disk)), followRoot('/srv/l', on('linux', disk))], ['refused', 'refused']);
 });
 
 test('a real path is taken only as the bytes the disk holds, through either realpath', async () => {

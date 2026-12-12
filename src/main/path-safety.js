@@ -9,7 +9,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { canonicalProjectPath, flavorFor, isLocalProjectPath, pathFlavor, rootSpelling } = require('./path-rule');
+const { canonicalProjectPath, flavorFor, isLocalProjectPath, isLocalSpelling, pathFlavor, rootSpelling } = require('./path-rule');
 
 const MAX_PATH_LENGTH = 4096;
 // NUL and every other C0 control character, plus DEL.
@@ -122,10 +122,11 @@ function lookAt(at, fsImpl, folders) {
 }
 
 /**
- * Where a project root leads: 'refused' when its spelling, or a link target's along it, fails
- * rootSpelling, a folder on the way cannot be read, or the walk passes MAX_LINKS links or
- * MAX_STEPS steps; 'absent' when it stops at a missing folder; otherwise 'folder' or 'other', as
- * lstat answers for the folder it ends at.
+ * Where a project root leads: 'refused' when its spelling fails rootSpelling, a link target's
+ * along it fails the rule (isLocalSpelling, which leaves its `.` and `..` names to the walk) or is
+ * not in the platform's syntax, a folder on the way cannot be read, or the walk passes MAX_LINKS
+ * links or MAX_STEPS steps; 'absent' when it stops at a missing folder; otherwise 'folder' or
+ * 'other', as lstat answers for the folder it ends at.
  * Security: each folder on the way is looked at with lstat, and a link's target read with readlink;
  * neither follows a link it can read (on Windows each opens the link itself), and a target is
  * checked before anything past the link is looked at, where stat and realpath would reach the
@@ -183,7 +184,8 @@ function followRoot(value, { platform = process.platform, fsImpl = fs, folders =
       // Security: the trailing slashes go by one pattern anchored at both ends, one pass however many.
       next = [base.replace(/^(.*[^/])?\/*$/s, '$1'), ...pending].join('/') || '/';
     }
-    if (!rootSpelling(next, platform)) return 'refused';
+    // Security: a target may hold `.` and `..` names, which the walk resolves; the rest of the rule holds it.
+    if (!isLocalSpelling(next) || !flavorFor(next, platform)) return 'refused';
     walk(next);
   }
   const end = lookAt(reached, fsImpl, folders);

@@ -86,9 +86,26 @@ function virtualDisk(links = {}, { errors = {}, missing = [], files = [], real =
   return { fsImpl, seen };
 }
 
+/**
+ * Mounts `disk` (virtualDisk) at `/srv` on a host the test calls Linux: fs's lstat, readlink and
+ * native realpath answer from it for `/` and every path under `/srv`, and from the real disk for
+ * the rest, so the state file and the transcripts stay real.
+ * @param {import('node:test').TestContext} t
+ * @param {ReturnType<typeof virtualDisk>} disk
+ */
+function mountAtSrv(t, disk) {
+  const onDisk = (p) => p === '/' || String(p).startsWith('/srv');
+  for (const name of ['lstatSync', 'readlinkSync']) {
+    const original = fs[name];
+    t.mock.method(fs, name, (p, ...rest) => (onDisk(p) ? disk.fsImpl[name](p, ...rest) : original.call(fs, p, ...rest)));
+  }
+  const native = fs.realpathSync.native;
+  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => (onDisk(p) ? disk.fsImpl.realpathSync.native(p) : native(p, ...rest)));
+}
+
 /** The paths in `asked` that are `root` or lie under it. */
 function under(asked, root) {
   return asked.filter((p) => p === root || p.startsWith(root + path.sep));
 }
 
-module.exports = { SHARE, fakeLinks, watchPaths, under, virtualDisk };
+module.exports = { SHARE, fakeLinks, watchPaths, under, virtualDisk, mountAtSrv };

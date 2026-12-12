@@ -12,6 +12,7 @@ const path = require('path');
 const { writeFileAtomic } = require('../shared/atomic-write');
 const { pathFromKey } = require('../provider-adapters');
 const { realLocalFolder } = require('../path-safety');
+const { keyedProjectPath } = require('../path-rule');
 const { bareCopy } = require('../shared/values');
 const { plainObject } = require('../transcripts/fields');
 
@@ -46,9 +47,10 @@ function migrate(state) {
     if (!plainObject(saved) || (saved.path && typeof saved.path === 'string') || !pathsById.get(id)) continue;
     const p = pathsById.get(id);
     // Security: realpath opens the folder only once the links along it are read and their targets
-    // checked, and a real path that is no local folder is not taken (realLocalFolder); the path
-    // then stays as the key spells it.
-    saved.path = realLocalFolder(p) || p;
+    // checked, and a real path that is no local folder, or one the key rule would change
+    // (keyedProjectPath), is not taken; the path then stays as the key spells it.
+    const real = realLocalFolder(p);
+    saved.path = real && keyedProjectPath(real) === real ? real : p;
   }
   state.version = STATE_VERSION;
 }

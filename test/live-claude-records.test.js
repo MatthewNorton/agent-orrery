@@ -250,3 +250,19 @@ test('claude: an edit whose path holds a NUL, CR or LF, or is too long, counts n
   const project = tracker.model.projects.get(SLUG);
   assert.deepEqual([Object.keys(project.buckets), project.totalBuilds, tracker.snapshot().projects[0].planets], [['src'], 1, ['src']]);
 });
+
+test('claude: a cwd the take would refuse is not adopted again on each record', async (t) => {
+  for (const cwd of ['C:\\work\\proj. ', '/srv/./proj']) {
+    await t.test(JSON.stringify(cwd), (st) => {
+      const world = createWorld(st);
+      const live = world.live();
+      live.tracker.scan(true);
+      appendJsonl(world.claudeFile(), [1, 2, 3].map((i) => claude.prompt(cwd, T0 + i * SEC)), T0 + 3 * SEC);
+      world.clock.set(T0 + 3 * SEC);
+      live.tracker.scan(false);
+      live.tracker.pollFiles();
+      const told = live.take().filter((event) => /^project-/.test(event.type)).map((event) => event.type);
+      assert.deepEqual([told, live.tracker.snapshot().projects[0].path], [['project-added'], null]);
+    });
+  }
+});

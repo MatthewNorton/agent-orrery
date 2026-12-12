@@ -6,8 +6,9 @@
 
 const path = require('path');
 const { setProjectPath } = require('../build-buckets');
-const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapters');
+const { canonicalProjectPath } = require('../provider-adapters');
 const { isLocalDirectory, localAbsolutePath } = require('../path-safety');
+const { keyedProjectPath } = require('../path-rule');
 const { hex8 } = require('../shared/hash');
 const { liveProject } = require('../universe/public-shape');
 const { queue } = require('./events');
@@ -73,6 +74,8 @@ function adoptProjectPath(model, project, projPath) {
  * @returns {() => void} gives the path back: each of those as it was before
  */
 function takeProjectPath(model, project, projPath, folders) {
+  // Security: a project's path is the one its key names (keyedProjectPath), whichever flow gives it.
+  projPath = keyedProjectPath(projPath);
   const key = canonicalProjectPath(projPath);
   const was = {
     path: project.path, buckets: project.buckets, bucketsCounted: project.bucketsCounted, name: project.name, exists: project.exists,
@@ -179,9 +182,9 @@ function projectIdAtPath(model, key) {
  * @param {string | null} discoveredPath
  */
 function preferredProjectPath(model, projectId, discoveredPath) {
-  const override = localAbsolutePath(model.pathOverrides[projectId]);
-  if (override) return override;
-  return isLocalProjectPath(discoveredPath) ? discoveredPath : null;
+  // Security: held to the rule the take holds a path to (keyedProjectPath): a path the take would
+  // refuse is none to adopt, so no project is adopted again and again and left with no path.
+  return keyedProjectPath(localAbsolutePath(model.pathOverrides[projectId])) || keyedProjectPath(discoveredPath);
 }
 
 /**

@@ -10,8 +10,8 @@ const path = require('node:path');
 const { remapProjectPath } = require('../src/main/live/project-edits');
 const { newModel, record } = require('./support/live-model');
 const { readState } = require('./support/transcripts');
-const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
-const { tempDir } = require('./support/main-wiring');
+const { SHARE, fakeLinks, mountAtSrv, under, virtualDisk, watchPaths } = require('./support/fake-links');
+const { setPlatform, tempDir } = require('./support/main-wiring');
 
 test('live projects: remapProjectPath refuses with a code, then recovers and saves the new path', (t) => {
   const { root, file, model, take, dir } = newModel(t);
@@ -120,4 +120,14 @@ test('live projects: remapProjectPath refuses a chosen folder whose real path is
   });
   assert.throws(() => remapProjectPath(model, 'missing', mapped), { code: 'INVALID' });
   assert.deepEqual([asked, take()], [[], []]);
+});
+
+test('live projects: remapProjectPath refuses a folder whose real name ends in a space, which its key takes for its sibling', (t) => {
+  setPlatform(t, 'linux');
+  // A POSIX disk under /srv: the chosen folder's real path is `/srv/proj `.
+  mountAtSrv(t, virtualDisk({}, { real: { '/srv/chosen': '/srv/proj ' } }));
+  const { model, take } = newModel(t);
+  model.projects.set('lost', record('lost', '/srv/lost', false));
+  assert.throws(() => remapProjectPath(model, 'lost', '/srv/chosen'), { code: 'INVALID' });
+  assert.deepEqual([model.projects.get('lost').path, take()], ['/srv/lost', []]);
 });
