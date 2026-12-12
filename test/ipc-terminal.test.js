@@ -275,7 +275,7 @@ test('a Codex thread\'s newest rollout is the one whose own UUIDv7 id is newest,
   const v4First = path.join(dir, `rollout-2026-11-01T01-50-00-${v4Thread}.jsonl`);
   const v4Later = path.join(dir, `rollout-2026-11-01T02-10-00-${v4Thread}_c3d4e5f6-0718-4a2b-9c3d-4e5f60718293.jsonl`);
   await ranks(v4Ship.id, v4Thread, [v4Later], [v4First]);
-  // So do ids dated after tomorrow, below every other rollout.
+  // So do ids dated more than 24 h past the clock, among themselves (terminal-target.test.js).
   const futureThread = 'fff00000-0000-7000-8000-000000000001';
   const futureShip = addSession(ctx, dir, futureThread, 'codex');
   const futureFirst = path.join(dir, `rollout-2026-11-01T01-50-00-${futureThread}.jsonl`);

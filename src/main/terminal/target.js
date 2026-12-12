@@ -5,7 +5,7 @@ const path = require('node:path');
 const { isLocalProjectPath } = require('../provider-adapters');
 const { codexRolloutV7Id } = require('../transcripts/codex');
 
-// How far ahead of this machine's clock a rollout id may be dated and still be taken as made.
+// How far past this machine's clock a rollout id may be dated and still rank by its time.
 const FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
 
 // Only tracker-owned IDs and transcript paths cross into terminal discovery.
@@ -61,10 +61,11 @@ function resolveTerminalTarget(tracker, targetId) {
 }
 
 /**
- * Where a tail stands among its session's tails, highest first: a rollout whose own id is a
- * UUIDv7 dated no later than tomorrow, by that id, as a UUIDv7 holds the UTC time it was made (the
- * time in a name is local and can step back); then every other tail, by its file name; then a
- * rollout whose id is dated after tomorrow, by its file name. The full path breaks a tie.
+ * Where a tail stands among its session's tails, highest first: a Codex rollout whose own id is a
+ * UUIDv7 dated at most 24 h past this machine's clock (read once per lookup), by that id, as a
+ * UUIDv7 holds the UTC time it was made (the time in a name is local and can step back); then
+ * every other tail, by its file name; then a Codex rollout whose id is dated later than that, by
+ * its file name. The full path breaks a tie.
  * @param {string} provider
  * @param {string} transcriptPath
  * @param {number} latestMadeAt
@@ -74,7 +75,8 @@ function rolloutRank(provider, transcriptPath, latestMadeAt) {
   const own = provider === 'codex' ? codexRolloutV7Id(transcriptPath) : null;
   const name = path.basename(transcriptPath);
   if (!own) return [1, name, transcriptPath];
-  // Security: an id dated after tomorrow ranks below every other tail of its session.
+  // Security: an id dated more than 24 h past this machine's clock ranks below every tail whose id
+  // is not. This guards against ids from a clock set ahead, not against planted files.
   return own.madeAt <= latestMadeAt ? [2, own.id, transcriptPath] : [0, name, transcriptPath];
 }
 

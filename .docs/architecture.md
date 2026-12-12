@@ -244,7 +244,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `vcs-status/collector.js` | 284 | factories | Runs `git status --porcelain=v2` + remote lookup (4 s timeout) | — |
 | `vcs-status/service.js` | 307 | factory | 15 s cache, ≤4 concurrent reads, merges GitHub data | — |
 | `terminal/launcher.js` | 206 | factory → `{open}` | dormant-project shell: `wt.exe -d <cwd>` or `open -a Terminal` | `path-safety` |
-| `terminal/target.js`, `focus.js` | <400 each | live target resolver; factory → `{focus}` | exact session (a Codex thread's newest rollout) → owning process → Windows console/tab/pane or macOS Terminal TTY; Linux unsupported | fixed native helpers; bounded `process.js` |
+| `terminal/target.js`, `focus.js` | <400 each | live target resolver; factory → `{focus}` | exact session (a Codex thread's newest rollout) → owning process → Windows console/tab/pane or macOS Terminal TTY; Linux unsupported | target: `provider-adapters`, `transcripts/codex`; focus: `provider-adapters`, fixed native helpers, bounded `process.js` |
 | `project-paths.js` | 162 | functions | Bounded folder search for a moved project (depth 6, 12k dirs, 8 s) | — |
 | `vcs-status/controller.js` | 127 | factory | Tracker events → debounced (400 ms) per-project git refresh | — |
 | `path-safety.js` | 130 | functions | Shared "is this a canonical local path / inside that path" checks, `relativeInside` (a root and a file in one path syntax) | `provider-adapters` |
