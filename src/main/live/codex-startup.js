@@ -7,6 +7,7 @@
 
 const { relativeInside } = require('../path-safety');
 const { fileLeaf } = require('../transcripts/fields');
+const { codexRolloutV7Id } = require('../transcripts/codex');
 
 /** @import { CodexOwnMeta, LiveModel } from '../../types/live-model' */
 
@@ -57,8 +58,8 @@ function noteUnread(model, fp, seen, sizeThen) {
  * Where a new tail of a rollout a scan has read starts: at its end at startup; for one the startup
  * scan could not read, where it ended then when the stat said and it is no shorter now; for one it
  * could not read with no size, or under a folder it could not list (underUnlisted), at its end
- * unless the rollout's own time is past the startup scan, so it was not there then; else null, to
- * read it from zero. Forgets the rollout's mark from the startup scan.
+ * unless the rollout was made after the startup scan (madeAt), so it was not there then; else
+ * null, to read it from zero. Forgets the rollout's mark from the startup scan.
  * @param {LiveModel} model
  * @param {string} fp
  * @param {import('fs').Stats} st
@@ -73,7 +74,20 @@ function startOffset(model, fp, st, meta, isStartup, underUnlisted) {
   if (isStartup) return st.size;
   if (mark && mark.size !== null) return Math.min(mark.size, st.size);
   if (!mark && !underUnlisted) return null;
-  return meta && meta.timestamp > model.codexStartedAt ? null : st.size;
+  return madeAt(fp, meta) > model.codexStartedAt ? null : st.size;
+}
+
+/**
+ * When a rollout was made, as it says: the time in its own UUIDv7 id when its name carries one (the
+ * last id of the name, a later rollout's own and not its thread's), else its session_meta's time,
+ * which for a later rollout may be its thread's; 0 when it gives neither.
+ * @param {string} fp
+ * @param {CodexOwnMeta | null} meta
+ * @returns {number}
+ */
+function madeAt(fp, meta) {
+  const own = codexRolloutV7Id(fp);
+  return own ? own.madeAt : meta ? meta.timestamp : 0;
 }
 
 /**

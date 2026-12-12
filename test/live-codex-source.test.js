@@ -380,6 +380,32 @@ for (const unreadFirst of [false, true]) {
   });
 }
 
+// A UUIDv7 made at `ms`, as Codex makes a thread's id and a later rollout's own id.
+const v7 = (ms) => {
+  const hex = ms.toString(16).padStart(12, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8)}-7000-8000-000000000001`;
+};
+
+test('codex: a later rollout made after startup under a folder the startup scan cannot list, whose session_meta carries its thread\'s older time, is read from its start, so its build counts once, as in replay', async (t) => {
+  const { world, file, tracker } = savedRollout(t);
+  const readdir = busy(t, 'readdirSync', path.dirname(file));
+  tracker.scan(true);
+  const madeAt = T0 + 30 * MIN + 5 * SEC;
+  world.clock.set(madeAt);
+  const thread = v7(T0);
+  const later = world.codexFile(`${thread}_${v7(madeAt)}`);
+  const change = codex.fileChanged(madeAt, 'later-1', [path.join(world.projectDir, 'src', 'c.js')]);
+  appendJsonl(later, [codex.meta(T0, thread, world.projectDir), change], madeAt);
+  readdir.mock.restore();
+  tracker.scan(false);
+  tracker.pollFiles();
+  assert.equal(tracker.snapshot().projects[0].totalBuilds, 2);
+  const { source } = world.replay();
+  await source.index();
+  await source.seek(madeAt);
+  assert.equal(source.snapshot().projects[0].totalBuilds, 2);
+});
+
 test('codex: a folder the startup scan cannot list is forgotten once it is gone', (t) => {
   const { file, tracker } = savedRollout(t);
   const readdir = busy(t, 'readdirSync', path.dirname(file));
