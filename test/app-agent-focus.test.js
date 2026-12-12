@@ -75,7 +75,7 @@ test('cockpit: a failure that comes back behind a modal dialog shows in the stat
   assert.equal(said.length, 2, 'and once');
 });
 
-// The cockpit's hidden live region as index.html writes it; nothing in the app changes it but its text.
+// The cockpit's hidden live region as index.html writes it; the app changes nothing of it but its text.
 const REGION_HTML = '<p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>';
 const REGION = {
   tag: 'p', id: 'agent-focus-action-region', classes: ['sr-status'],
@@ -83,14 +83,19 @@ const REGION = {
 };
 
 test('cockpit: no stylesheet rule for the cockpit reaches its hidden live region', () => {
+  // Rules that name the cockpit, or a status region by its own class, id or attributes.
+  const names = ['agent-focus', ...REGION.classes, ...REGION.attrs.filter((name) => name !== 'class' && name !== 'id')];
   const selectors = selectorsOf(rendererSource('styles', (file) => file.endsWith('.css')))
-    .filter((selector) => selector.includes('agent-focus'));
+    .filter((selector) => names.some((name) => selector.includes(name)));
   assert.ok(selectors.includes('.agent-focus-actions button'), 'the cockpit rules are read');
+  assert.deepEqual(rendererSource('app').split('\n').filter((line) => /actionRegion|agent-focus-action-region/.test(line)).map((line) => line.trim()),
+    ["actionRegion: document.getElementById('agent-focus-action-region'),", 'A.sayInRegion(els.actionRegion, presentation.note);'],
+    'the app writes the region\'s text and nothing else of it');
   const html = readRenderer('index.html');
   assert.ok(html.includes(REGION_HTML), 'the region is as REGION says');
   // The one rule for a <p> elsewhere in the cockpit: its header, which closes before the region.
   const open = html.indexOf('<header class="agent-focus-ident">');
   const ident = html.slice(open + 1).split('</header>')[0];
   assert.ok(open >= 0 && !ident.includes('<header') && !ident.includes(REGION.id), 'the header does not hold the region');
-  assert.deepEqual(selectors.filter((selector) => mayReach(selector, REGION)), ['.agent-focus-ident p']);
+  assert.deepEqual(selectors.filter((selector) => mayReach(selector, REGION)), ['.agent-focus-ident p', '.sr-status']);
 });

@@ -16,9 +16,16 @@ test('selector reach: a selector list is split on its own commas; at-rules and k
     ['.a p:not(.b, .c)', '.d', '.e p', '.f']);
 });
 
-test('selector reach: a rule nested in a style rule throws instead of being read by its own selector', () => {
+test('selector reach: a rule nested in a style rule or in @scope throws instead of being read by its own selector', () => {
   assert.throws(() => selectorsOf('.a { p { x: 1 } }'), /nested rule/);
   assert.throws(() => selectorsOf('.a { @media (width < 9px) { & p { x: 1 } } }'), /nested rule/);
+  assert.throws(() => selectorsOf('@scope (.a) { p { x: 1 } }'), /@scope/);
+});
+
+test('selector reach: a quote, a brace or a comment mark inside a string or after a backslash hides no later rule', () => {
+  assert.deepEqual(selectorsOf(".a { content: '\\'' } .b { content: \"\\\"\" } .c { content: '/*' } .d\\,e, .f {} /* .g {} */ .h {}"),
+    ['.a', '.b', '.c', '.d\\,e', '.f', '.h']);
+  assert.throws(() => selectorsOf('.a { content: "x\n } .b {}'), /open string/);
 });
 
 test('selector reach: only what the element can never satisfy rules a selector out', () => {

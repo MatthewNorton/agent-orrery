@@ -7,11 +7,16 @@
 // `:not()` naming its tag, its id or one of its classes. The element is { tag, id, classes, attrs }
 // (attrs: its attribute names), for an element whose tag, id, classes and attributes never change.
 
-/** `text` cut at each character `isCut` takes outside (), [] and quotes: [piece, cut, piece, …]. */
+/**
+ * `text` cut at each character `isCut` takes outside (), [] and quotes: [piece, cut, piece, …].
+ * A backslash keeps the character after it as text.
+ */
 function scan(text, isCut) {
   const out = [];
   let depth = 0, quote = '', piece = '';
-  for (const ch of text) {
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\') { piece += ch + (text[++i] || ''); continue; }
     if (!quote && depth === 0 && isCut(ch)) { out.push(piece, ch); piece = ''; continue; }
     if (quote) { if (ch === quote) quote = ''; } else if (ch === '"' || ch === "'") quote = ch;
     else if ('(['.includes(ch)) depth++; else if (')]'.includes(ch)) depth--;
@@ -29,6 +34,7 @@ function bracketed(text) {
   let depth = 0, quote = '';
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
+    if (ch === '\\') { i++; continue; }
     if (quote) { if (ch === quote) quote = ''; continue; }
     if (ch === '"' || ch === "'") quote = ch;
     else if (ch === '(' || ch === '[') depth++;
@@ -38,18 +44,30 @@ function bracketed(text) {
 }
 
 /**
- * Every style rule's selectors in `css`. At-rule preludes and keyframe steps are left out; a rule
- * nested in a style rule throws, as its selector alone does not say what it reaches.
+ * Every style rule's selectors in `css`. At-rule preludes and keyframe steps are left out. A rule
+ * nested in a style rule or in `@scope` throws, as its selector alone does not say what it reaches,
+ * and so does a string left open at the end of its line.
  */
 function selectorsOf(css) {
   const out = [], open = [];
   let prelude = '', quote = '';
-  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
-    if (quote || ch === '"' || ch === "'") {
-      quote = quote ? (ch === quote ? '' : quote) : ch;
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (ch === '\\') {
+      prelude += ch + (css[++i] || '');
+    } else if (quote) {
+      if (ch === '\n') throw new Error(`an open string is not understood: ${prelude.trim()}`);
+      if (ch === quote) quote = '';
+      prelude += ch;
+    } else if (css.startsWith('/*', i)) {
+      const end = css.indexOf('*/', i + 2);
+      i = end < 0 ? css.length : end + 1;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
       prelude += ch;
     } else if (ch === '{') {
       const text = prelude.trim();
+      if (/^@scope\b/.test(text)) throw new Error(`@scope is not understood: ${text}`);
       const kind = /^@(-\w+-)?keyframes\b/.test(text) ? 'keyframes' : text.startsWith('@') ? 'at'
         : open[open.length - 1] === 'keyframes' ? 'step' : 'style';
       if (kind === 'style' && open.includes('style')) throw new Error(`a nested rule is not understood: ${text}`);
