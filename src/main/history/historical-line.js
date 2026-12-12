@@ -6,7 +6,7 @@
 
 const { classifyTool, createAdapterState, normalizeProvider } = require('../provider-adapters');
 const { fnv1a } = require('../shared/hash');
-const { claudeRecordToSignals } = require('../transcripts/claude');
+const { claudeRecordToSignals, namesCall } = require('../transcripts/claude');
 const { adaptCodexRecord } = require('../transcripts/codex');
 const { plainObject, safeId } = require('../transcripts/fields');
 const { parseJsonLine } = require('./jsonl');
@@ -116,9 +116,9 @@ function historicalClaudeSignals(entry, record, lineOffset, ts, sessionEmitted) 
 
 /**
  * The id history carries a Claude call under: its own when it is one history carries as written,
- * else a hash of it, so a call and its result still meet, as they do in live.
- * @param {string | null} id
+ * else a hash of it, so a call and its result still meet wherever they do in live (namesCall).
+ * @param {unknown} id
  */
-const carriedId = (id) => safeId(id) || (id ? `id-${fnv1a(id).toString(16)}` : null);
+const carriedId = (id) => safeId(id) || (namesCall(id) ? `id-${fnv1a(JSON.stringify(id)).toString(16)}` : null);
 
 module.exports = { parseHistoricalLine, historicalClaudeSignals };

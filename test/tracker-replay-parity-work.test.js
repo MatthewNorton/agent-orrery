@@ -73,6 +73,20 @@ test('agree: a tool result under an id history does not carry as written is work
   assert.deepEqual(facts(await replayAt(world, T0 + 6 * MIN)), [[SHIP_ID, 6 * MIN, null]]);
 });
 
+test('agree: a call launches its drone and its result brings it back under an id that is a number', async (t) => {
+  const kinds = (snapshot) => snapshot.ships.map((ship) => ship.kind);
+  const { world, live } = await runBoth(t, {
+    records: (dir) => [claude.prompt(dir, T0), claude.tool(dir, T0 + 1 * SEC, 7, 'Agent', {})],
+  });
+  assert.deepEqual(kinds(live.tracker.snapshot()), ['main', 'drone']);
+  assert.deepEqual(kinds(await replayAt(world, T0 + 1 * SEC)), ['main', 'drone']);
+  world.clock.set(T0 + 2 * SEC);
+  appendJsonl(world.claudeFile(), [claude.result(world.projectDir, T0 + 2 * SEC, 7)], T0 + 2 * SEC);
+  live.tracker.pollFiles();
+  assert.deepEqual(kinds(live.tracker.snapshot()), ['main']);
+  assert.deepEqual(kinds(await replayAt(world, T0 + 2 * SEC)), ['main']);
+});
+
 // The records a transcript can open with that show no work: undated ones, and dated ones of Claude Code's own.
 const OPENINGS = {
   undated: () => [{ type: 'mode', sessionId: CLAUDE_SESSION }, { type: 'permission-mode', sessionId: CLAUDE_SESSION }],
