@@ -114,7 +114,8 @@ AU.openProject(projectId)        -> Promise<string> // opens the folder in Explo
                                    // time of the click: never a file, nor, on macOS, a folder with a
                                    // package ending (.app, .prefpane, .saver, .workflow, .action,
                                    // .bundle, .plugin, .pkg, .mpkg, .kext, .qlgenerator, .mdimporter,
-                                   // .wdgt) or one that holds Contents/Info.plist
+                                   // .wdgt) or one that holds Contents/Info.plist (a Contents that is
+                                   // a link, or that cannot be read, counts as holding it)
 AU.openExternal(url)             -> Promise          // only https://github.com/<owner>/<repo>
 AU.openTerminal(targetId)        -> Promise<{ok:Boolean, code?:String}>
                                    // LIVE-only project or ship ID (win32/darwin)
