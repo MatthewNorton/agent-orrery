@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { canonicalProjectPath } = require('../src/main/provider-adapters');
 const { parseBackup } = require('../src/main/live/backup');
+const { lookUpRealFolder } = require('../src/main/path-safety');
 const { createTerminalIpc } = require('../src/main/ipc/terminal');
 const { createProjectPathsIpc } = require('../src/main/ipc/project-paths');
 const { registerIpc } = require('../src/main/ipc/register');
@@ -169,6 +170,29 @@ test('Locate confirms the folder, the very one the backup gave too, and a failed
   assert.equal((await hostActions(t, tracker, 'given')).cwd, fs.realpathSync.native(given));
   assert.deepEqual(readState(w.statePath).unconfirmedPaths, {});
   assert.equal(w.live().tracker.projects.get('given').exists, true, 'and after a restart');
+});
+
+test('Locate gives no project a folder an unconfirmed one holds, by its spelling, and looks at it no more than the pick does', (t) => {
+  const w = createWorld(t);
+  const given = folder(w, 'given');
+  writeState(w.statePath, { version: 2, projects: { lost: { path: path.join(w.root, 'workspace', 'gone') } } });
+  const { tracker } = w.live();
+  // Two projects the file gives one folder through their overrides; the one forgotten keeps the
+  // folder's key, so only the other's own path says the folder is held.
+  const elsewhere = (name) => ({ path: path.join(w.root, 'elsewhere', name) });
+  tracker.importBackup(backupOf({ held: elsewhere('held'), twin: elsewhere('twin') }, { pathOverrides: { held: given, twin: given } }));
+  assert.deepEqual(['held', 'twin'].map((id) => tracker.projects.get(id).path), [given, given]);
+  tracker.forgetProject('twin');
+  const looks = ['lstatSync', 'readdirSync'].map((name) => callsUnder(t, name, given));
+  lookUpRealFolder(given);
+  const pick = looks.map((calls) => calls().length);
+  assert.throws(() => tracker.remapProjectPath('lost', given), { code: 'IN_USE' });
+  assert.deepEqual(looks.map((calls) => calls().length), pick.map((n) => n * 2), 'only the pick looks at the folder');
+  assert.deepEqual([tracker.projects.get('lost').exists, tracker.projects.get('held').exists], [false, false]);
+
+  tracker.forgetProject('held');
+  tracker.remapProjectPath('lost', given);
+  assert.equal(tracker.projects.get('lost').exists, true);
 });
 
 test('a backup cannot confirm a folder, nor mark one: no record of its own is read', (t) => {

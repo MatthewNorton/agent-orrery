@@ -61,9 +61,10 @@ function remapProjectPath(model, projectId, nextPath) {
   }
   const folders = new Map(); // each folder along the roots is looked at once in this pass
   for (const other of model.projects.values()) {
-    // Security: a folder a backup gave another project and nothing has confirmed is not looked at.
-    if (!other || other.id === projectId || unconfirmedPath(model, other)) continue;
-    const otherReal = realLocalFolder(other.path, { folders });
+    if (!other || other.id === projectId) continue;
+    // Security: a folder a backup gave another project and nothing has confirmed is not looked at;
+    // it is in use as its path is spelled.
+    const otherReal = unconfirmedPath(model, other) ? other.path : realLocalFolder(other.path, { folders });
     if (otherReal && canonicalProjectPath(otherReal) === key) {
       throw trackerPathError('IN_USE', 'project path is already assigned');
     }
