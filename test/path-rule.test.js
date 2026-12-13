@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const { isLocalProjectPath, isLocalSpelling, canonicalProjectPath, keyedProjectPath, pathFromKey, rootSpelling } = require('../src/main/path-rule');
 const { localAbsolutePath } = require('../src/main/path-safety');
 const { MAX_PATH_LENGTH } = require('../src/main/transcripts/fields');
-const { NT_SPELLINGS, QUESTION_FOLDERS } = require('./support/windows-names');
+const { DRIVE_RELATIVE, NT_SPELLINGS, QUESTION_FOLDERS } = require('./support/windows-names');
 
 test('the local-path rule refuses a drive path Windows reads as another one, on every host', () => {
   for (const bad of [
@@ -168,9 +168,17 @@ test('an NT or device spelling, with either slash, is no local path on any host 
   }
 });
 
-test('/??/ spelled with forward slashes is a folder named ?? on macOS and Linux, and no root on Windows', () => {
+test('an NT spelling from one forward slash is a folder path on macOS and Linux, and no root on Windows', () => {
   for (const p of QUESTION_FOLDERS) {
     assert.deepEqual([isLocalProjectPath(p), canonicalProjectPath(p)], [true, `posix:${p}`], p);
     assert.deepEqual(['win32', 'darwin', 'linux'].map((platform) => rootSpelling(p, platform)), [false, true, true], p);
+  }
+});
+
+test('a drive-relative spelling is no local path on any host and has no key', () => {
+  for (const p of DRIVE_RELATIVE) {
+    assert.deepEqual([isLocalSpelling(p), isLocalProjectPath(p), canonicalProjectPath(p), keyedProjectPath(p), localAbsolutePath(p)],
+      [false, false, null, null, null], p);
+    assert.deepEqual(['win32', 'darwin', 'linux'].map((platform) => rootSpelling(p, platform)), [false, false, false], p);
   }
 });

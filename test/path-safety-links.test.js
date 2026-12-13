@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { followRoot, isLocalDirectory, realLocalFolder, realLocalFolderAsync } = require('../src/main/path-safety');
 const { virtualDisk } = require('./support/fake-links');
-const { NT_SPELLINGS, QUESTION_FOLDERS } = require('./support/windows-names');
+const { DRIVE_RELATIVE, NT_SPELLINGS, QUESTION_FOLDERS } = require('./support/windows-names');
 // Whether the walk refuses the root: a link along it, or its spelling, fails the local-path rule.
 const staysLocal = (value, options) => followRoot(value, options) !== 'refused';
 
@@ -258,7 +258,24 @@ test('an NT or device spelling is refused as a root and as a link target on ever
   }
 });
 
-test('/??/ with forward slashes is walked as a folder on macOS and Linux, and refused on Windows as a root and as a link target', () => {
+test('a drive-relative spelling is refused as a root everywhere and as a link target on Windows, and is a name beside the link elsewhere', () => {
+  for (const p of DRIVE_RELATIVE) {
+    for (const platform of ['win32', 'linux', 'darwin']) {
+      const disk = virtualDisk();
+      assert.deepEqual([followRoot(p, on(platform, disk)), disk.seen.lstat], ['refused', []], `${platform} root ${p}`);
+    }
+    // Only the folders up to the link, and the drive's root (the mount check of a relative target).
+    let disk = virtualDisk({ 'C:\\work\\proj': p });
+    assert.deepEqual([followRoot('C:\\work\\proj\\src', on('win32', disk)), disk.seen.lstat.sort()], ['refused', ['C:\\', 'C:\\work', 'C:\\work\\proj']], p);
+    for (const platform of ['linux', 'darwin']) {
+      disk = virtualDisk({ '/work/proj': p });
+      assert.equal(followRoot('/work/proj/src', on(platform, disk)), 'folder', `${platform} ${p}`);
+      assert.deepEqual(disk.seen.lstat.slice(-2), [`/work/${p}`, `/work/${p}/src`], `${platform} ${p}`);
+    }
+  }
+});
+
+test('an NT spelling from one forward slash is walked as a folder on macOS and Linux, and refused on Windows as a root and as a link target', () => {
   for (const p of QUESTION_FOLDERS) {
     for (const platform of ['linux', 'darwin']) assert.equal(followRoot(p, on(platform, virtualDisk())), 'folder', `${platform} ${p}`);
     let disk = virtualDisk();
