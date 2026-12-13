@@ -215,11 +215,11 @@ AU.universeImport()                    -> Promise<{ok, canceled, added, merged, 
    // folder override) goes only to a project the import adds, or to one with no folder.
    // Such a folder is shown and not used until it is confirmed: the project is missing
    // (`exists: false`, Locate offered), and no terminal, agent, GOALS.md read, git status, Open
-   // Folder, planet listing or existence check looks at it; only the Locate and scan dialogs,
-   // when the owner opens one, start at the nearest folder along it that exists. A transcript on
-   // this machine that names that folder for the project confirms it (the discovery that adopts
-   // a folder: a Claude project's newest transcript, read again when its transcripts grow, a
-   // Codex rollout, a Signal entry's folder and Ollama's home folder), and so does the owner's
+   // Folder, planet listing or existence check looks at it, and the Locate and scan dialogs do
+   // not start along it (they start in Documents). A transcript on this machine that names that
+   // folder for the project confirms it (the discovery that adopts a folder: a Claude project's
+   // newest transcript, read again when its transcripts grow, a Codex rollout, a Signal entry's
+   // folder and Ollama's home folder), and so does the owner's
    // Locate or a scan match applied to it. The mark is kept in universe-state.json
    // (`unconfirmedPaths`, the folder by project id), survives a restart, and is never read from a
    // backup file; a folder the owner located before the import is not marked.

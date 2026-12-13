@@ -287,7 +287,7 @@ const NODES = {
   'ext.codexcli': { label: 'codex', sub: 'codex exec · IDEAS only', layer: 'ext',
     job: 'Started detached with --sandbox workspace-write for an IDEAS item. The only place the app starts an agent.' },
 
-  tracker: { label: 'tracker.js + live/', lines: 220, note: 'façade · 20 live modules', layer: 'main', path: 'src/main/tracker.js',
+  tracker: { label: 'tracker.js + live/', lines: 226, note: 'façade · 20 live modules', layer: 'main', path: 'src/main/tracker.js',
     job: 'class Tracker is a façade over src/main/live/: it creates one LiveModel (live/model.js) that every live module takes as its first argument, and runs the timers (scan 3 s, poll 1 s, sweep 5 s, save 60 s). The live modules discover sources (claude-source, codex-source with codex-startup, which keeps what the Codex startup scan could not see, signal-source), apply records (claude-records, provider-records), keep projects (project-edits holds the two edits the owner makes by hand, saved-project reads a saved one), ships and builds, classify attention, build the system and planet views, queue events and save universe-state.json. Galaxies, planets, ship records and public shapes come from the shared src/main/universe/.',
     issues: ['A session already running at launch is read from the end of its transcript, so its ship restarts at 0 builds (the smallest hull)',
       'Every 3 s it stats every transcript and lists all Codex history'] },
@@ -364,7 +364,7 @@ const NODES = {
     job: 'TASKS panel handlers: tasks-get, task-add, task-set-done, task-remove.' },
   ipcroot: { label: 'ipc/root-tasks.js', lines: 110, note: 'IDEAS', layer: 'main', path: 'src/main/ipc/root-tasks.js',
     job: 'IDEAS handlers and the root-tasks-changed push.' },
-  ipcpaths: { label: 'ipc/project-paths.js', lines: 280, note: 'moved projects', layer: 'main', path: 'src/main/ipc/project-paths.js',
+  ipcpaths: { label: 'ipc/project-paths.js', lines: 286, note: 'moved projects', layer: 'main', path: 'src/main/ipc/project-paths.js',
     job: 'Moved-project scan, locate and apply, with one-time tokens and a native folder dialog; forgetting a project.' },
   ipcbackup: { label: 'ipc/backup.js', lines: 106, note: 'export · import', layer: 'main', path: 'src/main/ipc/backup.js',
     job: 'Universe export and import from the settings dialog: the save and open dialogs, one at a time, and the IDEAS queue\'s ideas. The file format and the merge are live/backup.js: the handler caps and parses a chosen file with it directly, and the export and the merge go through the Tracker.' },
@@ -1098,7 +1098,7 @@ for (const st of STRIPES) {
 
 // ---------- size charts ----------
 const SIZES_MAIN = [
-  ['tracker.js', 220], ['replay-source.js', 359],
+  ['tracker.js', 226], ['replay-source.js', 359],
   ['live/projects.js', 277], ['live/project-edits.js', 134], ['live/codex-source.js', 283], ['live/codex-startup.js', 135], ['live/provider-records.js', 198], ['live/claude-records.js', 212],
   ['live/ships.js', 205], ['live/claude-source.js', 152], ['live/system-view.js', 296], ['live/model.js', 108], ['live/attention.js', 81],
   ['live/signal-source.js', 65], ['live/builds.js', 54], ['live/events.js', 53], ['live/state-file.js', 142], ['live/saved-project.js', 73], ['live/backup.js', 134],
@@ -1110,7 +1110,7 @@ const SIZES_MAIN = [
   ['transcripts/claude.js', 181], ['transcripts/fields.js', 74], ['transcripts/model.js', 45], ['shared/hash.js', 47], ['task-runs.js', 397],
   ['root-task-coordinator.js', 398], ['goals.js', 371], ['root-tasks.js', 364], ['agent-launcher.js', 396],
   ['vcs-status/github-metadata-provider.js', 301], ['vcs-status/collector.js', 288], ['vcs-status/service.js', 311],
-  ['harness/driver.js', 316, 0, 'harness'], ['ipc/project-paths.js', 280], ['app-context.js', 255], ['replay-control.js', 237],
+  ['harness/driver.js', 316, 0, 'harness'], ['ipc/project-paths.js', 286], ['app-context.js', 255], ['replay-control.js', 237],
   ['harness/modes/history.js', 207, 0, 'harness'], ['harness/metrics.js', 195, 0, 'harness'], ['terminal/launcher.js', 217],
   ['terminal/target.js', 96], ['terminal/focus.js', 92], ['terminal/process.js', 42], ['terminal/macos.js', 37],
   ['harness/fixtures.js', 207, 0, 'harness'], ['project-paths.js', 170], ['shared/bounded-process.js', 96], ['harness/modes/control.js', 157, 0, 'harness'],

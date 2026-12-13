@@ -11,6 +11,7 @@ const path = require('node:path');
 const { canonicalProjectPath } = require('../src/main/provider-adapters');
 const { parseBackup } = require('../src/main/live/backup');
 const { createTerminalIpc } = require('../src/main/ipc/terminal');
+const { createProjectPathsIpc } = require('../src/main/ipc/project-paths');
 const { registerIpc } = require('../src/main/ipc/register');
 const { createReplayControl } = require('../src/main/replay-control');
 const { createProjectVcsStatusService } = require('../src/main/vcs-status/service');
@@ -82,6 +83,34 @@ test('a folder a backup gives is shown and never used or walked, then or after a
   assert.deepEqual([second.projects.get('given').path, second.projects.get('given').exists], [given, false]);
   assert.deepEqual(await hostActions(t, second, 'given'), { cwd: null, shell: [], gitRuns: [] });
   assert.deepEqual([walked(), listed()], [[], []], 'no lstat or listing of the folder');
+});
+
+test('the Locate and scan dialogs do not start along a folder a backup gave, and do once it is confirmed', async (t) => {
+  const w = createWorld(t);
+  const given = folder(w, 'given');
+  const { tracker } = w.live();
+  tracker.importBackup(backupOf({ given: { path: given } }));
+  const starts = [];
+  const ctx = fakeCtx({ tracker });
+  ctx.replay = createReplayControl(ctx);
+  t.after(() => ctx.replay.reset());
+  const ipc = createProjectPathsIpc(ctx, {
+    app: { getPath: () => w.root },
+    dialog: { async showOpenDialog(win, options) { starts.push(options.defaultPath); return { canceled: true, filePaths: [] }; } },
+  });
+  const walked = callsUnder(t, 'lstatSync', given);
+  const event = trustedEvent(ctx.win);
+  assert.deepEqual(await ipc.handleProjectPathLocate(event, 'given'), { ok: true, canceled: true });
+  assert.deepEqual(await ipc.handleProjectPathsScan(event), { ok: true, canceled: true });
+  assert.deepEqual([starts, walked()], [[w.root, w.root], []], 'the dialogs start at Documents, the folder unlooked at');
+
+  // Once a transcript confirms it, a dialog for it starts at the folder.
+  appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, given)], T0 - MIN);
+  tracker.scan(false);
+  fs.rmSync(given, { recursive: true });
+  tracker.scan(false);
+  await ipc.handleProjectPathLocate(event, 'given');
+  assert.equal(starts[2], path.dirname(given));
 });
 
 test('a transcript naming the folder confirms it, for Claude and Codex alike, and a restart keeps that', async (t) => {

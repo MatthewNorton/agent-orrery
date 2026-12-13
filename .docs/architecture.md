@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 97 | 15,180 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 97 | 15,192 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 130 | 17,595 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 186 | 30,047 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 186 | 30,077 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -198,7 +198,7 @@ in a closure, and anything shared is a field of `ctx`.
 
 | File | Lines | Shape | Job | Requires |
 |---|---|---|---|---|
-| `tracker.js` | 220 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs the four timers, exposes `snapshot` / `getSystem` / `getPlanet`. `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself | `live/*`, `universe/galaxy`, `universe/public-shape` |
+| `tracker.js` | 226 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs the four timers, exposes `snapshot` / `getSystem` / `getPlanet`. `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself | `live/*`, `universe/galaxy`, `universe/public-shape` |
 | `live/model.js` | 108 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
 | `live/events.js` | 53 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep | — |
 | `live/attention.js` | 81 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
@@ -280,7 +280,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `ipc/terminal.js` | 77 | Open Terminal checks, `liveProjectCwd` (also used by tasks and IDEAS) |
 | `ipc/tasks.js` | 87 | `GOALS.md` handlers |
 | `ipc/root-tasks.js` | 110 | IDEAS handlers, `root-tasks-changed` push |
-| `ipc/project-paths.js` | 280 | Moved-project scan / locate / apply, one-time tokens, folder dialog; forgetting a project |
+| `ipc/project-paths.js` | 286 | Moved-project scan / locate / apply, one-time tokens, folder dialog; forgetting a project |
 | `ipc/backup.js` | 106 | Universe export / import: the file dialogs, one at a time, and the IDEAS queue's ideas; the format and the merge are `live/backup.js` |
 | `preload.js` | 44 | `window.AU` bridge |
 

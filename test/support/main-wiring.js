@@ -57,6 +57,7 @@ function fakeTracker({ projects = [], ships = [] } = {}) {
   });
   tracker.getSystem = (id) => ({ source: 'live', project: tracker.projects.get(id) || null, planets: [] });
   tracker.getPlanet = (id, name) => ({ source: 'live', id, name });
+  tracker.hasUnconfirmedPath = () => false;
   tracker.remapProjectPath = (id, projectPath) => {
     tracker.remapped.push({ id, path: projectPath });
     const project = { ...tracker.projects.get(id), path: projectPath, exists: true };

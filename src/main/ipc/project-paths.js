@@ -65,6 +65,12 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
     return undefined;
   }
 
+  // Security: a folder a backup gave and nothing has confirmed is not looked at, not even to start
+  // the dialog along it (live/projects.js unconfirmedPath).
+  function dialogStart(project) {
+    return nearestExistingDirectory(ctx.tracker.hasUnconfirmedPath(project.id) ? null : project.path);
+  }
+
   function currentMissingProjects() {
     if (!ctx.tracker || !(ctx.tracker.projects instanceof Map)) return [];
     return [...ctx.tracker.projects.values()]
@@ -110,7 +116,7 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
       const selection = await dialog.showOpenDialog(ctx.win, {
         title: 'Choose a folder to scan for moved projects',
         buttonLabel: 'Scan this folder',
-        defaultPath: nearestExistingDirectory(projects[0].path),
+        defaultPath: dialogStart(projects[0]),
         properties: ['openDirectory'],
       });
       if (selection.canceled || !selection.filePaths[0]) return { ok: true, canceled: true };
@@ -173,7 +179,7 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
       const selection = await dialog.showOpenDialog(ctx.win, {
         title: `Locate ${project.name || 'project'}`,
         buttonLabel: 'Use this folder',
-        defaultPath: nearestExistingDirectory(project.path),
+        defaultPath: dialogStart(project),
         properties: ['openDirectory'],
       });
       if (selection.canceled || !selection.filePaths[0]) return { ok: true, canceled: true };

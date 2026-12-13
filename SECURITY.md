@@ -51,8 +51,8 @@ especially welcome:
   project stays missing, and the app neither looks at the folder on disk nor opens a terminal
   there, starts an agent or git in it, reads its `GOALS.md` or shows it with Open Folder, until a
   transcript on this machine names that folder for the project or the user picks it with Locate
-  (whose dialog, once the user opens it, starts at the nearest folder along it that exists).
-  Which folders are unconfirmed is kept in the state file and never read from a backup.
+  (whose dialog does not start along it). Which folders are unconfirmed is kept in the state file
+  and never read from a backup.
 - The `window.AU` preload bridge and the IPC handlers behind it. Open Folder (`au:open`) hands
   the file manager a local folder to show (`shell.showItemInFolder`), never to open, so a folder
   macOS takes as a package (`.app` and the like) is shown, not run.
