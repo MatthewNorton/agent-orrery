@@ -58,10 +58,11 @@ since macOS 15, right-click → Open no longer gets past the block.
 |---|---|---|---|
 | Transcript tailing, universe, replay | yes | yes | yes |
 | Open Terminal | focus the agent's Windows Terminal pane or classic console; dormant projects use `wt.exe` | focus the agent's Terminal.app tab by TTY; dormant projects use `/usr/bin/open -a Terminal` | unavailable |
+| Open Folder | shows the project folder in File Explorer, selected in the folder that holds it | shows it in Finder, selected; a folder macOS takes as a package (`.app` and the like) is shown, not run | shows it in the desktop's file manager, selected where the file manager can |
 | Start Codex on an IDEAS task | native `codex.exe` on `PATH` or the npm package | native `codex` on `PATH` (Homebrew or npm global) | native `codex` on `PATH` (npm global) |
 | Desktop shortcut | `scripts/windows-shortcuts.ps1` | `scripts/macos-shortcuts.sh` | none |
 
-Both controls resolve fixed executables and never accept a command from the
+Open Terminal and Start Codex resolve fixed executables and never accept a command from the
 renderer. Session focusing uses bounded helpers and never launches another agent.
 Dormant-project shells and IDEAS agents detach immediately. A host without a
 supported terminal reports the control as unavailable inside the project card.

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { openableFolder, registerIpc } = require('../src/main/ipc/register');
+const { registerIpc } = require('../src/main/ipc/register');
 const { createReplayControl } = require('../src/main/replay-control');
 const { createTerminalIpc } = require('../src/main/ipc/terminal');
 const { createTasksIpc } = require('../src/main/ipc/tasks');
@@ -69,6 +69,7 @@ function fakeElectron(documents) {
     shell: {
       async openExternal(url) { recorded.shell.push(['openExternal', url]); },
       async openPath(target) { recorded.shell.push(['openPath', target]); return ''; },
+      showItemInFolder(target) { recorded.shell.push(['showItemInFolder', target]); },
     },
     app: { getPath: () => documents },
     dialog: {
@@ -159,7 +160,7 @@ test('the same calls from the trusted main frame reach their services', async (t
     const result = await invoke(channel, event, ...args);
     if (channel !== 'au:open') assert.notDeepEqual(result, rejected, channel);
   }
-  assert.deepEqual(electron.recorded.shell.map(([name]) => name), ['openPath', 'openExternal']);
+  assert.deepEqual(electron.recorded.shell.map(([name]) => name), ['showItemInFolder', 'openExternal']);
   // Scan, locate, forget confirmation, export and import; each dismissed.
   assert.equal(electron.recorded.dialogs.length, 5);
   assert.deepEqual(ctx.rootTaskCoordinator.calls.map(([name]) => name), [
@@ -186,14 +187,14 @@ test('au:open-external opens only canonical GitHub repository URLs', async (t) =
   assert.equal(electron.recorded.shell.length, 1);
 });
 
-test('au:open opens a present local project folder; harness runs only record it', async (t) => {
+test('au:open shows a present local project folder in the file manager, never opens it; harness runs only record it', async (t) => {
   const { ctx, electron, invoke, dir } = wired(t);
   const event = trustedEvent(ctx.win);
   ctx.tracker.projects.set('unc', liveProject('unc', '\\\\server\\share\\project'));
   for (const id of ['lost', 'unc', 'unknown']) assert.equal(await invoke('au:open', event, id), '', id);
   assert.deepEqual(electron.recorded.shell, []);
-  await invoke('au:open', event, 'alpha');
-  assert.deepEqual(electron.recorded.shell, [['openPath', dir]]);
+  assert.equal(await invoke('au:open', event, 'alpha'), '');
+  assert.deepEqual(electron.recorded.shell, [['showItemInFolder', dir]]);
 
   for (const flag of ['polishTest', 'providerTest', 'historyTest', 'controlTest']) {
     const harness = wired(t, { flags: { [flag]: true } });
@@ -237,7 +238,7 @@ test('au:open hands the shell a folder only, whatever says the project exists', 
     ctx.tracker.projects.set(id, liveProject(id, p));
     await invoke('au:open', event, id);
   }
-  assert.deepEqual(electron.recorded.shell.map(([, target]) => target), Object.values(opened));
+  assert.deepEqual(electron.recorded.shell, Object.values(opened).map((p) => ['showItemInFolder', p]));
 });
 
 test('au:open never opens a file that history calls a present project', async (t) => {
@@ -250,7 +251,7 @@ test('au:open never opens a file that history calls a present project', async (t
   assert.equal(await invoke('au:open', event, 'file'), '');
   assert.equal(electron.recorded.shell.length, 0);
   await invoke('au:open', event, 'folder');
-  assert.deepEqual(electron.recorded.shell, [['openPath', dir]]);
+  assert.deepEqual(electron.recorded.shell, [['showItemInFolder', dir]]);
 });
 
 test('au:open never hands the shell a folder whose name Windows reads as another', WINDOWS_ONLY, async (t) => {
@@ -258,14 +259,13 @@ test('au:open never hands the shell a folder whose name Windows reads as another
   const event = trustedEvent(ctx.win);
   const { dotted, spaced, plain } = windowsRenamed(t);
   for (const p of [dotted, spaced, `${dotted}${path.sep}`]) {
-    assert.deepEqual(['win32', 'darwin', 'linux'].map((platform) => openableFolder(p, platform)), [false, false, false], p);
     ctx.tracker.projects.set('renamed', liveProject('renamed', p));
     assert.equal(await invoke('au:open', event, 'renamed'), '', p);
   }
   assert.equal(electron.recorded.shell.length, 0);
   ctx.tracker.projects.set('plain', liveProject('plain', plain));
   await invoke('au:open', event, 'plain');
-  assert.deepEqual(electron.recorded.shell, [['openPath', plain]]);
+  assert.deepEqual(electron.recorded.shell, [['showItemInFolder', plain]]);
 });
 
 test('au:open on Windows never hands the shell a POSIX-spelled path, which Windows reads on the current drive', WINDOWS_ONLY, async (t) => {
@@ -275,56 +275,25 @@ test('au:open on Windows never hands the shell a POSIX-spelled path, which Windo
   if (root.toLowerCase() !== path.parse(process.cwd()).root.toLowerCase()) return t.skip('the temp folder is on another drive');
   // `/…/run.cmd.`: Node finds the folder as spelled; the shell would open the file `run.cmd`.
   const posix = `/${path.relative(root, dotted).split(path.sep).join('/')}`;
-  assert.deepEqual([fs.statSync(posix).isDirectory(), openableFolder(posix, 'win32')], [true, false]);
+  assert.equal(fs.statSync(posix).isDirectory(), true);
   ctx.tracker.projects.set('posix', liveProject('posix', posix));
   assert.equal(await invoke('au:open', trustedEvent(ctx.win), 'posix'), '');
   assert.equal(electron.recorded.shell.length, 0);
 });
 
-test('au:open on macOS opens no application bundle, nor a link to one', (t) => {
-  const dir = tempDir(t, 'au-open-bundle-');
-  const bundle = path.join(dir, 'Tool.APP');
-  fs.mkdirSync(bundle);
+test('au:open shows a folder macOS takes as a package, by its ending or its layout, as it shows any folder', async (t) => {
+  const { ctx, electron, invoke, dir } = wired(t);
+  const [bundle, laidOut] = [path.join(dir, 'Tool.APP'), path.join(dir, 'packaged')];
+  fs.mkdirSync(path.join(bundle, 'Contents'), { recursive: true });
+  fs.mkdirSync(path.join(laidOut, 'Contents'), { recursive: true });
+  for (const p of [bundle, laidOut]) fs.writeFileSync(path.join(p, 'Contents', 'Info.plist'), '');
   linkTo(bundle, path.join(dir, 'project'));
-  const answers = [bundle, path.join(dir, 'project'), dir].map((p) => [openableFolder(p, 'darwin'), openableFolder(p, 'linux')]);
-  assert.deepEqual(answers, [[false, true], [false, true], [true, true]]);
-});
-
-test('au:open on macOS opens no folder with a package ending, whatever its case', (t) => {
-  const dir = tempDir(t, 'au-open-package-');
-  const packages = [
-    'Tool.app', 'Pane.PrefPane', 'Drift.SAVER', 'Flow.workflow', 'Step.action', 'Kit.Bundle', 'Ext.plugin',
-    'Update.pkg', 'Update.MPKG', 'Driver.kext', 'Look.qlgenerator', 'Find.mdimporter', 'Clock.wdgt',
-  ];
-  for (const name of [...packages, 'plain', 'notes.bundles']) fs.mkdirSync(path.join(dir, name));
-  for (const name of packages) assert.equal(openableFolder(path.join(dir, name), 'darwin'), false, name);
-  for (const name of ['plain', 'notes.bundles']) assert.equal(openableFolder(path.join(dir, name), 'darwin'), true, name);
-});
-
-test('au:open on macOS opens no folder laid out as a package, whatever its name', (t) => {
-  const dir = tempDir(t, 'au-open-layout-');
-  const [packaged, linked, plain, elsewhere] = ['packaged', 'linked', 'plain', 'elsewhere'].map((name) => path.join(dir, name));
-  fs.mkdirSync(path.join(packaged, 'Contents'), { recursive: true });
-  fs.writeFileSync(path.join(packaged, 'Contents', 'Info.plist'), '');
-  // A Contents that is a link is not read through: it counts as a package's.
-  fs.mkdirSync(elsewhere);
-  fs.mkdirSync(linked);
-  linkTo(elsewhere, path.join(linked, 'Contents'));
-  // A Contents folder with no Info.plist, as a project may have, is no package.
-  fs.mkdirSync(path.join(plain, 'Contents'), { recursive: true });
-  const answers = [packaged, linked, plain].map((p) => [openableFolder(p, 'darwin'), openableFolder(p, 'linux')]);
-  assert.deepEqual(answers, [[false, true], [false, true], [true, true]]);
-
-  // A Contents, or an Info.plist under it, that cannot be checked counts as a package's.
-  const realLstat = fs.lstatSync;
-  for (const unchecked of [path.join(plain, 'Contents'), path.join(plain, 'Contents', 'Info.plist')]) {
-    const lstat = t.mock.method(fs, 'lstatSync', (file, ...rest) => {
-      if (file === unchecked) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
-      return realLstat.call(fs, file, ...rest);
-    });
-    assert.deepEqual([openableFolder(plain, 'darwin'), openableFolder(plain, 'linux')], [false, true], unchecked);
-    lstat.mock.restore();
+  const shown = { bundle, laidOut, linked: path.join(dir, 'project') };
+  for (const [id, p] of Object.entries(shown)) {
+    ctx.tracker.projects.set(id, liveProject(id, p));
+    assert.equal(await invoke('au:open', trustedEvent(ctx.win), id), '', id);
   }
+  assert.deepEqual(electron.recorded.shell, Object.values(shown).map((p) => ['showItemInFolder', p]));
 });
 
 test('au:open never opens, nor stats, a folder whose path holds a link to a share', async (t) => {

@@ -1,8 +1,6 @@
 // @ts-check
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
 const { isLocalDirectory } = require('../path-safety');
 const { githubIdentity } = require('../vcs-status/collector');
 const { isPlanetSegment } = require('../build-buckets');
@@ -77,47 +75,13 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
       ctx.harness.openedProjects.push(id);
       return '';
     }
-    // Security: `exists` can be a scan old, or set by any source, and the shell opens a file by
-    // its type, or runs it. The shell gets only a path spelled local whose lstat walk, each link
-    // read and its target checked, ends at a folder at the time of the click (openableFolder).
-    if (p && p.exists && openableFolder(p.path)) return shell.openPath(p.path);
+    // Security: `exists` can be a scan old, or set by any source. The shell gets only a path
+    // spelled local whose lstat walk, each link read and its target checked, ends at a folder at
+    // the time of the click (isLocalDirectory), and the file manager shows it rather than opens
+    // it (showItemInFolder), so a folder macOS takes as a package is shown, never run.
+    if (p && p.exists && isLocalDirectory(p.path)) shell.showItemInFolder(p.path);
     return '';
   });
 }
 
-// Endings of folders macOS takes as packages: applications, preference panes, screen savers,
-// Automator workflows and actions, loadable bundles, plug-ins, installer packages, kernel
-// extensions, Quick Look and Spotlight plug-ins, widgets. An app can declare more.
-const MAC_PACKAGE = /\.(?:app|prefpane|saver|workflow|action|bundle|plugin|pkg|mpkg|kext|qlgenerator|mdimporter|wdgt)$/i;
-
-/**
- * Whether Open Folder may hand a project path to the shell: a local folder now (isLocalDirectory),
- * and on macOS neither one with a package ending (MAC_PACKAGE) nor one laid out as a package
- * (holdsPackageContents): the shell launches or installs a package rather than shows it.
- * @param {unknown} value
- */
-function openableFolder(value, platform = process.platform) {
-  if (!isLocalDirectory(value)) return false;
-  if (platform !== 'darwin') return true;
-  try {
-    const real = fs.realpathSync(/** @type {string} */ (value));
-    // Security: a package by its ending, in any case, or by its layout, whatever its name.
-    return !MAC_PACKAGE.test(path.basename(real)) && !holdsPackageContents(real);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether a folder holds `Contents/Info.plist`, as a macOS package of any name does. No link is
- * followed: a `Contents` that is a link counts as holding it. A check that fails throws, and
- * openableFolder refuses the folder.
- * @param {string} folder
- */
-function holdsPackageContents(folder) {
-  const contents = fs.lstatSync(path.join(folder, 'Contents'), { throwIfNoEntry: false });
-  if (!contents || !contents.isDirectory()) return Boolean(contents && contents.isSymbolicLink());
-  return fs.lstatSync(path.join(folder, 'Contents', 'Info.plist'), { throwIfNoEntry: false }) !== undefined;
-}
-
-module.exports = { registerIpc, openableFolder };
+module.exports = { registerIpc };

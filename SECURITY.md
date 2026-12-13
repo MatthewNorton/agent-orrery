@@ -47,7 +47,9 @@ especially welcome:
   transcript on this machine names that folder for the project or the user picks it with Locate
   (whose dialog, once the user opens it, starts at the nearest folder along it that exists).
   Which folders are unconfirmed is kept in the state file and never read from a backup.
-- The `window.AU` preload bridge and the IPC handlers behind it.
+- The `window.AU` preload bridge and the IPC handlers behind it. Open Folder (`au:open`) hands
+  the file manager a local folder to show (`shell.showItemInFolder`), never to open, so a folder
+  macOS takes as a package (`.app` and the like) is shown, not run.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
 - Electron web-contents hardening (CSP, navigation, permissions).
@@ -76,11 +78,11 @@ especially welcome:
   no text is skipped), and never goes into a link. It accepts that a
   folder swapped for a link, or for anything else, between a check and the read after it (the
   root walk and the read, a parent's listing and a planet folder's own read, the last walk and
-  the start of a terminal, an agent or git, or Open Folder's check and the shell's open) is read,
-  opened or started in. That takes a process that can write to the folder holding the one
-  swapped: inside the project for a planet folder, the project's parent or a folder above it for
-  the root. On a local, single-user machine that is one of the user's own processes, the
-  observed agents among them.
+  the start of a terminal, an agent or git, or Open Folder's check and the file manager showing
+  the folder) is read, shown, opened or started in. That takes a process that can write to the
+  folder holding the one swapped: inside the project for a planet folder, the project's parent or
+  a folder above it for the root. On a local, single-user machine that is one of the user's own
+  processes, the observed agents among them.
 
 ## Supported versions
 

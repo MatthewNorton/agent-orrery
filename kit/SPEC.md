@@ -152,16 +152,14 @@ AU.snapshot()  -> Promise<{ projects: Project[], ships: Ship[], feed: FeedEntry[
                             warnings?: string[] }>  // LIVE: provider problems this run (format drift, providers.json)
 AU.getSystem(projectId)          -> Promise<SystemData | null>
 AU.getPlanet(projectId, name)    -> Promise<PlanetData | null>
-AU.openProject(projectId)        -> Promise<string> // opens the folder in Explorer (Finder on macOS);
-                                   // resolves the shell's error text, '' when it opened or main refused.
-                                   // Main hands the shell only a path spelled local whose lstat walk
-                                   // (each link read and its target checked) ends at a folder at the
-                                   // time of the click: never a file, nor, on macOS, a folder with a
-                                   // package ending (.app, .prefpane, .saver, .workflow, .action,
-                                   // .bundle, .plugin, .pkg, .mpkg, .kext, .qlgenerator, .mdimporter,
-                                   // .wdgt) or one that holds Contents/Info.plist (a Contents that is
-                                   // a link, or whose Info.plist cannot be checked, counts as
-                                   // holding it)
+AU.openProject(projectId)        -> Promise<string> // shows the folder in the file manager
+                                   // (shell.showItemInFolder: Explorer, Finder, on Linux the desktop's
+                                   // file manager), selected in the folder that holds it where the file
+                                   // manager can; it never opens the folder, so a folder macOS takes as
+                                   // a package (.app and the like) is shown, not run. Resolves '',
+                                   // shown or refused. Main hands the shell only a path spelled local
+                                   // whose lstat walk (each link read and its target checked) ends at
+                                   // a folder at the time of the click: never a file
 AU.openExternal(url)             -> Promise          // only https://github.com/<owner>/<repo>
 AU.openTerminal(targetId)        -> Promise<{ok:Boolean, code?:String}>
                                    // LIVE-only project or ship ID (win32/darwin)
