@@ -26,6 +26,8 @@ toast shows then. None exposes paths or operating-system details.
 
 On Windows, a fixed PowerShell helper uses the local Claude session registry or
 the OS's open-file ownership for a Codex rollout to identify the running process.
+A registry entry counts when it names the session and the project's folder, by
+its real path or as the project spells it (through a junction or a `subst` drive).
 It validates the process name and start time before attaching to its console.
 Classic console windows are focused directly. For Windows Terminal, a temporary,
 unique console title identifies the exact tab and pane through accessibility;

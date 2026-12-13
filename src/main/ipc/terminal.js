@@ -45,6 +45,8 @@ function createTerminalIpc(ctx) {
     if (target.code) return terminalFailure(target.code);
     const cwd = liveProjectCwd(target.projectId);
     if (!cwd) return terminalFailure('NOT_FOUND');
+    // A session also carries the project's own spelling of its folder (terminal/focus.js).
+    const projectPath = ctx.tracker.projects.get(target.projectId).path;
     const adapter = target.session ? ctx.terminalFocus : ctx.terminalLauncher;
     const method = target.session ? 'focus' : 'open';
     if (!adapter || typeof adapter[method] !== 'function') {
@@ -53,7 +55,7 @@ function createTerminalIpc(ctx) {
 
     terminalLaunchInFlight = true;
     try {
-      const outcome = await adapter[method](target.session ? { ...target.session, cwd } : { cwd });
+      const outcome = await adapter[method](target.session ? { ...target.session, cwd, projectPath } : { cwd });
       if (outcome && outcome.ok === true) {
         terminalLaunchCooldownUntil = Date.now() + 750;
         return { ok: true };

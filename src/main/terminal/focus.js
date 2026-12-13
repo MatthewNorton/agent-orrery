@@ -10,7 +10,8 @@ const { focusMacTerminal } = require('./macos');
 
 /**
  * @typedef {{ provider: string, sessionId: string, transcriptPath: string,
- *   registryDirectory?: string | null, cwd: string }} TerminalSession
+ *   registryDirectory?: string | null, cwd: string, projectPath?: string | null }} TerminalSession
+ *   cwd is the project's real folder; projectPath is the project's own spelling of it.
  */
 
 function createTerminalFocus({ platform = process.platform, env = process.env,
@@ -70,6 +71,11 @@ function validSession(session) {
 function registryCandidates(session, fsImpl) {
   const directory = session.registryDirectory;
   if (session.provider !== 'claude' || !rootSpelling(directory, process.platform)) return [];
+  // Security: Claude writes the folder as the shell spelled it, which a junction or a subst drive
+  // keeps apart from the real one, so an entry is kept for either; the spelling is held to the
+  // local-path rule (rootSpelling) and nothing is read for it.
+  const folders = new Set([session.cwd, session.projectPath]
+    .filter((p) => rootSpelling(p, process.platform)).map(canonicalProjectPath));
   try {
     const candidates = [];
     for (const name of fsImpl.readdirSync(directory).slice(0, 4096)) {
@@ -81,7 +87,7 @@ function registryCandidates(session, fsImpl) {
         if (record.sessionId !== session.sessionId || !Number.isSafeInteger(record.pid) ||
             record.pid <= 0 || name !== `${record.pid}.json` ||
             !Number.isFinite(record.startedAt) || record.startedAt <= 0 ||
-            canonicalProjectPath(record.cwd) !== canonicalProjectPath(session.cwd)) continue;
+            !folders.has(canonicalProjectPath(record.cwd))) continue;
         candidates.push({ pid: record.pid, startedAt: record.startedAt });
       } catch { /* stale or partially written registry entry */ }
     }

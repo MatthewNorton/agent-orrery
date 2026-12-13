@@ -36,6 +36,40 @@ test('registry selection matches the exact session, project, filename and bounde
   assert.deepEqual(registryCandidates({ ...session, registryDirectory: '\\\\server\\share' }, fs), []);
 });
 
+/** A registry of `{ pid: cwd }` entries for the session `exact-session`, and every path it was asked about. */
+function injectedRegistry(entries) {
+  const asked = [];
+  const file = (p) => Number(path.basename(p, '.json'));
+  return { asked, fsImpl: {
+    readdirSync(p) { asked.push(p); return Object.keys(entries).map((pid) => `${pid}.json`); },
+    statSync(p) { asked.push(p); return { size: 100 }; },
+    readFileSync(p) {
+      asked.push(p);
+      return JSON.stringify({ pid: file(p), cwd: entries[file(p)], sessionId: 'exact-session', startedAt: 1_000 });
+    },
+  } };
+}
+
+test('a registry entry is kept for the real folder or the project\'s own spelling of it, each held to the rule', async (t) => {
+  const host = process.platform;
+  for (const [platform, real, spelled, other, refused] of [
+    ['win32', 'D:\\real\\proj', 'C:\\Users\\alice\\proj', 'C:\\Users\\alice\\other', 'C:\\Users\\alice\\proj.'],
+    ['darwin', '/Volumes/data/proj', '/Users/alice/proj', '/Users/alice/other', '/net/host/proj'],
+  ]) await t.test(platform, (st) => {
+    setPlatform(st, platform);
+    const registryDirectory = platform === 'win32' ? 'C:\\Users\\alice\\.claude\\sessions' : '/Users/alice/.claude/sessions';
+    const session = { provider: 'claude', sessionId: 'exact-session', cwd: real, projectPath: spelled, registryDirectory,
+      transcriptPath: `${registryDirectory}${platform === 'win32' ? '\\' : '/'}s.jsonl` };
+    const { asked, fsImpl } = injectedRegistry({ 41: spelled, 42: real, 43: other, 44: refused });
+    assert.deepEqual(registryCandidates(session, fsImpl).map((c) => c.pid), [41, 42], platform);
+    assert.equal(asked.some((p) => p.startsWith(spelled) || p.startsWith(real)), false, `${platform}: nothing is read for either folder`);
+    // A spelling the rule refuses keeps nothing, not even an entry that spells it the same way.
+    assert.deepEqual(registryCandidates({ ...session, projectPath: refused }, fsImpl).map((c) => c.pid), [42], platform);
+    assert.deepEqual(registryCandidates({ ...session, projectPath: undefined }, fsImpl).map((c) => c.pid), [42], platform);
+  });
+  assert.equal(process.platform, host, 'each platform is put back');
+});
+
 test('Windows uses a fixed hidden helper with session data only on stdin', async (t) => {
   const { session, record } = fixture(t);
   record(41);

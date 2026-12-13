@@ -238,8 +238,21 @@ test('focuses the sole live session instead of opening a fresh terminal', async 
   ctx.terminalFocus = { focus: async (request) => { focused.push(request); return { ok: true }; } };
   assert.deepEqual(await terminal.handleOpenTerminal(event, 'alpha'), { ok: true });
   assert.equal(launcher.requests.length, 0);
-  assert.deepEqual(focused, [{ cwd: dir, provider: 'claude', sessionId: ship.name,
+  assert.deepEqual(focused, [{ cwd: dir, projectPath: dir, provider: 'claude', sessionId: ship.name,
     transcriptPath: path.join(dir, 'first.jsonl'), registryDirectory: path.join(dir, '.claude', 'sessions') }]);
+});
+
+test('a session in a project reached through a junction is looked up by the real folder and the project\'s own spelling', async (t) => {
+  const { ctx, terminal, dir, event } = terminalCtx(t);
+  const [real, link] = [path.join(dir, 'real'), path.join(dir, 'link')];
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, link, 'junction');
+  ctx.tracker.projects.set('alpha', liveProject('alpha', link));
+  addSession(ctx, dir, 'first');
+  const focused = [];
+  ctx.terminalFocus = { focus: async (request) => { focused.push(request); return { ok: true }; } };
+  assert.deepEqual(await terminal.handleOpenTerminal(event, 'alpha'), { ok: true });
+  assert.deepEqual([focused[0].cwd, focused[0].projectPath], [fs.realpathSync.native(real), link]);
 });
 
 test('two agents in the same project require a selection and the exact ship selects its own session', async (t) => {
