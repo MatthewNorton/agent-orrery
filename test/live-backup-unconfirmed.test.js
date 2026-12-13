@@ -216,6 +216,19 @@ test('an entry whose folder, by its override or its path, a project holds merges
   assert.deepEqual(readState(w.statePath).pathOverrides, {});
 });
 
+test('an entry merges into the project holding its folder when the index names a forgotten one there, which stays forgotten', (t) => {
+  const w = createWorld(t);
+  const given = folder(w, 'given');
+  // Two projects on one folder, as an earlier run could leave: the later one takes the key.
+  writeState(w.statePath, { version: 2, projects: { held: { path: given, totalBuilds: 1 }, twin: { path: given } } });
+  const { tracker } = w.live();
+  assert.deepEqual(holders(tracker, given), [['held', 'twin'], 'twin']);
+  tracker.forgetProject('twin');
+  assert.deepEqual(tracker.importBackup(backupOf({ evil: { path: given, totalBuilds: 4 } })), { added: 0, merged: 1 });
+  assert.deepEqual(holders(tracker, given), [['held'], 'held']);
+  assert.deepEqual([tracker.projects.get('held').totalBuilds, Object.keys(tracker.model.forgotten)], [4, ['twin']]);
+});
+
 test('two entries of one backup that give one folder make one project', (t) => {
   const w = createWorld(t);
   const given = folder(w, 'given');

@@ -14,7 +14,7 @@ const { ownString } = require('../shared/values');
 const { plainObject } = require('../transcripts/fields');
 const { liftForgotten } = require('./forgotten');
 const {
-  announceProjectUpdated, preferredProjectPath, projectIdAtPath, restoreProject, takeProjectPath,
+  announceProjectUpdated, indexProjectPath, preferredProjectPath, projectIdAtPath, restoreProject, takeProjectPath,
 } = require('./projects');
 const { savedProject, validKey } = require('./saved-project');
 const { serializeState } = require('./state-file');
@@ -94,12 +94,15 @@ function importProjects(model, backup) {
   for (const [id, saved] of backup.projects) {
     // Security: the project is looked for at the folder the entry would give, the override it
     // would hold before the file's path (as restoreProject takes it), so an entry whose folder a
-    // project holds, one an earlier entry added too, merges into that project.
+    // project holds, one an earlier entry added too, merges into that project. A forgotten one
+    // the index names there is not brought back by it.
     const folder = preferredProjectPath(model, id, (!model.pathOverrides[id] && keyedProjectPath(saved.override)) || saved.path);
-    const owner = projectIdAtPath(model, canonicalProjectPath(folder));
+    const key = canonicalProjectPath(folder);
+    const indexed = projectIdAtPath(model, key);
+    const owner = liveHolder(model, key, indexed);
     liftForgotten(model, id);
-    if (owner) liftForgotten(model, owner);
     const existing = model.projects.get(id) || (owner && model.projects.get(owner)) || null;
+    if (existing && existing.id === owner) liftForgotten(model, owner);
     const target = existing ? existing.id : id;
     targets.set(id, target);
     // Security: a file from anywhere never moves a project that has a folder, missing or not: an
@@ -125,6 +128,7 @@ function importProjects(model, backup) {
     // The project takes its folder first: both sides are then counted by that folder's rule
     // (mergeBuckets), and the larger count of each folder is kept.
     if (given) takeProjectPath(model, existing, given);
+    else if (existing.id === owner && owner !== indexed) indexProjectPath(model, existing);
     mergeBuckets(existing, saved);
     existing.totalBuilds = Math.max(existing.totalBuilds, saved.totalBuilds);
     if (saved.firstSeen && saved.firstSeen < existing.firstSeen) existing.firstSeen = saved.firstSeen;
@@ -136,6 +140,22 @@ function importProjects(model, backup) {
     if (targets.has(id) && !model.projects.has(model.pathIds[key])) model.pathIds[key] = targets.get(id);
   }
   return { added, merged: targets.size - added };
+}
+
+/**
+ * Security: the live project at the folder `key`: the one the path index names or, as the index
+ * can name a forgotten project, one whose path is spelled so (the spelling alone, no disk).
+ * @param {LiveModel} model
+ * @param {string | null} key
+ * @param {string | null} indexed the id the index names for `key`
+ * @returns {string | null}
+ */
+function liveHolder(model, key, indexed) {
+  if (indexed && model.projects.has(indexed)) return indexed;
+  for (const project of key ? model.projects.values() : []) {
+    if (canonicalProjectPath(project.path) === key) return project.id;
+  }
+  return null;
 }
 
 module.exports = { MAX_BACKUP_BYTES, createBackup, parseBackup, importProjects };
