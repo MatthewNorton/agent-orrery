@@ -123,3 +123,21 @@ test('an angle eases the short way round', () => {
   assert.equal(M.smooth(-1), 0);
   assert.equal(M.smooth(2), 1);
 });
+
+test('a heading is an ArcRotateCamera\'s: from a point to another, and the unit way from its target to a camera at alpha and beta', () => {
+  near(M.sunward({ x: 2, y: 9, z: 1 }, { x: 2, y: -4, z: 5 }), Math.PI / 2, 1e-12, 'toward +z, whatever the height');
+  near(M.sunward({ x: 0, y: 0, z: 0 }, { x: -1, y: 0, z: 0 }), Math.PI, 1e-12, 'toward -x');
+  const out = { x: 0, y: 0, z: 0 };
+  assert.equal(M.heading(0.7, 1.1, out), out, 'written into out');
+  near(Math.hypot(out.x, out.y, out.z), 1, 1e-12, 'a unit vector');
+  near(M.sunward({ x: 0, y: 0, z: 0 }, out), 0.7, 1e-12, 'at alpha');
+  near(Math.acos(out.y), 1.1, 1e-12, 'beta from the vertical');
+});
+
+test('a direction turned about the vertical keeps its height and length, and gains the angle in heading', () => {
+  const v = { x: 0.6, y: 0.48, z: -0.64 };
+  const out = M.turn(v, 1.2, { x: 0, y: 0, z: 0 });
+  near(M.sunward({ x: 0, y: 0, z: 0 }, out), M.nearestAngle(0, Math.atan2(v.z, v.x) + 1.2), 1e-12, 'its heading');
+  assert.deepEqual([out.y, Math.round(Math.hypot(out.x, out.y, out.z) * 1e12) / 1e12], [0.48, 1]);
+  assert.equal(M.turn(v, 0.3, v), v, 'in place');
+});

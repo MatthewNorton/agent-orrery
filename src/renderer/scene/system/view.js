@@ -65,6 +65,7 @@
       result.set(emissive.r * level, emissive.g * level, emissive.b * level, material.alpha);
     };
     let lastPulseFactor = 1;
+    let anchored = null; // the planet a camera travel last flew at, which keeps its size while one has the scene
 
     // State shared with the parts in scene/system/.
     const planets = new Map(); // name -> record; a build finds its planet by key (AUR.planetOfBuild)
@@ -147,6 +148,7 @@
       const dt = engine.getDeltaTime() / 1000;
       const now = performance.now();
       const t = now / 1000;
+      const held = !view.shipFocus && scene.activeCamera !== camera; // a camera travel's camera draws the system
       lastPulseFactor = POLISH.applySunPulse(sunMat.emissiveColor, sunCol, t);
       sun.rotation.y += dt * 0.05;
       view.sunFx.update(dt);
@@ -157,7 +159,7 @@
         p.mesh.rotation.y += dt * p.axialSpeed;
         if (p.appear < 1) { p.appear = Math.min(1, p.appear + dt * 1.6); }
         let sc = p.appear;
-        if (now < p.pulseUntil) {
+        if (now < p.pulseUntil && !(held && p === anchored)) {
           const f = (p.pulseUntil - now) / 600;
           sc *= 1 + 0.15 * Math.sin((1 - f) * Math.PI);
         }
@@ -185,8 +187,14 @@
       },
       setSkyLook: sky.setLook,
       setOrbitRings(on) { ringRoot.setEnabled(on); },
-      // What a travel to or from `route` flies at (app/travel.js): this system's sun.
-      travelAnchor: (route) => (route.view === 'system' && route.projectId === projectId ? sun : null),
+      travelAnchor(route) {
+        if (route.view === 'universe') return { mesh: sun, kind: 'sun', closeUp: true };
+        const planet = route.view === 'planet' && route.projectId === projectId && planets.get(route.planetName);
+        if (!planet) return null;
+        anchored = Object.assign(planet, { appear: 1, pulseUntil: 0 });
+        planet.mesh.scaling.setAll(1);
+        return { mesh: planet.mesh, light: view.worldLight, kind: 'world' };
+      },
       setTravelFade(level) { gui.rootContainer.alpha = 1 - level; },
       dispose() {
         view.clearShipFocus();

@@ -5,6 +5,7 @@
 
 (function () {
   const AUR = window.AUR;
+  const M = window.AUR_TRAVEL;
   const SHADER = 'travelStreak';
   const STORED = SHADER + 'FragmentShader';
   const TAPS = Object.freeze({ low: 6, balanced: 9, high: 12 }); // samples along a streak, by graphics tier
@@ -23,6 +24,7 @@
     uniform float clear;
     uniform float aspect;
     uniform float veil;
+    uniform vec2 halo;
     void main(void) {
       vec4 base = texture2D(textureSampler, vUV);
       vec2 ray = center - vUV;
@@ -38,14 +40,14 @@
       }
       vec3 color = mix(base.rgb, max(base.rgb, sum / total * 1.25), min(1.0, abs(span) * 6.0));
       color *= 1.0 - strength * 0.25 * smoothstep(0.3, 0.95, dist);
-      color = mix(color, vec3(0.016, 0.02, 0.04), veil * smoothstep(clear * 2.0 + 0.01, clear * 5.0 + 0.06, dist));
+      color = mix(color, vec3(0.016, 0.02, 0.04), veil * smoothstep(clear * halo.x + 0.01, clear * halo.y + 0.06, dist));
       gl_FragColor = vec4(color, base.a);
     }`;
 
   /** The streak at graphics tier `tier`, the engine's until a camera takes it. @param {BABYLON.AbstractEngine} engine @param {string} tier */
   function streakPass(engine, tier) {
     if (!BABYLON.Effect.ShadersStore[STORED]) BABYLON.Effect.ShadersStore[STORED] = FRAGMENT;
-    return new BABYLON.PostProcess('travel-streak', SHADER, ['strength', 'reach', 'center', 'clear', 'aspect', 'veil'], null, 1,
+    return new BABYLON.PostProcess('travel-streak', SHADER, ['strength', 'reach', 'center', 'clear', 'aspect', 'veil', 'halo'], null, 1,
       null, BABYLON.Texture.BILINEAR_SAMPLINGMODE, engine, false, '#define TAPS ' + (TAPS[tier] || TAPS.high));
   }
   /**
@@ -62,12 +64,13 @@
   }
 
   /**
-   * A camera in `scene` that sees as `from` does, with its streak at graphics tier `tier`.
-   * @param {BABYLON.Scene} scene @param {BABYLON.Camera} from @param {string} tier
+   * A camera in `scene` that sees as `from` does, with its streak at graphics tier `tier`. Its veil
+   * starts and is full at `halo`'s first and second multiple of the object's size (HALO in travel-math.js).
+   * @param {BABYLON.Scene} scene @param {BABYLON.Camera} from @param {string} tier @param {readonly number[]} halo
    */
-  AUR.travelRig = function travelRig(scene, from, tier) {
+  AUR.travelRig = function travelRig(scene, from, tier, halo) {
+    const fx = { strength: 0, reach: 0, x: 0.5, y: 0.5, clear: 0, veil: 0, near: halo[0], far: halo[1] };
     const camera = new BABYLON.TargetCamera('travel-camera', from.position.clone(), scene);
-    const fx = { strength: 0, reach: 0, x: 0.5, y: 0.5, clear: 0, veil: 0 };
     const engine = scene.getEngine();
     /** @type {BABYLON.PostProcess} */
     let pass;
@@ -92,6 +95,7 @@
       effect.setFloat('clear', fx.clear);
       effect.setFloat('aspect', pass.width / Math.max(1, pass.height));
       effect.setFloat('veil', fx.veil);
+      effect.setFloat2('halo', fx.near, fx.far);
     };
     const offset = new BABYLON.Vector3();
     const screen = new BABYLON.Vector3();
@@ -106,7 +110,7 @@
       },
       /** In an ArcRotateCamera's terms. */
       place(alpha, beta, radius, target) {
-        offset.set(Math.cos(alpha) * Math.sin(beta), Math.cos(beta), Math.sin(alpha) * Math.sin(beta)).scaleInPlace(radius);
+        M.heading(alpha, beta, offset).scaleInPlace(radius);
         camera.position.copyFrom(target).addInPlace(offset);
         camera.setTarget(target);
       },

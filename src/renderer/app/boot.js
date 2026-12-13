@@ -233,10 +233,13 @@
   }
 
   // ---------- view switching ----------
-  // The extras a view may leave out (kit/SPEC.md view contract), as no-ops.
+  // The extras a view may leave out (kit/SPEC.md view contract), as no-ops. travelAnchor(route) answers
+  // null, or { mesh, light, kind, closeUp } for a camera travel: the sphere it flies at; for a lit world,
+  // the position its light is given (setSun), and none for a sun; 'sun' or 'world', for the streak's
+  // halo; and true from the view that is that object's close-up, which a travel to it flies in to.
   const VIEW_DEFAULTS = {
     resize() {}, setQuality() {}, setSkyLook() {}, setOrbitRings() {}, setSearchMatches() {}, setShipFocus() {},
-    focusShip: () => false, shipFocusState: () => null, travelAnchor: () => null, setTravelFade() {},
+    focusShip: () => false, shipFocusState: () => null, travelAnchor: () => null, setTravelFade() {}, setTravelPose() {},
   };
 
   function makeCtx() {

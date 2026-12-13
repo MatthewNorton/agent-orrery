@@ -269,8 +269,8 @@ test('travel: a booking that throws partway leaves both views at rest and dispos
     view.dispose = () => { disposed++; dispose(); };
     const real = page.rig();
     let [rigs, control] = [0, true]; // whether the new scene has the pointer
-    page.rig((scene, from, tier) => {
-      const rig = real(scene, from, tier);
+    page.rig((scene, from, ...rest) => {
+      const rig = real(scene, from, ...rest);
       const fail = fails[rigs++];
       if (rigs === 2) {
         const [detach, attach] = [scene.detachControl, scene.attachControl];
@@ -321,7 +321,7 @@ test('travel: a route that ends a travel builds its view with two scenes alive a
   }
 });
 
-test('travel: a route rebuilt (a replay seek, a new stream), a step to a planet and agent focus end a travel at once', async () => {
+test('travel: a route rebuilt (a replay seek, a new stream), a planet gone when its data comes and agent focus end a travel', async () => {
   for (const phase of ['wait', 'depart', 'arrive']) {
     const page = await load();
     page.app.goSystem('p');
@@ -336,15 +336,15 @@ test('travel: a route rebuilt (a replay seek, a new stream), a step to a planet 
     const now = settledState(page);
     assert.deepEqual([now.view, now.pointer, now.effects], ['system', true, 0], phase);
   }
-  // A step to a planet: a cut (here to no planet, so back to the system).
+  // A planet gone by the time its data comes: the travel ends where it stands, and the system opens again as a cut.
   {
     const page = await load();
     page.app.goSystem('p');
     await page.turns();
     page.frame(50);
-    Object.assign(page.app, { requestPlanetSystem: async () => null });
+    page.answerPlanetWith(() => null);
     page.app.goPlanet('p', 'src');
-    assert.equal(Boolean(page.state.travel.trip), false);
+    assert.equal(page.state.travel.trip.phase, 'wait');
     await page.turns();
     await atRest(page);
     assert.deepEqual([settledState(page).view, settledState(page).pointer, page.logged.at(-1)], ['system', true, 'no planet data for p src']);

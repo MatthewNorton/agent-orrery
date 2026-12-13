@@ -29,6 +29,11 @@
   // A glide starts at most STEEP times its mean speed. One whose end lies behind the camera's motion
   // (a new view framed farther out than it was flying in) runs on and turns, up to TURN times it.
   const STEEP = 6, TURN = -5;
+  // Where the veil starts and is full, in radii of the object flown at: wide around a sun, whose corona
+  // both views draw; close around a world, as its two views draw different things around it.
+  const HALO = Object.freeze({ sun: Object.freeze([2, 5]), world: Object.freeze([1.15, 1.8]) });
+
+  /** @typedef {{ x: number, y: number, z: number }} Point */
 
   const clamp01 = (u) => Math.min(1, Math.max(0, u));
   const smooth = (u) => { const v = clamp01(u); return v * v * (3 - 2 * v); };
@@ -89,6 +94,29 @@
 
   /** `to` moved by whole turns to within half a turn of `from`, so an angle eases the short way. */
   const nearestAngle = (from, to) => to - 2 * Math.PI * Math.round((to - from) / (2 * Math.PI));
+  /** The heading, as an ArcRotateCamera's alpha, from `at` toward `to`. @param {Point} at @param {Point} to */
+  const sunward = (at, to) => Math.atan2(to.z - at.z, to.x - at.x);
+  /**
+   * The direction from an ArcRotateCamera's target to the camera at `alpha` and `beta`, a unit vector written into `out`.
+   * @template {Point} T @param {number} alpha @param {number} beta @param {T} out @returns {T}
+   */
+  function heading(alpha, beta, out) {
+    out.x = Math.cos(alpha) * Math.sin(beta);
+    out.y = Math.cos(beta);
+    out.z = Math.sin(alpha) * Math.sin(beta);
+    return out;
+  }
+  /**
+   * `v` turned about the vertical so its heading grows by `angle`, written into `out` (which may be `v`).
+   * @template {Point} T @param {Point} v @param {number} angle @param {T} out @returns {T}
+   */
+  function turn(v, angle, out) {
+    const c = Math.cos(angle), s = Math.sin(angle), x = v.x, z = v.z;
+    out.x = x * c - z * s;
+    out.y = v.y;
+    out.z = x * s + z * c;
+    return out;
+  }
 
-  return { TIMING, WAIT, START_BY, MAX_STEP, STREAK, smooth, glide, glideAt, glideRate, arrival, advance, streak, veil, sizeAt, wOf, nearestAngle };
+  return { TIMING, WAIT, START_BY, MAX_STEP, STREAK, HALO, smooth, glide, glideAt, glideRate, arrival, advance, streak, veil, sizeAt, wOf, nearestAngle, sunward, heading, turn };
 });

@@ -95,6 +95,6 @@
       };
     }
 
-    return { makeWorld, prefetchDetail, setWorldsQuality, worldStats, sunFx };
+    return { makeWorld, prefetchDetail, setWorldsQuality, worldStats, sunFx, worldLight: origin };
   };
 })();

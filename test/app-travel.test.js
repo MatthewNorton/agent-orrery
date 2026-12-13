@@ -6,7 +6,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { BABYLON, FRAME, KEY, REAL, load, atRest, settledState } = require('./support/travel-app');
+const { BABYLON, FRAME, KEY, REAL, load, atRest, settledState, flight, apart } = require('./support/travel-app');
 const M = require('../src/renderer/travel-math.js');
 
 // The universe, a system, back to the universe.
@@ -68,38 +68,41 @@ test('travel: a streak is kept for the graphics tier, never drawn, so each trave
     [true, false, 1, 'low']);
 });
 
-test('travel: the sun keeps its size and place on screen across the swap, and the camera its speed', async () => {
-  for (const go of ['in', 'out']) {
+test('travel: the object flown at keeps its size and place on screen across the swap, and the camera its speed', async () => {
+  // From the universe; then, each from the end of the one before: out of a system, to a planet on its orbit, back to the system.
+  const ways = { in: [], out: ['in'], planet: ['in'], back: ['in', 'planet'] };
+  const routes = { in: (app) => app.goSystem('p'), out: (app) => app.goUniverse(), planet: (app) => app.goPlanet('p', 'src'), back: (app) => app.goSystem('p') };
+  for (const [go, path] of Object.entries(ways)) {
     const page = await load();
-    if (go === 'out') {
-      page.app.goSystem('p');
+    for (const step of path) {
+      routes[step](page.app);
       await page.turns();
       await atRest(page);
     }
-    // Each frame drawn: the sun's radius on screen in pixels, where its center is, and how far the
-    // camera is from it in sun radii.
-    const seen = [];
-    const v = new BABYLON.Vector3();
-    if (go === 'in') page.app.goSystem('p'); else page.app.goUniverse();
+    routes[go](page.app);
     await page.turns();
-    let frames = 0;
-    for (; page.state.travel.trip && frames < 400; frames++) {
-      const scene = page.shown();
-      const leg = page.state.travel.trip.leg;
-      page.frame();
-      const camera = scene.activeCamera;
-      const at = leg.anchor.getAbsolutePosition();
-      const distance = BABYLON.Vector3.Distance(camera.position, at);
-      BABYLON.Vector3.ProjectToRef(at, BABYLON.Matrix.IdentityReadOnly, camera.getTransformationMatrix(), new BABYLON.Viewport(0, 0, 1200, 720), v);
-      const pixels = (leg.radius / Math.sqrt(distance * distance - leg.radius * leg.radius)) / Math.tan(camera.fov / 2) * 360;
-      seen.push({ scene, pixels, x: v.x, y: v.y, lnDistance: Math.log(distance) - Math.log(leg.radius) });
-    }
+    const seen = flight(page);
+    const frames = seen.length;
     assert.ok(frames > 30 && frames <= Math.ceil(1.4 * 60) + 2, `${go}: ${frames} frames`);
     const swap = seen.findIndex((one, i) => i > 0 && one.scene !== seen[i - 1].scene);
     assert.ok(swap > 0, `${go}: the scene swaps`);
     const [before, after] = [seen[swap - 1], seen[swap]];
-    assert.ok(Math.abs(after.pixels / before.pixels - 1) < 0.05, `${go}: ${before.pixels} px then ${after.pixels} px`);
+    // On screen it grows or shrinks across the swap by as much as in the next frame.
+    const growth = Math.log(after.pixels / before.pixels) - Math.log(seen[swap + 1].pixels / after.pixels);
+    assert.ok(Math.abs(growth) < 0.01, `${go}: ${before.pixels} px, ${after.pixels} px, ${seen[swap + 1].pixels} px`);
     assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 2, `${go}: at ${before.x},${before.y} then ${after.x},${after.y}`);
+    // A world lit in both views is lit from the same way in the camera's frame, its pole points the
+    // same way, and it shows the camera the same face.
+    if (before.light) {
+      const turns = [apart(before.light, after.light), apart(before.pole, after.pole), Math.abs(M.nearestAngle(0, after.face - before.face))];
+      assert.ok(Math.max(...turns) < 0.01, `${go}: the light, the pole and the face turn ${turns}`);
+    }
+    // The camera keeps the view's heading and pitch up to the swap; flying in to a planet, it has
+    // turned to the planet view's own by then.
+    const left = go === 'planet' ? after.left : before.left;
+    assert.ok(Math.max(...left.map(Math.abs)) < 0.02, `${go}: ${left} left to turn`);
+    // Into a system or a planet on the timing in, out of them on the timing out.
+    assert.equal(seen[frames - 1].planned, (go === 'in' || go === 'planet' ? M.TIMING.in : M.TIMING.out).total, go);
     // The size on screen changes by about as much from the last frame of one scene to the first of
     // the next as in the frames on either side.
     const step = (i) => seen[i].lnDistance - seen[i - 1].lnDistance;
@@ -329,7 +332,7 @@ test('travel: the view flown from and to fade their overlays, and get 0 once the
   await atRest(page);
   const [universe, system] = page.views;
   assert.ok(universe.fades.some(([level, own]) => level > 0.5 && !own), 'the universe faded under the travel camera');
-  assert.deepEqual(system.fades.at(-1), [0, true], 'the system, at rest with its own camera');
+  assert.deepEqual([system.fades[0], system.fades.at(-1)], [[1, false], [0, true]], 'the system: faded once booked, then at rest with its own camera');
   page.app.goUniverse();
   await page.turns();
   page.frame(5);

@@ -71,9 +71,10 @@ function fakeTimers() {
   };
 }
 
-// A view of `file` over stand-ins for Babylon, the page and its timers, with the parts of its
-// folder that `parts(real)` sets (given the parts the files loaded). Built through AUR.buildView.
-function loadView(file, { partFiles = [], parts = () => {}, aur = {} } = {}) {
+// A view of `file` over stand-ins for Babylon (but for what `babylon` gives), the page and its timers,
+// with the parts of its folder that `parts(real)` sets (given the parts the files loaded). Built
+// through AUR.buildView.
+function loadView(file, { partFiles = [], parts = () => {}, aur = {}, babylon = {} } = {}) {
   const dialog = { listeners: 0, addEventListener() { this.listeners++; }, removeEventListener() { this.listeners--; } };
   const document = Object.assign(fakeDocument(), { body: fakeElement('body'), querySelectorAll: () => [dialog] });
   const timers = fakeTimers();
@@ -84,7 +85,7 @@ function loadView(file, { partFiles = [], parts = () => {}, aur = {} } = {}) {
   window.AUR = new Proxy(real, { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
   const engine = { scenes: [], getRenderingCanvas: () => ({ style: {} }) };
   const made = [];
-  const BABYLON = new Proxy({ Scene: function Scene(owner) { return made[made.push(fakeScene(owner)) - 1]; } },
+  const BABYLON = new Proxy({ ...babylon, Scene: function Scene(owner) { return made[made.push(fakeScene(owner)) - 1]; } },
     { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
   const globals = { window, document, BABYLON, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
   runRenderer('scene/common.js', globals);
