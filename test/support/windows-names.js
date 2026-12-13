@@ -20,4 +20,19 @@ function windowsRenamed(t) {
 
 const WINDOWS_ONLY = { skip: process.platform !== 'win32' && 'a POSIX host reads these names as spelled' };
 
-module.exports = { WINDOWS_ONLY, windowsRenamed };
+// Spellings Win32 reads as an NT or device path, a share among them: `\??\` passes the rest to the
+// object manager as it is, `\\?\` and `\\.\` (either slash) name a device, and GLOBALROOT reaches
+// any device, the network redirector (Mup) too. Each with backslashes, forward slashes past a
+// double-slash start, and both mixed.
+const NT_BACKSLASHED = [
+  '\\??\\UNC\\host\\share', '\\??\\C:\\x', '\\??\\GLOBALROOT\\Device\\Mup\\host\\share',
+  '\\\\?\\UNC\\host\\share', '\\\\.\\UNC\\host\\share', '\\\\.\\pipe\\x', '\\\\?\\GLOBALROOT\\Device\\Mup\\host\\share',
+];
+const NT_SPELLINGS = [...NT_BACKSLASHED,
+  '//?/UNC/host/share', '//./UNC/host/share', '//./pipe/x', '//?/GLOBALROOT/Device/Mup/host/share',
+  '/??\\UNC\\host\\share', '\\??/UNC/host/share', '\\\\?/UNC/host/share'];
+// The same `\??\` spellings with forward slashes: a folder named `??` on macOS and Linux, and no
+// path on Windows, where none spelled from `/` is a root.
+const QUESTION_FOLDERS = ['/??/UNC/host/share', '/??/C:/x', '/??/GLOBALROOT/Device/Mup/host/share'];
+
+module.exports = { NT_SPELLINGS, QUESTION_FOLDERS, WINDOWS_ONLY, windowsRenamed };

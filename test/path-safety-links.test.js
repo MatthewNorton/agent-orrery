@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { followRoot, isLocalDirectory, realLocalFolder, realLocalFolderAsync } = require('../src/main/path-safety');
 const { virtualDisk } = require('./support/fake-links');
+const { NT_SPELLINGS, QUESTION_FOLDERS } = require('./support/windows-names');
 // Whether the walk refuses the root: a link along it, or its spelling, fails the local-path rule.
 const staysLocal = (value, options) => followRoot(value, options) !== 'refused';
 
@@ -242,4 +243,28 @@ test('a walk takes at most 256 steps, links\' targets included', () => {
   const links = { [`${deep(100)}/l0`]: `${deep(100)}/l1`, [`${deep(100)}/l1`]: deep(100) };
   assert.equal(followRoot(`${deep(100)}/l0`, on('linux', virtualDisk(links))), 'refused');
   assert.equal(followRoot(`${deep(100)}/l1`, on('linux', virtualDisk(links))), 'folder', '100 + 101 steps');
+});
+
+test('an NT or device spelling is refused as a root and as a link target on every platform, before anything past it is looked at', () => {
+  const roots = { win32: 'C:\\work\\proj', linux: '/work/proj', darwin: '/work/proj' };
+  for (const p of NT_SPELLINGS) {
+    for (const platform of ['win32', 'linux', 'darwin']) {
+      let disk = virtualDisk();
+      assert.deepEqual([followRoot(p, on(platform, disk)), disk.seen.lstat], ['refused', []], `${platform} root ${p}`);
+      disk = virtualDisk({ [roots[platform]]: p });
+      assert.equal(staysLocal(`${roots[platform]}${platform === 'win32' ? '\\' : '/'}src`, on(platform, disk)), false, `${platform} target ${p}`);
+      assert.equal(disk.seen.lstat.length, 2, `${platform} target ${p}: only the folders up to the link`);
+    }
+  }
+});
+
+test('/??/ with forward slashes is walked as a folder on macOS and Linux, and refused on Windows as a root and as a link target', () => {
+  for (const p of QUESTION_FOLDERS) {
+    for (const platform of ['linux', 'darwin']) assert.equal(followRoot(p, on(platform, virtualDisk())), 'folder', `${platform} ${p}`);
+    let disk = virtualDisk();
+    assert.deepEqual([followRoot(p, on('win32', disk)), disk.seen.lstat], ['refused', []], p);
+    // Windows reads the target from a slash as a path on the link's drive; joined, it is spelled `\??\…`.
+    disk = virtualDisk({ 'C:\\work\\proj': p });
+    assert.deepEqual([followRoot('C:\\work\\proj', on('win32', disk)), disk.seen.lstat], ['refused', ['C:\\work', 'C:\\work\\proj']], p);
+  }
 });
