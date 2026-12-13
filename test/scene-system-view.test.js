@@ -12,13 +12,14 @@ const { anything } = require('./support/scene-fakes');
 // Opens the system view on `planets`; a planet named in `failing` has no world. Its scene runs its
 // frame on `frame()`, and has its own camera until a test gives it another.
 function openSystem(planets, failing = []) {
-  const window = { AUR_POLISH: anything() }, logged = [], asked = [], disposed = [], globes = {}, frames = [];
+  const window = { AUR_POLISH: anything() }, logged = [], asked = [], disposed = [], globes = {}, frames = [], glare = [];
   const camera = { name: 'scam' };
   const light = { x: 0, y: 0, z: 0 };
   let shared = null; // the view's state its parts share
   runRenderer('util.js', { window, document: {} });
   const real = Object.assign(window.AUR, { views: {}, log: (...args) => logged.push(args.join(' ')) });
   const none = () => ({});
+  const accepting = { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) };
   real.sceneParts = {
     system: {
       exhaust: none, focus: none, belt: () => ({ rotation: { y: 0 } }),
@@ -30,13 +31,13 @@ function openSystem(planets, failing = []) {
           const globe = { name, position: {}, rotation: { y: 0 }, scale: 1, scaling: { setAll(value) { globe.scale = value; } } };
           return { spec: { cls: 'rocky' }, globe: (globes[name] = globe), update() {}, dispose: () => disposed.push(name) };
         },
-        prefetchDetail() {}, worldStats() {}, sunFx: anything(), worldLight: light,
+        prefetchDetail() {}, worldStats() {}, worldLight: light,
+        sunFx: new Proxy({ setGlare: (share) => glare.push(share) }, accepting),
       }),
     },
   };
   // What util.js does not define (the Babylon-facing helpers) accepts anything.
-  window.AUR = new Proxy(real, { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
-  const accepting = { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) };
+  window.AUR = new Proxy(real, accepting);
   const scene = new Proxy({ activeCamera: camera, onBeforeRenderObservable: { add: (fn) => frames.push(fn) } }, accepting);
   const BABYLON = new Proxy({
     Scene: function Scene() { return scene; },
@@ -50,7 +51,7 @@ function openSystem(planets, failing = []) {
   const ctx = { store: { ships: new Map() }, quality: { sky: 1 }, orbitRings: true, shown: () => '1', openPlanet() {} };
   const view = real.views.system(engine, data, ctx);
   const frame = () => { for (const fn of frames) fn(); };
-  return { view, logged, asked, disposed, globes, scene, camera, light, frame, planets: shared.planets };
+  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, planets: shared.planets };
 }
 
 test('system view: a planet that cannot be built at first does not stop the view or the planets after it', () => {
@@ -68,6 +69,16 @@ test('system view: a travel flies at the sun, the close-up, to and from the univ
   assert.deepEqual([docs.mesh === globes.docs, docs.light === light, docs.kind, Boolean(docs.closeUp)], [true, true, 'world', false]);
   assert.deepEqual([ask({ view: 'planet', projectId: 'p', planetName: 'lib' }), ask({ view: 'planet', projectId: 'q', planetName: 'src' }),
     ask({ view: 'system', projectId: 'p' }), ask({ view: 'system', projectId: 'q' })], [null, null, null, null]);
+});
+
+test('system view: flying at a planet, the sun\'s glare dims as the travel speeds up, the planet view drawing none; it is whole at rest and flying at the sun', () => {
+  const { view, glare } = openSystem(['src']);
+  const fade = (level) => { view.setTravelFade(level); return glare.at(-1); };
+  view.travelAnchor({ view: 'planet', projectId: 'p', planetName: 'src' });
+  const atPlanet = [0.5, 0.75].map(fade);
+  const atRest = fade(0);
+  view.travelAnchor({ view: 'universe', projectId: null, planetName: null });
+  assert.deepEqual([atPlanet, atRest, fade(0.75)], [[0.5, 0.25], 1, 1]);
 });
 
 test('system view: a planet a travel flies at is at its full size from the ask, and keeps it while a travel\'s camera draws the system', () => {

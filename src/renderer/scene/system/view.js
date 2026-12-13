@@ -65,7 +65,9 @@
       result.set(emissive.r * level, emissive.g * level, emissive.b * level, material.alpha);
     };
     let lastPulseFactor = 1;
-    let anchored = null; // the planet a camera travel last flew at, which keeps its size while one has the scene
+    // The planet a camera travel last flew at, null once one flies at the sun: it keeps its size, and
+    // the sun's glare dims, while a travel has the scene.
+    let anchored = null;
 
     // State shared with the parts in scene/system/.
     const planets = new Map(); // name -> record; a build finds its planet by key (AUR.planetOfBuild)
@@ -188,14 +190,21 @@
       setSkyLook: sky.setLook,
       setOrbitRings(on) { ringRoot.setEnabled(on); },
       travelAnchor(route) {
-        if (route.view === 'universe') return { mesh: sun, kind: 'sun', closeUp: true };
+        if (route.view === 'universe') {
+          anchored = null;
+          return { mesh: sun, kind: 'sun', closeUp: true };
+        }
         const planet = route.view === 'planet' && route.projectId === projectId && planets.get(route.planetName);
         if (!planet) return null;
         anchored = Object.assign(planet, { appear: 1, pulseUntil: 0 });
         planet.mesh.scaling.setAll(1);
         return { mesh: planet.mesh, light: view.worldLight, kind: 'world' };
       },
-      setTravelFade(level) { gui.rootContainer.alpha = 1 - level; },
+      // Flying at a planet, the sun's glare dims with the travel: the planet view draws none.
+      setTravelFade(level) {
+        gui.rootContainer.alpha = 1 - level;
+        view.sunFx.setGlare(anchored ? 1 - level : 1);
+      },
       dispose() {
         view.clearShipFocus();
         AUR.disposeView(scene, gui);

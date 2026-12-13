@@ -119,7 +119,9 @@ view. To travel, a view needs:
   speed, and 0 again once its own camera has the scene back. A booked view is set to 1, so what
   it draws over the scene waits for the swap. The universe also hides its repository
   markers while a travel's camera has the scene and fades them back in once its own camera has it,
-  and lays its labels out at its own camera's framing throughout, so they fade in where they stay;
+  and lays its labels out at its own camera's framing throughout, so they fade in where they stay.
+  A system flying at one of its planets dims its sun's corona and glow with the same level, as the
+  planet view draws none, and draws them whole again at rest;
 - `setTravelPose(light, level)`, for a close-up posed unlike the other view: at `level` 1 it
   is posed as that view shows the object, lit from `light` (a unit vector in its own scene: the other view's
   light turned by the travel's turn in heading), and at 0 it is at rest again (`light` is then

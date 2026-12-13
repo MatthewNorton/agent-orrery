@@ -120,13 +120,17 @@ vec2 cells(vec3 p, float t) {
     }
     const corona = billboard('sun-corona', diameter * 3.6, CORONA_FRAGMENT, ['worldViewProjection', 'sunTint', 'exposure', 'rs', 'time', 'strength']);
     corona.setFloat('rs', 0.5 / 1.8);
-    corona.setFloat('strength', 0.45);
-    billboard('sun-glow', diameter * 10, GLOW_FRAGMENT, ['worldViewProjection', 'sunTint', 'strength']).setFloat('strength', 0.24);
+    const haze = billboard('sun-glow', diameter * 10, GLOW_FRAGMENT, ['worldViewProjection', 'sunTint', 'strength']);
     let time = 0, granulation = opts.tier !== 'low';
 
-    return {
+    const sunFx = {
       tint,
       setTier(key) { granulation = key !== 'low'; },
+      /** The billboards at `share` (0 to 1) of their strength. @param {number} share */
+      setGlare(share) {
+        corona.setFloat('strength', 0.45 * share);
+        haze.setFloat('strength', 0.24 * share);
+      },
       // Granulation fades in as the sun grows on screen, fully from 420 px across, as in the
       // preview: smaller, its cells would be finer than a pixel and shimmer.
       update(dt) {
@@ -139,6 +143,8 @@ vec2 cells(vec3 p, float t) {
         plugin.detail = AUR.clamp((px - 60) / 360, 0, 1);
       },
     };
+    sunFx.setGlare(1);
+    return sunFx;
   }
 
   worlds.createSun = createSun;
