@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 99 | 15,819 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 97 | 15,162 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 130 | 17,595 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 185 | 29,859 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 185 | 29,903 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -204,7 +204,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `live/attention.js` | 81 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
 | `live/state-file.js` | 140 | functions | Load / save `universe-state.json` | `provider-adapters`, `shared/atomic-write`, `shared/values`, `transcripts/fields`, `path-safety`, `path-rule`, `live/saved-project` |
 | `live/saved-project.js` | 73 | functions | `savedProject`, the one reader of a saved project (an entry of `universe-state.json` or of a backup): each field checked once, a plain-text name, whole counts (a total at least the largest bucket), buckets a build could start (`isBucketName`) and whether they were counted under a path (`bucketsCounted`); `validKey` for a key or name from a file | `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields` |
-| `live/backup.js` | 123 | functions | Universe backups: `createBackup` (`universe-state.json` as the model stands, plus the IDEAS queue's ideas), `parseBackup` (the parts the import uses, a project's fields read as the state file's are), `importProjects` (adds the projects the model lacks; one it has keeps the larger count of each folder through `mergeBuckets`; removes nothing) | `provider-adapters`, `path-safety`, `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields`, `live/forgotten`, `live/projects`, `live/saved-project`, `live/state-file` |
+| `live/backup.js` | 128 | functions | Universe backups: `createBackup` (`universe-state.json` as the model stands, plus the IDEAS queue's ideas), `parseBackup` (the parts the import uses, a project's fields read as the state file's are), `importProjects` (adds the projects the model lacks; one it has keeps the larger count of each folder through `mergeBuckets`; removes nothing) | `provider-adapters`, `path-safety`, `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields`, `live/forgotten`, `live/projects`, `live/saved-project`, `live/state-file` |
 | `live/system-view.js` | 296 | functions | `getSystem`, `getPlanet` from the project folder on disk | `universe/planets`, `universe/public-shape`, `build-buckets`, `shared/hash`, `shared/values`, `path-safety` |
 | `live/projects.js` | 244 | functions | Project registry: path → id, display path, folder still exists; `takeProjectPath`, the one way a project takes a path; restores the projects a state file or a backup keeps | `provider-adapters`, `path-rule`, `path-safety`, `build-buckets`, `shared/hash`, `universe/public-shape`, `live/events`, `live/forgotten`, `live/saved-project` |
 | `live/project-edits.js` | 127 | functions | What the owner does to one project by hand: `remapProjectPath` points a missing project at the folder it moved to, `forgetProject` forgets it; each is saved to the state file before it shows | `provider-adapters`, `path-rule`, `universe/public-shape`, `live/events`, `live/state-file`, `live/ships`, `live/projects`, `path-safety` |
