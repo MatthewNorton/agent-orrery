@@ -114,8 +114,8 @@
     // The element focus comes back to with the window, until focus next moves: its focusin is not the
     // viewer's move (app/chrome-hud.js).
     windowFocusReturn: /** @type {Element | null} */ (null),
-    // What a live region, the toast included, has to say once the modal dialog over it closes, by
-    // region; the latest replaces any earlier one (app/toast.js A.sayWhenHeard).
+    // What a live region, the toast included, has to say once no modal dialog or inert chrome hides it,
+    // by region; the latest replaces any earlier one (app/toast.js A.sayWhenHeard).
     unheard: /** @type {Map<Element, () => void>} */ (new Map()),
     liveProjectEvents: new Map(),
     galaxyFields: new Map(), // per galaxy key: its emission atlas and star samples (scene/universe/stars.js)
