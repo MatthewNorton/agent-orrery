@@ -7,6 +7,7 @@
 
 const { canonicalProjectPath } = require('../provider-adapters');
 const { localAbsolutePath } = require('../path-safety');
+const { keyedProjectPath } = require('../path-rule');
 const { mergeBuckets } = require('../build-buckets');
 const { validProjectId } = require('../shared/ids');
 const { ownString } = require('../shared/values');
@@ -91,7 +92,11 @@ function importProjects(model, backup) {
   const targets = new Map();
   let added = 0;
   for (const [id, saved] of backup.projects) {
-    const owner = projectIdAtPath(model, canonicalProjectPath(saved.path));
+    // Security: the project is looked for at the folder the entry would give, the override it
+    // would hold before the file's path (as restoreProject takes it), so an entry whose folder a
+    // project holds, one an earlier entry added too, merges into that project.
+    const folder = preferredProjectPath(model, id, (!model.pathOverrides[id] && keyedProjectPath(saved.override)) || saved.path);
+    const owner = projectIdAtPath(model, canonicalProjectPath(folder));
     liftForgotten(model, id);
     if (owner) liftForgotten(model, owner);
     const existing = model.projects.get(id) || (owner && model.projects.get(owner)) || null;
@@ -99,16 +104,18 @@ function importProjects(model, backup) {
     targets.set(id, target);
     // Security: a file from anywhere never moves a project that has a folder, missing or not: an
     // override is preferred to the transcripts' folder on every restore, and the terminal and the
-    // IDEAS queue follow it. A folder comes only to a project the import adds, or to one with none.
+    // IDEAS queue follow it. A folder comes only to a project the import adds, or to one with none,
+    // and never one another project holds.
+    const held = Boolean(owner && owner !== target && model.projects.has(owner));
     const ownOverride = preferredProjectPath(model, target, null);
-    if (saved.override && !(existing && existing.path) && !model.pathOverrides[target]) {
+    if (!held && saved.override && !(existing && existing.path) && !model.pathOverrides[target]) {
       model.pathOverrides[target] = saved.override;
     }
     // Security: a folder the file gives is shown, never used: it stays unconfirmed (no disk walk,
     // no host action) until a transcript names it for the project too, or the owner picks it with
     // Locate (projects.js unconfirmedPath). It is marked before the project takes it, so not even
     // the take looks at it, and the file has no say: parseBackup reads no such mark from it.
-    const given = existing && existing.path ? null : preferredProjectPath(model, target, saved.path);
+    const given = held || (existing && existing.path) ? null : preferredProjectPath(model, target, saved.path);
     if (given && given !== ownOverride) model.unconfirmedPaths[target] = given;
     if (!existing) {
       restoreProject(model, id, saved);

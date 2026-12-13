@@ -130,7 +130,7 @@ test('an import never moves a project that has a folder, by id or by folder, the
     kept: { path: elsewhere, totalBuilds: 2 },
     alias: { path: w.projectDir, totalBuilds: 3 },
     lost: { totalBuilds: 2 },
-  }, { kept: elsewhere, alias: elsewhere, lost: elsewhere })), { added: 0, merged: 3 });
+  }, { kept: elsewhere, lost: elsewhere })), { added: 0, merged: 3 });
   assert.deepEqual(Object.keys(readState(w.statePath).pathOverrides || {}), [], 'no override is saved');
 
   const second = w.live().tracker;

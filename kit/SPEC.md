@@ -212,7 +212,10 @@ AU.universeImport()                    -> Promise<{ok, canceled, added, merged, 
    // Import merges (larger build counts, earlier firstSeen, later lastActivity) and never
    // removes; new projects arrive as project-added events, imported ideas as new items.
    // A project the model already has keeps its folder, missing or not: the file's folder (or
-   // folder override) goes only to a project the import adds, or to one with no folder.
+   // folder override) goes only to a project the import adds, or to one with no folder. An
+   // entry is matched by the folder it would give (its override before its path): one whose
+   // folder a project holds, an earlier entry's too, merges into that project, and no project is
+   // given a folder another one holds.
    // Such a folder is shown and not used until it is confirmed: the project is missing
    // (`exists: false`, Locate offered), and no terminal, agent, GOALS.md read, git status, Open
    // Folder, planet listing or existence check looks at it, and the Locate and scan dialogs do

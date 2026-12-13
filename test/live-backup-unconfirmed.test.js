@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { canonicalProjectPath } = require('../src/main/provider-adapters');
 const { parseBackup } = require('../src/main/live/backup');
+const { projectIdAtPath } = require('../src/main/live/projects');
 const { lookUpRealFolder } = require('../src/main/path-safety');
 const { createTerminalIpc } = require('../src/main/ipc/terminal');
 const { createProjectPathsIpc } = require('../src/main/ipc/project-paths');
@@ -175,13 +176,13 @@ test('Locate confirms the folder, the very one the backup gave too, and a failed
 test('Locate gives no project a folder an unconfirmed one holds, by its spelling, and looks at it no more than the pick does', (t) => {
   const w = createWorld(t);
   const given = folder(w, 'given');
-  writeState(w.statePath, { version: 2, projects: { lost: { path: path.join(w.root, 'workspace', 'gone') } } });
+  // A state file with two projects on one unconfirmed folder, as an earlier run could leave: the
+  // later one takes the folder's key, and once it is forgotten the key leads to its record, so
+  // only the other's own path says the folder is held.
+  writeState(w.statePath, { version: 2, projects: {
+    lost: { path: path.join(w.root, 'workspace', 'gone') }, held: { path: given }, twin: { path: given },
+  }, unconfirmedPaths: { held: given, twin: given } });
   const { tracker } = w.live();
-  // Two projects the file gives one folder through their overrides; the one forgotten keeps the
-  // folder's key, so only the other's own path says the folder is held.
-  const elsewhere = (name) => ({ path: path.join(w.root, 'elsewhere', name) });
-  tracker.importBackup(backupOf({ held: elsewhere('held'), twin: elsewhere('twin') }, { pathOverrides: { held: given, twin: given } }));
-  assert.deepEqual(['held', 'twin'].map((id) => tracker.projects.get(id).path), [given, given]);
   tracker.forgetProject('twin');
   const looks = ['lstatSync', 'readdirSync'].map((name) => callsUnder(t, name, given));
   lookUpRealFolder(given);
@@ -193,6 +194,38 @@ test('Locate gives no project a folder an unconfirmed one holds, by its spelling
   tracker.forgetProject('held');
   tracker.remapProjectPath('lost', given);
   assert.equal(tracker.projects.get('lost').exists, true);
+});
+
+/** The projects holding `dir`, and the one the path index names for it. */
+const holders = (tracker, dir) => [
+  [...tracker.projects.values()].filter((p) => canonicalProjectPath(p.path) === canonicalProjectPath(dir)).map((p) => p.id),
+  projectIdAtPath(tracker.model, canonicalProjectPath(dir)),
+];
+
+test('an entry whose folder, by its override or its path, a project holds merges into it, and gives no project that folder', (t) => {
+  const w = createWorld(t);
+  writeState(w.statePath, { version: 2, projects: { kept: { path: w.projectDir, totalBuilds: 1 }, loose: { totalBuilds: 1 } } });
+  const { tracker } = w.live();
+  const elsewhere = path.join(w.root, 'elsewhere');
+  assert.deepEqual(tracker.importBackup(backupOf({
+    viaOverride: { path: elsewhere, totalBuilds: 5 }, viaPath: { path: w.projectDir }, loose: { path: elsewhere },
+  }, { pathOverrides: { viaOverride: w.projectDir, loose: w.projectDir } })), { added: 0, merged: 3 });
+  assert.deepEqual(holders(tracker, w.projectDir), [['kept'], 'kept']);
+  assert.deepEqual([tracker.projects.get('kept').totalBuilds, tracker.projects.get('kept').exists], [5, true]);
+  assert.deepEqual([tracker.projects.get('loose').path, { ...tracker.model.unconfirmedPaths }], [null, {}]);
+  assert.deepEqual(readState(w.statePath).pathOverrides, {});
+});
+
+test('two entries of one backup that give one folder make one project', (t) => {
+  const w = createWorld(t);
+  const given = folder(w, 'given');
+  const { tracker } = w.live();
+  const elsewhere = (name) => path.join(w.root, 'elsewhere', name);
+  assert.deepEqual(tracker.importBackup(backupOf({
+    first: { path: elsewhere('first') }, second: { path: given }, third: { path: elsewhere('third') },
+  }, { pathOverrides: { first: given, third: given } })), { added: 1, merged: 2 });
+  assert.deepEqual(holders(tracker, given), [['first'], 'first']);
+  assert.deepEqual([[...tracker.projects.keys()], { ...tracker.model.unconfirmedPaths }], [['first'], { first: given }]);
 });
 
 test('a backup cannot confirm a folder, nor mark one: no record of its own is read', (t) => {
