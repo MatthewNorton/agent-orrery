@@ -40,6 +40,13 @@ especially welcome:
   file. A network mount on macOS or Linux that is no link (SMB, NFS or FUSE under `/Volumes` or
   `/mnt`, a bind mount, an autofs map other than `/net`) is local by this rule. Windows Terminal
   gets no folder whose path holds a `;`, which it would read as the start of another command.
+- Universe backups (Settings), a file that may come from anywhere. An import never moves a
+  project that already has a folder. A folder it gives a project is shown and not used: the
+  project stays missing, and the app neither looks at the folder on disk nor opens a terminal
+  there, starts an agent or git in it, reads its `GOALS.md` or shows it with Open Folder, until a
+  transcript on this machine names that folder for the project or the user picks it with Locate
+  (whose dialog, once the user opens it, starts at the nearest folder along it that exists).
+  Which folders are unconfirmed is kept in the state file and never read from a backup.
 - The `window.AU` preload bridge and the IPC handlers behind it.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).

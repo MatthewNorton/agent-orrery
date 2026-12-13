@@ -3,9 +3,10 @@
 
 // universe-state.json: every project the app has ever seen, with its path, name, last activity
 // and build counts per folder; which id each project path maps to; the paths the user
-// recovered by hand; and the projects the user forgot (forgotten.js). Ships and the feed are
-// never saved. A project stays in the file after its transcripts are pruned: the providers keep
-// those on their own schedule, the universe keeps the file.
+// recovered by hand; the folders an imported backup gave projects that nothing has confirmed
+// yet (projects.js unconfirmedPath); and the projects the user forgot (forgotten.js). Ships and
+// the feed are never saved. A project stays in the file after its transcripts are pruned: the
+// providers keep those on their own schedule, the universe keeps the file.
 
 const fs = require('fs');
 const path = require('path');
@@ -86,6 +87,7 @@ function serializeState(model) {
     projects: bareCopy(),
     pathIds: bareCopy(model.pathIds),
     pathOverrides: bareCopy(model.pathOverrides),
+    unconfirmedPaths: bareCopy(model.unconfirmedPaths),
     forgotten: bareCopy(model.forgotten),
   };
   for (const [id, p] of model.projects) {

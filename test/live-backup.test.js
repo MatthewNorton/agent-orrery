@@ -39,7 +39,8 @@ test('an export imported into an empty universe brings back every project, path 
 
   const projects = projectsById(target);
   assert.equal(projects.get('demo').path, w.projectDir);
-  assert.equal(projects.get('demo').exists, true);
+  // No transcript here names the folder yet: it is shown, not looked at (test/live-backup-unconfirmed.test.js).
+  assert.equal(projects.get('demo').exists, false);
   assert.equal(projects.get('demo').totalBuilds, 4);
   assert.deepEqual({ ...target.model.projects.get('moved').buckets }, { lib: 2 });
   const saved = readState(freshState);

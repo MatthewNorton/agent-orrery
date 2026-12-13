@@ -13,7 +13,7 @@ const { liveProject } = require('../universe/public-shape');
 const { queue, pushFeed, flush } = require('./events');
 const { saveState, serializeState, writeState } = require('./state-file');
 const { projectHasShips } = require('./ships');
-const { projectIdAtPath, takeProjectPath } = require('./projects');
+const { projectIdAtPath, takeProjectPath, unconfirmedPath } = require('./projects');
 
 /**
  * @import { Project } from '../../types/contract'
@@ -61,7 +61,8 @@ function remapProjectPath(model, projectId, nextPath) {
   }
   const folders = new Map(); // each folder along the roots is looked at once in this pass
   for (const other of model.projects.values()) {
-    if (!other || other.id === projectId) continue;
+    // Security: a folder a backup gave another project and nothing has confirmed is not looked at.
+    if (!other || other.id === projectId || unconfirmedPath(model, other)) continue;
     const otherReal = realLocalFolder(other.path, { folders });
     if (otherReal && canonicalProjectPath(otherReal) === key) {
       throw trackerPathError('IN_USE', 'project path is already assigned');
@@ -70,6 +71,9 @@ function remapProjectPath(model, projectId, nextPath) {
 
   const hadOverride = Object.prototype.hasOwnProperty.call(model.pathOverrides, projectId);
   const override = model.pathOverrides[projectId];
+  // Security: the owner's pick confirms the folder, the one a backup gave too (unconfirmedPath).
+  const given = model.unconfirmedPaths[projectId];
+  delete model.unconfirmedPaths[projectId];
   const giveBack = takeProjectPath(model, project, real);
   model.pathOverrides[projectId] = real;
   model.systemCache.delete(projectId);
@@ -79,6 +83,7 @@ function remapProjectPath(model, projectId, nextPath) {
     giveBack();
     if (hadOverride) model.pathOverrides[projectId] = override;
     else delete model.pathOverrides[projectId];
+    if (given !== undefined) model.unconfirmedPaths[projectId] = given;
     throw trackerPathError('FAILED', 'project path could not be saved');
   }
   const visible = liveProject(project);
@@ -107,6 +112,7 @@ function forgetProject(model, projectId, now = Date.now()) {
   const out = serializeState(model);
   delete out.projects[projectId];
   delete out.pathOverrides[projectId];
+  delete out.unconfirmedPaths[projectId];
   out.forgotten[projectId] = record;
   try {
     writeState(model.statePath, out);
@@ -115,6 +121,7 @@ function forgetProject(model, projectId, now = Date.now()) {
   }
   model.projects.delete(projectId);
   delete model.pathOverrides[projectId];
+  delete model.unconfirmedPaths[projectId];
   // Security: what the loaded file held goes too, or a save would write its path back (keptPath).
   delete model.persisted.projects[projectId];
   model.forgotten[projectId] = record;

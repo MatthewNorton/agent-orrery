@@ -12,6 +12,7 @@ const { pushFeed } = require('./events');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS, HEAD_BYTES } = require('./model');
 const {
   createProject, adoptProjectPath, preferredProjectPath, projectIdAtPath,
+  unconfirmedPath, confirmProjectPath,
 } = require('./projects');
 const { ensureShip } = require('./ships');
 const { stillForgotten } = require('./forgotten');
@@ -75,15 +76,19 @@ function scanClaude(model, isStartup) {
         project = createProject(model, projectId, projPath, { lastActivity: newest, totalBytes, claudeBytes: totalBytes });
         if (!isStartup) pushFeed(model, 'discover', `New system discovered: ${project.name}`, project.id);
       } else if (projPath && !project.path) {
-        // Security: the scan never re-points a project that has a path. The owner's Locate
-        // (remapProjectPath) replaces it, and so does a path override an imported backup brought,
-        // from the next restore on (preferredProjectPath).
+        // Security: the scan never re-points a project that has a path; the owner's Locate
+        // (remapProjectPath) does. An imported backup gives a path only to a project with none.
         adoptProjectPath(model, project, projPath);
+      } else {
+        confirmProjectPath(model, project, discoveredPath);
       }
       if (pathKey) {
         model.projectPathIndex.set(pathKey, project.id);
         model.pathIds[pathKey] = project.id;
       }
+    } else if (totalBytes !== project.claudeBytes && unconfirmedPath(model, project)) {
+      // A folder a backup gave is confirmed by the transcripts' own, read again when they grow.
+      confirmProjectPath(model, project, newestFile ? readCwd(newestFile) : null);
     }
     project.claudeBytes = totalBytes;
     project.totalBytes = totalBytes + (project.codexBytes || 0);

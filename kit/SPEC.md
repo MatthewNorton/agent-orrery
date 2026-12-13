@@ -215,6 +215,16 @@ AU.universeImport()                    -> Promise<{ok, canceled, added, merged, 
    // removes; new projects arrive as project-added events, imported ideas as new items.
    // A project the model already has keeps its folder, missing or not: the file's folder (or
    // folder override) goes only to a project the import adds, or to one with no folder.
+   // Such a folder is shown and not used until it is confirmed: the project is missing
+   // (`exists: false`, Locate offered), and no terminal, agent, GOALS.md read, git status, Open
+   // Folder, planet listing or existence check looks at it; only the Locate and scan dialogs,
+   // when the owner opens one, start at the nearest folder along it that exists. A transcript on
+   // this machine that names that folder for the project confirms it (the discovery that adopts
+   // a folder: a Claude project's newest transcript, read again when its transcripts grow, a
+   // Codex rollout, a Signal entry's folder and Ollama's home folder), and so does the owner's
+   // Locate or a scan match applied to it. The mark is kept in universe-state.json
+   // (`unconfirmedPaths`, the folder by project id), survives a restart, and is never read from a
+   // backup file; a folder the owner located before the import is not marked.
    // A project is kept under its id when the id is plain text, not blank and 256 characters at
    // most (`validProjectId`), `__proto__` and `constructor` included. A folder keeps one
    // bucket, by the rule of the path the project ends with (its own, else the one the file gives

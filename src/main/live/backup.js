@@ -100,9 +100,16 @@ function importProjects(model, backup) {
     // Security: a file from anywhere never moves a project that has a folder, missing or not: an
     // override is preferred to the transcripts' folder on every restore, and the terminal and the
     // IDEAS queue follow it. A folder comes only to a project the import adds, or to one with none.
+    const ownOverride = preferredProjectPath(model, target, null);
     if (saved.override && !(existing && existing.path) && !model.pathOverrides[target]) {
       model.pathOverrides[target] = saved.override;
     }
+    // Security: a folder the file gives is shown, never used: it stays unconfirmed (no disk walk,
+    // no host action) until a transcript names it for the project too, or the owner picks it with
+    // Locate (projects.js unconfirmedPath). It is marked before the project takes it, so not even
+    // the take looks at it, and the file has no say: parseBackup reads no such mark from it.
+    const given = existing && existing.path ? null : preferredProjectPath(model, target, saved.path);
+    if (given && given !== ownOverride) model.unconfirmedPaths[target] = given;
     if (!existing) {
       restoreProject(model, id, saved);
       added++;
@@ -110,8 +117,7 @@ function importProjects(model, backup) {
     }
     // The project takes its folder first: both sides are then counted by that folder's rule
     // (mergeBuckets), and the larger count of each folder is kept.
-    const adopted = existing.path ? null : preferredProjectPath(model, target, saved.path);
-    if (adopted) takeProjectPath(model, existing, adopted);
+    if (given) takeProjectPath(model, existing, given);
     mergeBuckets(existing, saved);
     existing.totalBuilds = Math.max(existing.totalBuilds, saved.totalBuilds);
     if (saved.firstSeen && saved.firstSeen < existing.firstSeen) existing.firstSeen = saved.firstSeen;

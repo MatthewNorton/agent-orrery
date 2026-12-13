@@ -1,0 +1,170 @@
+'use strict';
+
+// A folder an imported backup gives a project is shown and never used until it is confirmed: a
+// transcript that names it for the project, or the owner's Locate (live/projects.js
+// unconfirmedPath). Until then no terminal, agent, git, Open Folder, listing or walk touches it.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { canonicalProjectPath } = require('../src/main/provider-adapters');
+const { parseBackup } = require('../src/main/live/backup');
+const { createTerminalIpc } = require('../src/main/ipc/terminal');
+const { registerIpc } = require('../src/main/ipc/register');
+const { createReplayControl } = require('../src/main/replay-control');
+const { createProjectVcsStatusService } = require('../src/main/vcs-status/service');
+const { fakeCtx, trustedEvent } = require('./support/main-wiring');
+const { MIN, SLUG, T0, CODEX_SESSION, appendJsonl, claude, codex, createWorld, readState, writeState } = require('./support/transcripts');
+
+const TIED_SESSION = '019f0000-0000-7000-8000-000000000301';
+
+const backupOf = (projects, universe = {}) => parseBackup(JSON.stringify({
+  format: 'agent-orrery-backup', version: 1, universe: { projects, ...universe },
+}));
+
+/** A real folder with a file in it, so a listing or a walk of it would have something to find. */
+function folder(w, name) {
+  const dir = path.join(w.root, 'workspace', name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'README.md'), 'x');
+  return dir;
+}
+
+/** The calls `method` of fs gets from here on that name `dir` or a path inside it. */
+function callsUnder(t, method, dir) {
+  const spy = t.mock.method(fs, method);
+  const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  return () => spy.mock.calls.map((call) => fold(String(call.arguments[0])))
+    .filter((p) => p === fold(dir) || p.startsWith(fold(dir) + path.sep));
+}
+
+/** What each host action does with a project: the folder Open Terminal, GOALS.md and the IDEAS queue get, Open Folder, git. */
+async function hostActions(t, tracker, id) {
+  const ctx = fakeCtx({ tracker });
+  ctx.replay = createReplayControl(ctx);
+  t.after(() => ctx.replay.reset());
+  const shell = [];
+  const handlers = new Map();
+  registerIpc(ctx, { replay: ctx.replay, terminal: {}, tasks: {}, rootTasks: {}, projectPaths: {}, backup: {} }, {
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    shell: { async openPath(p) { shell.push(p); return ''; }, showItemInFolder(p) { shell.push(p); } },
+  });
+  await handlers.get('au:open')(trustedEvent(ctx.win), id);
+  const gitRuns = [];
+  const service = createProjectVcsStatusService({ collector: {
+    async read(p) { gitRuns.push(p); return { ok: false, code: 'PROJECT_UNAVAILABLE', projectPath: p }; },
+  } });
+  await service.refresh([tracker.projects.get(id)]);
+  return { cwd: createTerminalIpc(ctx).liveProjectCwd(id), shell, gitRuns };
+}
+
+test('a folder a backup gives is shown and never used or walked, then or after a restart', async (t) => {
+  const w = createWorld(t);
+  const given = folder(w, 'given');
+  const walked = callsUnder(t, 'lstatSync', given);
+  const listed = callsUnder(t, 'readdirSync', given);
+  const first = w.live().tracker;
+  const gone = path.join(w.root, 'workspace', 'gone');
+  assert.deepEqual(first.importBackup(backupOf({ given: { path: given, totalBuilds: 1 }, lost: { path: gone } })), { added: 2, merged: 0 });
+  // A scan re-checks every folder, and Locate of another project every other project's: not this one.
+  first.scan(false);
+  first.remapProjectPath('lost', folder(w, 'found'));
+  const project = first.projects.get('given');
+  assert.deepEqual([project.path, project.exists], [given, false], 'shown with its path, as a missing project');
+  assert.deepEqual(await hostActions(t, first, 'given'), { cwd: null, shell: [], gitRuns: [] });
+  assert.notEqual(first.getSystem('given'), null, 'the system view stands in for the folder');
+  assert.deepEqual(readState(w.statePath).unconfirmedPaths, { given });
+  assert.equal(first.projects.get('lost').exists, true, 'Locate confirms the other project');
+
+  const second = w.live().tracker;
+  second.scan(true);
+  assert.deepEqual([second.projects.get('given').path, second.projects.get('given').exists], [given, false]);
+  assert.deepEqual(await hostActions(t, second, 'given'), { cwd: null, shell: [], gitRuns: [] });
+  assert.deepEqual([walked(), listed()], [[], []], 'no lstat or listing of the folder');
+});
+
+test('a transcript naming the folder confirms it, for Claude and Codex alike, and a restart keeps that', async (t) => {
+  const w = createWorld(t);
+  const coded = folder(w, 'coded');
+  const other = folder(w, 'other');
+  const [tied, elsewhere] = [folder(w, 'tied'), folder(w, 'elsewhere')];
+  const { tracker } = w.live();
+  tracker.importBackup(backupOf({
+    [SLUG]: { path: w.projectDir }, coded: { path: coded }, 'C--workspace-other': { path: other }, tied: {},
+  }, { pathOverrides: { tied }, pathIds: { [canonicalProjectPath(elsewhere)]: 'tied' } }));
+  appendJsonl(w.claudeFile(), [claude.prompt(w.projectDir, T0 - MIN)], T0 - MIN);
+  appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, coded)], T0 - MIN);
+  // A transcript under the project's id, or one whose folder the file tied to the project, that
+  // names another folder confirms nothing: the backup's own override least of all.
+  appendJsonl(w.claudeFile('C--workspace-other'), [claude.prompt(path.join(w.root, 'elsewhere'), T0 - MIN)], T0 - MIN);
+  appendJsonl(w.codexFile(TIED_SESSION), [codex.meta(T0 - MIN, TIED_SESSION, elsewhere)], T0 - MIN);
+  tracker.scan(false);
+  const ids = [SLUG, 'coded', 'C--workspace-other', 'tied'];
+  const exists = (live) => ids.map((id) => live.projects.get(id).exists);
+  assert.deepEqual(exists(tracker), [true, true, false, false]);
+  assert.equal((await hostActions(t, tracker, 'coded')).cwd, fs.realpathSync.native(coded));
+  tracker.saveState();
+  assert.deepEqual(readState(w.statePath).unconfirmedPaths, { 'C--workspace-other': other, tied });
+  assert.deepEqual(exists(w.live().tracker), [true, true, false, false]);
+});
+
+test('a same-machine restore comes back usable with no step by the user, whether it scans first or imports first', (t) => {
+  const w = createWorld(t);
+  appendJsonl(w.claudeFile(), [claude.prompt(w.projectDir, T0 - MIN)], T0 - MIN);
+  const earlier = w.live({ statePath: path.join(w.root, 'earlier', 'universe-state.json') }).tracker;
+  earlier.scan(true);
+  const exported = JSON.stringify(earlier.createBackup([]));
+  for (const [name, scanFirst] of [['scanned', true], ['imported', false]]) {
+    const { tracker } = w.live({ statePath: path.join(w.root, name, 'universe-state.json') });
+    if (scanFirst) tracker.scan(true);
+    tracker.importBackup(parseBackup(exported));
+    if (!scanFirst) tracker.scan(true);
+    assert.equal(tracker.projects.get(SLUG).exists, true, name);
+    assert.deepEqual(tracker.model.unconfirmedPaths, Object.create(null), name);
+  }
+});
+
+test('Locate confirms the folder, the very one the backup gave too, and a failed save leaves it unconfirmed', async (t) => {
+  const w = createWorld(t);
+  const given = folder(w, 'given');
+  const { tracker } = w.live();
+  tracker.importBackup(backupOf({ given: { path: given } }));
+  fs.rmSync(w.statePath);
+  fs.mkdirSync(w.statePath);
+  assert.throws(() => tracker.remapProjectPath('given', given), { code: 'FAILED' });
+  assert.deepEqual([tracker.projects.get('given').exists, { ...tracker.model.unconfirmedPaths }], [false, { given }]);
+  fs.rmSync(w.statePath, { recursive: true });
+  tracker.remapProjectPath('given', given);
+  assert.equal(tracker.projects.get('given').exists, true);
+  assert.equal((await hostActions(t, tracker, 'given')).cwd, fs.realpathSync.native(given));
+  assert.deepEqual(readState(w.statePath).unconfirmedPaths, {});
+  assert.equal(w.live().tracker.projects.get('given').exists, true, 'and after a restart');
+});
+
+test('a backup cannot confirm a folder, nor mark one: no record of its own is read', (t) => {
+  const w = createWorld(t);
+  const given = folder(w, 'given');
+  writeState(w.statePath, { version: 2, projects: { kept: { path: w.projectDir, totalBuilds: 1 } } });
+  const { tracker } = w.live();
+  tracker.importBackup(backupOf(
+    { given: { path: given, unconfirmed: false, confirmed: true } },
+    { unconfirmedPaths: { kept: w.projectDir }, confirmedPaths: { given } },
+  ));
+  assert.deepEqual(['given', 'kept'].map((id) => tracker.projects.get(id).exists), [false, true]);
+  assert.deepEqual({ ...tracker.model.unconfirmedPaths }, { given });
+});
+
+test('a folder the owner chose before the import is no backup\'s, and forgetting a project drops its mark', (t) => {
+  const w = createWorld(t);
+  const chosen = folder(w, 'chosen');
+  const given = folder(w, 'given');
+  // An override the owner's Locate saved for a project this run does not have.
+  writeState(w.statePath, { version: 2, projects: {}, pathOverrides: { owned: chosen } });
+  const { tracker } = w.live();
+  tracker.importBackup(backupOf({ owned: { path: given }, dropped: { path: given + '-too' } }));
+  assert.deepEqual([tracker.projects.get('owned').path, tracker.projects.get('owned').exists], [chosen, true]);
+  assert.deepEqual(Object.keys(tracker.model.unconfirmedPaths), ['dropped']);
+  tracker.forgetProject('dropped');
+  assert.deepEqual([Object.keys(tracker.model.unconfirmedPaths), readState(w.statePath).unconfirmedPaths], [[], {}]);
+});

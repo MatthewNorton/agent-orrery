@@ -67,6 +67,7 @@ function createLiveModel(statePath, options, publish) {
     persisted,
     pathIds: bareCopy(persisted.pathIds),
     pathOverrides,
+    unconfirmedPaths: bareCopy(persisted.unconfirmedPaths),
     forgotten: loadForgotten(persisted),
     forgottenSlugs: new Map(),
     projectPathIndex: new Map(),

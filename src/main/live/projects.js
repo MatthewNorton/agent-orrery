@@ -85,7 +85,8 @@ function takeProjectPath(model, project, projPath, folders) {
   setProjectPath(project, projPath);
   project.name = (projPath && path.basename(projPath)) || project.name;
   // Security: transcript-derived paths reach the disk here; isLocalDirectory is the one check.
-  project.exists = isLocalDirectory(projPath, { folders });
+  // A folder a backup gave and nothing has confirmed is not looked at (unconfirmedPath).
+  project.exists = !unconfirmedPath(model, project) && isLocalDirectory(projPath, { folders });
   indexProjectPath(model, project);
   return () => {
     setProjectPath(project, was.path);
@@ -148,11 +149,39 @@ function restoreProject(model, id, saved, folders) {
 function refreshProjectExistence(model) {
   const folders = new Map();
   for (const project of model.projects.values()) {
-    const exists = isLocalDirectory(project.path, { folders });
+    const exists = !unconfirmedPath(model, project) && isLocalDirectory(project.path, { folders });
     if (exists === project.exists) continue;
     project.exists = exists;
     announceProjectUpdated(model, project);
   }
+}
+
+/**
+ * Security: whether the project's folder is one an imported backup gave it that nothing has
+ * confirmed: no transcript has named that folder for the project, and the owner has not picked
+ * it with Locate. Such a folder is shown and never looked at, so the project stays missing, and
+ * no terminal, agent, git or Open Folder uses it, until a transcript or the owner confirms it.
+ * @param {LiveModel} model
+ * @param {LiveProject} project
+ */
+function unconfirmedPath(model, project) {
+  const key = canonicalProjectPath(project.path);
+  return key !== null && Object.hasOwn(model.unconfirmedPaths, project.id) &&
+    canonicalProjectPath(model.unconfirmedPaths[project.id]) === key;
+}
+
+/**
+ * A transcript names `discoveredPath` as the project's folder. When that is the unconfirmed
+ * folder a backup gave the project, it is confirmed, looked at, and the change announced.
+ * @param {LiveModel} model
+ * @param {LiveProject} project
+ * @param {unknown} discoveredPath
+ */
+function confirmProjectPath(model, project, discoveredPath) {
+  if (!unconfirmedPath(model, project) || canonicalProjectPath(discoveredPath) !== canonicalProjectPath(project.path)) return;
+  delete model.unconfirmedPaths[project.id];
+  project.exists = isLocalDirectory(project.path);
+  announceProjectUpdated(model, project);
 }
 
 /**
@@ -223,6 +252,8 @@ function ensureProjectForPath(model, projectPath, fallbackId, activity, totalByt
     if (activity > project.lastActivity) project.lastActivity = activity;
     // Security follow-up: only adopt a path that survived preferredProjectPath (never null).
     if (!project.path && preferredPath) adoptProjectPath(model, project, preferredPath);
+    // Security: the transcript's own folder, never preferredPath, which may be the backup's.
+    else confirmProjectPath(model, project, projectPath);
   }
   model.projectPathIndex.set(key, id);
   model.pathIds[key] = id;
@@ -237,6 +268,8 @@ module.exports = {
   restoreRememberedProjects,
   restoreProject,
   refreshProjectExistence,
+  unconfirmedPath,
+  confirmProjectPath,
   indexProjectPath,
   projectIdAtPath,
   preferredProjectPath,
