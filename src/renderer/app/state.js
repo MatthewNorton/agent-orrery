@@ -40,7 +40,7 @@
       Object.freeze({ key: 'faint', label: 'Faint' }),
     ]),
     ORBIT_RINGS_STORAGE_KEY: 'agent-universe.orbit-rings.v1',
-    // Settings › Graphics › Camera travel (app/travel.js); `system` travels unless the system asks for reduced motion.
+    // Settings › Graphics › Camera travel (app/travel-controls.js); `system` travels unless the system asks for reduced motion.
     TRAVEL_STORAGE_KEY: 'agent-universe.camera-travel.v1',
     TRAVEL_CHOICES: Object.freeze([
       Object.freeze({ key: 'system', label: 'Follow system' }),
@@ -139,7 +139,7 @@
     // planet of project `awaited` was opening (`missed`) (app/project/control.js).
     planetSystem: { data: null, loading: false, stale: false, awaited: null, missed: false },
     routeRequestGeneration: 0,
-    // Camera travel (app/travel.js): the Settings choice, the test runs' hold, and the travel under way.
+    // Camera travel (app/travel.js, app/travel-controls.js): the Settings choice, the test runs' hold, and the travel under way.
     travel: { mode: 'system', testHold: false, trip: null, streak: null },
     booting: true,
     bootEventQueue: [],

@@ -84,7 +84,8 @@ Views may also implement `resize`,
 `setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
 `travelAnchor(route)`, `setTravelFade(level)` and `setTravelPose(light, level)`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
-Camera travel (`app/travel.js`, `travel-math.js`, `scene/travel.js`): the routes the viewer asks
+Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
+`travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
 the travel's own at an object both views draw, and hand it from one scene to the next at the same
 size, place and speed: the universe's glyph sun and the system's sun, or a system's planet on its
@@ -465,7 +466,7 @@ Design tokens (put in `:root`):
   Space backdrop picks the look of the system and planet views' sky from `AUR.app.const.SKY_LOOKS`
   (Vivid · Soft · Distant · Faint; Distant is the default), and Orbit rings turns the system
   view's orbit rings on or off (on by default). Both are kept per viewer in localStorage
-  (`app/scenery.js`) and change the open view at once. Camera travel (`app/travel.js`, kept per
+  (`app/scenery.js`) and change the open view at once. Camera travel (`app/travel-controls.js`, kept per
   viewer; `C.TRAVEL_CHOICES`) is Follow system · Always · Never: Follow system, the default,
   travels unless the system asks for reduced motion, and a stored value that is none of the three
   reads as Follow system; a pick that turns travel off ends a travel under way. On Panels (`app/panels/look.js`, both

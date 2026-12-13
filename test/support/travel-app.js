@@ -92,7 +92,8 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   for (const file of ['app/replay.js', 'app/route.js', 'app/agent-focus.js', 'app/project/control.js']) runRenderer(file, { window, document, BABYLON });
   // An element as the Esc tests make one: anything with a tag name.
   const Element = { [Symbol.hasInstance]: (target) => Boolean(target) && typeof target.tagName === 'string' };
-  runRenderer('app/travel.js', { window, document, BABYLON, Element, ...timers });
+  runRenderer('app/travel.js', { window, document, BABYLON, ...timers });
+  runRenderer('app/travel-controls.js', { window, document, Element });
   runRenderer('app/boot.js', { window, document, BABYLON }, withoutBoot);
   const app = window.AUR.app;
   app.wireTravel();
