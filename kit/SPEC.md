@@ -192,7 +192,12 @@ AU.projectPathLocate(projectId)        -> Promise<…>   // a folder main does n
                                                        // is no local folder), or a file, answers
                                                        // INVALID; a missing folder, one under a folder
                                                        // it cannot read, or one realpath cannot read,
-                                                       // answers NOT_FOUND
+                                                       // answers NOT_FOUND; one another project holds
+                                                       // answers IN_USE, one a backup gave and nothing
+                                                       // confirmed (Universe backup below) by its
+                                                       // spelling in any letter case, so such a holder
+                                                       // spelled through a link is not caught: its
+                                                       // folder is not looked at
 AU.projectPathApply(projectId, token)  -> Promise<…>   // token from scan/locate; its folder answers
                                                        // INVALID or NOT_FOUND as for locate
 

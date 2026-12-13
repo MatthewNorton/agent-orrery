@@ -131,6 +131,19 @@ test('live projects: remapProjectPath refuses a chosen folder whose real path is
   assert.deepEqual([asked, take()], [[], []]);
 });
 
+test('live projects: remapProjectPath refuses a folder an unconfirmed project holds in another letter case, on every host', (t) => {
+  setPlatform(t, 'linux');
+  mountAtSrv(t, virtualDisk());
+  const { model } = newModel(t);
+  model.projects.set('lost', record('lost', '/srv/lost', false));
+  model.projects.set('held', record('held', '/srv/Proj', false));
+  model.unconfirmedPaths.held = '/srv/Proj';
+  // A confirmed holder is compared by its real path, which tells the two apart on this disk.
+  model.projects.set('other', record('other', '/srv/Other', true));
+  assert.throws(() => remapProjectPath(model, 'lost', '/srv/proj'), { code: 'IN_USE' });
+  assert.equal(remapProjectPath(model, 'lost', '/srv/other').path, '/srv/other');
+});
+
 test('live projects: remapProjectPath refuses a folder whose real name ends in a space, which its key takes for its sibling', (t) => {
   setPlatform(t, 'linux');
   // A POSIX disk under /srv: the chosen folder's real path is `/srv/proj `.
