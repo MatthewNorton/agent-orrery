@@ -11,6 +11,7 @@ const {
   isInsidePath,
   isRealLocalFolder,
 } = require('./path-safety');
+const { rootSpelling } = require('./path-rule');
 const { validGoalId: validTaskId } = require('./shared/ids');
 
 const FAILURE_CODES = new Set(['INVALID', 'UNAVAILABLE', 'FAILED']);
@@ -147,9 +148,11 @@ function resolveCodexExecutable({ platform, arch = process.arch, env, fsImpl = f
   const flavor = flavorForPlatform(platform);
   const executableName = platform === 'win32' ? 'codex.exe' : 'codex';
 
+  // Security: a PATH entry is held to the local-path rule too (rootSpelling), so none spelled
+  // through a network automount or as a name Windows reads as another is looked in.
   const directories = pathValue.split(flavor.delimiter)
     .map((entry) => stripTrailingSeparator(entry.trim(), platform))
-    .filter((entry) => entry.length > 0 && isCanonicalPathFor(entry, platform));
+    .filter((entry) => entry.length > 0 && isCanonicalPathFor(entry, platform) && rootSpelling(entry, platform));
 
   if (!validFilesystem(fsImpl)) throw launchError('UNAVAILABLE');
   for (const directory of directories) {

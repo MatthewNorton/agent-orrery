@@ -310,6 +310,22 @@ test('Linux resolver finds the npm x64 native package through the global prefix'
   }), native);
 });
 
+test('a PATH entry spelled through a network automount, or one Windows reads as another, is never looked in', () => {
+  for (const [platform, refused, codex, cwd] of [
+    ['darwin', ['/net/host/bin', '/Network/Servers/h/bin'], '/opt/codex/bin/codex', MAC_PROJECT],
+    ['win32', ['C:\\Tools.\\Codex', 'C:\\NUL\\Codex'], CODEX, PROJECT],
+  ]) {
+    const [sep, delimiter, name] = platform === 'win32' ? ['\\', ';', 'codex.exe'] : ['/', ':', 'codex'];
+    const fsImpl = fakeFs({ [codex]: {}, ...Object.fromEntries(refused.map((dir) => [`${dir}${sep}${name}`, {}])) });
+    const asked = [];
+    const lstat = fsImpl.lstatSync;
+    fsImpl.lstatSync = (p) => { asked.push(p); return lstat(p); };
+    const PATH = [...refused, codex.slice(0, codex.lastIndexOf(sep))].join(delimiter);
+    assert.equal(resolveCodexExecutable({ platform, arch: 'x64', env: { PATH }, fsImpl, cwd }), codex, platform);
+    assert.deepEqual(asked.filter((p) => refused.some((dir) => p.startsWith(dir))), [], platform);
+  }
+});
+
 test('macOS launcher spawns the native binary with the same fixed no-shell spec', async () => {
   const real = '/opt/homebrew/Cellar/codex/1.0.0/bin/codex';
   let call = null;

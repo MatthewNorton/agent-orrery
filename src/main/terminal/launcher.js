@@ -9,6 +9,7 @@ const {
   isAbsolutePosixPath,
   isRealLocalFolder,
 } = require('../path-safety');
+const { rootSpelling } = require('../path-rule');
 
 const ALIAS_SEGMENTS = Object.freeze(['Microsoft', 'WindowsApps', 'wt.exe']);
 // macOS: the fixed system launcher opens the stock Terminal app at a directory.
@@ -152,7 +153,9 @@ function resolveWindowsTerminal({ platform, env, fsImpl = fs } = {}) {
 
   const descriptor = Object.getOwnPropertyDescriptor(env, 'LOCALAPPDATA');
   const localAppData = descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
-  if (!isAbsoluteWindowsPath(localAppData)) throw launchError('UNAVAILABLE');
+  // Security: a local drive path (rootSpelling), never a share or a `\??\` path the probe and the
+  // spawn would reach.
+  if (!rootSpelling(localAppData, 'win32') || !isAbsoluteWindowsPath(localAppData)) throw launchError('UNAVAILABLE');
 
   const terminalPath = path.win32.join(localAppData, ...ALIAS_SEGMENTS);
   accessOrUnavailable(terminalPath, fsImpl);

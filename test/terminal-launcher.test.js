@@ -40,6 +40,18 @@ test('the Windows Terminal spec refuses a cwd holding a semicolon, where wt.exe 
   assert.deepEqual([await launcher.open({ cwd: 'C:\\Work\\x;calc' }), spawned], [{ ok: false, code: 'INVALID' }, 0]);
 });
 
+test('a LOCALAPPDATA that is no local drive path leaves the terminal unavailable, with nothing probed or started', async () => {
+  for (const local of ['\\\\h\\s\\AppData\\Local', '\\??\\UNC\\h\\s', '/??/UNC/h/s', 'AppData\\Local', '', 'C:\\Users\\coder\\NUL']) {
+    const probed = [];
+    let spawned = 0;
+    const launcher = createTerminalLauncher({
+      platform: 'win32', env: { LOCALAPPDATA: local }, fsImpl: { ...fakeFs([]), accessSync(p) { probed.push(p); } },
+      spawnImpl() { spawned += 1; return { unref() {} }; },
+    });
+    assert.deepEqual([await launcher.open({ cwd: 'C:\\Work\\x' }), probed, spawned], [{ ok: false, code: 'UNAVAILABLE' }, [], 0], local);
+  }
+});
+
 test('macOS spec opens Terminal through the fixed system launcher with one opaque cwd', () => {
   const spec = buildMacTerminalSpec({ cwd: MAC_CWD });
   assert.deepEqual(spec, {
