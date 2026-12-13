@@ -49,4 +49,26 @@ function firstTrimmed(...values) {
   return null;
 }
 
-module.exports = { MAX_PATH_LENGTH, plainObject, safeId, safePath, firstTrimmed };
+/**
+ * The last segment of a POSIX or Windows path.
+ * @param {string} filename
+ * @returns {string}
+ */
+function fileLeaf(filename) {
+  return filename.split(/[\\/]/).pop() || '';
+}
+
+/**
+ * A record's type or kind in lower case, or '' when it is not a plain token.
+ * @param {unknown} value
+ */
+function safeToken(value) {
+  return typeof value === 'string' && /^[a-z][a-z0-9_]*$/i.test(value) ? value.toLowerCase() : '';
+}
+
+/** Whether two ids are the same, in any letter case. @param {string} a @param {string} b */
+function sameId(a, b) {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+module.exports = { MAX_PATH_LENGTH, plainObject, safeId, safePath, firstTrimmed, fileLeaf, safeToken, sameId };

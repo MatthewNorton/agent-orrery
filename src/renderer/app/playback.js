@@ -21,6 +21,7 @@
       end: document.getElementById('history-end'),
       markers: document.getElementById('history-markers'),
       projectEvent: document.getElementById('history-project-event'),
+      projectEventRegion: document.getElementById('history-project-event-region'),
       live: document.getElementById('history-live'),
       feedMode: document.getElementById('feed-mode'),
       feedLabel: document.getElementById('feed-mode-label'),
@@ -145,8 +146,7 @@
     S.historyMarkerKey = key;
     AUR.clear(S.historyEls.markers);
     if (!hasRange) {
-      S.historyEls.projectEvent.textContent = '';
-      S.historyEls.projectEvent.classList.add('hidden');
+      showProjectEvent('');
       return;
     }
     for (const project of visible) {
@@ -163,8 +163,14 @@
         (S.liveProjectEvents.get(b.id) || 0) - (S.liveProjectEvents.get(a.id) || 0)
       )).find((project) => S.liveProjectEvents.has(project.id))
       : null;
-    S.historyEls.projectEvent.textContent = newestLive ? `NEW SYSTEM · ${newestLive.name}` : '';
-    S.historyEls.projectEvent.classList.toggle('hidden', !newestLive);
+    showProjectEvent(newestLive ? `NEW SYSTEM · ${newestLive.name}` : '');
+  }
+
+  /** @param {string} text shown at once; the hidden region says it once no modal dialog is over it */
+  function showProjectEvent(text) {
+    S.historyEls.projectEvent.textContent = text;
+    S.historyEls.projectEvent.classList.toggle('hidden', !text);
+    A.sayInRegion(S.historyEls.projectEventRegion, text);
   }
 
   A.renderHistory = function renderHistory() {

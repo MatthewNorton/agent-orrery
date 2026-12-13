@@ -85,12 +85,28 @@ export interface PersistedState {
   forgotten?: Record<string, ForgottenProject>;
 }
 
+/**
+ * The builds a Codex session has counted (universe/builds.js), each list ordered from the build
+ * named longest ago.
+ */
+export interface CountedBuilds {
+  /** Every counted build's key. */
+  keys: Set<string>;
+  /** The counted builds that still keep their files' names, with those names. */
+  kept: Map<string, Set<string>>;
+  /** How many names `kept` holds in all. */
+  files: number;
+}
+
 /** Lines read, records of a kind the adapter reads, and the provider version named: the format canary's count. */
 export interface DriftCount {
   lines: number;
   recognised: number;
   version: string | null;
 }
+
+/** A Codex rollout's own session_meta, as codexOwnMeta reads it (src/main/transcripts/codex.js). */
+export type CodexOwnMeta = NonNullable<ReturnType<typeof import('../main/transcripts/codex').codexOwnMeta>>;
 
 /**
  * Where a transcript is being read. Claude tails keep a string remainder, provider tails a
@@ -112,7 +128,8 @@ export interface LiveTail {
   parentSessionId?: string | null;
   local?: boolean;
   model?: string | null;
-  seenSignals?: Set<string>;
+  /** The builds the session has counted; the tails of a Codex session's rollouts share them. */
+  countedBuilds?: CountedBuilds;
   missingScans?: number;
   /** What the format canary has seen of the file (live/drift.js). */
   drift?: DriftCount;
@@ -188,8 +205,23 @@ export interface LiveModel {
   /** Claude project folder -> the forgotten project id its transcripts belong to. */
   forgottenSlugs: Map<string, string>;
   projectPathIndex: Map<string, string>;
-  codexTailsBySession: Map<string, LiveTail>;
-  codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: any; head: DriftCount }>;
+  /** One tail per rollout file, by its codexRolloutName key. */
+  codexTailsByRollout: Map<string, LiveTail>;
+  codexMetaCache: Map<string, { size: number; mtimeMs: number; meta: CodexOwnMeta | null; head: DriftCount }>;
+  /**
+   * Rollouts the startup scan could not read, by file name in lower case when the name carries an
+   * id, else by path: the path a scan last found each at, whether that scan listed it (else it lay
+   * under a folder that scan could not list), and its size then (null when it could not stat it),
+   * until a scan reads it; one kept by path also goes once that path is gone.
+   */
+  codexUnreadAtStartup: Map<string, { file: string; listed: boolean; size: number | null }>;
+  /**
+   * Folders the startup scan could not list, until a scan lists them (the folders under one that
+   * it could not list then take its place) or they are gone.
+   */
+  codexUnlistedAtStartup: Set<string>;
+  /** When the startup scan ran (Date.now()); 0 before it. */
+  codexStartedAt: number;
   signalFiles: Map<string, { size: number; mtimeMs: number; sessionId: string }>;
   providerWarnings: Set<string>;
   /** The local model server; null when the Tracker was not given options.ollama. */

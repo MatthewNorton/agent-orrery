@@ -9,6 +9,7 @@ const { fnv1a } = require('../shared/hash');
 const { safeId, safePath } = require('../transcripts/fields');
 const { historyProject, historyShip } = require('../universe/public-shape');
 const { assignModel } = require('../universe/ships');
+const { buildFilePath, createCountedBuilds, uncountedBuildFiles } = require('../universe/builds');
 
 /**
  * @import { HistoryModel } from './model'
@@ -96,10 +97,13 @@ function applyRecord(model, record, emit) {
   }
   if (signal.type === 'tool-start' || signal.type === 'tool-use') {
     const classification = classifyTool(signal.tool);
-    const callId = safeId(signal.callId || signal.id) ||
-      `line-${record.offset.toString(16)}-${record.ordinal}`;
+    const own = safeId(signal.callId || signal.id);
+    const callId = own || `line-${record.offset.toString(16)}-${record.ordinal}`;
     const pendingId = `${runtime.provider}:${runtime.sessionId}:${callId}`;
-    ship.pending.set(pendingId, { tool: classification.tool, ts: record.ts });
+    // As in live, a Claude call with no id of its own opens no call and launches no drone: no
+    // result could meet it.
+    const met = runtime.provider !== 'claude' || Boolean(own && !signal.unnamed);
+    if (met) ship.pending.set(pendingId, { tool: classification.tool, ts: record.ts });
     ship.status = signal.status || classification.status;
     ship.turnDone = false;
     ship.detail = null;
@@ -109,7 +113,7 @@ function applyRecord(model, record, emit) {
       type: 'activity', project: project.id, shipId: ship.id,
       tool: classification.tool, status: ship.status, detail: null, ts: record.ts,
     }, emit);
-    if (runtime.provider === 'claude' &&
+    if (runtime.provider === 'claude' && met &&
         (classification.tool === 'Agent' || classification.tool === 'Task')) {
       model.spawnClaudeDrone(project, ship, runtime.sessionId, callId, record.ts, emit);
     }
@@ -128,16 +132,22 @@ function applyRecord(model, record, emit) {
     }
     return;
   }
-  if ((signal.type === 'build' || signal.type === 'build-files') && signal.success !== false) {
+  if (signal.type === 'build' || signal.type === 'build-files') {
+    if (runtime.provider === 'codex') {
+      let counted = model.state.countedBuilds.get(runtime.sessionId);
+      if (!counted) model.state.countedBuilds.set(runtime.sessionId, counted = createCountedBuilds());
+      for (const relative of uncountedBuildFiles(counted, project, signal, signal.ts)) {
+        model.applyBuild(project, ship, relative, record.ts, emit);
+      }
+      return;
+    }
+    if (signal.success === false) return;
     const callId = safeId(signal.callId || signal.id);
-    const safeFiles = Array.isArray(signal.files)
-      ? signal.files.map((value) => typeof value === 'string' ? value
-        : value && typeof value === 'object' ? value.movePath || value.path || '' : '')
-        .filter(Boolean).sort()
-      : [];
-    const buildKey = callId
-      ? `${runtime.provider}:${runtime.sessionId}:${callId}`
-      : `${runtime.provider}:${runtime.sessionId}:${record.ts}:${fnv1a(safeFiles.join('\n'))}`;
+    let buildKey = `${runtime.provider}:${runtime.sessionId}:${callId}`;
+    if (!callId) {
+      const files = Array.isArray(signal.files) ? signal.files.map(buildFilePath).filter(Boolean).sort() : [];
+      buildKey = `${runtime.provider}:${runtime.sessionId}:${record.ts}:${fnv1a(files.join('\n'))}`;
+    }
     if (model.state.seenBuildSignals.has(buildKey)) return;
     model.state.seenBuildSignals.add(buildKey);
     model.applyBuilds(project, ship, signal.files, record.ts, emit);

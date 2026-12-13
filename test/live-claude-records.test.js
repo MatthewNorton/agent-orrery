@@ -71,6 +71,29 @@ test('claude: turn_duration completes the turn silently; done attention follows 
     [['ship-updated', null, 'Exploring']], 'a new prompt clears done but keeps the last tool status');
 });
 
+test('claude: an api-request-blob copy of finished calls opens no call, launches no drone and asks no permission', (t) => {
+  const session = startClaude(t);
+  const { dir } = session;
+  const read = claude.tool(dir, T0 + 1 * SEC, 'toolu_r1', 'Read', { file_path: path.join(dir, 'src', 'a.js') });
+  const task = claude.tool(dir, T0 + 2 * SEC, 'toolu_t1', 'Task', { description: 'Survey' });
+  appendAndPoll(session, [read, task, claude.result(dir, T0 + 3 * SEC, 'toolu_r1'),
+    claude.result(dir, T0 + 3 * SEC, 'toolu_t1')], T0 + 3 * SEC);
+  const copies = appendAndPoll(session, [claude.blob(read), claude.blob(task)], T0 + 4 * SEC);
+  assert.deepEqual(copies.map((event) => event.type), []);
+  assert.equal(pollAt(session, T0 + 30 * SEC).length, 0);
+  assert.equal(shipOf(session.tracker, SHIP_ID).attention, null);
+});
+
+test('claude: an api-request-blob copy of a message after turn_duration leaves the turn done', (t) => {
+  const session = startClaude(t);
+  const { dir } = session;
+  appendAndPoll(session, [claude.turnDone(dir, T0 + 1 * SEC)], T0 + 1 * SEC);
+  const reply = { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'private' }] } };
+  appendAndPoll(session, [claude.blob(reply)], T0 + 2 * SEC);
+  pollAt(session, T0 + 13 * SEC);
+  assert.equal(shipOf(session.tracker, SHIP_ID).attention, 'done');
+});
+
 test('classifyAttention: question 2 s, permission 10 s, stalled 180 s, done after 10 s quiet; never for drones', () => {
   const ship = (pending, extra = {}) => ({
     kind: 'main', turnDone: false, lastEvent: 0, ...extra,
@@ -105,14 +128,15 @@ test('claude: pending tools raise question, permission and stalled attention; to
   const session = startClaude(t);
   const { dir } = session;
 
-  appendAndPoll(session, [claude.tool(dir, T0 + 1 * SEC, 'toolu_q', 'AskUserQuestion', {})], T0 + 1 * SEC);
+  // A result closes its call under any id, one history carries no call under included.
+  appendAndPoll(session, [claude.tool(dir, T0 + 1 * SEC, 'call|1', 'AskUserQuestion', {})], T0 + 1 * SEC);
   const question = pollAt(session, T0 + 3 * SEC);
   assert.deepEqual(question.map((event) => event.type), ['ship-updated', 'feed']);
   assert.deepEqual(pick(['attention', 'attentionSince'])(question[0].ship),
     { attention: 'question', attentionSince: T0 + 3 * SEC });
   assert.deepEqual([question[1].entry.kind, question[1].entry.text],
     ['attention', 'Claude-1 is asking you something in demo']);
-  const answered = appendAndPoll(session, [claude.result(dir, T0 + 4 * SEC, 'toolu_q')], T0 + 4 * SEC);
+  const answered = appendAndPoll(session, [claude.result(dir, T0 + 4 * SEC, 'call|1')], T0 + 4 * SEC);
   assert.deepEqual(answered.map((event) => [event.type, event.ship.attention]), [['ship-updated', null]]);
 
   appendAndPoll(session, [claude.tool(dir, T0 + 5 * SEC, 'toolu_e', 'Edit', {

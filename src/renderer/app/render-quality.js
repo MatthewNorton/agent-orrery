@@ -19,6 +19,7 @@
   function setRenderQuality(tier) {
     if (tier === S.renderQuality) return;
     S.renderQuality = tier;
+    A.dropTravelStreak();
     A.applyRenderScale();
     if (S.activeView) S.activeView.setQuality(tier);
   }

@@ -17,9 +17,17 @@ const T0 = Date.UTC(2026, 6, 21, 12, 0, 0);
 const SLUG = 'C--workspace-demo';
 const CLAUDE_SESSION = '7c0d5f8e-1111-4222-8333-444455556666';
 const CODEX_SESSION = '019f0000-0000-7000-8000-000000000201';
+// A later rollout of the CODEX_SESSION thread, and the thread it was forked from.
+const CODEX_LATER = '019f0000-0000-7000-8000-000000000299';
+const CODEX_PARENT = '019f0000-0000-7000-8000-000000000111';
 const TASK_ID = '3f2a6c1e-8b4d-4e5f-9a6b-7c8d9e0f1a2b';
 const SHIP_ID = `ship:${SLUG}:${CLAUDE_SESSION}`;
-const CODEX_SHIP_ID = `ship:codex:${CODEX_SESSION}`;
+const codexShipId = (sessionId) => `ship:codex:${sessionId}`;
+// A build event's file with '/' between its folders, as history writes it and live does on POSIX.
+const posixPath = (file) => file.replaceAll('\\', '/');
+// Each ship of a snapshot as [id, builds], sorted.
+const shipBuilds = (snapshot) => snapshot.ships.map((ship) => [ship.id, ship.builds]).sort();
+const CODEX_SHIP_ID = codexShipId(CODEX_SESSION);
 
 // Independent oracle for the fnv1a id/seed contract shared by both models.
 function fnv1a(value) {
@@ -156,12 +164,23 @@ const claude = {
     message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'private' }] },
   }),
   turnDone: (cwd, ts) => ({ type: 'system', subtype: 'turn_duration', timestamp: iso(ts), cwd }),
+  // Claude Code 2.1's copy of one message of an API request: no timestamp, no cwd.
+  blob: (record) => ({ type: 'api-request-blob', hash: 'blob-fixture', sessionId: CLAUDE_SESSION, message: record.message }),
 };
+
+// A Codex patch's `changes`: every file under the same change.
+const changesFor = (files, change) => Object.fromEntries(files.map((file) => [file, change]));
 
 const codex = {
   meta: (ts, id, cwd, extra = {}) => ({
     timestamp: iso(ts), type: 'session_meta',
     payload: { id, session_id: id, cwd, thread_source: 'user', ...extra },
+  }),
+  // A later rollout's session_meta as Codex writes it: the thread's own id, the thread it was forked
+  // from, and the prefix of the thread's earlier rollout it keeps.
+  laterMeta: (ts, cwd, extra = {}) => codex.meta(ts, CODEX_SESSION, cwd, {
+    forked_from_id: CODEX_PARENT, history_mode: 'paginated',
+    history_base: { thread_id: CODEX_SESSION, end_ordinal_exclusive: 885, end_byte_offset: 4096 }, ...extra,
   }),
   turnContext: (ts, model) => ({ timestamp: iso(ts), type: 'turn_context', payload: { model } }),
   call: (ts, callId, name) => ({
@@ -180,11 +199,27 @@ const codex = {
     timestamp: iso(ts), type: 'response_item',
     payload: { type: 'custom_tool_call_output', call_id: callId, output: 'private' },
   }),
-  patched: (ts, callId, files) => ({
+  // An applied patch as a legacy rollout records it. `payload` overrides its fields (success, changes).
+  patched: (ts, callId, files, payload = {}) => ({
     timestamp: iso(ts), type: 'event_msg',
     payload: {
       type: 'patch_apply_end', call_id: callId, success: true,
-      changes: Object.fromEntries(files.map((file) => [file, { type: 'update', content: 'private' }])),
+      changes: changesFor(files, { type: 'update', content: 'private' }),
+      ...payload,
+    },
+  }),
+  // The same applied patch as a paginated rollout records it: a completed FileChange item. `item`
+  // overrides its fields (status, changes).
+  fileChanged: (ts, id, files, item = {}) => ({
+    timestamp: iso(ts), type: 'event_msg',
+    payload: {
+      type: 'item_completed', thread_id: 'private-thread', turn_id: 'private-turn',
+      started_at_ms: ts, completed_at_ms: ts,
+      item: {
+        type: 'FileChange', id, status: 'completed', stdout: 'private', stderr: 'private',
+        changes: changesFor(files, { type: 'update', unified_diff: 'private', move_path: null }),
+        ...item,
+      },
     },
   }),
   userText: (ts, text) => ({
@@ -192,10 +227,28 @@ const codex = {
     payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] },
   }),
   event: (ts, type) => ({ timestamp: iso(ts), type: 'event_msg', payload: { type } }),
+  // The event Codex writes after a fork's copied prefix, naming the child (CLI 0.152.0 on), and
+  // on a settings change; with no thread id as 0.146 to 0.151 wrote it.
+  applied: (ts, threadId) => ({
+    timestamp: iso(ts), type: 'event_msg',
+    payload: { type: 'thread_settings_applied', ...(threadId ? { thread_id: threadId } : {}), thread_settings: { model: 'private' } },
+  }),
 };
+
+// A Codex CLI that closes each copied fork prefix with an event naming the child.
+const CODEX_FORKING_CLI = '0.174.0-alpha.17';
+
+// The file of the CODEX_SESSION thread's later rollout in a world.
+const codexLaterFile = (world) => world.codexFile(`${CODEX_SESSION}_${CODEX_LATER}`);
 
 // pick(keys)(item): the item's `keys` only, to compare a few fields of an event or a record.
 const pick = (keys) => (item) => Object.fromEntries(keys.map((key) => [key, item[key]]));
+
+/** A UUIDv7 made at `ms`, as Codex makes a thread's id and a later rollout's own id. */
+const v7 = (ms, node = '000000000001') => {
+  const hex = ms.toString(16).padStart(12, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8)}-7000-8000-${node}`;
+};
 
 module.exports = {
   SEC,
@@ -204,9 +257,17 @@ module.exports = {
   SLUG,
   CLAUDE_SESSION,
   CODEX_SESSION,
+  CODEX_LATER,
+  CODEX_PARENT,
+  CODEX_FORKING_CLI,
   TASK_ID,
   SHIP_ID,
   CODEX_SHIP_ID,
+  codexShipId,
+  v7,
+  posixPath,
+  shipBuilds,
+  codexLaterFile,
   fnv1a,
   hex8,
   iso,

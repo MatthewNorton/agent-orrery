@@ -17,7 +17,13 @@ Shipped as kit 01; gate: `node kit/done/attention/grade-attention.mjs`. Do not r
 signals were verified against live transcripts (pending `tool_use` = blocked;
 `type:'system', subtype:'turn_duration'` line = turn complete).
 
-## 2. Cinematic warp transitions (the "Elite Dangerous" feel)
+## 2. Cinematic warp transitions (the "Elite Dangerous" feel) — IN PROGRESS
+
+Universe ↔ system travels (2026-12): the camera eases toward or away from the system's sun,
+a quiet radial streak rises with its speed, and the sun is handed from one scene to the next at
+the same size, place and speed; Back is the same flight in reverse, faster. Settings › Graphics ›
+Camera travel turns it off, and by default it follows the system's reduced-motion answer
+(`kit/SPEC.md` §2 and §9). System ↔ planet is next.
 
 Replace the hard cuts between universe → system → planet with camera
 choreography: accelerate toward the clicked glyph with starfield streaks,

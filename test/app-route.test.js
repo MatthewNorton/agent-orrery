@@ -20,7 +20,7 @@ function setup(projects = []) {
   };
   const window = { AU: { debugReady: () => { ready++; } } };
   const AUR = runApp(['app/replay.js', 'app/route.js'], {
-    state, const: { CHROME: {} },
+    state, const: { CHROME: {} }, endTravel() {},
     setView(name, data) {
       shown.push([name, data.system || data.planet || null]);
       Object.assign(state.current, this.viewRoute(name, data));

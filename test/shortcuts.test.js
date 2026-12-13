@@ -18,6 +18,9 @@ test('every key the canvas lists does what it says', () => {
   assert.equal(id(press('k', { ctrlKey: true })), 'search');
   assert.equal(id(press('Backspace')), 'back');
   assert.equal(id(press('n')), 'needs-you');
+  assert.equal(id(press('N', { shiftKey: true })), 'needs-you-terminal');
+  assert.equal(id(press('N')), 'needs-you', 'N with Caps Lock still follows');
+  assert.equal(id(press('N', { shiftKey: true }), { ...FREE, singleKeys: false }), null, 'Shift N is a single key');
   assert.equal(id(press(',', { ctrlKey: true })), 'settings');
   assert.equal(id(press('?', { shiftKey: true })), 'shortcuts');
   assert.equal(id(press('Escape')), 'escape');
@@ -74,6 +77,20 @@ test('on macOS Cmd stands in for Ctrl, and Ctrl alone is not it', () => {
   assert.equal(id(press('k', { metaKey: true }), FREE, false), null);
   assert.deepEqual(K.display(['Mod', 'K'], true), ['⌘', 'K']);
   assert.deepEqual(K.display(['Mod', 'K'], false), ['Ctrl', 'K']);
+});
+
+test('a text field gives its text; a control that takes no text, or no field at all, gives null', () => {
+  const field = (tagName, type, value) => ({ tagName, type, value });
+  assert.deepEqual([
+    K.fieldText(field('INPUT', 'text', 'goal')), K.fieldText(field('INPUT', 'search', '')),
+    K.fieldText(field('TEXTAREA', undefined, 'a')), K.fieldText(field('SELECT', undefined, 'b')),
+    K.fieldText({ tagName: 'DIV', isContentEditable: true, textContent: 'c' }),
+    K.fieldText({ tagName: 'DIV', isContentEditable: true, textContent: '' }),
+  ], ['goal', '', 'a', 'b', 'c', '']);
+  for (const type of ['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file']) {
+    assert.equal(K.fieldText(field('INPUT', type, 'x')), null, type);
+  }
+  assert.deepEqual([K.fieldText(null), K.fieldText({}), K.fieldText(field('BUTTON', 'button', 'x'))], [null, null, null]);
 });
 
 test('only Ctrl shortcuts and Esc keep working with single keys off', () => {

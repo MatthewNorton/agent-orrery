@@ -204,6 +204,7 @@ function routeSetup({ system = null, streamEpoch = 1, more = {}, app = {} } = {}
   const setup = planetSetup({ name: 'src', folderRead: 'full' }, {
     system, files: ['app/replay.js', 'app/route.js'], more: { streamEpoch, ...more },
     app: {
+      endTravel() {},
       setView(name, data) {
         if (name === 'planet' && setup.unbuildable) return setup.app.showUniverse();
         Object.assign(setup.state.current, setup.app.viewRoute(name, data));

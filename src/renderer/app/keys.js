@@ -3,7 +3,10 @@
 // this runs them from one document key handler, lists them in Settings › Shortcuts with an On/Off
 // for single keys, and gives the chrome their key chips (A.keyChips) and titles (A.titleWithKey).
 // Escape closes the panels menu, then Settings (the dialog closes itself), then the expanded feed,
-// then the toast; the agent view, the directory and the search take their own Escape first.
+// then the toast; the agent view (with no dialog over it), the directory and the search take their
+// own Escape first. During a camera travel, an Escape that the panels menu, Settings, the search,
+// the directory or a text field with text does not take ends the travel and does nothing else
+// (app/travel.js).
 'use strict';
 
 (function () {
@@ -59,9 +62,17 @@
     }
   }
 
-  /** A control's title, "Fold every panel (\)", and its aria-keyshortcuts, kept while single keys turn on or off. */
+  /**
+   * A control's title, "Fold every panel (\)", and its aria-keyshortcuts, kept while single keys turn
+   * on or off. For controls that last the app's run: each one is kept.
+   */
   A.titleWithKey = function titleWithKey(/** @type {HTMLElement} */ el, /** @type {string} */ label, /** @type {string} */ id) {
     titled.set(el, { label, id });
+    applyTitle(el, { label, id });
+  };
+
+  /** The same title set once, the control not kept: for rows drawn again, as a single-keys switch does. */
+  A.titleWithKeyOnce = function titleWithKeyOnce(/** @type {HTMLElement} */ el, /** @type {string} */ label, /** @type {string} */ id) {
     applyTitle(el, { label, id });
   };
 
@@ -88,6 +99,10 @@
     search: () => A.openProjectSearch(),
     back: () => clickShown('back-btn'),
     'needs-you': () => clickShown('needs-you') || A.showToast('No agent needs you right now'),
+    'needs-you-terminal': () => {
+      A.openFirstNeedsYouTerminal().then(undefined, (/** @type {unknown} */ error) =>
+        AUR.log('needs-you-terminal handler failed:', AUR.errorText(error)));
+    },
     settings: () => A.openProjectSettings(),
     shortcuts: () => {
       A.openProjectSettings();
@@ -108,20 +123,12 @@
     feed: () => A.toggleFeedExpanded(),
   };
 
-  /** The text of the text field that has focus, or null when focus is not in one. @param {EventTarget | null} el */
-  function fieldText(el) {
-    if (el instanceof HTMLElement && el.isContentEditable) return el.textContent || '';
-    if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return el.value;
-    if (el instanceof HTMLInputElement) return /^(range|checkbox|radio|button|submit|reset|color|file)$/.test(el.type) ? null : el.value;
-    return null;
-  }
-
   /** @param {KeyboardEvent} event */
   function onKey(event) {
     if (event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
     const row = K.route(event, {
-      field: fieldText(target),
+      field: K.fieldText(target),
       onButton: Boolean(target && target.closest('button, a[href], summary, input[type="checkbox"], input[type="radio"]')),
       singleKeys: singleKeys && !S.projectSettings.open,
     }, SHORTCUTS, MAC);
@@ -171,6 +178,7 @@
       singleKeys = !singleKeys;
       AUR.storeJson(C.SINGLE_KEYS_STORAGE_KEY, singleKeys);
       show();
+      A.scheduleChrome(C.CHROME.NEEDS_YOU);
     });
     show();
   };

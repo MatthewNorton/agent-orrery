@@ -27,6 +27,17 @@ function runRenderer(file, globals, edit = (code) => code) {
 }
 
 /**
+ * app/boot.js without its last statement, which boots the page: an `edit` for runRenderer. Line
+ * endings are made LF first, since a Windows checkout can have CRLF.
+ */
+function withoutBoot(code) {
+  const lf = code.replace(/\r\n/g, '\n');
+  const kept = lf.replace(/\n {2}boot\(\)\.catch\([^]*?\n {2}\}\);\n/, '\n');
+  if (kept === lf) throw new Error('the boot call was not found in app/boot.js');
+  return kept;
+}
+
+/**
  * Runs util.js, which makes window.AUR, and util-scene.js, which adds its Babylon helpers, as the
  * page loads them before any other renderer file. Returns AUR.
  */
@@ -34,6 +45,13 @@ function loadUtilLayer(window = {}, BABYLON = undefined) {
   runRenderer('util.js', { window });
   runRenderer('util-scene.js', { window, BABYLON });
   return window.AUR;
+}
+
+/** AUR.app as app/state.js makes it, its state and constants, on stubs of the two modules it calls at load. */
+function appLayer() {
+  const window = { AUR: { ProjectVcsStatus: { FILTERS: { ALL: 'all' } }, worlds: { textures: { create: () => ({}) } } } };
+  runRenderer('app/state.js', { window });
+  return window.AUR.app;
 }
 
 /**
@@ -63,6 +81,11 @@ function logsOf({ AUR }) {
   return logs;
 }
 
+/** Lets the promises a click or a key started run until they wait on something outside. */
+async function turns() {
+  for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
+}
+
 /** Runs `act` (a click, say), lets what it started settle, and returns what rejected unhandled. */
 async function settled(act) {
   const unhandled = [];
@@ -70,7 +93,7 @@ async function settled(act) {
   process.on('unhandledRejection', record);
   try {
     act();
-    for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
+    await turns();
   } finally {
     process.off('unhandledRejection', record);
   }
@@ -78,5 +101,6 @@ async function settled(act) {
 }
 
 module.exports = {
-  loadUtilLayer, logsOf, readRenderer, rendererFiles, rendererSource, runApp, runRenderer, scriptTags, settled,
+  appLayer, loadUtilLayer, logsOf, readRenderer, rendererFiles, rendererSource,
+  runApp, runRenderer, scriptTags, settled, turns, withoutBoot,
 };

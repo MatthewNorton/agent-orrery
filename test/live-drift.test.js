@@ -303,6 +303,6 @@ test('drift: through the Tracker, a Codex rollout on disk at startup is judged b
   assert.equal(warnings(live.take()).length, 0);
   assert.deepEqual(live.tracker.snapshot().warnings, []);
   // The head's one line and the run after it, each counted once.
-  assert.deepEqual(live.tracker.model.codexTailsBySession.get(CODEX_SESSION).drift,
+  assert.deepEqual(live.tracker.model.codexTailsByRollout.get(CODEX_SESSION).drift,
     { lines: 1 + 3 * DRIFT_LINES, recognised: 1, version: '2.1.0' });
 });

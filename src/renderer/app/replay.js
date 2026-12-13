@@ -13,7 +13,8 @@
   if (!A) throw new Error('app/state.js must load before app/replay.js');
   const S = A.state, CHROME = A.const.CHROME;
   // What a replay command in flight disables, and what its settling re-enables.
-  const REPLAY_BUSY_CHROME = CHROME.HISTORY | CHROME.PROJECT | CHROME.FOCUS | CHROME.SETTINGS | CHROME.IDEAS;
+  const REPLAY_BUSY_CHROME = CHROME.HISTORY | CHROME.PROJECT | CHROME.FOCUS | CHROME.SETTINGS | CHROME.IDEAS |
+    CHROME.NEEDS_YOU;
 
   // ---------- epoch / playback / replay helpers ----------
   A.epochOf = function epochOf(value) {
@@ -59,7 +60,8 @@
   A.applyPlayback = function applyPlayback(value, updateChrome = true) {
     if (value && typeof value === 'object') S.playback = normalizePlayback(value);
     if (updateChrome) {
-      A.renderChromeNow(CHROME.HISTORY | CHROME.FEED | CHROME.PROJECT | CHROME.SETTINGS | CHROME.IDEAS);
+      A.renderChromeNow(CHROME.HISTORY | CHROME.FEED | CHROME.PROJECT | CHROME.SETTINGS | CHROME.IDEAS |
+        CHROME.NEEDS_YOU);
     }
   };
 

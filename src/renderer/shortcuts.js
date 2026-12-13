@@ -25,6 +25,7 @@
       { id: 'search', label: 'Go to a project, agent or folder', keys: [['/'], ['Mod', 'K']] },
       { id: 'back', label: 'Back one level', keys: [['Backspace']] },
       { id: 'needs-you', label: 'Open the first agent that needs you', keys: [['N']] },
+      { id: 'needs-you-terminal', label: 'Open the terminal of the first agent that needs you', keys: [['Shift', 'N']] },
       { id: 'settings', label: 'Settings', keys: [['Mod', ',']] },
       { id: 'shortcuts', label: 'This list', keys: [['?']] },
       { id: 'escape', label: 'Close, or put an expanded panel back', keys: [['Esc']] },
@@ -101,8 +102,22 @@
     return where.onButton && press.key === ' ' ? null : hit.row;
   }
 
+  /**
+   * The text of `el` when it is a text field (an input that takes text, a textarea, a select,
+   * editable content), or null when it is not one: `route`'s `field`. An element, or what a test stands in for one.
+   * @param {{ tagName?: string, isContentEditable?: boolean, textContent?: string | null, value?: string, type?: string } | null | undefined} el
+   * @returns {string | null}
+   */
+  function fieldText(el) {
+    if (!el || !el.tagName) return null;
+    if (el.isContentEditable) return el.textContent || '';
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return el.value;
+    if (el.tagName === 'INPUT') return /^(range|checkbox|radio|button|submit|reset|color|file)$/.test(el.type) ? null : el.value;
+    return null;
+  }
+
   /** A combination's keys as shown on this platform. @param {string[]} names @param {boolean} mac */
   const display = (names, mac) => names.map((n) => (n === 'Mod' ? (mac ? '⌘' : 'Ctrl') : n));
 
-  return { groups, index, route, display, singleKey };
+  return { groups, index, route, fieldText, display, singleKey };
 });

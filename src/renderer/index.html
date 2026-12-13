@@ -150,6 +150,15 @@
           <button class="settings-locate settings-toggle" id="orbit-rings" type="button"
             aria-labelledby="orbit-rings-title" aria-pressed="true">On</button>
         </div>
+        <div class="settings-summary-row settings-section">
+          <div>
+            <h3 id="camera-travel-title">Camera travel</h3>
+            <p>The camera flies between the star chart and a solar system. Following the system, it stays still when the system asks for reduced motion.</p>
+          </div>
+          <span class="settings-summary settings-quality-value" id="camera-travel-value"></span>
+        </div>
+        <!-- One button per choice in AUR.app.const.TRAVEL_CHOICES, added by app/travel.js. -->
+        <div class="settings-quality settings-choice" id="camera-travel" role="group" aria-labelledby="camera-travel-title"></div>
       </div>
       <div class="settings-body" id="settings-pane-panels" role="tabpanel"
         aria-labelledby="settings-tab-panels" tabindex="0" hidden>
@@ -273,11 +282,13 @@
     <section class="mod mod--alert hidden" id="needs-you-panel" data-module="needs-you" aria-label="Agents that need you">
       <header class="mod-h"><span class="mod-i index" aria-hidden="true"></span><h2 class="mod-title">Needs you</h2><span class="mod-m">Oldest first</span><span class="mod-n count" id="needs-you-panel-count">00</span><button class="mod-x" type="button"></button></header>
       <div class="mod-b" id="needs-you-list"></div>
+      <p class="sr-status" id="needs-you-status" role="status" aria-live="polite" aria-atomic="true"></p>
     </section>
     <section class="panel mod tasks-panel hidden" id="tasks-panel" data-module="tasks" aria-label="Project tasks">
       <header class="mod-h tasks-head"><span class="mod-i index" aria-hidden="true"></span><h2 class="mod-title panel-title">Tasks</h2><span class="panel-head-actions"><span class="panel-note" id="tasks-count">0 / 0 done</span><button class="mod-x" type="button"></button></span></header>
       <div class="tasks-list" id="tasks-list"></div>
-      <p class="tasks-status" id="tasks-status" role="status" aria-live="polite"></p>
+      <p class="tasks-status" id="tasks-status" aria-hidden="true"></p>
+      <p class="sr-status" id="tasks-status-region" role="status" aria-live="polite" aria-atomic="true"></p>
       <form class="tasks-form" id="tasks-form">
         <input class="tasks-input" id="tasks-input" type="text" placeholder="Add a goal…"
           aria-label="Add a goal" autocomplete="off" />
@@ -379,7 +390,8 @@
           <button class="ideas-create" id="ideas-create" type="submit">Add</button>
         </div>
       </form>
-      <p class="ideas-status" id="ideas-status" role="status" aria-live="polite"></p>
+      <p class="ideas-status" id="ideas-status" aria-hidden="true"></p>
+      <p class="sr-status" id="ideas-status-region" role="status" aria-live="polite" aria-atomic="true"></p>
     </section>
   </aside>
 
@@ -459,7 +471,8 @@
       <button class="agent-focus-exit" id="agent-focus-exit" type="button">
         Exit View <kbd>Esc</kbd>
       </button>
-      <p id="agent-focus-action-status" role="status" aria-live="polite"></p>
+      <p id="agent-focus-action-status" aria-hidden="true"></p>
+      <p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
   </section>
 
@@ -484,8 +497,8 @@
       <div class="history-readout">
         <time class="history-time" id="history-time">LIVE</time>
         <span class="history-builds" id="history-builds"></span>
-        <output class="history-project-event hidden" id="history-project-event"
-          aria-live="polite"></output>
+        <span class="history-project-event hidden" id="history-project-event" aria-hidden="true"></span>
+        <span class="sr-status" id="history-project-event-region" role="status" aria-live="polite" aria-atomic="true"></span>
       </div>
       <div class="history-track">
         <svg class="history-histogram" id="history-histogram" viewBox="0 0 480 20" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -548,6 +561,7 @@
   <script src="ship-assets-hulls.js"></script>
   <script src="ship-assets-api.js"></script>
   <script src="polish-math.js"></script>
+  <script src="travel-math.js"></script>
   <script src="galaxy-layout.js"></script>
   <script src="panel-layout.js"></script>
   <script src="shortcuts.js"></script>
@@ -556,6 +570,7 @@
   <script src="components/project-vcs-status.js"></script>
   <script src="scene/common.js"></script>
   <script src="scene/sky.js"></script>
+  <script src="scene/travel.js"></script>
   <script src="scene/universe/galaxies.js"></script>
   <script src="scene/universe/glyphs.js"></script>
   <script src="scene/universe/labels.js"></script>
@@ -591,6 +606,7 @@
   <script src="app/project/backup.js"></script>
   <script src="app/render-quality.js"></script>
   <script src="app/scenery.js"></script>
+  <script src="app/travel.js"></script>
   <script src="app/toast.js"></script>
   <script src="app/panels/look.js"></script>
   <script src="app/panels/layout.js"></script>

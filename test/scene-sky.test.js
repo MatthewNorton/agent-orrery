@@ -7,18 +7,11 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { readRenderer, runRenderer } = require('./support/renderer-source');
+const { appLayer, readRenderer } = require('./support/renderer-source');
 
 const SKIES = path.join(__dirname, '..', 'assets', 'skies');
 const manifest = JSON.parse(fs.readFileSync(path.join(SKIES, 'manifest.json'), 'utf8'));
 const BUDGET_BYTES = 20 * 1024 * 1024; // every look at every size
-
-/** app/state.js on stubs of the two modules it calls at load. */
-function appLayer() {
-  const window = { AUR: { ProjectVcsStatus: { FILTERS: { ALL: 'all' } }, worlds: { textures: { create: () => ({}) } } } };
-  runRenderer('app/state.js', { window });
-  return window.AUR.app;
-}
 
 /** Width and height from the extended (VP8X) WebP header that Chromium's encoder writes. */
 function webpSize(bytes) {

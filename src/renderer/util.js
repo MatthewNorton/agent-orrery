@@ -123,6 +123,7 @@
   AUR.planetWeight = (pd) => (pd.files || 0) + (pd.builds || 0) * 5;
 
   AUR.clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  AUR.reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The entry of `map` under `key`, built by `build` and stored the first time it is asked for.
   AUR.memo = function (map, key, build) {
     let value = map.get(key);

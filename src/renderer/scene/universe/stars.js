@@ -242,15 +242,17 @@
       record.body = null;
     }
 
-    // Each frame: the camera in every galaxy's local frame, and the pixel size of a unit.
+    // Each frame: the camera in every galaxy's local frame, and the pixel size of a unit. The camera
+    // is the one the scene draws through, a travel's (app/travel.js) while it moves.
     function animateStars() {
-      camera.getViewMatrix();
+      const eye = scene.activeCamera || camera;
+      eye.getViewMatrix();
       const pixelsPerUnit = 1 / AUR.unitsPerPixel(scene);
       for (const galaxy of galaxies.values()) {
         const body = galaxy.body;
         if (!body) continue;
         body.volume.getWorldMatrix().invertToRef(toLocal);
-        BABYLON.Vector3.TransformCoordinatesToRef(camera.position, toLocal, body.cameraLocal);
+        BABYLON.Vector3.TransformCoordinatesToRef(eye.position, toLocal, body.cameraLocal);
         body.stars.material.setFloat('pixelsPerUnit', pixelsPerUnit);
       }
     }

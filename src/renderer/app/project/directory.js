@@ -190,6 +190,6 @@
       A.openProjectSettings();
       return;
     }
-    A.openSystem(project.id);
+    A.goSystem(project.id);
   }
 })();

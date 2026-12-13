@@ -7,6 +7,9 @@
 const fs = require('fs');
 
 const MAX_LINE_BYTES = 1024 * 1024;
+// The start of a transcript the history index reads to learn what it is, and the start of a Codex
+// rollout that both models search for its own session_meta.
+const HEAD_BLOCK_BYTES = 256 * 1024;
 const MIN_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
 const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 
@@ -92,4 +95,4 @@ function safeTimestamp(value, indexNow) {
   return ts !== null && ts >= MIN_TIMESTAMP_MS && ts <= upper ? ts : null;
 }
 
-module.exports = { MAX_LINE_BYTES, completeLines, readHead, parseJsonLine, parseTimestamp, safeTimestamp };
+module.exports = { MAX_LINE_BYTES, HEAD_BLOCK_BYTES, completeLines, readHead, parseJsonLine, parseTimestamp, safeTimestamp };

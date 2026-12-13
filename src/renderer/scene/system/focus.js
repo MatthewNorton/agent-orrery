@@ -25,7 +25,7 @@
 
   AUR.sceneParts.system.focus = function (view) {
     const { scene, canvas, camera, ships, outer } = view;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = AUR.reducedMotion();
 
     // ---- visuals ----
     function recordVisualNodes(rec) {

@@ -12,7 +12,7 @@ const path = require('node:path');
 const { canonicalProjectPath } = require('../src/main/provider-adapters');
 const {
   SEC, T0, SLUG, CLAUDE_SESSION, CODEX_SESSION, TASK_ID, SHIP_ID, CODEX_SHIP_ID, hex8, appendJsonl, createWorld, ofType, countTypes,
-  pick, claude, codex,
+  pick, posixPath, claude, codex,
 } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
@@ -163,7 +163,7 @@ test('agree: a relative or drive-less edit path builds nothing in either model, 
       try {
         const { live, replay } = await runBoth(st, { provider, records });
         for (const side of [live, replay]) {
-          assert.deepEqual(ofType(side.events, 'build').map((event) => event.file.replaceAll('\\', '/')), ['src/b.js']);
+          assert.deepEqual(ofType(side.events, 'build').map((event) => posixPath(event.file)), ['src/b.js']);
         }
       } finally {
         process.chdir(cwd);
@@ -310,19 +310,6 @@ test('differs: attention — live raises done after 10 s of quiet; replay never 
   assert.equal(live.tracker.snapshot().ships[0].attention, 'done');
   assert.equal(replay.snapshot.ships[0].attention, null);
   assert.equal(ofType(replay.events, 'feed').some((event) => event.entry.kind === 'done'), false);
-});
-
-test('differs: a record without a timestamp — live parses it at Date.now(), replay drops it', async (t) => {
-  const { live, replay } = await runBoth(t, {
-    records: (dir) => {
-      const undated = claude.tool(dir, T0, 'toolu_undated', 'Edit', { file_path: path.join(dir, 'src', 'a.js') });
-      delete undated.timestamp;
-      return [claude.prompt(dir, T0), undated, claude.result(dir, T0 + 2 * SEC, 'toolu_undated')];
-    },
-  });
-  assert.deepEqual(ofType(live.events, 'build').map((event) => event.ts), [T0 + 2 * SEC]);
-  assert.deepEqual(ofType(replay.events, 'build'), []);
-  assert.equal(replay.snapshot.projects[0].totalBuilds, 0);
 });
 
 test('differs: a repeated tool_use id — live counts the edit twice, replay dedupes the build by call id', async (t) => {

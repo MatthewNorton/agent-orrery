@@ -5,7 +5,7 @@
 'use strict';
 
 const path = require('path');
-const { plainObject, safeId, safePath, firstTrimmed } = require('./transcripts/fields');
+const { plainObject, safeId, safePath, firstTrimmed, fileLeaf } = require('./transcripts/fields');
 // The local-path rule lives in path-rule.js; this module re-exports it for its older callers.
 const { canonicalProjectPath, pathFromKey, isLocalProjectPath } = require('./path-rule');
 const {
@@ -226,6 +226,9 @@ function createAdapterState(provider, source = {}) {
     expectedSessionId: key === 'codex' ? sessionId : null,
     sessionId,
     ownSessionSeen: key !== 'codex',
+    // A Codex rollout whose CLI closes each copied fork prefix, and whether one is open now.
+    marksForks: false,
+    copiedPrefix: false,
     cwd,
     kind: key === 'codex' ? null : 'main',
     parentSessionId: null,
@@ -293,9 +296,7 @@ function validState(value, provider) {
 
 function safeFilenameId(filename) {
   if (typeof filename !== 'string') return null;
-  const leaf = filename.split(/[\\/]/).pop() || '';
-  const stem = leaf.replace(/\.[^.]*$/, '');
-  return safeId(stem);
+  return safeId(fileLeaf(filename).replace(/\.[^.]*$/, ''));
 }
 
 function absolutePathSyntax(value) {
