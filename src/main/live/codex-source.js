@@ -174,7 +174,8 @@ function sessionCountedBuilds(model) {
 
 /**
  * A tail that starts past the rollout's start (startOffset) has its adapter primed with a
- * session_meta built from the head's metadata alone. With startAt null, found mid-run, the
+ * session_meta built from the head's metadata alone. Started inside a fork's copied prefix, it
+ * reads the rest of the prefix as the rollout's own. With startAt null, found mid-run, the
  * rollout is read from zero in catchup mode.
  * @param {string} fp
  * @param {string} projectId
@@ -196,6 +197,9 @@ function newCodexTail(fp, projectId, meta, st, startAt) {
         id: sessionId, session_id: sessionId, cwd: meta.cwd,
         thread_source: meta.kind === 'drone' ? 'subagent' : 'user',
         ...(meta.parentSessionId ? { parent_thread_id: meta.parentSessionId } : {}),
+        // With the CLI version, a fork's copied prefix read past startAt is skipped
+        // (transcripts/codex-fork.js).
+        ...(meta.cliVersion ? { cli_version: meta.cliVersion } : {}),
       },
     });
     const primed = adaptLine('codex', safeMetaLine, adapterState, { lineOffset: 0, now: st.mtimeMs });

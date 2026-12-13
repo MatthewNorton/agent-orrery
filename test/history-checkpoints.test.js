@@ -8,7 +8,7 @@ const { createHistoryModel } = require('../src/main/history/model');
 const { planCheckpointTimes } = require('../src/main/history/checkpoint-plan');
 const { createCheckpointStore } = require('../src/main/history/checkpoints');
 const {
-  SEC, MIN, T0, SLUG, CLAUDE_SESSION, iso, appendJsonl, createWorld, claude, codex,
+  SEC, MIN, T0, SLUG, CLAUDE_SESSION, CODEX_FORKING_CLI, iso, appendJsonl, createWorld, claude, codex,
 } = require('./support/transcripts');
 
 const OTHER_SLUG = 'C--workspace-other';
@@ -231,6 +231,35 @@ test('checkpoints: a continuation that would apply an earlier record runs cold i
   assert.equal(store.stats().stale, 2);
   assert.equal(store.latest(T0 + 10 * MIN + SEC), null);
   assert.equal(cold.source.snapshot().projects[0].totalBuilds, 2);
+});
+
+// A forked Codex rollout whose copied prefix spans minutes, so a checkpoint can land inside it.
+function writeFork(world) {
+  const dir = world.projectDir;
+  const [child, parent] = CODEX_IDS;
+  const patch = (ts, name) => codex.patched(ts, `call-${name}`, [path.join(dir, 'src', name)]);
+  appendJsonl(world.codexFile(child), [
+    codex.meta(T0, child, dir, { cli_version: CODEX_FORKING_CLI, forked_from_id: parent }),
+    codex.meta(T0 + 1 * MIN, parent, dir), patch(T0 + 2 * MIN, 'p1.js'), patch(T0 + 3 * MIN, 'p2.js'),
+    patch(T0 + 4 * MIN, 'p3.js'), codex.applied(T0 + 5 * MIN, child),
+    patch(T0 + 6 * MIN, 'c1.js'), patch(T0 + 7 * MIN, 'c2.js'),
+  ]);
+}
+
+test('checkpoints: one inside or after a fork\'s copied prefix serves a seek as a cold seek does', async (t) => {
+  const { warm, cold } = await twins(t, writeFork);
+  const store = warm.source._checkpoints;
+  store.reset([T0 + 150 * SEC, T0 + 330 * SEC]);
+  const end = warm.source.status().maxTs;
+  await both([warm, cold], (source) => source.seek(end));
+  assertSame(warm, cold, 'seek end');
+  assert.deepEqual(store.checkpoints.map(({ cursors }) => [...cursors.values()][0].adapterState.copiedPrefix), [true, false]);
+  for (const target of [T0 + 210 * SEC, T0 + 390 * SEC, end]) {
+    await both([warm, cold], (source) => source.seek(target));
+    assertSame(warm, cold, `seek ${(target - T0) / SEC} s`);
+  }
+  assert.deepEqual([store.stats().restores, store.stats().stale], [3, 0]);
+  assert.deepEqual(cold.source.snapshot().ships.map((ship) => ship.builds), [2]);
 });
 
 test('checkpoints: index() replans and stop() drops every checkpoint', async (t) => {

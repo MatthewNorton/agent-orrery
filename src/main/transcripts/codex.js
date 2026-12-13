@@ -1,8 +1,9 @@
 // @ts-check
 'use strict';
 
-const { plainObject, safeId, safePath, firstTrimmed, fileLeaf } = require('./fields');
+const { plainObject, safeId, safePath, firstTrimmed, fileLeaf, safeToken, sameId } = require('./fields');
 const { codexProviderIsLocal, modelName } = require('./model');
+const { codexMarksForks, copiedPrefixAfter } = require('./codex-fork');
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_RE = new RegExp(UUID, 'ig');
@@ -90,6 +91,7 @@ function codexOwnMeta(records, filenameId) {
     return {
       sessionId, cwd: session.cwd, kind: session.kind, parentSessionId: codexParentSessionId(record.payload),
       local: session.local, model: session.model || null, timestamp: session.ts || 0,
+      cliVersion: firstTrimmed(record.payload.cli_version),
     };
   }
   return null;
@@ -114,7 +116,7 @@ function lastUuid(leaf) {
 /**
  * Convert one already-parsed Codex record into privacy-safe structural facts.
  * This function is deliberately stateless; adaptCodexRecord adds source ownership and
- * rejects copied pre-metadata records when tailing a concrete rollout.
+ * skips the records a fork copied from its parent (CLI 0.152.0 on) when tailing a concrete rollout.
  * @param {unknown} record
  * @returns {Array<Record<string, any>>}
  */
@@ -213,9 +215,14 @@ function codexRecordFacts(record) {
  * @param {number} now
  */
 function adaptCodexRecord(record, state, now) {
-  const rawSignals = codexRecordToSignals(record);
   const payload = plainObject(record.payload) ? record.payload : {};
   const recordType = safeToken(record.type);
+  // A fork's copied prefix (transcripts/codex-fork.js) holds the parent's records, not this rollout's:
+  // neither the record that opens it, nor those inside it, nor the one that closes it gives a signal.
+  const wasCopied = state.copiedPrefix;
+  state.copiedPrefix = copiedPrefixAfter(record, state);
+  if (wasCopied || state.copiedPrefix) return { state, signals: [] };
+  const rawSignals = codexRecordToSignals(record);
   const ts = recordTimestamp(record.timestamp, payload.timestamp, now);
 
   if (recordType === 'session_meta') {
@@ -227,6 +234,7 @@ function adaptCodexRecord(record, state, now) {
     state.sessionId = ownId;
     state.expectedSessionId = ownId;
     state.ownSessionSeen = true;
+    state.marksForks = codexMarksForks(payload.cli_version);
     state.cwd = session.cwd || state.cwd;
     state.kind = session.kind;
     state.parentSessionId = codexParentSessionId(payload);
@@ -240,8 +248,7 @@ function adaptCodexRecord(record, state, now) {
     return { state, signals: [sessionSignal] };
   }
 
-  // A forked rollout can begin with records copied from its parent. Never
-  // attribute those records to the child before its own matching metadata.
+  // Nothing before the rollout's own session_meta is its own.
   if (!state.ownSessionSeen || !state.sessionId) {
     return { state, signals: [] };
   }
@@ -344,14 +351,6 @@ function safeToolName(value) {
   if (typeof value !== 'string') return 'unknown';
   const name = value.trim().slice(0, 64);
   return name && /^[A-Za-z0-9_.:-]+$/.test(name) ? name : 'unknown';
-}
-
-function safeToken(value) {
-  return typeof value === 'string' && /^[a-z][a-z0-9_]*$/i.test(value) ? value.toLowerCase() : '';
-}
-
-function sameId(a, b) {
-  return a.toLowerCase() === b.toLowerCase();
 }
 
 /** A finite number, or a parseable date string, from the first value that has one. */
