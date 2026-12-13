@@ -213,6 +213,9 @@ function fakeElement(tag) {
     });
   }
   // Not enumerable, so an inspected element lists what it holds and not the page above it.
+  Object.defineProperty(element, 'isConnected', {
+    get: () => Boolean(element.ownerDocument) && holds(element.ownerDocument, element),
+  });
   return Object.defineProperty(element, 'parentNode', { value: null, writable: true });
 }
 
@@ -296,6 +299,19 @@ function fakeTimers(document) {
   };
 }
 
+/**
+ * A page's requestAnimationFrame: each frame asked for waits in `frames` until the test runs it.
+ * runFrames() runs those asked for so far; one that a frame asks for waits for the next run.
+ */
+function fakeFrames() {
+  const frames = [];
+  return {
+    frames,
+    requestAnimationFrame: (fn) => frames.push(fn),
+    runFrames() { for (const frame of frames.splice(0)) frame(); },
+  };
+}
+
 /** The text a node shows: its own, then its children's, in order. */
 function textOf(node) {
   if (node == null || typeof node !== 'object') return node == null ? '' : String(node);
@@ -316,4 +332,4 @@ function withClass(node, name) {
   return [...(node.classList.contains(name) ? [node] : []), ...node.children.flatMap((child) => withClass(child, name))];
 }
 
-module.exports = { fakeDocument, fakeElement, fakeTimers, spyText, textOf, withClass };
+module.exports = { fakeDocument, fakeElement, fakeFrames, fakeTimers, spyText, textOf, withClass };

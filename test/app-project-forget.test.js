@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp } = require('./support/renderer-source');
-const { fakeDocument } = require('./support/fake-dom');
+const { fakeDocument, fakeFrames } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 
 const COULD_NOT = 'The project could not be forgotten.';
@@ -18,12 +18,12 @@ function setup() {
   const asked = [], logged = [];
   let answer = async () => ({ ok: true, canceled: false });
   const AU = { projectForget: (id) => { asked.push(id); return answer(); } };
-  const scheduled = [], frames = [];
+  const scheduled = [], { frames, requestAnimationFrame } = fakeFrames();
   const app = { state, const: { CHROME: { PROJECT: 1 } }, renderChromeNow() {}, adoptLiveRestart() {} };
   Object.assign(app, { scheduleChrome: (mask) => scheduled.push(mask), refreshProjectSearchFromStore() {}, renderChrome() {} });
   runApp(['app/project/forget.js'], app, {
     window: { AU }, document: fakeDocument(), aur: { log: (...args) => logged.push(args.join(' ')) },
-    globals: { requestAnimationFrame: (fn) => frames.push(fn) },
+    globals: { requestAnimationFrame },
   });
   return { app, state, asked, logged, scheduled, frames, answerWith: (next) => { answer = next; } };
 }

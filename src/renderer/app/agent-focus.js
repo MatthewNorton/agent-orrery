@@ -186,7 +186,11 @@
     document.body.classList.remove('agent-focus-active');
     setAgentFocusInert(false);
     A.renderChromeNow(FOCUS_CHROME);
-    if (!restoreFocus) return;
+    // Said later, after focus is back (as for a dialog); a switch within the open system re-inerts it first.
+    if (!restoreFocus) {
+      setTimeout(A.sayWhatWaited, 0);
+      return;
+    }
     requestAnimationFrame(() => {
       const previous = S.agentFocus.previousFocus;
       const fallback = id
@@ -194,6 +198,7 @@
         : null;
       const target = previous && previous.isConnected ? previous : fallback;
       if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
+      A.sayWhatWaited();
     });
   };
 

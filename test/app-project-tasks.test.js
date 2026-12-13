@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runRenderer, settled } = require('./support/renderer-source');
-const { fakeDocument, fakeTimers, spyText, withClass } = require('./support/fake-dom');
+const { fakeDocument, fakeFrames, fakeTimers, spyText, withClass } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 
 // tasks.js with its edit function reachable as A.mutateTasks: the panel's buttons and form call it
@@ -27,12 +27,12 @@ function setup() {
     },
     unheard: new Map(),
   };
-  const window = { AU: {} }, document = fakeDocument(), frames = [], logged = [];
+  const window = { AU: {} }, document = fakeDocument(), { frames, requestAnimationFrame } = fakeFrames(), logged = [];
   runRenderer('util.js', { window, document });
   window.AUR.app = { state };
   window.AUR.log = (...args) => logged.push(args.join(' '));
   runRenderer('app/toast.js', { window, document, ...fakeTimers(document) });
-  runRenderer('app/project/tasks.js', { window, document, requestAnimationFrame: (fn) => frames.push(fn) }, exposed);
+  runRenderer('app/project/tasks.js', { window, document, requestAnimationFrame }, exposed);
   const app = window.AUR.app;
   app.wireTasksPanel();
   const asked = [];
