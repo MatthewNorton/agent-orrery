@@ -2,12 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const {
   createLocalGitStatusCollector,
-  createGitRunner,
-  buildGitSpec,
   parsePorcelainV2,
   parseRemoteConfig,
   githubIdentity,
@@ -32,15 +29,6 @@ function fakeFs(realPath = hostPath('project'), isDirectory = true) {
 
 function gitResult(stdout, overrides = {}) {
   return { ok: true, exitCode: 0, stdout: Buffer.from(stdout), stderr: Buffer.alloc(0), ...overrides };
-}
-
-function fakeChild() {
-  const child = new EventEmitter();
-  child.stdout = new EventEmitter();
-  child.stderr = new EventEmitter();
-  child.kills = [];
-  child.kill = (signal) => { child.kills.push(signal); return true; };
-  return child;
 }
 
 test('parses porcelain v2 branch and counts tracked, untracked, conflicted, and renamed files', () => {
@@ -99,21 +87,6 @@ test('normalizes supported GitHub URLs and rejects credential-bearing or non-Git
   );
   assert.equal(githubIdentity('https://token@github.com/example/private.git'), null);
   assert.equal(githubIdentity('https://gitlab.com/example/project.git'), null);
-});
-
-test('builds read-only Git commands with a separate project path argument and no shell', () => {
-  const projectPath = path.resolve('C:\\workspace\\project & name');
-  const spec = buildGitSpec('git', projectPath, ['status', '--porcelain=v2'], { PATH: 'fixed' });
-
-  assert.equal(spec.command, 'git');
-  assert.equal(spec.options.shell, false);
-  assert.equal(spec.options.windowsHide, true);
-  assert.deepEqual(spec.options.stdio, ['ignore', 'pipe', 'pipe']);
-  assert.equal(spec.args.includes(projectPath), true);
-  assert.equal(spec.args[spec.args.indexOf('-C') + 1], projectPath);
-  assert.equal(spec.args.includes('core.fsmonitor=false'), true);
-  assert.equal(spec.options.env.GIT_OPTIONAL_LOCKS, '0');
-  assert.equal(spec.options.env.GIT_TERMINAL_PROMPT, '0');
 });
 
 test('collects branch, worktree, and sanitized GitHub remote in two bounded commands', async () => {
@@ -284,45 +257,3 @@ test('the real path realpath answers is walked with no link allowed, so one swap
   }
 });
 
-test('runner enforces the output limit and kills the Git child without waiting for close', async () => {
-  const child = fakeChild();
-  const runner = createGitRunner({
-    spawnImpl() {
-      process.nextTick(() => child.stdout.emit('data', Buffer.alloc(4_097)));
-      return child;
-    },
-    maxOutputBytes: 4_096,
-    timeoutMs: 1_000,
-    env: {},
-  });
-
-  const result = await runner(path.resolve('project'), ['status']);
-
-  assert.deepEqual(result, { ok: false, code: 'OUTPUT_LIMIT' });
-  assert.deepEqual(child.kills, ['SIGKILL']);
-});
-
-test('runner returns bounded stdout and stderr without exposing a shell', async () => {
-  const child = fakeChild();
-  let captured = null;
-  const runner = createGitRunner({
-    spawnImpl(command, args, options) {
-      captured = { command, args, options };
-      process.nextTick(() => {
-        child.stdout.emit('data', Buffer.from('ok\0'));
-        child.stderr.emit('data', Buffer.from('note'));
-        child.emit('close', 0, null);
-      });
-      return child;
-    },
-    env: { PATH: 'fixed' },
-  });
-
-  const result = await runner(path.resolve('project & safe'), ['status']);
-
-  assert.equal(result.ok, true);
-  assert.equal(result.stdout.toString(), 'ok\0');
-  assert.equal(result.stderr.toString(), 'note');
-  assert.equal(captured.options.shell, false);
-  assert.equal(captured.args[captured.args.indexOf('-C') + 1], path.resolve('project & safe'));
-});

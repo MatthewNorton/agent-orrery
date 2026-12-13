@@ -3,15 +3,12 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
-const { boundedInteger, bufferValue } = require('../shared/values');
-const { runBoundedProcess } = require('../shared/bounded-process');
+const { bufferValue } = require('../shared/values');
 const { isRealLocalFolder, realLocalFolderAsync } = require('../path-safety');
+const { createGitRunner } = require('./runner');
 
-/** @import { ProcessLimits } from '../shared/bounded-process' */
+/** @import { GitRunnerOptions } from './runner' */
 
-const DEFAULT_TIMEOUT_MS = 4_000;
-const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
 const FAILURE_CODES = new Set([
   'INVALID_PATH',
   'PROJECT_UNAVAILABLE',
@@ -136,76 +133,6 @@ function selectGithubRemote(remotes) {
   return Object.freeze({ remoteName: selected.name, ...selected.identity });
 }
 
-function gitArgs(projectPath, commandArgs) {
-  return [
-    '-c', 'core.fsmonitor=false',
-    '-c', 'core.untrackedCache=false',
-    '-C', projectPath,
-    ...commandArgs,
-  ];
-}
-
-function buildGitSpec(gitCommand, projectPath, commandArgs, env) {
-  const root = path.parse(projectPath).root;
-  return Object.freeze({
-    command: gitCommand,
-    args: gitArgs(projectPath, commandArgs),
-    options: Object.freeze({
-      cwd: root,
-      env: Object.freeze({
-        ...(env && typeof env === 'object' ? env : {}),
-        GIT_OPTIONAL_LOCKS: '0',
-        GIT_TERMINAL_PROMPT: '0',
-        GCM_INTERACTIVE: 'Never',
-      }),
-      shell: false,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }),
-  });
-}
-
-function gitResult({ exitCode, signal, stdout, stderr }) {
-  return {
-    ok: exitCode === 0,
-    code: exitCode === 0 ? null : 'GIT_FAILED',
-    exitCode: Number.isInteger(exitCode) ? exitCode : null,
-    signal: typeof signal === 'string' ? signal : null,
-    stdout,
-    stderr,
-  };
-}
-
-/**
- * @typedef {object} GitRunnerOptions
- * @property {string} [gitCommand]
- * @property {NodeJS.ProcessEnv} [env]
- * @property {ProcessLimits['spawnImpl']} [spawnImpl]
- * @property {number} [timeoutMs]
- * @property {number} [maxOutputBytes]
- */
-
-/** @param {GitRunnerOptions} [options] */
-function createGitRunner(options = {}) {
-  /** @type {GitRunnerOptions} */
-  const settings = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
-  const gitCommand = stringValue(settings.gitCommand) || 'git';
-  const env = settings.env && typeof settings.env === 'object' ? settings.env : process.env;
-  const limits = Object.freeze({
-    spawnImpl: typeof settings.spawnImpl === 'function' ? settings.spawnImpl : spawn,
-    timeoutMs: boundedInteger(settings.timeoutMs, DEFAULT_TIMEOUT_MS, 250, 30_000),
-    maxOutputBytes: boundedInteger(
-      settings.maxOutputBytes, DEFAULT_MAX_OUTPUT_BYTES, 4_096, 4 * 1024 * 1024
-    ),
-    unavailableCode: 'GIT_UNAVAILABLE',
-    onClose: gitResult,
-  });
-
-  return async function runGit(projectPath, commandArgs) {
-    return runBoundedProcess(buildGitSpec(gitCommand, projectPath, commandArgs, env), limits);
-  };
-}
-
 /**
  * @typedef {GitRunnerOptions & {
  *   fsImpl?: typeof fs,
@@ -277,12 +204,8 @@ function createLocalGitStatusCollector(options = {}) {
 
 module.exports = {
   createLocalGitStatusCollector,
-  createGitRunner,
-  buildGitSpec,
   parsePorcelainV2,
   parseRemoteConfig,
   githubIdentity,
   selectGithubRemote,
-  DEFAULT_TIMEOUT_MS,
-  DEFAULT_MAX_OUTPUT_BYTES,
 };

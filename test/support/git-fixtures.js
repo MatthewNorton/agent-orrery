@@ -1,0 +1,127 @@
+'use strict';
+
+// Real git repositories for the collector's tests, made offline in a temporary folder. A fixture
+// command runs with no hooks, no signing and no global or system configuration, so making one
+// never starts anything. A marker is a shell line git runs as a filter, hook or transport program:
+// it appends to a file the test reads, and `cat` passes a filter's input through. Git runs such a
+// line through its own shell (Git for Windows brings one), so the tests need git on PATH, not sh.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { spawn, spawnSync } = require('node:child_process');
+const { tempDir } = require('./main-wiring');
+
+const NO_GIT = spawnSync('git', ['--version'], { shell: false, windowsHide: true, stdio: 'ignore', timeout: 10_000 }).status !== 0;
+const NEEDS_GIT = { skip: NO_GIT && 'git is not on PATH' };
+
+// A hooks folder nothing makes.
+const NO_FIXTURE_HOOKS = path.join(__dirname, 'no-fixture-hooks');
+const FIXTURE_FLAGS = [
+  '-c', 'commit.gpgsign=false', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+  '-c', 'core.autocrlf=false', '-c', 'core.fsmonitor=false', '-c', 'init.defaultBranch=main',
+  '-c', 'protocol.file.allow=always',
+];
+
+function fixtureEnv() {
+  const env = { ...process.env };
+  for (const name of Object.keys(env)) if (/^GIT_/i.test(name)) delete env[name];
+  // Git for Windows reads /dev/null as its null device too.
+  return { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0' };
+}
+
+/**
+ * The environment a collector under test runs git with: no inherited GIT_ variable and no global
+ * or system configuration, so the machine's own settings do not change what a test sees.
+ * @param {Record<string, string>} [extra]
+ */
+function collectorEnv(extra = {}) {
+  return { ...fixtureEnv(), ...extra };
+}
+
+/** Runs fixture git in `cwd`; throws when it fails. */
+function git(cwd, args) {
+  const result = spawnSync('git', [...FIXTURE_FLAGS, '-c', `core.hooksPath=${NO_FIXTURE_HOOKS}`, ...args], {
+    cwd, shell: false, windowsHide: true, encoding: 'utf8', timeout: 20_000, env: fixtureEnv(),
+  });
+  if (result.status !== 0) throw new Error(`fixture git ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
+  return result.stdout.trim();
+}
+
+/** Sets `key` in the config file `file`, which may be outside any repository. */
+function setConfig(file, key, value) {
+  const result = spawnSync('git', ['config', '--file', file, key, value], {
+    shell: false, windowsHide: true, encoding: 'utf8', timeout: 20_000, env: fixtureEnv(),
+  });
+  if (result.status !== 0) throw new Error(`fixture config ${key} failed: ${result.stderr}`);
+}
+
+/** A committed repository at `dir` (made if missing) holding `files`. */
+function makeRepo(dir, files = { 'tracked.txt': 'tracked\n' }) {
+  fs.mkdirSync(dir, { recursive: true });
+  git(dir, ['init', '-q']);
+  writeFiles(dir, files);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'fixture']);
+  return dir;
+}
+
+function writeFiles(dir, files) {
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  }
+}
+
+/** A repository in a fresh temporary folder. */
+function tempRepo(t, files) {
+  return makeRepo(path.join(tempDir(t, 'au-git-'), 'repo'), files);
+}
+
+/** A file's modification time moved on, its content kept: git must look at it again. */
+function touch(file) {
+  const later = new Date(Date.now() + 5_000);
+  fs.utimesSync(file, later, later);
+}
+
+/**
+ * A shell line that records `tag` in the marker file, then passes stdin through (a filter) or exits.
+ * @param {string} file
+ * @param {string} tag
+ * @param {{ exit?: number }} [options]
+ */
+function marker(file, tag, { exit } = {}) {
+  const at = file.split(path.sep).join('/');
+  return `echo ${tag} >> "${at}"; ${exit === undefined ? 'cat' : `exit ${exit}`}`;
+}
+
+function markers(file) {
+  try {
+    return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A spawn that records every run and starts real git only for the subcommands in `allow`; any
+ * other run gets a child that exits at once with no output, so a run the test says must not
+ * happen never reaches a path the repository names.
+ * @param {string[]} allow
+ */
+function spawnSpy(allow) {
+  /** @type {{ command: string, args: string[], options: any }[]} */
+  const runs = [];
+  const spawnImpl = (command, args, options) => {
+    runs.push({ command, args: [...args], options });
+    const subcommand = args[args.indexOf('-C') + 2];
+    if (allow.includes(subcommand)) return spawn(command, args, options);
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    process.nextTick(() => child.emit('close', 0, null));
+    return child;
+  };
+  const subcommands = () => runs.map(({ args }) => args[args.indexOf('-C') + 2]);
+  return { runs, spawnImpl, subcommands };
+}
+
+module.exports = { NO_GIT, NEEDS_GIT, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers, spawnSpy };

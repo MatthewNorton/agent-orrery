@@ -162,6 +162,9 @@ test('collecting status does not modify the repository index', {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-universe-read-only-fixture-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repositoryPath = createRepository(root, 'read-only');
+  // A tracked file whose time moved on: a status that may take locks rewrites the index.
+  const later = new Date(Date.now() + 5_000);
+  fs.utimesSync(path.join(repositoryPath, 'tracked.txt'), later, later);
   const indexPath = path.join(repositoryPath, '.git', 'index');
   const beforeBytes = fs.readFileSync(indexPath);
   const beforeStat = fs.statSync(indexPath, { bigint: true });
