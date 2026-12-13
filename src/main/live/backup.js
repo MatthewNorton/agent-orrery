@@ -90,7 +90,7 @@ function parseBackup(text) {
  */
 function importProjects(model, backup) {
   const targets = new Map();
-  let added = 0;
+  const added = new Set();
   for (const [id, saved] of backup.projects) {
     // Security: the project is looked for at the folder the entry would give, the override it
     // would hold before the file's path (as restoreProject takes it), so an entry whose folder a
@@ -122,7 +122,7 @@ function importProjects(model, backup) {
     if (given && given !== ownOverride) model.unconfirmedPaths[target] = given;
     if (!existing) {
       restoreProject(model, id, saved);
-      added++;
+      added.add(id);
       continue;
     }
     // The project takes its folder first: both sides are then counted by that folder's rule
@@ -136,10 +136,11 @@ function importProjects(model, backup) {
     announceProjectUpdated(model, existing);
   }
   for (const [key, id] of backup.pathIds) {
-    // A key that leads to a forgotten project is free to take.
-    if (targets.has(id) && !model.projects.has(model.pathIds[key])) model.pathIds[key] = targets.get(id);
+    // Security: a key goes only to a project this import added, so the file ties no folder's
+    // sessions to a project the owner had. A key that leads to a forgotten project is free to take.
+    if (added.has(targets.get(id)) && !model.projects.has(model.pathIds[key])) model.pathIds[key] = targets.get(id);
   }
-  return { added, merged: targets.size - added };
+  return { added: added.size, merged: targets.size - added.size };
 }
 
 /**

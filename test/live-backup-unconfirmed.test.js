@@ -264,6 +264,22 @@ test('two entries of one backup that give one folder make one project', (t) => {
   assert.deepEqual([[...tracker.projects.keys()], { ...tracker.model.unconfirmedPaths }], [['first'], { first: given }]);
 });
 
+test('a backup ties a folder to a project it adds, never to one the owner had', (t) => {
+  const w = createWorld(t);
+  writeState(w.statePath, { version: 2, projects: { kept: { path: w.projectDir, totalBuilds: 1 } } });
+  const { tracker } = w.live();
+  const [toKept, toFresh] = [folder(w, 'kept-elsewhere'), path.join(w.root, 'fresh-elsewhere')];
+  tracker.importBackup(backupOf({ kept: {}, fresh: {} }, {
+    pathIds: { [canonicalProjectPath(toKept)]: 'kept', [canonicalProjectPath(toFresh)]: 'fresh' },
+  }));
+  assert.equal(projectIdAtPath(tracker.model, canonicalProjectPath(toFresh)), 'fresh');
+  // A session in the folder the file tied to the owner's project makes a project of its own.
+  appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, toKept)], T0 - MIN);
+  tracker.scan(false);
+  const [ids, indexed] = holders(tracker, toKept);
+  assert.deepEqual([ids.length, ids.includes('kept'), indexed], [1, false, ids[0]]);
+});
+
 test('a backup cannot confirm a folder, nor mark one: no record of its own is read', (t) => {
   const w = createWorld(t);
   const given = folder(w, 'given');
