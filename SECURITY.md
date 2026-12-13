@@ -37,9 +37,15 @@ especially welcome:
   with a dot (`/.vol`). The app never stats, lists or opens a path so spelled. History, Codex and
   Signal drop the records under it; a live Claude session there makes a project with no path,
   and a remembered project so spelled is restored with none, its path kept unused in the state
-  file. A network mount on macOS or Linux that is no link (SMB, NFS or FUSE under `/Volumes` or
-  `/mnt`, a bind mount, an autofs map other than `/net`) is local by this rule. Windows Terminal
-  gets no folder whose path holds a `;`, which it would read as the start of another command.
+  file. So a project under a network automount (`/net`, `/Network`) does not appear as a
+  project with its folder, by provider: a Codex session there is not shown, nor is a Signal
+  folder there, and replay leaves out every record under it, Claude's too; a live Claude session
+  there is shown in a system with no folder (no Open Folder, Open Terminal, git status or planets
+  of its own); an Ollama `home` set there in `providers.json` is not used, and the Ollama system
+  keeps the default one. A network mount on macOS or Linux that is no link (SMB, NFS or FUSE under
+  `/Volumes` or `/mnt`, a bind mount, an autofs map other than `/net`) is local by this rule.
+  Windows Terminal gets no folder whose path holds a `;`, which it would read as the start of
+  another command.
 - Universe backups (Settings), a file that may come from anywhere. An import never moves a
   project that already has a folder. A folder it gives a project is shown and not used: the
   project stays missing, and the app neither looks at the folder on disk nor opens a terminal

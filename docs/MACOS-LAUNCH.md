@@ -69,6 +69,15 @@ supported terminal reports the control as unavailable inside the project card.
 
 ## Portability notes
 
+- Projects under the network automounts `/net` and `/Network` (and their
+  `/System/Volumes/Data/…` forms on macOS) do not appear with their folders: the
+  app never looks at a path there, because looking can mount a share. A Codex
+  session there is not shown, nor is a Signal folder there. A live Claude
+  session there is shown in a system with no folder, without Open Folder, Open
+  Terminal, git status or planets of its own. Replay leaves out every session
+  there, Claude's too. An Ollama `home` set there in `providers.json` is not
+  used. A share mounted elsewhere (under `/Volumes` or `/mnt`) is read like a
+  local folder.
 - The persisted universe state under Electron's user-data directory keys
   projects by canonical path (`win:c:/...` or `posix:/Users/...`). Copying a
   state file between operating systems re-creates every project as new.
