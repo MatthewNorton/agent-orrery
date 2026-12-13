@@ -60,7 +60,8 @@ especially welcome:
   a tagged `GOALS.md` item).
 - Electron web-contents hardening (CSP, navigation, permissions).
 - Reads of a project folder by the main process. Before it stats, lists, realpaths or opens a
-  project root, or starts a terminal, an agent or git in it, it walks the root's own path
+  project root, or lists a Signal folder `providers.json` watches, or starts a terminal, an agent
+  or git in a project root, it walks the root's own path
   (`followRoot` in `src/main/path-safety.js`): each folder on the way with lstat, and each link's
   target with readlink, which do not follow a link they can read (on Windows each opens the link
   itself), and it holds every target to the same local-path rule. On Windows, libuv's lstat
