@@ -299,6 +299,15 @@ test('a mark in the state file that names no usable folder holds the project\'s 
   assert.deepEqual(readState(w.statePath).unconfirmedPaths, {});
 });
 
+test('a transcript with no folder confirms nothing for a project with none', (t) => {
+  const w = createWorld(t);
+  writeState(w.statePath, { version: 2, projects: { [SLUG]: { totalBuilds: 1, lastActivity: T0 - 10 * MIN } }, unconfirmedPaths: { [SLUG]: null } });
+  appendJsonl(w.claudeFile(), [claude.prompt(undefined, T0 - MIN)], T0 - MIN);
+  const { tracker } = w.live();
+  tracker.scan(false);
+  assert.deepEqual([tracker.projects.get(SLUG).path, { ...tracker.model.unconfirmedPaths }], [null, { [SLUG]: null }]);
+});
+
 test('a state file whose marks are no object marks nothing', (t) => {
   const w = createWorld(t);
   const first = folder(w, 'first');

@@ -181,7 +181,8 @@ function unconfirmedPath(model, project) {
  */
 function confirmProjectPath(model, project, discoveredPath) {
   const spelled = keyedProjectPath(discoveredPath);
-  if (!unconfirmedPath(model, project) || canonicalProjectPath(spelled) !== canonicalProjectPath(project.path)) return;
+  // Security: a project with no folder has none to confirm; no path would equal its own.
+  if (!project.path || !unconfirmedPath(model, project) || canonicalProjectPath(spelled) !== canonicalProjectPath(project.path)) return;
   // Security: a Windows key folds case, so the backup's spelling can name another folder than the
   // transcript's (a case-sensitive one): the project takes the transcript's, and an override that
   // names the marked folder, the backup's, goes too, as a restart would bring its spelling back.
