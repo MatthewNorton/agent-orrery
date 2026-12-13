@@ -85,6 +85,17 @@ test('Windows uses a fixed hidden helper with session data only on stdin', async
     provider: 'claude', candidates: [{ pid: 41, startedAt: 1_000 }] });
 });
 
+test('a SystemRoot that is no local drive path leaves focus unavailable, and no helper runs', async (t) => {
+  const { session, record } = fixture(t);
+  record(41);
+  const calls = [];
+  for (const root of ['/??/UNC/h/s', '\\\\h\\s', 'Windows', '', undefined]) {
+    const focus = createTerminalFocus({ platform: 'win32', env: { SystemRoot: root }, run: async (...args) => { calls.push(args); return 'FOCUSED'; } });
+    assert.deepEqual(await focus.focus(session), { ok: false, code: 'UNAVAILABLE' }, String(root));
+  }
+  assert.deepEqual(calls, []);
+});
+
 test('missing, blocked, ambiguous, invalid and timed-out focus results never fall back to a new terminal', async (t) => {
   const { session } = fixture(t);
   for (const [result, code] of [['NOT_FOUND', 'TERMINAL_NOT_FOUND'], ['BLOCKED', 'TERMINAL_BLOCKED'],

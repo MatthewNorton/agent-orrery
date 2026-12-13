@@ -3,7 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapters');
+const { canonicalProjectPath } = require('../provider-adapters');
 const { rootSpelling } = require('../path-rule');
 const { runHelper } = require('./process');
 const { focusMacTerminal } = require('./macos');
@@ -35,9 +35,8 @@ function createTerminalFocus({ platform = process.platform, env = process.env,
           result = await focusMacTerminal(session, candidates, boundedRun);
         } else {
           const root = env.SystemRoot;
-          if (!isLocalProjectPath(root) || !path.win32.isAbsolute(root)) {
-            return { ok: false, code: 'UNAVAILABLE' };
-          }
+          // Security: a drive path only (rootSpelling); `/??/UNC/host/share` is rooted to Win32 too.
+          if (!rootSpelling(root, 'win32')) return { ok: false, code: 'UNAVAILABLE' };
           // Security: the helper is fixed; all session data travels as JSON on stdin,
           // never as PowerShell source, command arguments, or a renderer-supplied PID.
           result = await boundedRun(path.win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
