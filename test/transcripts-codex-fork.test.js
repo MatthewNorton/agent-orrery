@@ -112,9 +112,23 @@ test('codex fork: only the event naming the child closes its prefix, and one wit
   for (const side of [live, replay]) assert.deepEqual(counted(side), own('child.js'));
 });
 
+// What each model's line reader gives for each line of the child's rollout: [live's signal types, history's].
+function readBoth(lines) {
+  const file = `/sessions/rollout-2026-07-21T12-00-00-${CHILD}.jsonl`;
+  const guard = (value) => safeTimestamp(value, T0 + 24 * 60 * 60 * 1000);
+  let liveState = createAdapterState('codex', { filename: file, sessionId: CHILD });
+  let historyState = createAdapterState('codex', { filename: file, sessionId: CHILD });
+  return lines.map((line, offset) => {
+    const live = adaptLine('codex', line, liveState, { lineOffset: offset, now: T0 });
+    liveState = live.state;
+    const history = parseHistoricalLine({ provider: 'codex' }, Buffer.from(line), offset, historyState, false, guard);
+    historyState = history.adapterState;
+    return [live.signals.map((signal) => signal.type), history.signals.map((signal) => signal.type)];
+  });
+}
+
 test('codex fork: a line inside the prefix that is no whole record neither throws nor closes it, in either model', () => {
   const dir = path.resolve('/workspace/demo');
-  const file = `/sessions/rollout-2026-07-21T12-00-00-${CHILD}.jsonl`;
   const marker = JSON.stringify(codex.applied(AT, CHILD));
   const [parentMeta, parentPatch] = parentCopy(dir).map((record) => JSON.stringify(record));
   const lines = [
@@ -123,17 +137,7 @@ test('codex fork: a line inside the prefix that is no whole record neither throw
     JSON.stringify({ timestamp: iso(AT), type: 'event_msg', payload: 'thread_settings_applied' }),
     parentPatch, marker, JSON.stringify(childPatch(dir)),
   ];
-  const guard = (value) => safeTimestamp(value, T0 + 24 * 60 * 60 * 1000);
-  let liveState = createAdapterState('codex', { filename: file, sessionId: CHILD });
-  let historyState = createAdapterState('codex', { filename: file, sessionId: CHILD });
-  const read = lines.map((line, offset) => {
-    const live = adaptLine('codex', line, liveState, { lineOffset: offset, now: T0 });
-    liveState = live.state;
-    const history = parseHistoricalLine({ provider: 'codex' }, Buffer.from(line), offset, historyState, false, guard);
-    historyState = history.adapterState;
-    return [live.signals.map((signal) => signal.type), history.signals.map((signal) => signal.type)];
-  });
-  assert.deepEqual(read, lines.map((_, index) => {
+  assert.deepEqual(readBoth(lines), lines.map((_, index) => {
     if (index === 0) return [['session'], ['session']];
     return index === lines.length - 1 ? [['build'], ['build']] : [[], []];
   }));
@@ -226,4 +230,11 @@ test('codex fork: a copied session_meta or a closing event with no timestamp ope
       for (const side of [live, replay]) assert.deepEqual(counted(side), own('child.js'));
     });
   }
+});
+
+test('codex fork: an own session_meta with no timestamp still tells history that its CLI marks forks', () => {
+  const lines = forkedWith(0, (dir) => untimed(childMeta(dir)))(path.resolve('/workspace/demo'));
+  assert.deepEqual(readBoth(lines.map((record) => JSON.stringify(record))), [
+    [['session'], []], [[], []], [[], []], [[], []], [['build'], ['build']],
+  ]);
 });

@@ -30,7 +30,8 @@ function codexMarksForks(version) {
 /**
  * Whether a copied prefix is open after `record`, for a rollout whose adapter state is `state`.
  * In a rollout whose CLI marks forks, a session_meta that names another thread opens one, whatever
- * else it holds and whatever the form of its id. The thread_settings_applied event that names the
+ * else it holds and however that id string is spelled: Codex writes a rollout's own session_meta
+ * once, so one naming another thread is a copy. The thread_settings_applied event that names the
  * rollout's own session closes it; a copied one names the parent, an earlier thread or none.
  * @param {Record<string, any>} record
  * @param {Record<string, any>} state

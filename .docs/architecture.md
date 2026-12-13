@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 96 | 14,643 lines JS (1,596 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 96 | 14,644 lines JS (1,596 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 130 | 17,585 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 178 | 28,105 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 178 | 28,116 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -239,7 +239,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `signal-sources.js` | 76 | functions | Which files a `providers.json` watch entry covers (listings and stats only) | `provider-adapters`, `shared/hash` |
 | `provider-adapters.js` | 379 | pure functions | Provider names, project path keys, the cross-provider tool vocabulary (`classifyTool`), Signal config, `adaptLine` | `transcripts/codex`, `transcripts/fields` |
 | `transcripts/codex.js` | 378 | pure functions | One Codex record → structural signals; the session a rollout's name gives and the key both models tell a rollout file apart by (`codexRolloutName`: from a name that gives an id alone, else from the leaf and the session the file's own session_meta names) and a rollout's own UUIDv7 id; rollout ownership and which session_meta is a rollout's own (`codexOwnMeta`, both models' head read); parent thread id; a UUID session id in lower case; `MAX_BUILD_FILES`, the most files one record of a build gives and live and history count | `transcripts/fields`, `transcripts/model`, `transcripts/codex-fork` |
-| `transcripts/codex-fork.js` | 51 | pure functions | A forked Codex rollout's copied prefix: which CLI versions close it with an event naming the fork (`codexMarksForks`), and whether one is open after a record (`copiedPrefixAfter`), which the adapter in `transcripts/codex.js` asks | `transcripts/fields` |
+| `transcripts/codex-fork.js` | 52 | pure functions | A forked Codex rollout's copied prefix: which CLI versions close it with an event naming the fork (`codexMarksForks`), and whether one is open after a record (`copiedPrefixAfter`), which the adapter in `transcripts/codex.js` asks | `transcripts/fields` |
 | `transcripts/claude.js` | 181 | pure functions | One Claude Code record → structural facts for both models, a tool's file path checked there once (`safePath`); Claude's own tool vocabulary (`claudeTool`) | `transcripts/fields`, `transcripts/model` |
 | `transcripts/model.js` | 45 | pure functions | Is a session on a local model: Codex `model_provider`, Claude `message.model` | — |
 | `transcripts/fields.js` | 74 | functions | `safeId`, `safePath`, `plainObject`, `firstTrimmed`, `fileLeaf`, `safeToken`, `sameId` for transcript fields | — |
