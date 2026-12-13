@@ -6,6 +6,7 @@ const path = require('node:path');
 const { bufferValue } = require('../shared/values');
 const { isRealLocalFolder, realLocalFolderAsync } = require('../path-safety');
 const { createGitRunner } = require('./runner');
+const { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor } = require('./config-list');
 
 /** @import { GitRunnerOptions } from './runner' */
 
@@ -21,6 +22,17 @@ const FAILURE_CODES = new Set([
 
 function failure(code) {
   return Object.freeze({ ok: false, code: FAILURE_CODES.has(code) ? code : 'GIT_FAILED' });
+}
+
+function succeeded(result) {
+  return Boolean(result && result.ok === true);
+}
+
+/** The failure a git run that did not succeed reports. */
+function failed(result) {
+  const code = result && result.code;
+  if (code === 'TIMEOUT' || code === 'OUTPUT_LIMIT' || code === 'GIT_UNAVAILABLE') return failure(code);
+  return failure(result && result.exitCode === 128 ? 'NOT_REPOSITORY' : 'GIT_FAILED');
 }
 
 function stringValue(value) {
@@ -71,30 +83,6 @@ function parsePorcelainV2(value) {
     dirty: changedFiles > 0,
     changedFiles,
   });
-}
-
-function parseRemoteConfig(value) {
-  const remotes = [];
-  for (const rawRecord of splitRecords(value)) {
-    const record = rawRecord.replace(/\r/g, '');
-    if (!record) continue;
-    const separator = record.indexOf('\n');
-    let key;
-    let url;
-    if (separator >= 0) {
-      key = record.slice(0, separator).trim();
-      url = record.slice(separator + 1).trim();
-    } else {
-      const match = record.match(/^(remote\..+\.url)\s+(.+)$/);
-      if (!match) continue;
-      key = match[1];
-      url = match[2].trim();
-    }
-    const keyMatch = key.match(/^remote\.(.+)\.url$/);
-    if (!keyMatch || !url) continue;
-    remotes.push(Object.freeze({ name: keyMatch[1], url }));
-  }
-  return Object.freeze(remotes);
 }
 
 function githubIdentity(remoteUrl) {
@@ -163,35 +151,21 @@ function createLocalGitStatusCollector(options = {}) {
       const realPath = await realLocalFolderAsync(projectPath, { fsImpl });
       if (!realPath) return failure('PROJECT_UNAVAILABLE');
 
+      // The configuration first: the remotes, and the filters and hooks status must not start.
+      const listing = await runGit(realPath, [...CONFIG_LIST_ARGS]);
+      if (!succeeded(listing)) return failed(listing);
+      const entries = parseConfigList(listing.stdout);
+      const config = overridesFor(entries);
+      if (!config) return failure('PROJECT_UNAVAILABLE');
+
+      if (!isRealLocalFolder(realPath, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
       const statusResult = await runGit(realPath, [
         'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal',
-      ]);
-      if (!statusResult || statusResult.ok !== true) {
-        if (statusResult && statusResult.code === 'TIMEOUT') return failure('TIMEOUT');
-        if (statusResult && statusResult.code === 'OUTPUT_LIMIT') return failure('OUTPUT_LIMIT');
-        if (statusResult && statusResult.code === 'GIT_UNAVAILABLE') return failure('GIT_UNAVAILABLE');
-        if (statusResult && statusResult.exitCode === 128) return failure('NOT_REPOSITORY');
-        return failure('GIT_FAILED');
-      }
+      ], { config });
+      if (!succeeded(statusResult)) return failed(statusResult);
 
       const git = parsePorcelainV2(statusResult.stdout);
-      if (!isRealLocalFolder(realPath, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
-      const remoteResult = await runGit(realPath, [
-        'config', '--null', '--get-regexp', '^remote\\..*\\.url$',
-      ]);
-      let github = null;
-      if (remoteResult && remoteResult.ok === true) {
-        github = selectGithubRemote(parseRemoteConfig(remoteResult.stdout));
-      } else if (remoteResult && remoteResult.code === 'TIMEOUT') {
-        return failure('TIMEOUT');
-      } else if (remoteResult && remoteResult.code === 'OUTPUT_LIMIT') {
-        return failure('OUTPUT_LIMIT');
-      } else if (remoteResult && remoteResult.code === 'GIT_UNAVAILABLE') {
-        return failure('GIT_UNAVAILABLE');
-      } else if (!remoteResult || remoteResult.exitCode !== 1) {
-        return failure('GIT_FAILED');
-      }
-
+      const github = selectGithubRemote(remotesOf(entries));
       return Object.freeze({
         ok: true,
         projectPath: realPath,
@@ -205,7 +179,6 @@ function createLocalGitStatusCollector(options = {}) {
 module.exports = {
   createLocalGitStatusCollector,
   parsePorcelainV2,
-  parseRemoteConfig,
   githubIdentity,
   selectGithubRemote,
 };

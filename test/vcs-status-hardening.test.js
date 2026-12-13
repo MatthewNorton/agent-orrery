@@ -54,3 +54,59 @@ test('a repository fsmonitor program never runs', NEEDS_GIT, async (t) => {
   assert.equal(result.ok, true);
   assert.deepEqual(markers(log), []);
 });
+
+test('no filter driver runs: clean and process filters, one chosen in info/attributes, one named x=y', NEEDS_GIT, async (t) => {
+  const dir = tempDir(t, 'au-filters-');
+  const log = path.join(dir, 'markers.txt');
+  const files = { 'a.txt': 'a\n', 'b.dat': 'b\n', 'c.bin': 'c\n', 'd.raw': 'd\n' };
+  const repo = makeRepo(path.join(dir, 'repo'), {
+    ...files, '.gitattributes': '*.txt filter=one\n*.dat filter=proc\n*.raw filter=x=y\n',
+  });
+  fs.writeFileSync(path.join(repo, '.git', 'info', 'attributes'), '*.bin filter=info\n');
+  const config = path.join(repo, '.git', 'config');
+  setConfig(config, 'filter.one.clean', marker(log, 'clean'));
+  setConfig(config, 'filter.proc.process', marker(log, 'process', { exit: 1 }));
+  setConfig(config, 'filter.proc.required', 'true');
+  setConfig(config, 'filter.info.clean', marker(log, 'info'));
+  setConfig(config, 'filter.x=y.clean', marker(log, 'x=y'));
+  for (const name of Object.keys(files)) touch(path.join(repo, name));
+
+  const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repo);
+
+  assert.deepEqual(markers(log), []);
+  assert.equal(result.ok, true);
+  assert.equal(result.git.dirty, false);
+});
+
+test('a filter defined only in the system configuration does not run either', NEEDS_GIT, async (t) => {
+  const dir = tempDir(t, 'au-system-filter-');
+  const log = path.join(dir, 'markers.txt');
+  const system = path.join(dir, 'system.gitconfig');
+  setConfig(system, 'filter.sys.clean', marker(log, 'system'));
+  const repo = makeRepo(path.join(dir, 'repo'), { 'a.sys': 'a\n', '.gitattributes': '*.sys filter=sys\n' });
+  touch(path.join(repo, 'a.sys'));
+
+  const env = collectorEnv({ GIT_CONFIG_NOSYSTEM: '', GIT_CONFIG_SYSTEM: system });
+  const result = await createLocalGitStatusCollector({ env }).read(repo);
+
+  assert.deepEqual(markers(log), []);
+  assert.equal(result.ok, true);
+});
+
+test('no hook runs: neither one in .git/hooks nor one set in the configuration', NEEDS_GIT, async (t) => {
+  const dir = tempDir(t, 'au-hooks-');
+  const log = path.join(dir, 'markers.txt');
+  const repo = makeRepo(path.join(dir, 'repo'));
+  const hook = path.join(repo, '.git', 'hooks', 'post-index-change');
+  fs.writeFileSync(hook, `#!/bin/sh\n${marker(log, 'hooks-folder', { exit: 0 })}\n`);
+  fs.chmodSync(hook, 0o755);
+  const config = path.join(repo, '.git', 'config');
+  setConfig(config, 'hook.watch.event', 'post-index-change');
+  setConfig(config, 'hook.watch.command', marker(log, 'config-hook', { exit: 0 }));
+  touch(path.join(repo, 'tracked.txt'));
+
+  const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repo);
+
+  assert.deepEqual(markers(log), []);
+  assert.equal(result.ok, true);
+});

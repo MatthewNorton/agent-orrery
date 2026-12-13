@@ -110,6 +110,50 @@ test('git looks only in the folder it is given: inherited repository variables a
   assert.deepEqual([posix.GIT_DIR, posix.git_dir, posix.Git_No_Lazy_Fetch, posix.GIT_NO_LAZY_FETCH], [undefined, 'f', '0', '1']);
 });
 
+// A runner whose every run is recorded and closes at once with no output.
+function recordingRunner(env) {
+  const runs = [];
+  const runner = createGitRunner({
+    gitCommand: FAKE_GIT,
+    env,
+    spawnImpl(command, args, options) {
+      runs.push({ args, env: options.env });
+      const child = fakeChild();
+      process.nextTick(() => child.emit('close', 0, null));
+      return child;
+    },
+  });
+  return { runs, runner };
+}
+
+test('configuration pairs reach git as GIT_CONFIG_KEY and VALUE, numbered after the count the app already holds', async () => {
+  const config = [['filter.x=y.clean', ''], ['hook.lint.enabled', 'false']];
+  const own = recordingRunner({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.abbrev', GIT_CONFIG_VALUE_0: '12' });
+  await own.runner(path.resolve('project'), ['status'], { config });
+  const fresh = recordingRunner({});
+  await fresh.runner(path.resolve('project'), ['status'], { config });
+  await fresh.runner(path.resolve('project'), ['config', '--list']);
+
+  const configOf = (env) => Object.fromEntries(Object.entries(env).filter(([name]) => name.startsWith('GIT_CONFIG_')));
+  assert.deepEqual(configOf(own.runs[0].env), {
+    GIT_CONFIG_COUNT: '3', GIT_CONFIG_KEY_0: 'core.abbrev', GIT_CONFIG_VALUE_0: '12',
+    GIT_CONFIG_KEY_1: 'filter.x=y.clean', GIT_CONFIG_VALUE_1: '', GIT_CONFIG_KEY_2: 'hook.lint.enabled', GIT_CONFIG_VALUE_2: 'false',
+  });
+  assert.deepEqual(configOf(fresh.runs[0].env), {
+    GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'filter.x=y.clean', GIT_CONFIG_VALUE_0: '',
+    GIT_CONFIG_KEY_1: 'hook.lint.enabled', GIT_CONFIG_VALUE_1: 'false',
+  });
+  assert.deepEqual(configOf(fresh.runs[1].env), {});
+  // The settings ride in the environment, never in -c, which would split `x=y` at its `=`.
+  assert.equal(fresh.runs[0].args.some((arg) => arg.startsWith('filter.')), false);
+});
+
+test('a count the environment holds that is no number gets no git run', async () => {
+  const { runs, runner } = recordingRunner({ GIT_CONFIG_COUNT: 'two' });
+  assert.deepEqual(await runner(path.resolve('project'), ['status'], { config: [['hook.x.enabled', 'false']] }), { ok: false, code: 'GIT_FAILED' });
+  assert.equal(runs.length, 0);
+});
+
 test('git is found by an absolute path on PATH: empty, relative, share and device entries are skipped', () => {
   const posix = diskWith(['/usr/bin/git']);
   assert.equal(findGit({ PATH: ':.:bin:./x://host/share:/usr/bin' }, { platform: 'linux', fsImpl: posix }), '/usr/bin/git');

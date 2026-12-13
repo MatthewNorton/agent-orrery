@@ -98,19 +98,43 @@ function gitEnv(env, settings, platform) {
 }
 
 /**
+ * Security: configuration pairs as GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n, numbered after the
+ * count the environment already holds, so the user's own stay in force; null when that count is
+ * no number, which git would refuse too.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {[string, string][]} pairs
+ * @param {string} platform
+ * @returns {Record<string, string> | null}
+ */
+function configSettings(env, pairs, platform) {
+  if (!pairs.length) return {};
+  const held = envValue(env, 'GIT_CONFIG_COUNT', platform);
+  if (held !== undefined && !/^\d{0,6}$/.test(held)) return null;
+  const start = Number(held || 0);
+  /** @type {Record<string, string>} */
+  const settings = { GIT_CONFIG_COUNT: String(start + pairs.length) };
+  pairs.forEach(([key, value], index) => {
+    settings[`GIT_CONFIG_KEY_${start + index}`] = key;
+    settings[`GIT_CONFIG_VALUE_${start + index}`] = value;
+  });
+  return settings;
+}
+
+/**
  * @param {string} gitCommand
  * @param {string} dir
  * @param {string[]} commandArgs
  * @param {NodeJS.ProcessEnv} env
- * @param {{ platform?: string }} [options]
+ * @param {{ platform?: string, settings?: Record<string, string> }} [options]
  */
-function buildGitSpec(gitCommand, dir, commandArgs, env, { platform = process.platform } = {}) {
+function buildGitSpec(gitCommand, dir, commandArgs, env, { platform = process.platform, settings = {} } = {}) {
   return Object.freeze({
     command: gitCommand,
     args: gitArgs(dir, commandArgs),
     options: Object.freeze({
       cwd: path.parse(dir).root,
       env: gitEnv(env, {
+        ...settings,
         GIT_OPTIONAL_LOCKS: '0',
         GIT_TERMINAL_PROMPT: '0',
         GCM_INTERACTIVE: 'Never',
@@ -163,10 +187,18 @@ function createGitRunner(options = {}) {
     onClose: gitResult,
   });
 
-  return async function runGit(/** @type {string} */ dir, /** @type {string[]} */ commandArgs) {
+  /**
+   * Runs git in `dir`; `config` pairs reach it through the environment (configSettings).
+   * @param {string} dir
+   * @param {string[]} commandArgs
+   * @param {{ config?: [string, string][] }} [runOptions]
+   */
+  return async function runGit(dir, commandArgs, { config = [] } = {}) {
     if (gitCommand === undefined) gitCommand = given || findGit(env);
     if (!gitCommand) return { ok: false, code: 'GIT_UNAVAILABLE' };
-    return runBoundedProcess(buildGitSpec(gitCommand, dir, commandArgs, env), limits);
+    const settings = configSettings(env, config, process.platform);
+    if (!settings) return { ok: false, code: 'GIT_FAILED' };
+    return runBoundedProcess(buildGitSpec(gitCommand, dir, commandArgs, env, { settings }), limits);
   };
 }
 

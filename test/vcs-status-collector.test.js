@@ -6,11 +6,14 @@ const path = require('node:path');
 const {
   createLocalGitStatusCollector,
   parsePorcelainV2,
-  parseRemoteConfig,
   githubIdentity,
   selectGithubRemote,
 } = require('../src/main/vcs-status/collector');
+const { parseConfigList, remotesOf } = require('../src/main/vcs-status/config-list');
 const { SHARE, virtualDisk } = require('./support/fake-links');
+
+// What `git config --list --null --show-scope` prints for [scope, key, value] rows.
+const listing = (rows) => rows.map(([scope, key, value]) => `${scope}\0${key}\n${value}\0`).join('');
 
 // A path this host reads as local: C:\workspace\... on Windows, /workspace/... elsewhere.
 const hostPath = (...names) => path.join(path.parse(process.cwd()).root, 'workspace', ...names);
@@ -60,13 +63,13 @@ test('keeps detached clean state distinct from a named branch', () => {
   });
 });
 
-test('parses remote config and prefers origin when multiple GitHub remotes exist', () => {
-  const remotes = parseRemoteConfig([
-    'remote.upstream.url\ngit@github.com:openai/codex.git',
-    'remote.origin.url\nhttps://github.com/MatthewNorton/agent-universe-lite.git',
-    'remote.mirror.url\nhttps://gitlab.com/example/mirror.git',
-    '',
-  ].join('\0'));
+test('reads the remotes from the configuration listing and prefers origin when multiple GitHub remotes exist', () => {
+  const remotes = remotesOf(parseConfigList(listing([
+    ['local', 'remote.upstream.url', 'git@github.com:openai/codex.git'],
+    ['global', 'remote.origin.url', 'https://github.com/MatthewNorton/agent-universe-lite.git'],
+    ['local', 'remote.mirror.url', 'https://gitlab.com/example/mirror.git'],
+    ['local', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'],
+  ])));
   const selected = selectGithubRemote(remotes);
 
   assert.equal(remotes.length, 3);
@@ -93,13 +96,13 @@ test('collects branch, worktree, and sanitized GitHub remote in two bounded comm
   const projectPath = hostPath('project');
   const calls = [];
   const results = [
+    gitResult(listing([['local', 'remote.origin.url', 'git@github.com:example/project.git']])),
     gitResult('# branch.oid abc\0# branch.head main\0? new.txt\0'),
-    gitResult('remote.origin.url\ngit@github.com:example/project.git\0'),
   ];
   const collector = createLocalGitStatusCollector({
     fsImpl: fakeFs(projectPath),
-    async runGit(realPath, args) {
-      calls.push({ realPath, args });
+    async runGit(realPath, args, options) {
+      calls.push({ realPath, args, options });
       return results.shift();
     },
   });
@@ -116,19 +119,18 @@ test('collects branch, worktree, and sanitized GitHub remote in two bounded comm
     nameWithOwner: 'example/project', url: 'https://github.com/example/project', state: 'unknown',
   });
   assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0].args, [
+  assert.deepEqual(calls[0].args, ['config', '--list', '--null', '--show-scope']);
+  assert.deepEqual(calls[1].args, [
     'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal',
   ]);
-  assert.deepEqual(calls[1].args, [
-    'config', '--null', '--get-regexp', '^remote\\..*\\.url$',
-  ]);
+  assert.deepEqual(calls[1].options, { config: [] });
 });
 
 test('treats missing remotes as a valid local-only repository', async () => {
   const projectPath = hostPath('local-only');
   const results = [
+    gitResult(listing([['global', 'user.name', 'Fixture']])),
     gitResult('# branch.oid abc\0# branch.head main\0'),
-    { ok: false, code: 'GIT_FAILED', exitCode: 1, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) },
   ];
   const collector = createLocalGitStatusCollector({
     fsImpl: fakeFs(projectPath),
@@ -220,7 +222,7 @@ async function readOnDisk(projectPath, { links = {}, real = {}, onGit = () => {}
     async runGit(realPath, args) {
       calls.push([realPath, args[0]]);
       onGit(links);
-      return calls.length === 1 ? gitResult('# branch.oid abc\0# branch.head main\0') : gitResult('');
+      return args[0] === 'status' ? gitResult('# branch.oid abc\0# branch.head main\0') : gitResult('');
     },
   });
   return { result: (await collector.read(projectPath)).ok || 'refused', calls, seen: disk.seen };
@@ -229,7 +231,7 @@ async function readOnDisk(projectPath, { links = {}, real = {}, onGit = () => {}
 test('the collector asks realpath through a promise, never realpathSync, for a root with no link', async () => {
   const projectPath = hostPath('project');
   const { result, calls, seen } = await readOnDisk(projectPath);
-  assert.deepEqual([result, calls.map(([, name]) => name)], [true, ['status', 'config']]);
+  assert.deepEqual([result, calls.map(([, name]) => name)], [true, ['config', 'status']]);
   assert.deepEqual([seen.realpath, seen.promised], [[], [projectPath]]);
 });
 
@@ -241,7 +243,7 @@ test('the folder is walked again before the second git starts, so one swapped fo
   assert.deepEqual((await readOnDisk(projectPath)).calls.length, 2);
   for (const target of [SHARE, ELSEWHERE]) {
     const { result, calls } = await readOnDisk(projectPath, { onGit: (links) => { links[projectPath] = target; } });
-    assert.deepEqual([result, calls.map(([, name]) => name)], ['refused', ['status']], target);
+    assert.deepEqual([result, calls.map(([, name]) => name)], ['refused', ['config']], target);
   }
 });
 
@@ -249,7 +251,7 @@ test('the real path realpath answers is walked with no link allowed, so one swap
   const projectPath = hostPath('project');
   const realPath = hostPath('real', 'project');
   const real = { [projectPath]: realPath };
-  assert.deepEqual((await readOnDisk(projectPath, { real })).calls[0], [realPath, 'status']);
+  assert.deepEqual((await readOnDisk(projectPath, { real })).calls[0], [realPath, 'config']);
   // The swap lands after realpath answered, before the walk of the real path.
   for (const target of [SHARE, ELSEWHERE]) {
     const { result, calls } = await readOnDisk(projectPath, { real, onRealpath: (links) => { links[realPath] = target; } });
