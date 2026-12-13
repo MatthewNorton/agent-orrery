@@ -173,15 +173,22 @@ function unconfirmedPath(model, project) {
 
 /**
  * A transcript names `discoveredPath` as the project's folder. When that is the unconfirmed
- * folder a backup gave the project, it is confirmed, looked at, and the change announced.
+ * folder a backup gave the project, it is confirmed in the transcript's spelling, looked at, and
+ * the change announced.
  * @param {LiveModel} model
  * @param {LiveProject} project
  * @param {unknown} discoveredPath
  */
 function confirmProjectPath(model, project, discoveredPath) {
-  if (!unconfirmedPath(model, project) || canonicalProjectPath(discoveredPath) !== canonicalProjectPath(project.path)) return;
+  const spelled = keyedProjectPath(discoveredPath);
+  if (!unconfirmedPath(model, project) || canonicalProjectPath(spelled) !== canonicalProjectPath(project.path)) return;
+  // Security: a Windows key folds case, so the backup's spelling can name another folder than the
+  // transcript's (a case-sensitive one): the project takes the transcript's, and an override that
+  // names the marked folder, the backup's, goes too, as a restart would bring its spelling back.
+  const mark = canonicalProjectPath(model.unconfirmedPaths[project.id]);
   delete model.unconfirmedPaths[project.id];
-  project.exists = isLocalDirectory(project.path);
+  if (mark && canonicalProjectPath(model.pathOverrides[project.id]) === mark) delete model.pathOverrides[project.id];
+  takeProjectPath(model, project, spelled);
   announceProjectUpdated(model, project);
 }
 

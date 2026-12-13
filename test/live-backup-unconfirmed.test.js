@@ -140,6 +140,29 @@ test('a transcript naming the folder confirms it, for Claude and Codex alike, an
   assert.deepEqual(exists(w.live().tracker), [true, true, false, false]);
 });
 
+/** Another spelling of `dir` with the same key: its letter case on Windows, where the key folds it, a trailing slash elsewhere. */
+const respelled = (dir) => (process.platform === 'win32' ? path.join(path.dirname(dir), path.basename(dir).toUpperCase()) : `${dir}/`);
+
+test('a transcript confirms a folder in its own spelling, and the backup\'s override of it goes, after a restart too', (t) => {
+  const w = createWorld(t);
+  const [given, chosen] = [folder(w, 'given'), folder(w, 'chosen')];
+  const { tracker } = w.live();
+  tracker.importBackup(backupOf({ given: { path: path.join(w.root, 'elsewhere') }, owned: { path: path.join(w.root, 'gone') } },
+    { pathOverrides: { given: respelled(given) } }));
+  assert.equal(tracker.projects.get('given').path, respelled(given));
+  // The owner's Locate: a transcript in another spelling of that folder leaves it as the owner spelled it.
+  tracker.remapProjectPath('owned', chosen);
+  appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, given)], T0 - MIN);
+  appendJsonl(w.codexFile(TIED_SESSION), [codex.meta(T0 - MIN, TIED_SESSION, respelled(chosen))], T0 - MIN);
+  tracker.scan(false);
+  const shown = (live) => ['given', 'owned'].map((id) => [live.projects.get(id).path, live.projects.get(id).exists]);
+  assert.deepEqual(shown(tracker), [[given, true], [chosen, true]]);
+  tracker.saveState();
+  const saved = readState(w.statePath);
+  assert.deepEqual([saved.pathOverrides, saved.unconfirmedPaths, saved.projects.given.path], [{ owned: chosen }, {}, given]);
+  assert.deepEqual(shown(w.live().tracker), [[given, true], [chosen, true]], 'and after a restart');
+});
+
 test('a same-machine restore comes back usable with no step by the user, whether it scans first or imports first', (t) => {
   const w = createWorld(t);
   appendJsonl(w.claudeFile(), [claude.prompt(w.projectDir, T0 - MIN)], T0 - MIN);
