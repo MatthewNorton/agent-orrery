@@ -161,13 +161,14 @@ function refreshProjectExistence(model) {
  * confirmed: no transcript has named that folder for the project, and the owner has not picked
  * it with Locate. Such a folder is shown and never looked at, so the project stays missing, and
  * no terminal, agent, git or Open Folder uses it, until a transcript or the owner confirms it.
+ * A mark that names no usable folder holds whatever folder the project has.
  * @param {LiveModel} model
  * @param {LiveProject} project
  */
 function unconfirmedPath(model, project) {
-  const key = canonicalProjectPath(project.path);
-  return key !== null && Object.hasOwn(model.unconfirmedPaths, project.id) &&
-    canonicalProjectPath(model.unconfirmedPaths[project.id]) === key;
+  if (!Object.hasOwn(model.unconfirmedPaths, project.id)) return false;
+  const marked = canonicalProjectPath(model.unconfirmedPaths[project.id]);
+  return marked === null || marked === canonicalProjectPath(project.path);
 }
 
 /**

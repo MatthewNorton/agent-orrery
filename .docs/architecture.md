@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 97 | 15,192 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 97 | 15,194 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 130 | 17,595 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 186 | 30,077 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 186 | 30,109 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -199,14 +199,14 @@ in a closure, and anything shared is a field of `ctx`.
 | File | Lines | Shape | Job | Requires |
 |---|---|---|---|---|
 | `tracker.js` | 226 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs the four timers, exposes `snapshot` / `getSystem` / `getPlanet`. `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself | `live/*`, `universe/galaxy`, `universe/public-shape` |
-| `live/model.js` | 108 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
+| `live/model.js` | 109 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
 | `live/events.js` | 53 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep | — |
 | `live/attention.js` | 81 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
 | `live/state-file.js` | 142 | functions | Load / save `universe-state.json` | `provider-adapters`, `shared/atomic-write`, `shared/values`, `transcripts/fields`, `path-safety`, `path-rule`, `live/saved-project` |
 | `live/saved-project.js` | 73 | functions | `savedProject`, the one reader of a saved project (an entry of `universe-state.json` or of a backup): each field checked once, a plain-text name, whole counts (a total at least the largest bucket), buckets a build could start (`isBucketName`) and whether they were counted under a path (`bucketsCounted`); `validKey` for a key or name from a file | `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields` |
 | `live/backup.js` | 134 | functions | Universe backups: `createBackup` (`universe-state.json` as the model stands, plus the IDEAS queue's ideas), `parseBackup` (the parts the import uses, a project's fields read as the state file's are), `importProjects` (adds the projects the model lacks; one it has keeps its folder and the larger count of each folder through `mergeBuckets`; a folder it gives a project is marked unconfirmed; removes nothing) | `provider-adapters`, `path-safety`, `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields`, `live/forgotten`, `live/projects`, `live/saved-project`, `live/state-file` |
 | `live/system-view.js` | 296 | functions | `getSystem`, `getPlanet` from the project folder on disk | `universe/planets`, `universe/public-shape`, `build-buckets`, `shared/hash`, `shared/values`, `path-safety` |
-| `live/projects.js` | 277 | functions | Project registry: path → id, display path, folder still exists; `takeProjectPath`, the one way a project takes a path; restores the projects a state file or a backup keeps; a folder a backup gave is not looked at until a transcript names it or Locate picks it (`unconfirmedPath`, `confirmProjectPath`) | `provider-adapters`, `path-rule`, `path-safety`, `build-buckets`, `shared/hash`, `universe/public-shape`, `live/events`, `live/forgotten`, `live/saved-project` |
+| `live/projects.js` | 278 | functions | Project registry: path → id, display path, folder still exists; `takeProjectPath`, the one way a project takes a path; restores the projects a state file or a backup keeps; a folder a backup gave is not looked at until a transcript names it or Locate picks it (`unconfirmedPath`, `confirmProjectPath`) | `provider-adapters`, `path-rule`, `path-safety`, `build-buckets`, `shared/hash`, `universe/public-shape`, `live/events`, `live/forgotten`, `live/saved-project` |
 | `live/project-edits.js` | 134 | functions | What the owner does to one project by hand: `remapProjectPath` points a missing project at the folder it moved to, `forgetProject` forgets it; each is saved to the state file before it shows | `provider-adapters`, `path-rule`, `universe/public-shape`, `live/events`, `live/state-file`, `live/ships`, `live/projects`, `path-safety` |
 | `live/ships.js` | 205 | functions | Ships and drones: spawn, pending tool calls, departure | `provider-adapters`, `universe/ships`, `universe/public-shape`, `live/events` |
 | `live/builds.js` | 54 | functions | One verified edit → one build in its top-level folder; one that no bucket holds carries no planet key; a Codex build counts the files its session has yet to count (`universe/builds`) | `build-buckets`, `shared/build-histogram`, `shared/values`, `universe/builds`, `live/events` |

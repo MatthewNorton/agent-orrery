@@ -184,6 +184,38 @@ test('a backup cannot confirm a folder, nor mark one: no record of its own is re
   assert.deepEqual({ ...tracker.model.unconfirmedPaths }, { given });
 });
 
+test('a mark in the state file that names no usable folder holds the project\'s folder until Locate, or a transcript naming that folder', (t) => {
+  const w = createWorld(t);
+  const marks = { number: 5, object: {}, empty: '', blank: '   ', none: null };
+  const folders = Object.fromEntries(Object.keys(marks).map((id) => [id, folder(w, path.join('marked', id))]));
+  const projects = Object.fromEntries(Object.keys(marks).map((id) => [id, { path: folders[id], totalBuilds: 1 }]));
+  writeState(w.statePath, { version: 2, projects, unconfirmedPaths: marks });
+  const looks = ['lstatSync', 'readdirSync'].map((name) => callsUnder(t, name, path.join(w.root, 'workspace', 'marked')));
+  const { tracker } = w.live();
+  tracker.scan(false);
+  const exists = () => Object.keys(marks).map((id) => tracker.projects.get(id).exists);
+  assert.deepEqual(exists(), [false, false, false, false, false]);
+  assert.deepEqual(looks.map((calls) => calls()), [[], []], 'no lstat or listing of the folders');
+
+  for (const id of ['number', 'object', 'empty', 'blank']) tracker.remapProjectPath(id, folders[id]);
+  // A transcript that names the folder the project holds confirms it, as it does a usable mark.
+  appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, folders.none)], T0 - MIN);
+  tracker.scan(false);
+  assert.deepEqual(exists(), [true, true, true, true, true]);
+  tracker.saveState();
+  assert.deepEqual(readState(w.statePath).unconfirmedPaths, {});
+});
+
+test('a state file whose marks are no object marks nothing', (t) => {
+  const w = createWorld(t);
+  const first = folder(w, 'first');
+  for (const marks of [[first], 'C:\\x', null]) {
+    writeState(w.statePath, { version: 2, projects: { 0: { path: first } }, unconfirmedPaths: marks });
+    const { tracker } = w.live();
+    assert.deepEqual([tracker.projects.get('0').exists, Object.keys(tracker.model.unconfirmedPaths)], [true, []], JSON.stringify(marks));
+  }
+});
+
 test('a folder the owner chose before the import is no backup\'s, and forgetting a project drops its mark', (t) => {
   const w = createWorld(t);
   const chosen = folder(w, 'chosen');

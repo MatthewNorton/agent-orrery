@@ -3,6 +3,7 @@
 
 const { createHistogram } = require('../shared/build-histogram');
 const { bareCopy } = require('../shared/values');
+const { plainObject } = require('../transcripts/fields');
 
 // The live model: every map and counter the live modules share, with its time windows and read
 // limits. The Tracker creates one and passes it to each live function.
@@ -67,7 +68,7 @@ function createLiveModel(statePath, options, publish) {
     persisted,
     pathIds: bareCopy(persisted.pathIds),
     pathOverrides,
-    unconfirmedPaths: bareCopy(persisted.unconfirmedPaths),
+    unconfirmedPaths: bareCopy(plainObject(persisted.unconfirmedPaths) ? persisted.unconfirmedPaths : {}),
     forgotten: loadForgotten(persisted),
     forgottenSlugs: new Map(),
     projectPathIndex: new Map(),

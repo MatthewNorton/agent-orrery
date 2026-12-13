@@ -222,7 +222,8 @@ AU.universeImport()                    -> Promise<{ok, canceled, added, merged, 
    // folder and Ollama's home folder), and so does the owner's
    // Locate or a scan match applied to it. The mark is kept in universe-state.json
    // (`unconfirmedPaths`, the folder by project id), survives a restart, and is never read from a
-   // backup file; a folder the owner located before the import is not marked.
+   // backup file; a folder the owner located before the import is not marked. A mark whose value
+   // names no usable folder holds whatever folder the project has.
    // A project is kept under its id when the id is plain text, not blank and 256 characters at
    // most (`validProjectId`), `__proto__` and `constructor` included. A folder keeps one
    // bucket, by the rule of the path the project ends with (its own, else the one the file gives
