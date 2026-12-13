@@ -270,6 +270,8 @@
     pose.w = M.glideAt(trip.course, t - trip.start);
     pose.rate = M.glideRate(trip.course, t - trip.start);
     pose.level = M.streak(pose.level, pose.rate, dt);
+    // What is drawn: after the swap the streak, and the overlays' fade with it, are gone by the last frame.
+    const level = before ? pose.level : M.ending(pose.level, trip.start + trip.course.d - t);
     if (before) {
       const s = M.smooth(t / trip.timing.swap);
       BABYLON.Vector3.LerpToRef(trip.from, point, s, pose.target);
@@ -282,9 +284,9 @@
       if (trip.lit && leg.closeUp) leg.view.setTravelPose(trip.match, 1 - s);
     }
     leg.rig.place(pose.alpha, pose.beta, leg.radius * Math.exp(pose.w), pose.target);
-    leg.rig.streak(pose.level, pose.rate < 0, point, M.sizeAt(M.wOf(leg.radius, BABYLON.Vector3.Distance(leg.rig.camera.position, point))),
+    leg.rig.streak(level, pose.rate < 0, point, M.sizeAt(M.wOf(leg.radius, BABYLON.Vector3.Distance(leg.rig.camera.position, point))),
       M.veil(t, trip.timing.swap, before ? null : trip.swapped));
-    leg.view.setTravelFade(pose.level);
+    leg.view.setTravelFade(level);
     if (!before) {
       if (t - trip.start >= trip.course.d) A.endTravel();
     } else if (t >= trip.timing.swap && (next.ready || t - trip.timing.swap >= M.TIMING.ready)) swap(trip);

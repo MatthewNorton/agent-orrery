@@ -202,6 +202,55 @@ test('travel: a view slower than the wait, an anchor gone at booking, a booking 
   }
 });
 
+test('travel: on each route the streak and the overlays\' fade are gone by the travel\'s last frame, and near full at the swap', async () => {
+  for (const [name, route] of Object.entries(ROUTES)) {
+    const page = await start(route);
+    const real = page.rig();
+    const streaks = [];
+    page.rig((...args) => {
+      const rig = real(...args);
+      const streak = rig.streak;
+      rig.streak = (level, ...rest) => { streaks.push(level); return streak(level, ...rest); };
+      return rig;
+    });
+    route.go(page);
+    await page.turns();
+    let swap = null;
+    while (page.state.travel.trip) {
+      const phase = page.state.travel.trip.phase;
+      page.frame();
+      if (phase === 'depart' && page.state.travel.trip?.phase === 'arrive') swap = streaks.at(-1);
+    }
+    page.rig(real);
+    const fades = page.views.at(-1).fades;
+    const lastFade = fades.filter(([, own]) => !own).at(-1)[0];
+    assert.deepEqual([page.views.at(-1).name, swap > 0.9, streaks.at(-1) <= 0.02, lastFade <= 0.02, fades.at(-1)],
+      [route.to, true, true, true, [0, true]], `${name}: swap ${swap}, last ${streaks.at(-1)}, fade ${lastFade}`);
+  }
+});
+
+test('travel: a swap held by a view not ready draws the streak at its speed\'s level until the swap, past the travel\'s planned end', async () => {
+  const page = await start(ROUTES['universe to system']);
+  const real = page.rig();
+  const drawn = [];
+  page.rig((...args) => {
+    const rig = real(...args);
+    const streak = rig.streak;
+    rig.streak = (level, ...rest) => {
+      const trip = page.state.travel.trip;
+      if (trip.phase === 'depart') drawn.push([level, trip.pose.level, trip.t >= trip.timing.total]);
+      return streak(level, ...rest);
+    };
+    return rig;
+  });
+  ROUTES['universe to system'].go(page);
+  await page.turns();
+  page.views.at(-1).ready = false;
+  page.travelOut();
+  page.rig(real);
+  assert.deepEqual([drawn.some(([, , late]) => late), drawn.every(([level, kept]) => level === kept)], [true, true]);
+});
+
 // Goes `route`, with `fail` given the new view's own camera as its rig is asked for; true if the
 // booking failed with that error logged and the travel is over.
 async function failBooking(page, route, fail) {

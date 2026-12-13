@@ -24,8 +24,10 @@
   const START_BY = 0.6;
   // The most one frame advances a travel's clock: a slower frame stretches the travel, not jumps it.
   const MAX_STEP = 0.1;
-  // The streak: none below `calm` (w per second), full at `fast`; it follows within `lag` seconds.
-  const STREAK = Object.freeze({ calm: 0.35, fast: 1.8, lag: 0.08 });
+  // The streak: none below `calm` (w per second), full at `fast`; it follows within `lag` seconds, and
+  // is gone over a travel's last `fade` seconds, slow as the camera already is (the arrival lasts at
+  // least TIMING.arrive.min, so a frame of MAX_STEP after the swap still draws it whole).
+  const STREAK = Object.freeze({ calm: 0.35, fast: 1.8, lag: 0.08, fade: 0.25 });
   // A glide starts at most STEEP times its mean speed. One whose end lies behind the camera's motion
   // (a new view framed farther out than it was flying in) runs on and turns, up to TURN times it.
   const STEEP = 6, TURN = -5;
@@ -76,6 +78,8 @@
     const goal = smooth((Math.abs(rate) - STREAK.calm) / (STREAK.fast - STREAK.calm));
     return goal + (level - goal) * Math.exp(-dt / STREAK.lag);
   }
+  /** The streak `level` as drawn with `left` seconds of the travel to go: none on its last frame. */
+  const ending = (level, left) => level * smooth(left / STREAK.fade);
 
   /**
    * How dark the frame around the object is, for a swap planned at `swap` and made at `swapped`
@@ -118,5 +122,5 @@
     return out;
   }
 
-  return { TIMING, WAIT, START_BY, MAX_STEP, STREAK, HALO, smooth, glide, glideAt, glideRate, arrival, advance, streak, veil, sizeAt, wOf, nearestAngle, sunward, heading, turn };
+  return { TIMING, WAIT, START_BY, MAX_STEP, STREAK, HALO, smooth, glide, glideAt, glideRate, arrival, advance, streak, ending, veil, sizeAt, wOf, nearestAngle, sunward, heading, turn };
 });

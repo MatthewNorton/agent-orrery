@@ -117,7 +117,9 @@ view. To travel, a view needs:
   that size while a travel's camera has the scene. A view relies neither on its object's
   `rotation.y` nor on its own camera's being the scene's while a travel is under way;
 - `setTravelFade(level)`, which fades what it draws over the scene: from 0 at rest to 1 at full
-  speed, and 0 again once its own camera has the scene back. A booked view is set to 1, so what
+  speed, and back to 0 by the travel's last frame, as the streak is (after the swap both go over
+  the travel's last `STREAK.fade` seconds, `ending` in `travel-math.js`), so nothing steps as the
+  view's own camera takes the scene back; 0 again then. A booked view is set to 1, so what
   it draws over the scene waits for the swap. The universe also hides its repository
   markers while a travel's camera has the scene and fades them back in once its own camera has it,
   and lays its labels out at its own camera's framing throughout, so they fade in where they stay.
