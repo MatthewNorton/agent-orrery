@@ -71,7 +71,7 @@ test('system view: a travel flies at the sun, the close-up, to and from the univ
     ask({ view: 'system', projectId: 'p' }), ask({ view: 'system', projectId: 'q' })], [null, null, null, null]);
 });
 
-test('system view: flying at a planet, the sun\'s glare dims as the travel speeds up, the planet view drawing none; it is whole at rest and flying at the sun', () => {
+test('system view: flying at a planet, the sun and its glare dim as the travel speeds up, the planet view drawing neither; they are whole at rest and flying at the sun', () => {
   const { view, glare } = openSystem(['src']);
   const fade = (level) => { view.setTravelFade(level); return glare.at(-1); };
   view.travelAnchor({ view: 'planet', projectId: 'p', planetName: 'src' });

@@ -71,7 +71,7 @@ vec2 cells(vec3 p, float t) {
   vec3 limbTint = mix(vec3(1.0, 0.52, 0.24), vec3(1.0), pow(mu, 0.5));
   vec3 photo = pow(vEmissiveColor, vec3(1.5)) * limbTint * (grain * spots * limb * 0.95 + faculae);
   float peak = max(max(photo.r, photo.g), max(photo.b, 0.0001));
-  color.rgb = mix(displayColor(photo), pow(photo / peak, vec3(1.0 / 2.2)) * displayColor(vec3(peak)), TINT_KEEP);
+  color.rgb = mix(displayColor(photo), pow(photo / peak, vec3(1.0 / 2.2)) * displayColor(vec3(peak)), TINT_KEEP) * sunShare;
 }`;
 
   class PhotospherePlugin extends BABYLON.MaterialPluginBase {
@@ -79,17 +79,19 @@ vec2 cells(vec3 p, float t) {
       super(material, 'photosphere', 200, undefined, true, true);
       this.time = 0;   // seconds, from the view's clock
       this.detail = 1; // granulation and faculae, 0 to 1
+      this.share = 1;  // of its brightness, 0 (black) to 1 (setGlare)
     }
     getClassName() { return 'PhotospherePlugin'; }
     getUniforms() {
       return {
-        ubo: [{ name: 'sunTime', size: 1, type: 'float' }, { name: 'sunDetail', size: 1, type: 'float' }],
-        fragment: 'uniform float sunTime;\nuniform float sunDetail;',
+        ubo: [{ name: 'sunTime', size: 1, type: 'float' }, { name: 'sunDetail', size: 1, type: 'float' }, { name: 'sunShare', size: 1, type: 'float' }],
+        fragment: 'uniform float sunTime;\nuniform float sunDetail;\nuniform float sunShare;',
       };
     }
     bindForSubMesh(uniformBuffer) {
       uniformBuffer.updateFloat('sunTime', this.time);
       uniformBuffer.updateFloat('sunDetail', this.detail);
+      uniformBuffer.updateFloat('sunShare', this.share);
     }
     getCustomCode(shaderType) {
       return shaderType === 'vertex'
@@ -126,8 +128,9 @@ vec2 cells(vec3 p, float t) {
     const sunFx = {
       tint,
       setTier(key) { granulation = key !== 'low'; },
-      /** The billboards at `share` (0 to 1) of their strength. @param {number} share */
+      /** The photosphere and the billboards at `share` (0 to 1) of their brightness. @param {number} share */
       setGlare(share) {
+        plugin.share = share;
         corona.setFloat('strength', 0.45 * share);
         haze.setFloat('strength', 0.24 * share);
       },

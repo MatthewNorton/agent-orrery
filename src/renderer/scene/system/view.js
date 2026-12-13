@@ -66,7 +66,7 @@
     };
     let lastPulseFactor = 1;
     // The planet a camera travel last flew at, null once one flies at the sun: it keeps its size, and
-    // the sun's glare dims, while a travel has the scene.
+    // the sun and its glare dim, while a travel has the scene.
     let anchored = null;
 
     // State shared with the parts in scene/system/.
@@ -200,7 +200,7 @@
         planet.mesh.scaling.setAll(1);
         return { mesh: planet.mesh, light: view.worldLight, kind: 'world' };
       },
-      // Flying at a planet, the sun's glare dims with the travel: the planet view draws none.
+      // Flying at a planet, the sun and its glare dim with the travel: the planet view draws neither.
       setTravelFade(level) {
         gui.rootContainer.alpha = 1 - level;
         view.sunFx.setGlare(anchored ? 1 - level : 1);
