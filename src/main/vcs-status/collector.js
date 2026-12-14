@@ -172,7 +172,7 @@ function createLocalGitStatusCollector(options = {}) {
    */
   async function listTracked(repo, stamp, config) {
     const filter = createGitlinkFilter();
-    const result = await runGit(repo.root, [...GITLINK_ARGS], { workTree: repo.root, config, onStdout: filter.push });
+    const result = await runGit(repo.root, GITLINK_ARGS, { workTree: repo.root, config, onStdout: filter.push });
     if (!succeeded(result)) return failed(result);
     const tracked = filter.finish();
     if (!tracked) return failure('PROJECT_UNAVAILABLE');
@@ -213,7 +213,7 @@ function createLocalGitStatusCollector(options = {}) {
       if (!repo.ok) return repo;
 
       // The configuration first: the remotes, and the filters and hooks status must not start.
-      const listing = await runGit(repo.root, [...CONFIG_LIST_ARGS], { workTree: repo.root });
+      const listing = await runGit(repo.root, CONFIG_LIST_ARGS, { workTree: repo.root });
       if (!succeeded(listing)) return failed(listing);
       const entries = parseConfigList(listing.stdout);
       const config = overridesFor(entries);
@@ -241,7 +241,7 @@ function createLocalGitStatusCollector(options = {}) {
       repo = again();
       if (!repo.ok) return repo;
       if (!checkGitlinks(repo.root, gitlinks, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
-      const statusResult = await runGit(repo.root, [...STATUS_ARGS], { workTree: repo.root, config });
+      const statusResult = await runGit(repo.root, STATUS_ARGS, { workTree: repo.root, config });
       if (!succeeded(statusResult)) return failed(statusResult);
 
       const git = parsePorcelainV2(statusResult.stdout);

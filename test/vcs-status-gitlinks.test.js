@@ -117,7 +117,7 @@ async function readListing(repo, gitlinks) {
   const runGit = async (dir, args, options) => {
     if (args[0] !== 'ls-files') return real(dir, args, options);
     options.onStdout(Buffer.concat(gitlinks.map((name) => record('160000', name))));
-    return { ok: true, exitCode: 0, signal: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+    return { ok: true, code: null, stdout: Buffer.alloc(0) };
   };
   const result = await createLocalGitStatusCollector({ runGit }).read(repo);
   return [result.ok || result, spy.subcommands()];

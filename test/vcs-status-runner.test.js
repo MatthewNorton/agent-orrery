@@ -51,7 +51,7 @@ test('runner enforces the output limit and kills the Git child without waiting f
   assert.deepEqual(child.kills, ['SIGKILL']);
 });
 
-test('runner returns bounded stdout and stderr without exposing a shell', async () => {
+test('runner returns bounded stdout, and no stderr, without exposing a shell', async () => {
   const child = fakeChild();
   let captured = null;
   const runner = createGitRunner({
@@ -70,9 +70,7 @@ test('runner returns bounded stdout and stderr without exposing a shell', async 
 
   const result = await runner(path.resolve('project & safe'), ['status']);
 
-  assert.equal(result.ok, true);
-  assert.equal(result.stdout.toString(), 'ok\0');
-  assert.equal(result.stderr.toString(), 'note');
+  assert.deepEqual(result, { ok: true, code: null, stdout: Buffer.from('ok\0') });
   assert.equal(captured.options.shell, false);
   assert.equal(captured.args[captured.args.indexOf('-C') + 1], path.resolve('project & safe'));
 });
@@ -221,6 +219,6 @@ test('on Windows a git.exe planted in the folder git starts in never runs', {
 
   const result = await runner(planted, ['version']);
 
-  assert.equal(result.ok, true, String(result.stderr));
+  assert.equal(result.ok, true, String(result.code));
   assert.match(String(result.stdout), /^git version /);
 });

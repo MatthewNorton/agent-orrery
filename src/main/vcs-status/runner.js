@@ -69,6 +69,10 @@ function findGit(env, { platform = process.platform, fsImpl = fs } = {}) {
   return null;
 }
 
+/**
+ * @param {string} dir
+ * @param {readonly string[]} commandArgs
+ */
 function gitArgs(dir, commandArgs) {
   return [
     // Security: no pager, no fsmonitor program, no bare repository found by discovery, no
@@ -145,7 +149,7 @@ function workTreeSettings(workTree) {
 /**
  * @param {string} gitCommand
  * @param {string} dir
- * @param {string[]} commandArgs
+ * @param {readonly string[]} commandArgs
  * @param {NodeJS.ProcessEnv} env
  * @param {{ platform?: string, settings?: Record<string, string> }} [options]
  */
@@ -170,15 +174,8 @@ function buildGitSpec(gitCommand, dir, commandArgs, env, { platform = process.pl
   });
 }
 
-function gitResult({ exitCode, signal, stdout, stderr }) {
-  return {
-    ok: exitCode === 0,
-    code: exitCode === 0 ? null : 'GIT_FAILED',
-    exitCode: Number.isInteger(exitCode) ? exitCode : null,
-    signal: typeof signal === 'string' ? signal : null,
-    stdout,
-    stderr,
-  };
+function gitResult({ exitCode, stdout }) {
+  return { ok: exitCode === 0, code: exitCode === 0 ? null : 'GIT_FAILED', stdout };
 }
 
 /**
@@ -214,16 +211,16 @@ function createGitRunner(options = {}) {
    * `workTree` is the work tree git takes (workTreeSettings), and `onStdout` takes the output as it
    * comes, with no cap but its own (runBoundedProcess).
    * @param {string} dir
-   * @param {string[]} commandArgs
+   * @param {readonly string[]} commandArgs
    * @param {{ config?: [string, string][], workTree?: string, onStdout?: (chunk: Buffer) => boolean }} [runOptions]
    */
   return async function runGit(dir, commandArgs, { config = [], workTree, onStdout } = {}) {
     if (gitCommand === undefined) gitCommand = given || findGit(env);
     if (!gitCommand) return { ok: false, code: 'GIT_UNAVAILABLE' };
-    const settings = configSettings(env, config, process.platform);
-    if (!settings) return { ok: false, code: 'GIT_FAILED' };
-    if (workTree) Object.assign(settings, workTreeSettings(workTree));
-    const spec = buildGitSpec(gitCommand, dir, commandArgs, env, { settings });
+    const variables = configSettings(env, config, process.platform);
+    if (!variables) return { ok: false, code: 'GIT_FAILED' };
+    if (workTree) Object.assign(variables, workTreeSettings(workTree));
+    const spec = buildGitSpec(gitCommand, dir, commandArgs, env, { settings: variables });
     return runBoundedProcess(spec, onStdout ? { ...limits, onStdout } : limits);
   };
 }

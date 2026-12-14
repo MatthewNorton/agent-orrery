@@ -222,7 +222,7 @@ test('git opens no attributes or order file a repository names, even one spelled
 
   const result = await createGitRunner({ env: collectorEnv() })(repo, STATUS, { workTree: repo });
 
-  assert.equal(result.ok, true, String(result.stderr));
+  assert.equal(result.ok, true, String(result.code));
   assert.match(String(result.stdout), /\x001 A\. [^\0]* g\.txt\0$/);
 });
 

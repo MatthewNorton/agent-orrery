@@ -43,7 +43,7 @@ function fakeFs(realPath = hostPath('project'), isDirectory = true) {
 }
 
 function gitResult(stdout, overrides = {}) {
-  return { ok: true, exitCode: 0, stdout: Buffer.from(stdout), stderr: Buffer.alloc(0), ...overrides };
+  return { ok: true, code: null, stdout: Buffer.from(stdout), ...overrides };
 }
 
 test('parses porcelain v2 branch and counts tracked, untracked, conflicted, and renamed files', () => {
@@ -173,7 +173,7 @@ test('fails closed for invalid, unavailable, non-repository, timed-out, and over
 
   for (const [source, expected] of [
     // Git runs only where the walk found a .git, so its fatal exit is a failed read there.
-    [{ ok: false, code: 'GIT_FAILED', exitCode: 128 }, 'GIT_FAILED'],
+    [{ ok: false, code: 'GIT_FAILED' }, 'GIT_FAILED'],
     [{ ok: false, code: 'TIMEOUT' }, 'TIMEOUT'],
     [{ ok: false, code: 'OUTPUT_LIMIT' }, 'OUTPUT_LIMIT'],
   ]) {
