@@ -243,6 +243,33 @@ test('a read runs only the git it was given: once another read\'s run cannot sta
   assert.deepEqual(spawned(events), ['version', 'config', 'config']);
 });
 
+test('git\'s version is asked before the look that precedes the first run, which starts with nothing awaited after that look', async () => {
+  const projectPath = hostPath('project');
+  const events = [];
+  const fsImpl = fakeFs(projectPath);
+  const lstat = fsImpl.lstatSync;
+  // A look's turn ends at the first await after it, when a microtask queued at the look runs.
+  let look = { ended: true };
+  fsImpl.lstatSync = (at) => {
+    const current = { ended: false };
+    queueMicrotask(() => { current.ended = true; });
+    look = current;
+    events.push(['look']);
+    return lstat(at);
+  };
+  let sameTurn = null;
+  const runGit = loggingRunner(events, (subcommand) => {
+    if (subcommand === 'config') sameTurn = !look.ended;
+    return {};
+  });
+  assert.equal((await createLocalGitStatusCollector({ fsImpl, runGit }).read(projectPath)).ok, true);
+  const config = events.findIndex(([kind, name]) => kind === 'spawn' && name === 'config');
+  const lastLook = events.slice(0, config).map(([kind]) => kind).lastIndexOf('look');
+  const versionClosed = events.findIndex(([kind, name]) => kind === 'close' && name === 'version');
+  assert.ok(versionClosed >= 0 && versionClosed < lastLook, `version closed at ${versionClosed}, last look at ${lastLook}`);
+  assert.equal(sameTurn, true);
+});
+
 test('a project folder on a share, or whose path holds a link to one, is unavailable before realpath or git reach it', async () => {
   const projectPath = hostPath('linked', 'project');
   const linkAt = path.dirname(projectPath);
