@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 104 | 16,453 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 104 | 16,471 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 131 | 17,793 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 201 | 34,147 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 201 | 34,189 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -199,7 +199,7 @@ in a closure, and anything shared is a field of `ctx`.
 | File | Lines | Shape | Job | Requires |
 |---|---|---|---|---|
 | `tracker.js` | 226 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs the four timers, exposes `snapshot` / `getSystem` / `getPlanet`. `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself | `live/*`, `universe/galaxy`, `universe/public-shape` |
-| `live/model.js` | 109 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
+| `live/model.js` | 111 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
 | `live/events.js` | 53 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep | — |
 | `live/attention.js` | 81 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
 | `live/state-file.js` | 142 | functions | Load / save `universe-state.json` | `provider-adapters`, `shared/atomic-write`, `shared/values`, `transcripts/fields`, `path-safety`, `path-rule`, `live/saved-project` |
@@ -249,8 +249,8 @@ in a closure, and anything shared is a field of `ctx`.
 | `root-tasks.js` | 364 | `class RootTaskStore` | IDEAS queue records and phase transitions → `root-tasks.json` | — |
 | `agent-launcher.js` | 398 | factory → `{launch}` | Finds the native `codex` binary on PATH, spawns `codex exec` detached | `path-safety`, `shared/ids` |
 | `vcs-status/github-metadata-provider.js` | 301 | factory | Open-PR counts via `gh api graphql` (batches of 25, 5 min cache) | — |
-| `vcs-status/collector.js` | 279 | factories | One read: the repository looked at and its git folders walked, `git config --list` (remotes, filters and hooks to switch off), `git ls-files --stage` when the index changed (gitlinks, tracked folders), those checked, `git status --porcelain=v2 --untracked-files=no --ignore-submodules=dirty`; parses porcelain v2 | `path-safety`, `shared/values`, `vcs-status/runner`, `config-list`, `repository`, `walk`, `tracked-folders`, `gitlinks` |
-| `vcs-status/runner.js` | 328 | factory | Runs git by the absolute path found on `PATH` (a quoted Windows entry too), once `git version`, asked in git's own folder, answers 2.38 or newer (and says whether it is 2.54 or newer; asked again when the program file changes), and a read runs that git or none, with no pager, hooks, file monitor, transport or lazy fetch, the attributes, excludes and order files pinned to the null device, the work tree and ceiling set, settings through `GIT_CONFIG_COUNT` (4 s timeout) | `path-rule`, `shared/values`, `shared/bounded-process` |
+| `vcs-status/collector.js` | 278 | factories | One read: the repository looked at and its git folders walked, `git config --list` (remotes, filters and hooks to switch off), `git ls-files --stage` when the index changed (gitlinks, tracked folders), those checked, `git status --porcelain=v2 --untracked-files=no --ignore-submodules=dirty`; parses porcelain v2 | `path-safety`, `shared/values`, `vcs-status/runner`, `config-list`, `repository`, `walk`, `tracked-folders`, `gitlinks` |
+| `vcs-status/runner.js` | 335 | factory | Runs git by the absolute path found on `PATH` (a quoted Windows entry too), once `git version`, asked in git's own folder, answers 2.38 or newer (and says whether it is 2.54 or newer; asked again when the program file changes), and a read runs that git or none, with no pager, hooks, file monitor, transport or lazy fetch, the attributes, excludes and order files pinned to the null device, the work tree and ceiling set, settings through `GIT_CONFIG_COUNT` (4 s timeout) | `path-rule`, `shared/values`, `shared/bounded-process` |
 | `vcs-status/repository.js` | 400 | functions | The look before each git run: `.git`, gitdir file, `commondir`, alternates, includes, refs stores, links at the top of the git folders, the bare-repository probe (`findRepository`), and each gitlink's `.git` (one git surely takes for a repository; before git 2.54, with no extensions) and submodule git folder below `modules` (`checkGitlinks`), every path held to the local-path rule | `path-safety`, `path-rule`, `shared/byte-names` |
 | `vcs-status/walk.js` | 133 | factory | Every link below the git folders, the alternates and the gitlinks' and submodules' git folders, held to the local-path rule (a linked folder's real path too) once a read, through promises, within caps (4,096 folders, 100,000 entries, 64 links) | `path-safety`, `path-rule`, `shared/byte-names` |
 | `vcs-status/tracked-folders.js` | 61 | functions | Each folder the index tracks a path in, looked at through promises, parents first: a link must lead to a local path, one to a folder by its real path too (64 links at most) | `path-safety`, `path-rule`, `vcs-status/walk` |
@@ -262,7 +262,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `project-paths.js` | 167 | functions | Bounded folder search for a moved project (depth 6, 12k dirs, 8 s) | `path-safety`, `shared/byte-names`, `shared/values` |
 | `vcs-status/controller.js` | 127 | factory | Tracker events → debounced (400 ms) per-project git refresh | — |
 | `path-safety.js` | 395 | functions | Shared "is this a canonical local path / inside that path" checks, `relativeInside` (a root and a file in one path syntax); the disk walk: a root's links read and their targets checked before the root is (`followRoot`, `isRefused`, `isLocalDirectory`), and a root's real path through the same walk (`realLocalFolder`, `lookUpRealFolder`, `realLocalFolderAsync`), walked again with no link allowed before a process starts in it (`isRealLocalFolder`); a name read from disk is taken only as bytes that decode to the same text (`exactName`) | `path-rule` |
-| `path-rule.js` | 204 | pure functions | The local-path rule, by the spelling only: `isLocalProjectPath` (refuses UNC / device paths, a `.` or `..` name, a drive path Windows reads as another one or as a DOS device, a POSIX path through a network automount, `/proc` or a top-level dot folder), `isLocalSpelling` (the same, `.` and `..` names aside, for a link target), `canonicalProjectPath` (project path keys), `keyedProjectPath` (the path a project takes), `pathFromKey`, `rootSpelling` (a root spelled for this host's disk), `isShareSpelling` (a share or device prefix), `platformPath` (the platform's path syntax) | `transcripts/fields` |
+| `path-rule.js` | 213 | pure functions | The local-path rule, by the spelling only: `isLocalProjectPath` (refuses UNC / device paths, a `.` or `..` name, a drive path Windows reads as another one or as a DOS device, a POSIX path through a network automount, `/proc` or a top-level dot folder), `isLocalSpelling` (the same, `.` and `..` names aside, for a link target), `canonicalProjectPath` (project path keys), `keyedProjectPath` (the path a project takes), `pathFromKey`, `rootSpelling` (a root spelled for this host's disk), `isShareSpelling` (a share or device prefix), `platformPath` (the platform's path syntax) | `transcripts/fields` |
 | `window-security.js` | 55 | functions | Navigation / pop-up / permission lockdown, trusted-frame check | — |
 | `shared/bounded-process.js` | 100 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
 | `shared/atomic-write.js` | 28 | function | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`) | — |
@@ -287,7 +287,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `ipc/terminal.js` | 79 | Open Terminal checks, `liveProjectCwd` (also used by tasks and IDEAS) |
 | `ipc/tasks.js` | 87 | `GOALS.md` handlers |
 | `ipc/root-tasks.js` | 110 | IDEAS handlers, `root-tasks-changed` push |
-| `ipc/project-paths.js` | 286 | Moved-project scan / locate / apply, one-time tokens, folder dialog; forgetting a project |
+| `ipc/project-paths.js` | 287 | Moved-project scan / locate / apply, one-time tokens, folder dialog; forgetting a project |
 | `ipc/backup.js` | 106 | Universe export / import: the file dialogs, one at a time, and the IDEAS queue's ideas; the format and the merge are `live/backup.js` |
 | `preload.js` | 44 | `window.AU` bridge |
 
