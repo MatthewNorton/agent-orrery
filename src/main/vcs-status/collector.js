@@ -8,6 +8,7 @@ const { isRealLocalFolder, realLocalFolderAsync } = require('../path-safety');
 const { createGitRunner } = require('./runner');
 const { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor, namesShare } = require('./config-list');
 const { findRepository, checkGitlinks } = require('./repository');
+const { createWalk } = require('./walk');
 const { GITLINK_ARGS, createGitlinkFilter, indexStamp } = require('./gitlinks');
 
 /** @import { GitRunnerOptions } from './runner' */
@@ -36,9 +37,13 @@ const STATUS_ARGS = Object.freeze([
   'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no', '--ignore-submodules=dirty',
 ]);
 
-/** The listing was taken from the repository status reads: same root, git folder and common folder. */
+/**
+ * The listing was taken from the repository status reads: same root, git folder and common
+ * folder, and the same alternates, the ones walked.
+ */
 function sameRepository(/** @type {Repository} */ left, /** @type {Repository} */ right) {
-  return left.root === right.root && left.gitDir === right.gitDir && left.commonDir === right.commonDir;
+  return left.root === right.root && left.gitDir === right.gitDir && left.commonDir === right.commonDir
+    && left.alternates.join('\0') === right.alternates.join('\0');
 }
 
 function succeeded(result) {
@@ -185,10 +190,12 @@ function createLocalGitStatusCollector(options = {}) {
       // (realLocalFolderAsync): realpath opens the root only once the walk ends at a folder, and
       // the real path it answers is walked with no link allowed. Git runs at the root of the
       // repository that path is in, and only once the paths the repository's files name, and the
-      // links in the folders findRepository lists, are local too. Another process can change any of these
-      // while git runs, so all of it is looked at again just before each git starts, with no
-      // await between the look and the start (look). A change after a look is not seen. Each look
-      // starts afresh: a folders map shared over an await would answer from a look taken before it.
+      // links at the top of its git folders, are local too (findRepository). Another process can
+      // change any of these while git runs, so all of it is looked at again just before each git
+      // starts, with no await between the look and the start (look). The links below the git
+      // folders are walked once for the read, before the first git run (walk.js), the gitlinks'
+      // before status. A change after a look or a walk is not seen. Each look starts afresh: a
+      // folders map shared over an await would answer from a look taken before it.
       const realPath = await realLocalFolderAsync(projectPath, { fsImpl });
       if (!realPath) return failure('PROJECT_UNAVAILABLE');
       const look = () => (isRealLocalFolder(realPath, { fsImpl }) ? findRepository(realPath, { fsImpl }) : UNAVAILABLE);
@@ -198,18 +205,22 @@ function createLocalGitStatusCollector(options = {}) {
         const repo = look();
         return repo.ok && !sameRepository(repo, first) ? UNAVAILABLE : repo;
       };
+      const walk = createWalk({ fsImpl });
+      if (!(await walk.repository(first))) return failure('PROJECT_UNAVAILABLE');
+      let repo = again();
+      if (repo.ok === false) return failure(repo.code);
 
       // The configuration first: the remotes, and the filters and hooks status must not start.
-      const listing = await runGit(first.root, [...CONFIG_LIST_ARGS], { workTree: first.root });
+      const listing = await runGit(repo.root, [...CONFIG_LIST_ARGS], { workTree: repo.root });
       if (!succeeded(listing)) return failed(listing);
       const entries = parseConfigList(listing.stdout);
       const config = overridesFor(entries);
       if (!config || namesShare(entries)) return failure('PROJECT_UNAVAILABLE');
 
       // The gitlinks the index holds: those kept for the index file as it is now, or a list from
-      // ls-files, after which the repository is looked at once more. The index is stat'd only
-      // right after a look has walked it.
-      let repo = again();
+      // ls-files. The index is stat'd only right after a look has walked it. Then the gitlinks'
+      // git folders are walked, and the repository and its gitlinks are looked at once more.
+      repo = again();
       if (repo.ok === false) return failure(repo.code);
       const stamp = indexStamp(repo.gitDir, { fsImpl });
       if (stamp === null) return failure('PROJECT_UNAVAILABLE');
@@ -219,9 +230,11 @@ function createLocalGitStatusCollector(options = {}) {
         const listed = await listGitlinks(repo, stamp, config);
         if (!Array.isArray(listed)) return listed;
         gitlinks = listed;
-        repo = again();
-        if (repo.ok === false) return failure(repo.code);
       }
+      const gitlinkFolders = checkGitlinks(repo.root, gitlinks, { fsImpl });
+      if (!gitlinkFolders || !(await walk.gitlinks(gitlinkFolders))) return failure('PROJECT_UNAVAILABLE');
+      repo = again();
+      if (repo.ok === false) return failure(repo.code);
       if (!checkGitlinks(repo.root, gitlinks, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
       const statusResult = await runGit(repo.root, [...STATUS_ARGS], { workTree: repo.root, config });
       if (!succeeded(statusResult)) return failed(statusResult);

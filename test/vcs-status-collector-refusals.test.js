@@ -11,7 +11,7 @@ const path = require('node:path');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
 const { createGitRunner } = require('../src/main/vcs-status/runner');
 const { tempDir } = require('./support/main-wiring');
-const { SHARE, fakeLinks, watchPaths } = require('./support/fake-links');
+const { SHARE, fakeLinks, listedAsLinks, watchPaths } = require('./support/fake-links');
 const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, spawnSpy } = require('./support/git-fixtures');
 
 const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
@@ -113,17 +113,6 @@ test('a submodule folder read as a project gets its status, though its configura
   assert.deepEqual([result.ok, result.git && result.git.dirty, runs], [true, false, ['config', 'ls-files', 'status']]);
 });
 
-// Makes readdir report each of `links` as a link, as fakeLinks makes lstat and readlink do.
-function listedAsLinks(t, links) {
-  const readdir = fs.readdirSync;
-  t.mock.method(fs, 'readdirSync', function (folder, options) {
-    const entries = readdir.call(fs, folder, options);
-    if (!options || !options.withFileTypes) return entries;
-    return entries.map((entry) => (Object.hasOwn(links, path.join(String(folder), String(entry.name)))
-      ? Object.assign(Object.create(entry), { isSymbolicLink: () => true }) : entry));
-  });
-}
-
 test('a link inside .git is read and its target held to the rule: one to a share gets no git run', NEEDS_GIT, async (t) => {
   for (const name of ['HEAD', 'config', 'objects', 'index', path.join('refs', 'heads')]) {
     const repo = tempRepo(t);
@@ -183,6 +172,29 @@ test('the repository is looked at again after ls-files: a change then gets no st
   const repo = tempRepo(t);
   const outcome = await changeDuring(repo, (ran) => ran === 'ls-files' && include(repo));
   assert.deepEqual(outcome, [UNAVAILABLE, ['config', 'ls-files']]);
+});
+
+test('a linked work tree\'s common folder is looked at again after the listing: a link at its top then gets no further run', NEEDS_GIT, async (t) => {
+  const repo = tempRepo(t);
+  const worktree = path.join(path.dirname(repo), 'wt');
+  git(repo, ['worktree', 'add', '-q', '-b', 'wt', worktree]);
+  const packed = path.join(repo, '.git', 'packed-refs');
+  fs.writeFileSync(packed, '');
+  const outcome = await changeDuring(worktree, (ran) => {
+    if (ran !== 'config') return;
+    fakeLinks(t, { [packed]: SHARE });
+    listedAsLinks(t, { [packed]: SHARE });
+  });
+  assert.deepEqual(outcome, [UNAVAILABLE, ['config']]);
+});
+
+test('a repository with other alternates after the listing than the ones walked gets no further run', NEEDS_GIT, async (t) => {
+  const repo = tempRepo(t);
+  const alternate = path.join(path.dirname(repo), 'alternate', 'objects');
+  fs.mkdirSync(alternate, { recursive: true });
+  const outcome = await changeDuring(repo, (ran) => ran === 'config'
+    && fs.writeFileSync(path.join(repo, '.git', 'objects', 'info', 'alternates'), `${alternate}\n`));
+  assert.deepEqual(outcome, [UNAVAILABLE, ['config']]);
 });
 
 test('a repository that is another one after the listing, though as local, gets no further run', NEEDS_GIT, async (t) => {

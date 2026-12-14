@@ -6,9 +6,9 @@
 // `.git` file's gitdir, `commondir`, object alternates, and the files a configuration include
 // names. Each path is read here as git reads it, held to the local-path rule and walked with
 // followRoot (each link along it read with readlink and its target held to the rule too), so a
-// repository that names a share or device path is refused before git could open it. The links in
-// the folders GIT_FOLDERS and COMMON_FOLDERS list are walked the same way, and so is each gitlink's
-// `.git` (checkGitlinks).
+// repository that names a share or device path is refused before git could open it. The links at
+// the top of the git folder and the common folder are walked the same way, and so is each
+// gitlink's `.git` (checkGitlinks); the links below them are walk.js's.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -21,9 +21,8 @@ const MAX_ALTERNATES = 64;
 // A `.git` file, a commondir file or an alternates file; and a configuration file.
 const MAX_PATH_FILE_BYTES = 64 * 1024;
 const MAX_CONFIG_BYTES = 1024 * 1024;
-// The folders, in the git folder and in the common folder, whose links are walked.
-const GIT_FOLDERS = Object.freeze(['', 'logs', 'rebase-merge', 'rebase-apply', 'sequencer']);
-const COMMON_FOLDERS = Object.freeze(['', 'info', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads']);
+// Security: the entries a look lists at the top of a git folder, on the main thread; past it, refused.
+const MAX_TOP_ENTRIES = 1024;
 
 const REFUSED = Object.freeze({ refused: true });
 const NOT_REPOSITORY = Object.freeze({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('NOT_REPOSITORY') });
@@ -31,7 +30,7 @@ const UNAVAILABLE = Object.freeze({ ok: /** @type {const} */ (false), code: /** 
 
 /**
  * @typedef {{ platform?: string, fsImpl?: typeof fs }} LookOptions
- * @typedef {{ ok: true, root: string, gitDir: string, commonDir: string }} Repository
+ * @typedef {{ ok: true, root: string, gitDir: string, commonDir: string, alternates: string[] }} Repository
  * @typedef {Repository | typeof NOT_REPOSITORY | typeof UNAVAILABLE} RepositoryLook
  */
 
@@ -145,17 +144,23 @@ function commonDirOf(look, gitDir, spelled = false) {
   return common;
 }
 
-/** Every link in the given folders under `dir` is walked: its target is held to the rule. */
-function checkLinks(/** @type {Look} */ look, /** @type {string} */ dir, /** @type {readonly string[]} */ folders) {
-  for (const name of folders) {
-    const folder = name ? look.flavor.join(dir, ...name.split('/')) : dir;
-    if (look.kind(folder) !== 'folder') continue;
-    for (const entry of look.fsImpl.readdirSync(folder, { withFileTypes: true, encoding: 'buffer' })) {
+/**
+ * Every link at the top of the folder `dir` is walked: its target is held to the rule. The listing
+ * reads a few entries at a time and stops past MAX_TOP_ENTRIES.
+ */
+function checkLinks(/** @type {Look} */ look, /** @type {string} */ dir) {
+  // Names as bytes: the types give opendir text encodings only, though it takes 'buffer' too.
+  const folder = look.fsImpl.opendirSync(dir, { encoding: /** @type {BufferEncoding} */ ('buffer'), bufferSize: 128 });
+  try {
+    for (let entry, count = 0; (entry = folder.readSync()) !== null;) {
+      if (++count > MAX_TOP_ENTRIES) throw REFUSED;
       if (!entry.isSymbolicLink()) continue;
-      const entryName = exactName(entry.name);
-      if (entryName === null) throw REFUSED;
-      look.kind(look.flavor.join(folder, entryName));
+      const name = exactName(entry.name);
+      if (name === null) throw REFUSED;
+      look.kind(look.flavor.join(dir, name));
     }
+  } finally {
+    folder.closeSync();
   }
 }
 
@@ -200,8 +205,8 @@ function gitFolders(/** @type {Look} */ look, /** @type {string} */ realBase) {
   const gitDir = kind === 'folder' ? dotGit : gitDirOfFile(look, realBase, dotGit);
   if (look.kind(gitDir) !== 'folder') throw REFUSED;
   const commonDir = commonDirOf(look, gitDir, kind === 'folder');
-  checkLinks(look, gitDir, GIT_FOLDERS);
-  checkLinks(look, commonDir, COMMON_FOLDERS);
+  checkLinks(look, gitDir);
+  if (commonDir !== gitDir) checkLinks(look, commonDir);
   checkConfig(look, look.flavor.join(commonDir, 'config'));
   checkConfig(look, look.flavor.join(gitDir, 'config.worktree'));
   return { gitDir, commonDir };
@@ -230,8 +235,9 @@ function findRepository(realPath, options = {}) {
     // Where `.git` is no repository to git, it reads the root itself as a bare one.
     for (const name of ['HEAD', 'objects', 'refs']) look.kind(flavor.join(root, name));
     if (look.kind(flavor.join(root, 'commondir')) === 'other') commonDirOf(look, root);
-    checkAlternates(look, flavor.join(commonDir, 'objects'), 0, new Set());
-    return Object.freeze({ ok: /** @type {const} */ (true), root, gitDir, commonDir });
+    const alternates = new Set();
+    checkAlternates(look, flavor.join(commonDir, 'objects'), 0, alternates);
+    return Object.freeze({ ok: /** @type {const} */ (true), root, gitDir, commonDir, alternates: [...alternates] });
   } catch {
     return UNAVAILABLE;
   }
@@ -240,27 +246,31 @@ function findRepository(realPath, options = {}) {
 /**
  * Whether every gitlink's `.git` under `root` leads only to local paths, as the repository's own
  * must (gitFolders: status reads a gitlink's configuration with its includes, though not the
- * paths its values name, nor its alternates). A gitlink with no folder or no `.git` is one git
- * does not open.
+ * paths its values name, nor its alternates): the git folders and common folders of those that
+ * have a `.git`, whose links below the top walk.js walks, or null. A gitlink with no folder or no
+ * `.git` is one git does not open.
  * Security: a gitlink path that leaves the root, or a link along a gitlink's folder, is refused:
  * git reads a relative gitdir from the folder as spelled, which a link would move.
  * @param {string} root
  * @param {readonly string[]} gitlinks paths relative to root, as the index holds them
  * @param {LookOptions} [options]
+ * @returns {string[] | null}
  */
 function checkGitlinks(root, gitlinks, options = {}) {
   try {
     const look = lookFor(options);
+    const folders = new Set();
     for (const gitlink of gitlinks) {
       const folder = look.flavor.join(root, gitlink);
-      if (!relativeInside(root, folder, { separator: look.flavor.sep })) return false;
+      if (!relativeInside(root, folder, { separator: look.flavor.sep })) return null;
       const kind = followRoot(folder, { platform: options.platform, fsImpl: look.fsImpl, links: false });
-      if (kind === 'refused' || kind === 'unreadable') return false;
-      if (kind === 'folder') gitFolders(look, folder);
+      if (kind === 'refused' || kind === 'unreadable') return null;
+      const found = kind === 'folder' ? gitFolders(look, folder) : null;
+      if (found) folders.add(found.gitDir).add(found.commonDir);
     }
-    return true;
+    return [...folders];
   } catch {
-    return false;
+    return null;
   }
 }
 

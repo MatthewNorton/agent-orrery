@@ -26,7 +26,7 @@ function repoDisk({ folders = [], files = {}, pipes = [] }) {
     },
     readlinkSync(p) { throw Object.assign(new Error(p), { code: 'EINVAL' }); },
     realpathSync: { native: (p) => p },
-    readdirSync: () => [],
+    opendirSync: () => ({ readSync: () => null, closeSync() {} }),
     openSync(p) { if (!Object.hasOwn(files, p)) throw absent(p); opened.push(p); return opened.length - 1; },
     fstatSync: (fd) => ({ isFile: () => !pipes.includes(opened[fd]), size: Buffer.byteLength(files[opened[fd]]) }),
     readSync(fd, buffer, offset, length, position) {
@@ -76,7 +76,7 @@ test('on Windows a .git file naming a path rooted at no drive or relative to a d
     files: { 'C:\\work\\project\\.git': 'gitdir: C:/git/x\n' },
   });
   assert.deepEqual(findRepository(project, { platform: 'win32', fsImpl }), {
-    ok: true, root: project, gitDir: 'C:\\git\\x', commonDir: 'C:\\git\\x',
+    ok: true, root: project, gitDir: 'C:\\git\\x', commonDir: 'C:\\git\\x', alternates: [],
   });
 });
 
@@ -134,7 +134,7 @@ test('a relative commondir or alternate is read from its folder\'s real path, as
   fs.mkdirSync(worktree);
   fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${path.join(dir, 'gitdirs', 'wt')}\n`);
   assert.deepEqual(findRepository(worktree), {
-    ok: true, root: worktree, gitDir: path.join(dir, 'gitdirs', 'wt'), commonDir: common,
+    ok: true, root: worktree, gitDir: path.join(dir, 'gitdirs', 'wt'), commonDir: common, alternates: [],
   });
   // An alternate three folders up from the objects folder's real path names a share.
   fs.mkdirSync(path.join(dir, 'a', 'b', 'repo.git', 'objects', 'info'), { recursive: true });
@@ -162,7 +162,7 @@ test('a relative commondir in a .git folder reached through a link is refused, a
   fs.symlinkSync(wt, path.join(dir, 'root', 'sub', '.git'), 'junction');
   const read = (commondir) => {
     fs.writeFileSync(path.join(wt, 'commondir'), `${commondir}\n`);
-    return [findRepository(path.join(dir, 'P')).ok, checkGitlinks(path.join(dir, 'root'), ['sub'])];
+    return [findRepository(path.join(dir, 'P')).ok, checkGitlinks(path.join(dir, 'root'), ['sub']) !== null];
   };
 
   assert.deepEqual(read('../c'), [false, false]);
@@ -170,11 +170,19 @@ test('a relative commondir in a .git folder reached through a link is refused, a
   assert.deepEqual(read(path.join(dir, 'S', 'c')), [true, true]);
 });
 
-test('a link in .git whose name no text gives back is refused', () => {
-  const disk = repoDisk({ folders: withParents(path.posix, ['/srv/project/.git']) });
-  disk.fsImpl.readdirSync = (folder) => (folder === '/srv/project/.git'
-    ? [{ name: Buffer.from([0x48, 0xff]), isSymbolicLink: () => true }] : []);
-  assert.equal(findRepository('/srv/project', { platform: 'linux', fsImpl: disk.fsImpl }).ok, false);
+test('a link at the top of .git whose name no text gives back is refused, and a top past 1,024 entries', () => {
+  const read = (entries) => {
+    const disk = repoDisk({ folders: withParents(path.posix, ['/srv/project/.git']) });
+    disk.fsImpl.opendirSync = (folder) => {
+      const list = folder === '/srv/project/.git' ? [...entries] : [];
+      return { readSync: () => list.shift() || null, closeSync() {} };
+    };
+    return findRepository('/srv/project', { platform: 'linux', fsImpl: disk.fsImpl }).ok;
+  };
+  const entry = (name) => ({ name: Buffer.from(name), isSymbolicLink: () => false });
+  assert.equal(read([{ name: Buffer.from([0x48, 0xff]), isSymbolicLink: () => true }]), false);
+  assert.equal(read(Array.from({ length: 1024 }, (_, index) => entry(`f${index}`))), true);
+  assert.equal(read(Array.from({ length: 1025 }, (_, index) => entry(`f${index}`))), false);
 });
 
 test('a FIFO where a path file belongs is refused without blocking on it', {

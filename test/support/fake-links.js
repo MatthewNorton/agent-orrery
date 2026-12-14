@@ -31,6 +31,28 @@ function fakeLinks(t, links) {
 }
 
 /**
+ * Makes a folder listing (fs.opendirSync and fs.promises.opendir, as the git status walks read
+ * folders) report each of `links` as a link, as fakeLinks makes lstat and readlink do.
+ * @param {import('node:test').TestContext} t
+ * @param {Record<string, string>} links
+ */
+function listedAsLinks(t, links) {
+  const mark = (folder, entry) => (entry && Object.hasOwn(links, path.join(String(folder), String(entry.name)))
+    ? Object.assign(Object.create(entry), { isSymbolicLink: () => true, isDirectory: () => false }) : entry);
+  const wrap = (folder, dir) => ({
+    path: dir.path,
+    readSync: () => mark(folder, dir.readSync()),
+    read: async () => mark(folder, await dir.read()),
+    closeSync: () => dir.closeSync(),
+    close: () => dir.close(),
+  });
+  const opendirSync = fs.opendirSync;
+  t.mock.method(fs, 'opendirSync', (folder, options) => wrap(folder, opendirSync.call(fs, folder, options)));
+  const opendir = fs.promises.opendir;
+  t.mock.method(fs.promises, 'opendir', async (folder, options) => wrap(folder, await opendir.call(fs.promises, folder, options)));
+}
+
+/**
  * Every path `owner[name]` is called with from here on, and its `.native` too (realpathSync's);
  * the call goes through.
  * @param {import('node:test').TestContext} t
@@ -108,4 +130,4 @@ function under(asked, root) {
   return asked.filter((p) => p === root || p.startsWith(root + path.sep));
 }
 
-module.exports = { SHARE, fakeLinks, watchPaths, under, virtualDisk, mountAtSrv };
+module.exports = { SHARE, fakeLinks, listedAsLinks, watchPaths, under, virtualDisk, mountAtSrv };

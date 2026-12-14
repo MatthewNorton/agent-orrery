@@ -21,6 +21,10 @@ const hostPath = (...names) => path.join(path.parse(process.cwd()).root, 'worksp
 // Whether `at` lies inside `root`; a repository fake holds nothing there but `.git`.
 const inside = (root, at) => at.startsWith(root + path.sep) && at !== path.join(root, '.git');
 
+// Folder listings with nothing in them, as the walks of the git folders read them.
+const emptyDirSync = () => ({ readSync: () => null, closeSync() {} });
+const emptyDir = async () => ({ read: async () => null, close: async () => {} });
+
 function fakeFs(realPath = hostPath('project'), isDirectory = true) {
   return {
     // The root walk (path-safety.js) asks these: no link anywhere, every folder but a file project
@@ -28,11 +32,12 @@ function fakeFs(realPath = hostPath('project'), isDirectory = true) {
     lstatSync: (at) => (inside(realPath, at) ? undefined
       : { isSymbolicLink: () => false, isDirectory: () => at !== realPath || isDirectory }),
     readlinkSync() { throw new Error('no link here'); },
-    readdirSync: () => [],
+    opendirSync: emptyDirSync,
     statSync: () => undefined,
     promises: {
       async realpath() { return realPath; },
       async stat() { return { isDirectory: () => isDirectory }; },
+      opendir: emptyDir,
     },
   };
 }
@@ -228,7 +233,8 @@ async function readOnDisk(projectPath, { links = {}, real = {}, onGit = () => {}
   const roots = [projectPath, ...Object.values(real)];
   const lstat = disk.fsImpl.lstatSync;
   disk.fsImpl.lstatSync = (at, options) => (roots.some((root) => inside(root, at)) ? undefined : lstat(at, options));
-  Object.assign(disk.fsImpl, { readdirSync: () => [], statSync: () => undefined });
+  Object.assign(disk.fsImpl, { opendirSync: emptyDirSync, statSync: () => undefined });
+  disk.fsImpl.promises.opendir = emptyDir;
   const realpath = disk.fsImpl.promises.realpath;
   disk.fsImpl.promises.realpath = async (p) => { const answer = await realpath(p); onRealpath(links); return answer; };
   const calls = [];
