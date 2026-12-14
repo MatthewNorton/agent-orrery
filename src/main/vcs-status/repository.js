@@ -332,12 +332,12 @@ function findRepository(realPath, options = {}) {
     let root = realPath;
     // Security: the local-path rule takes no dot folder of the POSIX root (path-rule.js), so `/.git` is
     // asked of lstat alone, which follows no link: with none no repository lies above; one is refused.
-    const top = () => { if (look.fsImpl.lstatSync('/.git', { throwIfNoEntry: false })) throw REFUSED; return 'absent'; };
-    while ((root === '/' ? top() : look.kind(flavor.join(root, '.git'))) === 'absent') {
+    while (root === '/' ? !look.fsImpl.lstatSync('/.git', { throwIfNoEntry: false }) : look.kind(flavor.join(root, '.git')) === 'absent') {
       const parent = flavor.dirname(root);
       if (parent === root) return NOT_REPOSITORY;
       root = parent;
     }
+    if (root === '/') throw REFUSED;
     // Security: git splits GIT_CEILING_DIRECTORIES at the path delimiter, so a parent so spelled sets none.
     if (flavor.dirname(root).includes(look.windows ? ';' : ':')) throw REFUSED;
     const found = gitFolders(look, root);

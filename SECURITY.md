@@ -34,7 +34,9 @@ especially welcome:
   drive, and a DOS device name (`NUL`, `CON`, `COM1`, with an extension too); on a POSIX path,
   one through `/net` or `/Network`, where macOS (and often Linux) mounts a network share on
   lookup, their `/System/Volumes/Data/…` forms, `/proc`, or a top-level folder whose name starts
-  with a dot (`/.vol`). The app never stats, lists or opens a path so spelled. History, Codex and
+  with a dot (`/.vol`). The app never stats, lists or opens a path so spelled, but for one lstat
+  of `/.git`, which follows no link, when it looks for the repository a project is in: with none
+  there the project is in no repository, and one that exists is refused. History, Codex and
   Signal drop the records under it; a live Claude session there makes a project with no path,
   and a remembered project so spelled is restored with none, its path kept unused in the state
   file. So a project under a network automount (`/net`, `/Network`) does not appear as a
