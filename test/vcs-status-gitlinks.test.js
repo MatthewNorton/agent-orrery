@@ -271,11 +271,12 @@ test('a submodule git submodule add made, at a branch or detached, reads for git
   for (const version of [OLDER, NEWER]) assert.deepEqual(await readOnce(repo, version), ['ok', ['config', 'ls-files', 'status']], version);
 });
 
-test('on Windows git 2.54 itself refuses a submodule git folder inside another\'s: a pipe its configuration includes is never connected to', {
+test('on Windows a submodule git folder inside another\'s is never read, whatever git runs: a pipe its configuration includes is never connected to', {
   skip: process.platform !== 'win32' ? 'a local pipe stands in for a share on Windows only' : NEEDS_GIT.skip,
 }, async (t) => {
   // The modules check does not look into a git folder; git 2.54 refuses the name a/objects/zz, and
-  // for an older git the gitlink's .git, which git refuses, is refused first.
+  // for an older git the gitlink's .git, which git refuses, is refused first. Either way the read
+  // fails, with the code of whichever refused.
   const pipe = `au-nested-${process.pid}`;
   const hits = [];
   const server = net.createServer((socket) => { hits.push(pipe); socket.destroy(); });
@@ -291,7 +292,7 @@ test('on Windows git 2.54 itself refuses a submodule git folder inside another\'
   const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repo);
   await new Promise((resolve) => setTimeout(resolve, 50));
 
-  assert.deepEqual([result, hits], [{ ok: false, code: 'GIT_FAILED' }, []]);
+  assert.deepEqual([result.ok, hits], [false, []]);
 });
 
 test('ls-files runs only when the index changed, and every gitlink is checked again on each poll', NEEDS_GIT, async (t) => {
