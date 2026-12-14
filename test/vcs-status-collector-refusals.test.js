@@ -12,17 +12,10 @@ const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collec
 const { createGitRunner } = require('../src/main/vcs-status/runner');
 const { tempDir } = require('./support/main-wiring');
 const { SHARE, fakeLinks, listedAsLinks, watchPaths } = require('./support/fake-links');
-const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, spawnSpy } = require('./support/git-fixtures');
+const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, spawnSpy, readWith, readOutcome } = require('./support/git-fixtures');
 
 const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
 const SHARES = ['//host.invalid/share/x', '\\\\host.invalid\\share\\x', '/??/UNC/host.invalid/share/x', '\\??\\UNC\\host.invalid\\share\\x'];
-
-/** Reads `repo` with only the git subcommands in `allow` started for real. */
-async function readWith(repo, allow = []) {
-  const spy = spawnSpy(allow);
-  const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
-  return { result: await collector.read(repo), runs: spy.subcommands(), spy };
-}
 
 test('a repository configuration with an include of any form gets no git run', NEEDS_GIT, async (t) => {
   for (const [file, text] of [
@@ -33,7 +26,7 @@ test('a repository configuration with an include of any form gets no git run', N
   ]) {
     const repo = tempRepo(t);
     fs.appendFileSync(path.join(repo, '.git', file), text);
-    assert.deepEqual(await readWith(repo).then(({ result, runs }) => [result, runs]), [UNAVAILABLE, []], text);
+    assert.deepEqual(await readOutcome(repo), [UNAVAILABLE, []], text);
   }
 });
 
@@ -54,8 +47,7 @@ test('a .git file or commondir naming a share or device path gets no git run', N
 
     const common = tempRepo(t);
     fs.writeFileSync(path.join(common, '.git', 'commondir'), `${share}\n`);
-    const second = await readWith(common);
-    assert.deepEqual([second.result, second.runs], [UNAVAILABLE, []], share);
+    assert.deepEqual(await readOutcome(common), [UNAVAILABLE, []], share);
   }
 });
 
@@ -254,7 +246,7 @@ test('where .git is no repository, the root git would read as a bare one is held
   };
   const named = prepare();
   fs.writeFileSync(path.join(named, 'commondir'), `${SHARES[0]}\n`);
-  assert.deepEqual(await readWith(named).then(({ result, runs }) => [result, runs]), [UNAVAILABLE, []]);
+  assert.deepEqual(await readOutcome(named), [UNAVAILABLE, []]);
   for (const name of ['objects', 'refs']) {
     const repo = prepare();
     await t.test(name, async (st) => {

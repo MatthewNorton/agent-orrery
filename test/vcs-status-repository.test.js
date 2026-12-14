@@ -62,6 +62,15 @@ test('a .git file naming a share, a device or a path with `..` after a name is r
   assert.equal(findRepository(project, { platform: 'linux', fsImpl }).ok, true);
 });
 
+test('a POSIX folder with no .git up to the root is no repository, and a repository at the root is refused', () => {
+  const folders = withParents(path.posix, ['/srv/project']);
+  const read = (project, more = []) => findRepository(project, { platform: 'linux', fsImpl: repoDisk({ folders: [...folders, ...more] }).fsImpl });
+  for (const project of ['/srv/project', '/srv', '/']) {
+    assert.deepEqual(read(project), { ok: false, code: 'NOT_REPOSITORY' }, project);
+    assert.deepEqual(read(project, ['/.git']), { ok: false, code: 'PROJECT_UNAVAILABLE' }, project);
+  }
+});
+
 test('on Windows a .git file naming a path rooted at no drive or relative to a drive is refused', () => {
   const project = 'C:\\work\\project';
   for (const gitdir of ['/x', '\\x', 'C:x', '\\??\\C:\\x']) {

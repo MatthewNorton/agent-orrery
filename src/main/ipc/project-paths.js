@@ -6,6 +6,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { scanProjectCandidates, isPathInside } = require('../project-paths');
 const { isLocalDirectory, lookUpRealFolder } = require('../path-safety');
+const { normalizedSpelling } = require('../path-rule');
 const { projectHasShips } = require('../live/ships');
 const guards = require('./guards');
 const { validProjectId } = guards;
@@ -47,7 +48,7 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
 
   function nearestExistingDirectory(inputPath) {
     let candidate = typeof inputPath === 'string' && path.isAbsolute(inputPath)
-      ? path.normalize(inputPath) : null;
+      ? normalizedSpelling(inputPath) : null;
     // One walk's answers serve every ancestor: each folder is looked at once.
     const folders = new Map();
     while (candidate && path.isAbsolute(candidate)) {

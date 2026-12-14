@@ -4,10 +4,19 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isLocalProjectPath, isLocalSpelling, canonicalProjectPath, keyedProjectPath, pathFromKey, rootSpelling } = require('../src/main/path-rule');
+const path = require('node:path');
+const { isLocalProjectPath, isLocalSpelling, canonicalProjectPath, keyedProjectPath, pathFromKey, rootSpelling, normalizedSpelling } = require('../src/main/path-rule');
 const { localAbsolutePath } = require('../src/main/path-safety');
 const { MAX_PATH_LENGTH } = require('../src/main/transcripts/fields');
 const { DRIVE_RELATIVE, NT_SPELLINGS, QUESTION_FOLDERS } = require('./support/windows-names');
+
+test('a share spelling is not normalized before the rule judges it, on any host; a local path is', () => {
+  for (const share of ['//host/share/x/../y', '\\\\host\\share\\x', '/??/UNC/host/share/./x', '\\??\\UNC\\host\\share\\x']) {
+    assert.deepEqual([normalizedSpelling(share), isLocalProjectPath(normalizedSpelling(share))], [share, false], share);
+  }
+  const local = path.resolve('a', '..', 'b');
+  assert.equal(normalizedSpelling([path.dirname(local), 'a', '..', 'b'].join(path.sep)), local);
+});
 
 test('the local-path rule refuses a drive path Windows reads as another one, on every host', () => {
   for (const bad of [

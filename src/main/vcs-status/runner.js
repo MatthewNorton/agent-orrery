@@ -217,22 +217,25 @@ function atLeast(/** @type {number[]} */ [major, minor], /** @type {readonly num
  * The git a runner keeps once its version passed; nestedModulesRefused: it refuses a submodule git
  * folder inside another's (git 2.54 or newer); stamp: its program file's stat (stampOf) before the
  * version was asked.
- * @typedef {Readonly<{ command: string, nestedModulesRefused: boolean, stamp: string | null }>} KeptGit
+ * @typedef {Readonly<{ command: string, nestedModulesRefused: boolean, stamp: string }>} KeptGit
  */
 
-/** A program file's modified time, size and file number, or null when its stat fails. */
+/**
+ * A program file's modified time, size and file number, each whole (a 64-bit file number does not
+ * fit a double), or null when its stat fails.
+ */
 function stampOf(/** @type {string} */ command) {
   try {
-    const { mtimeMs, size, ino } = fs.statSync(command);
-    return `${mtimeMs}:${size}:${ino}`;
+    const { mtimeNs, size, ino } = fs.statSync(command, { bigint: true });
+    return `${mtimeNs}:${size}:${ino}`;
   } catch {
     return null;
   }
 }
 
-/** Whether a kept git was replaced at its path since its version was asked, or its stat failed then or fails now. */
+/** Whether a kept git was replaced at its path since its version was asked, or its stat fails now. */
 function stale(/** @type {KeptGit} */ kept) {
-  return kept.stamp === null || stampOf(kept.command) !== kept.stamp;
+  return stampOf(kept.command) !== kept.stamp;
 }
 
 /** @param {GitRunnerOptions} [options] */
@@ -278,6 +281,8 @@ function createGitRunner(options = {}) {
     if (!command) return UNAVAILABLE;
     // Taken first, so a file replaced while the version run is under way is seen by the next ready.
     const stamp = stampOf(command);
+    // Security: a git whose stat fails is asked nothing and kept for no run: no later look could tell it replaced.
+    if (stamp === null) return UNAVAILABLE;
     const result = await runBoundedProcess(buildGitSpec(command, path.dirname(command), ['version'], env), limits);
     if (!result.ok) return { ok: false, code: result.code };
     const version = versionOf(result.stdout);
@@ -300,13 +305,17 @@ function createGitRunner(options = {}) {
     const variables = configSettings(env, config, process.platform);
     if (!variables) return { ok: false, code: 'GIT_FAILED' };
     // Security: a read runs only the git its checks were chosen for (ready), and no other once that
-    // one is no longer kept, or was replaced at its path since (its stat, looked at here). With a
-    // git given or kept, nothing is awaited before the spawn, so a look taken just before the call
+    // one is no longer kept. The git to start, kept or asked just now, has its stat looked at here,
+    // past the last await: one replaced at its path since its version was asked starts nothing. With
+    // a git given or kept, nothing is awaited before the spawn, so a look taken just before the call
     // still holds when git starts.
-    if (checked && stale(checked)) checked = null;
     if (token && token !== checked) return UNAVAILABLE;
     const kept = checked || (await ready());
     if ('ok' in kept) return kept;
+    if (stale(kept)) {
+      if (checked === kept) checked = null;
+      return UNAVAILABLE;
+    }
     if (workTree) Object.assign(variables, workTreeSettings(workTree));
     const spec = buildGitSpec(kept.command, dir, commandArgs, env, { settings: variables });
     const result = await runBoundedProcess(spec, onStdout ? { ...limits, onStdout } : limits);

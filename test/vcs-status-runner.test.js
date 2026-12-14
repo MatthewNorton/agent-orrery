@@ -10,8 +10,9 @@ const { createGitRunner, buildGitSpec, findGit, NO_HOOKS } = require('../src/mai
 const { tempDir } = require('./support/main-wiring');
 const { NO_GIT, answeringVersion } = require('./support/git-fixtures');
 
-// An absolute path no test runs: the runner's tests hand spawn a fake child.
-const FAKE_GIT = path.join(path.parse(process.cwd()).root, 'fake', process.platform === 'win32' ? 'git.exe' : 'git');
+// A program file that exists, as the runner asks of the git it keeps, and that no test runs: the
+// runner's tests hand spawn a fake child.
+const FAKE_GIT = process.execPath;
 
 function fakeChild() {
   const child = new EventEmitter();
@@ -271,13 +272,14 @@ test('calls to ready while the version run is under way share it, and get the sa
   assert.deepEqual([first === second, first.ok, runs.length], [true, undefined, 1]);
 });
 
-test('a git whose stat failed when its version was asked is never started for a read', async () => {
+test('a git whose stat fails is asked no version and started for no run, given a git or not', async (t) => {
   const { runs, spawnImpl } = startRecorder();
-  const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
-  const token = await runner.ready();
-  assert.equal('stamp' in token && token.stamp, null);
-  assert.deepEqual(await runner(path.resolve('project'), ['status'], { token }), { ok: false, code: 'GIT_UNAVAILABLE' });
-  assert.deepEqual(runs.map(([, subcommand]) => subcommand), ['version']);
+  // The spawn here is a fake that answers for any path, so only the stat keeps this git from a run.
+  const runner = createGitRunner({ gitCommand: path.join(tempDir(t, 'au-bin-'), GIT_NAME), env: {}, spawnImpl });
+  const unavailable = { ok: false, code: 'GIT_UNAVAILABLE' };
+  assert.deepEqual(await runner.ready(), unavailable);
+  assert.deepEqual(await runner(path.resolve('project'), ['status']), unavailable);
+  assert.deepEqual(runs, []);
 });
 
 test('a run given a git that is no longer kept starts nothing, and asks no version', async (t) => {
@@ -357,9 +359,8 @@ test('a git replaced at its path is asked its version again, by its size, time o
   // A read holding an earlier git starts nothing.
   assert.deepEqual(await runner(path.resolve('project'), ['status'], { token: kept[0] }), { ok: false, code: 'GIT_UNAVAILABLE' });
   fs.rmSync(found);
-  // Gone, it is dropped on each call: the spawn here is a fake that answers for any path.
-  const gone = await runner.ready();
-  assert.deepEqual([gone === kept[3], await runner.ready() === gone, versions()], [false, false, 6]);
+  // Gone, it is dropped and asked nothing more: the spawn here is a fake that answers for any path.
+  assert.deepEqual([await runner.ready(), versions()], [{ ok: false, code: 'GIT_UNAVAILABLE' }, 4]);
   assert.equal(runs.some(([, subcommand]) => subcommand === 'status'), false);
 });
 
@@ -389,6 +390,35 @@ test('a git replaced while its version run is under way is asked again on the ne
   const first = await runner.ready();
   const second = await runner.ready();
   assert.deepEqual([second === first, await runner.ready() === second, recorder.runs.length], [false, true, 2]);
+});
+
+test('a run given no git starts none replaced at its path while its version was asked', async (t) => {
+  const found = plantGit(tempDir(t, 'au-bin-'));
+  const recorder = startRecorder();
+  const spawnImpl = (command, args, options) => {
+    if (recorder.runs.length === 0) fs.writeFileSync(found, 'replaced');
+    return recorder.spawnImpl(command, args, options);
+  };
+  const runner = createGitRunner({ gitCommand: found, env: {}, spawnImpl });
+  const subcommands = () => recorder.runs.map(([, subcommand]) => subcommand);
+  assert.deepEqual(await runner(path.resolve('project'), ['status']), { ok: false, code: 'GIT_UNAVAILABLE' });
+  assert.deepEqual(subcommands(), ['version']);
+  assert.equal((await runner(path.resolve('project'), ['status'])).ok, true);
+  assert.deepEqual(subcommands(), ['version', 'version', 'status']);
+});
+
+test('a git replaced by a file whose 64-bit file number differs past what a double holds is asked again', async (t) => {
+  let ino = 2n ** 60n;
+  t.mock.method(fs, 'statSync', (p, options) => {
+    const big = Boolean(options && options.bigint);
+    return { mtimeMs: 1, mtimeNs: 1_000_000n, size: big ? 1n : 1, ino: big ? ino : Number(ino) };
+  });
+  const { runs, spawnImpl } = startRecorder();
+  const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
+  const first = await runner.ready();
+  ino += 1n;
+  assert.notEqual(await runner.ready(), first);
+  assert.equal(runs.length, 2);
 });
 
 test('a git not found, too old, or that could not start is looked for again on the next run; one that passed is kept', async (t) => {

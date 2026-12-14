@@ -12,18 +12,10 @@ const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collec
 const { createWalk, MAX_FOLDERS, MAX_ENTRIES, MAX_LINKS } = require('../src/main/vcs-status/walk');
 const { tempDir } = require('./support/main-wiring');
 const { SHARE, fakeLinks, listedAsLinks, virtualDisk } = require('./support/fake-links');
-const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, spawnSpy } = require('./support/git-fixtures');
+const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, readOutcome } = require('./support/git-fixtures');
 
 const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
 const ALL_RUNS = ['config', 'ls-files', 'status'];
-
-/** Reads `repo` with only the git subcommands in `allow` started for real. */
-async function readWith(repo, allow = []) {
-  const spy = spawnSpy(allow);
-  const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
-  const result = await collector.read(repo);
-  return [result.ok || result, spy.subcommands()];
-}
 
 /** A file at each of `names` under `dir`, each then faked as a link to a share. */
 function shareLinks(t, dir, names) {
@@ -47,7 +39,7 @@ test('a link to a share anywhere below the git folder gets no git run, not only 
     const repo = tempRepo(t);
     await t.test(name, async (st) => {
       shareLinks(st, path.join(repo, '.git'), [name]);
-      assert.deepEqual(await readWith(repo), [UNAVAILABLE, []]);
+      assert.deepEqual(await readOutcome(repo), [UNAVAILABLE, []]);
     });
   }
 });
@@ -61,18 +53,18 @@ test('below a gitlink\'s git folder too, but for its objects, which status never
   const modules = path.join(repo, '.git', 'modules');
   await t.test('refs', async (st) => {
     shareLinks(st, path.join(modules, 'sub'), ['refs/heads/f/x']);
-    assert.deepEqual(await readWith(repo, ALL_RUNS), [UNAVAILABLE, ['config', 'ls-files']]);
+    assert.deepEqual(await readOutcome(repo, ALL_RUNS), [UNAVAILABLE, ['config', 'ls-files']]);
   });
   // Nor does git read the Git LFS and git-annex stores.
   await t.test('never read', async (st) => {
     shareLinks(st, path.join(repo, '.git'), ['modules/sub/objects/ab/x', 'lfs/objects/ab/cd/x', 'annex/objects/ab/x']);
-    assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
+    assert.deepEqual(await readOutcome(repo, ALL_RUNS), [true, ALL_RUNS]);
   });
   // Status reads a module folder no gitlink's .git names when a gitlink's .git fails git's check.
   await t.test('another module folder', async (st) => {
     git(repo, ['init', '-q', '--bare', path.join(modules, 'other')]);
     shareLinks(st, path.join(modules, 'other'), ['refs/heads/x']);
-    assert.deepEqual(await readWith(repo, ALL_RUNS), [UNAVAILABLE, ['config', 'ls-files']]);
+    assert.deepEqual(await readOutcome(repo, ALL_RUNS), [UNAVAILABLE, ['config', 'ls-files']]);
   });
 });
 
@@ -81,15 +73,15 @@ test('below a gitlink\'s own .git folder too, which no modules folder holds', NE
   const sub = makeRepo(path.join(repo, 'sub'));
   git(repo, ['update-index', '--add', '--cacheinfo', `160000,${git(sub, ['rev-parse', 'HEAD'])},sub`]);
   git(repo, ['commit', '-q', '-m', 'gitlink']);
-  assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
+  assert.deepEqual(await readOutcome(repo, ALL_RUNS), [true, ALL_RUNS]);
   shareLinks(t, path.join(sub, '.git'), ['refs/heads/f/x']);
-  assert.deepEqual(await readWith(repo, ALL_RUNS), [UNAVAILABLE, ['config', 'ls-files']]);
+  assert.deepEqual(await readOutcome(repo, ALL_RUNS), [UNAVAILABLE, ['config', 'ls-files']]);
 });
 
 test('without a gitlink in the index, the modules folder is not read', NEEDS_GIT, async (t) => {
   const repo = tempRepo(t);
   shareLinks(t, path.join(repo, '.git', 'modules'), ['other/refs/heads/x', 'loose-file']);
-  assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
+  assert.deepEqual(await readOutcome(repo, ALL_RUNS), [true, ALL_RUNS]);
 });
 
 test('the repository and its gitlinks are looked at again after the gitlinks\' walk: a change during it gets no status', NEEDS_GIT, async (t) => {
@@ -111,7 +103,7 @@ test('the repository and its gitlinks are looked at again after the gitlinks\' w
       }
       return opendir.call(fs.promises, folder, options);
     });
-    const read = await readWith(repo, ALL_RUNS);
+    const read = await readOutcome(repo, ALL_RUNS);
     return [changed, ...read];
   };
   const include = (st) => {
@@ -138,9 +130,9 @@ test('below each alternate object folder too', NEEDS_GIT, async (t) => {
   const alternate = path.join(path.dirname(repo), 'alternate', 'objects');
   fs.mkdirSync(alternate, { recursive: true });
   fs.writeFileSync(path.join(repo, '.git', 'objects', 'info', 'alternates'), `${alternate}\n`);
-  assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
+  assert.deepEqual(await readOutcome(repo, ALL_RUNS), [true, ALL_RUNS]);
   shareLinks(t, alternate, ['ab/cdef0123']);
-  assert.deepEqual(await readWith(repo, ALL_RUNS), [UNAVAILABLE, []]);
+  assert.deepEqual(await readOutcome(repo, ALL_RUNS), [UNAVAILABLE, []]);
 });
 
 test('a link to a local folder below the git folder is walked in turn: git reads through it', NEEDS_GIT, async (t) => {
@@ -150,9 +142,9 @@ test('a link to a local folder below the git folder is walked in turn: git reads
   fs.renameSync(path.join(repo, '.git', 'refs', 'heads', 'f', 'g'), moved);
   // A junction on Windows needs no privilege; elsewhere the type is ignored.
   fs.symlinkSync(moved, path.join(repo, '.git', 'refs', 'heads', 'f', 'g'), 'junction');
-  assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
+  assert.deepEqual(await readOutcome(repo, ALL_RUNS), [true, ALL_RUNS]);
   shareLinks(t, moved, ['y']);
-  assert.deepEqual(await readWith(repo, ALL_RUNS), [UNAVAILABLE, []]);
+  assert.deepEqual(await readOutcome(repo, ALL_RUNS), [UNAVAILABLE, []]);
 });
 
 test('a ref that is a link to a local file is followed by git and passed by the walk', NEEDS_GIT, async (t) => {

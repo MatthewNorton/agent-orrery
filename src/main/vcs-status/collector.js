@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { bufferValue } = require('../shared/values');
 const { realLocalFolderAsync } = require('../path-safety');
+const { normalizedSpelling } = require('../path-rule');
 const { createGitRunner } = require('./runner');
 const { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor, namesShare } = require('./config-list');
 const { findRepository, checkGitlinks, UNAVAILABLE } = require('./repository');
@@ -67,7 +68,8 @@ function stringValue(value) {
 function normalizedProjectPath(value) {
   if (typeof value !== 'string' || value.length === 0 || value.length > 32_767 ||
       value.includes('\0') || !path.isAbsolute(value)) return null;
-  return path.normalize(value);
+  // Security: a share spelling stays as spelled, for the local-path rule to refuse (normalizedSpelling).
+  return normalizedSpelling(value);
 }
 
 function splitRecords(value) {

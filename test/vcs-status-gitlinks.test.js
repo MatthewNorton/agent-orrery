@@ -85,7 +85,7 @@ test('the listing streams through the filter, past the cap a collected output ha
     });
     return child;
   });
-  const runGit = createGitRunner({ spawnImpl, gitCommand: path.resolve('git-under-test') });
+  const runGit = createGitRunner({ spawnImpl, gitCommand: process.execPath });
   assert.ok(Buffer.concat(chunks).length > 2 * 1024 * 1024);
   const filter = createGitlinkFilter();
   const streamed = await runGit(path.resolve('repo'), [...GITLINK_ARGS], { onStdout: filter.push });
@@ -310,7 +310,9 @@ test('on Windows a submodule git folder inside another\'s is never read, whateve
   const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repo);
   await new Promise((resolve) => setTimeout(resolve, 50));
 
-  assert.deepEqual([result.ok, hits], [false, []]);
+  const { nestedModulesRefused } = await createGitRunner({ env: collectorEnv() }).ready();
+  const code = nestedModulesRefused ? 'GIT_FAILED' : 'PROJECT_UNAVAILABLE';
+  assert.deepEqual([result, hits], [{ ok: false, code }, []]);
 });
 
 test('ls-files runs only when the index changed, and every gitlink is checked again on each poll', NEEDS_GIT, async (t) => {

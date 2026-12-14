@@ -22,7 +22,7 @@ const { projectsById } = require('./support/live-session');
 const { CODEX_SESSION, MIN, SLUG, T0, appendJsonl, claude, codex, createWorld, hex8, readState, writeState } = require('./support/transcripts');
 const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
 const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
-const { tempDir } = require('./support/main-wiring');
+const { realPathOf, tempDir } = require('./support/main-wiring');
 const { linkTo } = require('./support/system-view');
 
 test('live projects: a path keeps one id; a fallback id taken by another path gets a hash suffix', (t) => {
@@ -60,10 +60,11 @@ test('live projects: a pathless Claude project whose slug matches the path adopt
 
 test('live projects: a saved override wins over the discovered path; network paths never show', (t) => {
   const moved = path.join(os.tmpdir(), 'au-moved-project');
-  const { model } = newModel(t, { persisted: { projects: {}, pathOverrides: { p1: moved, p2: 'relative' } } });
+  const { model } = newModel(t, { persisted: { projects: {}, pathOverrides: { p1: moved, p2: 'relative', p4: '//host/share/x' } } });
   assert.equal(preferredProjectPath(model, 'p1', '/elsewhere'), path.normalize(moved));
   assert.equal(preferredProjectPath(model, 'p2', '/elsewhere'), '/elsewhere', 'a relative override is dropped on load');
   assert.equal(preferredProjectPath(model, 'p3', '\\\\host\\share\\x'), null);
+  assert.deepEqual([model.pathOverrides.p4, preferredProjectPath(model, 'p4', '/elsewhere')], ['//host/share/x', '/elsewhere'], 'kept as spelled, and refused');
 });
 
 test('live projects: a project takes the path its key names: a restored or a new one drops the whitespace around it', (t) => {
@@ -197,7 +198,7 @@ test('live projects: a state file with entries that are not project records star
   for (const version of [undefined, 2]) {
     const statePath = path.join(world.root, 'state-' + version, 'universe-state.json');
     fs.mkdirSync(path.join(world.root, 'workspace', 'kept'), { recursive: true });
-    const kept = path.normalize(fs.realpathSync.native(path.join(world.root, 'workspace', 'kept')));
+    const kept = realPathOf(path.join(world.root, 'workspace', 'kept'));
     const keyOf = (...parts) => canonicalProjectPath(path.join(world.root, ...parts));
     const projects = JSON.parse(`{
       "a": null, "b": 5, "c": ["src"], "d": "demo", "e": true,
