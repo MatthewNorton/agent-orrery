@@ -162,7 +162,9 @@ test('a relative commondir in a .git folder reached through a link is refused, a
   fs.symlinkSync(wt, path.join(dir, 'root', 'sub', '.git'), 'junction');
   const read = (commondir) => {
     fs.writeFileSync(path.join(wt, 'commondir'), `${commondir}\n`);
-    return [findRepository(path.join(dir, 'P')).ok, checkGitlinks(path.join(dir, 'root'), ['sub']) !== null];
+    const root = path.join(dir, 'root');
+    const repo = { root, gitDir: path.join(root, '.git'), commonDir: path.join(root, '.git') };
+    return [findRepository(path.join(dir, 'P')).ok, checkGitlinks(repo, ['sub']) !== null];
   };
 
   assert.deepEqual(read('../c'), [false, false]);
@@ -213,6 +215,82 @@ test('a look walks the real path with no link allowed, lstat\'ing each folder on
   assert.deepEqual(read({ link: '/srv/project' }).result, unavailable);
   assert.deepEqual(read({ unreadable: '/srv' }).result, unavailable);
   assert.deepEqual(read({ unreadable: '/srv/project' }).result, unavailable);
+});
+
+/**
+ * checkGitlinks with gitlinks that have no folder, on a disk of its own whose git folder (`gitDir`,
+ * or a linked work tree's) holds `modules`, or `modulesIn` does: below it, `gitFolders` are folders
+ * holding a HEAD that reads `head` and objects and refs folders, `folders` are plain folders and
+ * `files` map a file to its text. `listed` counts the entries the look listed.
+ */
+function modulesCheck({ gitFolders = [], folders = [], files = {}, head = 'ref: refs/heads/main\n', gitDir = '/srv/project/.git', modulesIn = gitDir, gitlinks = ['sub'] }) {
+  const modules = `${modulesIn}/modules`;
+  const at = (name) => `${modules}/${name}`;
+  const texts = new Map(Object.entries(files).map(([name, text]) => [at(name), text]));
+  const own = folders.map(at);
+  for (const name of gitFolders) {
+    own.push(at(name), at(`${name}/objects`), at(`${name}/refs`));
+    texts.set(at(`${name}/HEAD`), head);
+  }
+  const dirs = new Set(withParents(path.posix, ['/srv/project/.git', gitDir, modules, ...own]));
+  const children = new Map();
+  for (const p of [...dirs, ...texts.keys()]) {
+    if (p === '/') continue;
+    const parent = path.posix.dirname(p);
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(p);
+  }
+  const fail = (p, code) => { throw Object.assign(new Error(p), { code }); };
+  const opened = [];
+  let listed = 0;
+  const fsImpl = {
+    lstatSync(p, options) {
+      if (!dirs.has(p) && !texts.has(p)) return options && options.throwIfNoEntry === false ? undefined : fail(p, 'ENOENT');
+      return { isSymbolicLink: () => false, isDirectory: () => dirs.has(p), dev: 0 };
+    },
+    readlinkSync: (p) => fail(p, 'EINVAL'),
+    realpathSync: { native: (p) => p },
+    opendirSync(folder) {
+      const list = (children.get(folder) || []).map((p) => ({ name: Buffer.from(path.posix.basename(p)), isSymbolicLink: () => false, isDirectory: () => dirs.has(p) }));
+      return { readSync: () => { const entry = list.shift() || null; if (entry) listed++; return entry; }, closeSync() {} };
+    },
+    openSync(p) { if (!texts.has(p)) fail(p, 'ENOENT'); opened.push(p); return opened.length - 1; },
+    fstatSync: (fd) => ({ isFile: () => true, size: Buffer.byteLength(texts.get(opened[fd])) }),
+    readSync: (fd, buffer, offset, length, position) => Buffer.from(texts.get(opened[fd])).copy(buffer, offset, position, position + length),
+    closeSync() {},
+  };
+  const repo = { root: '/srv/project', gitDir, commonDir: '/srv/project/.git' };
+  return { found: checkGitlinks(repo, gitlinks, { platform: 'linux', fsImpl: /** @type {any} */ (fsImpl) }), listed };
+}
+
+test('below modules, each folder holding HEAD is checked as a git folder, up to 64; a plain folder is looked into, any file refused', () => {
+  const names = (count) => Array.from({ length: count }, (_, index) => `m${index}`);
+  assert.equal(modulesCheck({ gitFolders: names(64) }).found.length, 64);
+  assert.equal(modulesCheck({ gitFolders: names(65) }).found, null);
+  assert.deepEqual(modulesCheck({ gitFolders: ['libs/one', 'libs/deep/two'] }).found.sort(),
+    ['/srv/project/.git/modules/libs/deep/two', '/srv/project/.git/modules/libs/one']);
+  // Git reads a gitdir file there; any file is refused.
+  assert.equal(modulesCheck({ gitFolders: ['one'], files: { two: 'gitdir: /srv/elsewhere\n' } }).found, null);
+  assert.equal(modulesCheck({ gitFolders: ['one'], folders: ['libs'], files: { 'libs/two': '' } }).found, null);
+  // A folder holding HEAD that git would not take for a git folder is refused.
+  assert.equal(modulesCheck({ gitFolders: ['one'], head: 'nothing\n' }).found, null);
+  assert.equal(modulesCheck({ gitFolders: ['one'], head: `${'a'.repeat(40)}\n` }).found.length, 1);
+  assert.equal(modulesCheck({ folders: ['one', 'one/refs'], files: { 'one/HEAD': 'ref: refs/heads/main\n' } }).found, null);
+  // A linked work tree's git folder holds a modules folder of its own, which git reads; the common
+  // folder's is checked too.
+  const wt = '/srv/project/.git/worktrees/wt';
+  assert.equal(modulesCheck({ gitDir: wt, files: { two: '' } }).found, null);
+  assert.equal(modulesCheck({ gitDir: wt, gitFolders: ['one'] }).found.length, 1);
+  assert.equal(modulesCheck({ gitDir: wt, modulesIn: '/srv/project/.git', files: { two: '' } }).found, null);
+  // Without a gitlink, nothing below modules is listed.
+  assert.deepEqual(modulesCheck({ files: { two: '' }, gitlinks: [] }), { found: [], listed: 0 });
+});
+
+test('the look lists at most 4,096 entries below modules to find the git folders', () => {
+  // `groups` plain folders of 1,000 plain folders each.
+  const plain = (groups) => Array.from({ length: groups }, (_, group) => Array.from({ length: 1000 }, (__, index) => `g${group}/f${index}`)).flat();
+  assert.deepEqual(modulesCheck({ folders: plain(4) }).found, []);
+  assert.equal(modulesCheck({ folders: plain(5) }).found, null);
 });
 
 test('a FIFO where a path file belongs is refused without blocking on it', {

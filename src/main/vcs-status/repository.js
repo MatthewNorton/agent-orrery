@@ -8,7 +8,8 @@
 // followRoot (each link along it read with readlink and its target held to the rule too), so a
 // repository that names a share or device path is refused before git could open it. The links at
 // the top of the git folder and the common folder are walked the same way, and so is each
-// gitlink's `.git` (checkGitlinks); the links below them are walk.js's.
+// gitlink's `.git` and each submodule git folder below `modules` (checkGitlinks); the links below
+// them are walk.js's.
 
 const fs = require('node:fs');
 const { exactName, followRoot, isRefused, realLocalFolder, relativeInside } = require('../path-safety');
@@ -23,6 +24,10 @@ const MAX_PATH_FILE_BYTES = 64 * 1024;
 const MAX_CONFIG_BYTES = 1024 * 1024;
 // Security: the entries a look lists at the top of a git folder, on the main thread; past it, refused.
 const MAX_TOP_ENTRIES = 1024;
+// Security: the submodule git folders below `modules` one look checks, and the entries it lists to
+// find them, on the main thread; past either, refused.
+const MAX_MODULES = 64;
+const MAX_MODULE_ENTRIES = 4096;
 
 const REFUSED = Object.freeze({ refused: true });
 const NOT_REPOSITORY = Object.freeze({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('NOT_REPOSITORY') });
@@ -149,22 +154,33 @@ function commonDirOf(look, gitDir, spelled = false) {
 }
 
 /**
- * Every link at the top of the folder `dir` is walked: its target is held to the rule. The listing
- * reads a few entries at a time and stops past MAX_TOP_ENTRIES.
+ * Each entry of the folder `dir`, read a few at a time; refused past MAX_TOP_ENTRIES.
+ * @returns {Generator<fs.Dirent>}
  */
-function checkLinks(/** @type {Look} */ look, /** @type {string} */ dir) {
+function* entriesOf(/** @type {Look} */ look, /** @type {string} */ dir) {
   // Names as bytes: the types give opendir text encodings only, though it takes 'buffer' too.
   const folder = look.fsImpl.opendirSync(dir, { encoding: /** @type {BufferEncoding} */ ('buffer'), bufferSize: 128 });
   try {
     for (let entry, count = 0; (entry = folder.readSync()) !== null;) {
       if (++count > MAX_TOP_ENTRIES) throw REFUSED;
-      if (!entry.isSymbolicLink()) continue;
-      const name = exactName(entry.name);
-      if (name === null) throw REFUSED;
-      look.kind(look.flavor.join(dir, name));
+      yield entry;
     }
   } finally {
     folder.closeSync();
+  }
+}
+
+/** An entry's name; refused when no text gives it back. */
+function nameOf(/** @type {fs.Dirent} */ entry) {
+  const name = exactName(entry.name);
+  if (name === null) throw REFUSED;
+  return name;
+}
+
+/** Every link at the top of the folder `dir` is walked: its target is held to the rule. */
+function checkLinks(/** @type {Look} */ look, /** @type {string} */ dir) {
+  for (const entry of entriesOf(look, dir)) {
+    if (entry.isSymbolicLink()) look.kind(look.flavor.join(dir, nameOf(entry)));
   }
 }
 
@@ -205,14 +221,15 @@ function checkAlternates(look, objects, depth, seen) {
 }
 
 /**
- * The git folder and common folder a `.git` entry leads to, each walked, with the links in them
- * and their configuration files checked; null when there is no `.git`.
+ * The git folder and common folder the `.git` entry `at` leads to (a folder, or a gitdir file read
+ * from `realBase`), each walked, with the links in them and their configuration files checked.
+ * @param {Look} look
+ * @param {string} at
+ * @param {string} kind look.kind's answer for `at`
+ * @param {string} realBase
  */
-function gitFolders(/** @type {Look} */ look, /** @type {string} */ realBase) {
-  const dotGit = look.flavor.join(realBase, '.git');
-  const kind = look.kind(dotGit);
-  if (kind === 'absent') return null;
-  const gitDir = kind === 'folder' ? dotGit : gitDirOfFile(look, realBase, dotGit);
+function checkGitDir(look, at, kind, realBase) {
+  const gitDir = kind === 'folder' ? at : gitDirOfFile(look, realBase, at);
   if (look.kind(gitDir) !== 'folder') throw REFUSED;
   const commonDir = commonDirOf(look, gitDir, kind === 'folder');
   checkLinks(look, gitDir);
@@ -220,6 +237,53 @@ function gitFolders(/** @type {Look} */ look, /** @type {string} */ realBase) {
   checkConfig(look, look.flavor.join(commonDir, 'config'));
   checkConfig(look, look.flavor.join(gitDir, 'config.worktree'));
   return { gitDir, commonDir };
+}
+
+/** checkGitDir for the `.git` in `realBase`; null when there is none. */
+function gitFolders(/** @type {Look} */ look, /** @type {string} */ realBase) {
+  const dotGit = look.flavor.join(realBase, '.git');
+  const kind = look.kind(dotGit);
+  return kind === 'absent' ? null : checkGitDir(look, dotGit, kind, realBase);
+}
+
+/**
+ * Security: when a gitlink's `.git` fails git's own repository check, status reads the gitlink
+ * from `modules/<name>` below the git folder instead, <name> taken from `.gitmodules` in the work
+ * tree, the index or HEAD. So each folder below `modules` that holds HEAD is checked as a gitlink's
+ * git folder (checkGitDir) and its folders added to `folders`; it must be one git takes for a git
+ * folder (HEAD naming a ref or an object, objects and refs folders), and is not looked into (git
+ * refuses a submodule git folder inside another). A folder that holds no HEAD is looked into; any
+ * other entry, a link or a file, which git would read as a gitdir file, is refused.
+ * @param {Look} look
+ * @param {Iterable<string>} bases the repository's git folder and common folder
+ * @param {Set<string>} folders
+ */
+function checkModules(look, bases, folders) {
+  const { flavor } = look;
+  let entries = 0;
+  let modules = 0;
+  for (const base of bases) {
+    const stack = [flavor.join(base, 'modules')];
+    if (look.kind(stack[0]) === 'absent') continue;
+    while (stack.length) {
+      const folder = /** @type {string} */ (stack.pop());
+      for (const entry of entriesOf(look, folder)) {
+        // A link is no folder entry either.
+        if (++entries > MAX_MODULE_ENTRIES || !entry.isDirectory()) throw REFUSED;
+        const at = flavor.join(folder, nameOf(entry));
+        const head = flavor.join(at, 'HEAD');
+        if (look.kind(head) === 'absent') {
+          stack.push(at);
+          continue;
+        }
+        if (++modules > MAX_MODULES) throw REFUSED;
+        const found = checkGitDir(look, at, 'folder', folder);
+        if (!/^(?:ref:\s*refs\/|[0-9a-f]{40})/i.test(pathLine(look, head))
+          || ['objects', 'refs'].some((name) => look.kind(flavor.join(found.commonDir, name)) !== 'folder')) throw REFUSED;
+        folders.add(found.gitDir).add(found.commonDir);
+      }
+    }
+  }
 }
 
 /**
@@ -244,7 +308,9 @@ function findRepository(realPath, options = {}) {
     }
     // Security: git splits GIT_CEILING_DIRECTORIES at the path delimiter, so a parent so spelled sets none.
     if (flavor.dirname(root).includes(look.windows ? ';' : ':')) throw REFUSED;
-    const { gitDir, commonDir } = /** @type {{ gitDir: string, commonDir: string }} */ (gitFolders(look, root));
+    const found = gitFolders(look, root);
+    if (!found) throw REFUSED;
+    const { gitDir, commonDir } = found;
     // Where `.git` is no repository to git, it reads the root itself as a bare one.
     for (const name of ['HEAD', 'objects', 'refs']) look.kind(flavor.join(root, name));
     if (look.kind(flavor.join(root, 'commondir')) === 'other') commonDirOf(look, root);
@@ -257,21 +323,23 @@ function findRepository(realPath, options = {}) {
 }
 
 /**
- * Whether every gitlink's `.git` under `root` leads only to local paths, as the repository's own
- * must (gitFolders: status reads a gitlink's configuration with its includes, though not the
- * paths its values name, nor its alternates): the git folders and common folders of those that
- * have a `.git`, whose links below the top walk.js walks, or null. A gitlink with no folder or no
- * `.git` is one git does not open.
+ * Whether every gitlink's `.git` in `repo` leads only to local paths, as the repository's own
+ * must (gitFolders: status reads a gitlink's configuration with its includes and its refs store,
+ * though not the other paths its values name, nor its alternates), and so does every submodule
+ * git folder below `modules` (checkModules): the git folders and common folders of both, whose
+ * links below the top walk.js walks, or null. A gitlink with no folder or no `.git` is one git does
+ * not open.
  * Security: a gitlink path that leaves the root, or a link along a gitlink's folder, is refused:
  * git reads a relative gitdir from the folder as spelled, which a link would move.
- * @param {string} root
- * @param {readonly string[]} gitlinks paths relative to root, as the index holds them
+ * @param {Pick<Repository, 'root' | 'gitDir' | 'commonDir'>} repo
+ * @param {readonly string[]} gitlinks paths relative to the root, as the index holds them
  * @param {LookOptions} [options]
  * @returns {string[] | null}
  */
-function checkGitlinks(root, gitlinks, options = {}) {
+function checkGitlinks(repo, gitlinks, options = {}) {
   try {
     const look = lookFor(options);
+    const { root } = repo;
     const folders = new Set();
     for (const gitlink of gitlinks) {
       const folder = look.flavor.join(root, gitlink);
@@ -279,6 +347,11 @@ function checkGitlinks(root, gitlinks, options = {}) {
       const kind = look.kind(folder, false);
       const found = kind === 'folder' ? gitFolders(look, folder) : null;
       if (found) folders.add(found.gitDir).add(found.commonDir);
+    }
+    if (gitlinks.length) {
+      // Security: status reads the submodule names from it.
+      look.kind(look.flavor.join(root, '.gitmodules'));
+      checkModules(look, new Set([repo.gitDir, repo.commonDir]), folders);
     }
     return [...folders];
   } catch {

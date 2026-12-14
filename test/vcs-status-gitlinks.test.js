@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const net = require('node:net');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
@@ -143,6 +144,103 @@ test('a gitlink whose .git file or commondir names a share, or whose configurati
     fs.rmSync(sub, { recursive: true });
     assert.deepEqual(await readListing(repo, ['sub']), [true, ['config', 'status']], `${file}, the folder gone`);
   }
+});
+
+/** A read of `repo` by a fresh collector, with real config and ls-files and a faked status. */
+async function readOnce(repo) {
+  const spy = spawnSpy(['config', 'ls-files']);
+  const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
+  return poll(collector, spy, repo);
+}
+
+test('a gitlink\'s refs store passes as a format name; at a path, which status reads the gitlink\'s refs from, it is refused', NEEDS_GIT, async (t) => {
+  const { repo, sub } = withGitlink(t);
+  const config = path.join(sub, '.git', 'config');
+  setConfig(config, 'core.repositoryformatversion', '1');
+  setConfig(config, 'extensions.refStorage', 'files');
+  assert.deepEqual(await readOnce(repo), ['ok', ['config', 'ls-files', 'status']]);
+  setConfig(config, 'extensions.refStorage', `files://${path.join(path.dirname(repo), 'refs-elsewhere')}`);
+  assert.deepEqual(await readOnce(repo), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']]);
+});
+
+/**
+ * A repository whose gitlink `sub` has a `.git` git refuses (repository format 99), named `evil` in
+ * .gitmodules: status then reads the gitlink from `<git folder>/modules/evil`, made here.
+ */
+function withRefusedGitlink(t, name = 'evil') {
+  const { repo, sub } = withGitlink(t);
+  fs.writeFileSync(path.join(repo, '.gitmodules'), `[submodule "${name}"]\n\tpath = sub\n\turl = ./sub\n`);
+  git(repo, ['add', '.gitmodules']);
+  git(repo, ['commit', '-q', '-m', 'gitmodules']);
+  setConfig(path.join(sub, '.git', 'config'), 'core.repositoryformatversion', '99');
+  const module = path.join(repo, '.git', 'modules', ...name.split('/'));
+  git(repo, ['init', '-q', '--bare', module]);
+  return { repo, sub, module };
+}
+
+test('a gitlink git refuses is read from its folder below modules, which is checked as a gitlink\'s .git is', NEEDS_GIT, async (t) => {
+  for (const [name, change] of [
+    ['an include', (module) => fs.appendFileSync(path.join(module, 'config'), '[include]\n\tpath = elsewhere\n')],
+    ['a commondir naming a share', (module) => fs.writeFileSync(path.join(module, 'commondir'), '//host.invalid/share/x\n')],
+    ['a refs store at a path', (module) => fs.appendFileSync(path.join(module, 'config'), '[extensions]\n\trefStorage = files://x\n')],
+    // Git reads a gitdir file there too.
+    ['a file', (module) => {
+      const elsewhere = makeRepo(path.resolve(module, '..', '..', '..', '..', 'elsewhere'));
+      fs.rmSync(module, { recursive: true });
+      fs.writeFileSync(module, `gitdir: ${path.join(elsewhere, '.git')}\n`);
+    }],
+    // A junction on Windows needs no privilege; elsewhere the type is ignored.
+    ['a link to a local folder', (module) => {
+      const moved = path.resolve(module, '..', '..', '..', '..', 'moved');
+      fs.renameSync(module, moved);
+      fs.symlinkSync(moved, module, 'junction');
+    }],
+  ]) {
+    const { repo, module } = withRefusedGitlink(t);
+    assert.deepEqual(await readOnce(repo), ['ok', ['config', 'ls-files', 'status']], name);
+    change(module);
+    assert.deepEqual(await readOnce(repo), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']], name);
+  }
+});
+
+test('with a gitlink, a .gitmodules that is a link to a share gets no status run: status reads the submodule names from it', NEEDS_GIT, async (t) => {
+  const { repo } = withGitlink(t);
+  assert.deepEqual(await readOnce(repo), ['ok', ['config', 'ls-files', 'status']]);
+  fakeLinks(t, { [path.join(repo, '.gitmodules')]: SHARE });
+  assert.deepEqual(await readOnce(repo), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']]);
+});
+
+test('in a linked work tree, the modules folder below its own git folder is checked', NEEDS_GIT, async (t) => {
+  const { repo } = withGitlink(t);
+  const worktree = path.join(path.dirname(repo), 'wt');
+  git(repo, ['worktree', 'add', '-q', '-b', 'wt', worktree]);
+  const module = path.join(repo, '.git', 'worktrees', 'wt', 'modules', 'evil');
+  git(repo, ['init', '-q', '--bare', module]);
+  assert.deepEqual(await readOnce(worktree), ['ok', ['config', 'ls-files', 'status']]);
+  fs.appendFileSync(path.join(module, 'config'), '[include]\n\tpath = elsewhere\n');
+  assert.deepEqual(await readOnce(worktree), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']]);
+});
+
+test('on Windows git 2.54 itself refuses a submodule git folder inside another\'s: a pipe its configuration includes is never connected to', {
+  skip: process.platform !== 'win32' ? 'a local pipe stands in for a share on Windows only' : NEEDS_GIT.skip,
+}, async (t) => {
+  // The modules check does not look into a git folder; git refuses the name a/objects/zz.
+  const pipe = `au-nested-${process.pid}`;
+  const hits = [];
+  const server = net.createServer((socket) => { hits.push(pipe); socket.destroy(); });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(`\\\\.\\pipe\\${pipe}`, resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const { repo, module } = withRefusedGitlink(t, 'a/objects/zz');
+  git(repo, ['init', '-q', '--bare', path.resolve(module, '..', '..')]);
+  setConfig(path.join(module, 'config'), 'include.path', `//./pipe/${pipe}`);
+
+  const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repo);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  assert.deepEqual([result, hits], [{ ok: false, code: 'GIT_FAILED' }, []]);
 });
 
 test('ls-files runs only when the index changed, and every gitlink is checked again on each poll', NEEDS_GIT, async (t) => {

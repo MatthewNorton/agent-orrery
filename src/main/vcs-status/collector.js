@@ -221,8 +221,9 @@ function createLocalGitStatusCollector(options = {}) {
 
       // The gitlinks and folders the index holds: those kept for the index file as it is now, or a
       // list from ls-files. The index is stat'd only right after a look has walked it. Then the
-      // gitlinks' git folders are walked and the folders looked at (tracked-folders.js), and the
-      // repository and its gitlinks are looked at once more.
+      // gitlinks' git folders and the submodule git folders below `modules` (checkGitlinks) are
+      // walked and the folders looked at (tracked-folders.js), and the repository and its gitlinks
+      // are looked at once more.
       repo = again();
       if (!repo.ok) return repo;
       const stamp = indexStamp(repo.gitDir, { fsImpl });
@@ -235,12 +236,12 @@ function createLocalGitStatusCollector(options = {}) {
         tracked = listed;
       }
       const { gitlinks, folders } = tracked;
-      const gitlinkFolders = checkGitlinks(repo.root, gitlinks, { fsImpl });
+      const gitlinkFolders = checkGitlinks(repo, gitlinks, { fsImpl });
       if (!gitlinkFolders || !(await walk.gitlinks(gitlinkFolders))
         || !(await checkTrackedFolders(repo.root, folders, { fsImpl }))) return failure('PROJECT_UNAVAILABLE');
       repo = again();
       if (!repo.ok) return repo;
-      if (!checkGitlinks(repo.root, gitlinks, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
+      if (!checkGitlinks(repo, gitlinks, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
       const statusResult = await runGit(repo.root, STATUS_ARGS, { workTree: repo.root, config });
       if (!succeeded(statusResult)) return failed(statusResult);
 

@@ -63,13 +63,23 @@ test('below a gitlink\'s git folder too, but for its objects, which status never
     shareLinks(st, path.join(modules, 'sub'), ['refs/heads/f/x']);
     assert.deepEqual(await readWith(repo, ALL_RUNS), [UNAVAILABLE, ['config', 'ls-files']]);
   });
-  // Nor does git read a module folder no gitlink names, nor the Git LFS and git-annex stores.
+  // Nor does git read the Git LFS and git-annex stores.
   await t.test('never read', async (st) => {
-    shareLinks(st, path.join(repo, '.git'), [
-      'modules/sub/objects/ab/x', 'modules/other/refs/heads/x', 'lfs/objects/ab/cd/x', 'annex/objects/ab/x',
-    ]);
+    shareLinks(st, path.join(repo, '.git'), ['modules/sub/objects/ab/x', 'lfs/objects/ab/cd/x', 'annex/objects/ab/x']);
     assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
   });
+  // Status reads a module folder no gitlink's .git names when a gitlink's .git fails git's check.
+  await t.test('another module folder', async (st) => {
+    git(repo, ['init', '-q', '--bare', path.join(modules, 'other')]);
+    shareLinks(st, path.join(modules, 'other'), ['refs/heads/x']);
+    assert.deepEqual(await readWith(repo, ALL_RUNS), [UNAVAILABLE, ['config', 'ls-files']]);
+  });
+});
+
+test('without a gitlink in the index, the modules folder is not read', NEEDS_GIT, async (t) => {
+  const repo = tempRepo(t);
+  shareLinks(t, path.join(repo, '.git', 'modules'), ['other/refs/heads/x', 'loose-file']);
+  assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
 });
 
 test('the repository and its gitlinks are looked at again after the gitlinks\' walk: a change during it gets no status', NEEDS_GIT, async (t) => {

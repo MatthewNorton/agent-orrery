@@ -2,7 +2,8 @@
 'use strict';
 
 // Every link below the folders git reads in a repository, walked once per read before git runs:
-// the git folder, the common folder, each alternate object folder and each gitlink's git folders.
+// the git folder, the common folder, each alternate object folder, and each gitlink's git folders
+// and submodule git folder.
 // Git follows a link anywhere below them (a loose object, a ref in a nested folder), so each
 // link's target is held to the local-path rule (followRoot), and a link to a local folder is
 // walked in turn, once. The folders are read through promises a few entries at a time, so no
@@ -19,8 +20,9 @@ const { platformPath } = require('../path-rule');
 const MAX_FOLDERS = 4096;
 const MAX_ENTRIES = 100_000;
 const MAX_LINKS = 64;
-// Names at the top of a git folder git never reads below: submodule git folders, each read only
-// through its gitlink (walked on its own), and the object stores of Git LFS and git-annex.
+// Names at the top of a git folder not walked with it: the submodule git folders, which status
+// reads only for a gitlink, so they are walked with the gitlinks' (checkGitlinks, repository.js),
+// and the object stores of Git LFS and git-annex, which git never reads.
 const NEVER_READ = Object.freeze(['modules', 'lfs', 'annex']);
 // A gitlink's objects too: status reads only its refs, to see whether its commit moved.
 const GITLINK_NEVER_READ = Object.freeze([...NEVER_READ, 'objects']);
@@ -115,7 +117,7 @@ function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
     /** Security: the git folder, the common folder and each alternate object folder of `repo`. */
     repository: async (/** @type {Repository} */ repo) => (
       (await all(new Set([repo.gitDir, repo.commonDir]), NEVER_READ)) && all(repo.alternates, [])),
-    /** Security: each gitlink's git folder and common folder (checkGitlinks). */
+    /** Security: each gitlink's and submodule's git folder and common folder (checkGitlinks). */
     gitlinks: (/** @type {readonly string[]} */ folders) => all(folders, GITLINK_NEVER_READ),
   });
 }
