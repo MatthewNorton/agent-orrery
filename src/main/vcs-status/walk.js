@@ -13,6 +13,7 @@
 const fs = require('node:fs');
 const { exactName, followRoot, isRefused, isRealLocalFolder } = require('../path-safety');
 const { platformPath } = require('../path-rule');
+const { opendirBytes } = require('../shared/byte-names');
 
 /** @import { Repository } from './repository' */
 
@@ -62,7 +63,7 @@ function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
    * Whether `entry` of `folder` is fine to pass, and the folder to walk next from it, if any.
    * @returns {Promise<string | null | false>}
    */
-  async function next(/** @type {string} */ folder, /** @type {fs.Dirent} */ entry, /** @type {readonly string[]} */ skip) {
+  async function next(/** @type {string} */ folder, /** @type {fs.Dirent<Buffer>} */ entry, /** @type {readonly string[]} */ skip) {
     const name = exactName(entry.name);
     if (name === null) return false;
     const at = flavor.join(folder, name);
@@ -92,8 +93,7 @@ function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
       if (++counts.folders > MAX_FOLDERS) return false;
       let dir;
       try {
-        // Names as bytes: the types give opendir text encodings only, though it takes 'buffer' too.
-        dir = await fsImpl.promises.opendir(folder, { encoding: /** @type {BufferEncoding} */ ('buffer'), bufferSize: 128 });
+        dir = await opendirBytes(folder, { fsImpl, bufferSize: 128 });
       } catch (error) {
         if (absent(error)) continue;
         return false;

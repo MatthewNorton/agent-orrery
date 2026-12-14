@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { exactName } = require('./path-safety');
+const { opendirBytes } = require('./shared/byte-names');
 const { boundedInteger } = require('./shared/values');
 
 const DEFAULT_MAX_DEPTH = 6;
@@ -123,11 +124,7 @@ async function scanProjectCandidates(rootPath, projects, options = {}) {
     try {
       // Security: names as the bytes the disk holds; one no text gives back (exactName) would offer
       // a folder other than the one found, so it is skipped.
-      // @types/node types opendir's `encoding` as a BufferEncoding, which leaves 'buffer' out, so
-      // its signature with 'buffer' is given by way of unknown.
-      const opendir = /** @type {(p: string, o: { encoding: 'buffer' }) => Promise<AsyncIterable<fs.Dirent<Buffer>>>} */ (
-        /** @type {unknown} */ (fs.promises.opendir));
-      const directory = await opendir(item.directory, { encoding: 'buffer' });
+      const directory = await opendirBytes(item.directory);
       for await (const entry of directory) {
         if (Date.now() >= deadline || (options.signal && options.signal.aborted)) {
           truncated = true;

@@ -14,6 +14,7 @@
 const fs = require('node:fs');
 const { exactName, followRoot, isRefused, realLocalFolder, relativeInside } = require('../path-safety');
 const { isShareSpelling, platformPath } = require('../path-rule');
+const { opendirBytesSync } = require('../shared/byte-names');
 
 // Git's own limit on chained alternates: a file this deep is read, its lines are not followed.
 const MAX_ALTERNATE_DEPTH = 5;
@@ -153,13 +154,9 @@ function commonDirOf(look, gitDir, spelled = false) {
   return common;
 }
 
-/**
- * Each entry of the folder `dir`, read a few at a time; refused past MAX_TOP_ENTRIES.
- * @returns {Generator<fs.Dirent>}
- */
+/** Each entry of the folder `dir`, read a few at a time; refused past MAX_TOP_ENTRIES. */
 function* entriesOf(/** @type {Look} */ look, /** @type {string} */ dir) {
-  // Names as bytes: the types give opendir text encodings only, though it takes 'buffer' too.
-  const folder = look.fsImpl.opendirSync(dir, { encoding: /** @type {BufferEncoding} */ ('buffer'), bufferSize: 128 });
+  const folder = opendirBytesSync(dir, { fsImpl: look.fsImpl, bufferSize: 128 });
   try {
     for (let entry, count = 0; (entry = folder.readSync()) !== null;) {
       if (++count > MAX_TOP_ENTRIES) throw REFUSED;
@@ -171,7 +168,7 @@ function* entriesOf(/** @type {Look} */ look, /** @type {string} */ dir) {
 }
 
 /** An entry's name; refused when no text gives it back. */
-function nameOf(/** @type {fs.Dirent} */ entry) {
+function nameOf(/** @type {fs.Dirent<Buffer>} */ entry) {
   const name = exactName(entry.name);
   if (name === null) throw REFUSED;
   return name;
