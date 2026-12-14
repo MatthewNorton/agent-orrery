@@ -12,7 +12,8 @@ const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collec
 const { createGitRunner } = require('../src/main/vcs-status/runner');
 const { GITLINK_ARGS, MAX_TRACKED_FOLDERS, createGitlinkFilter } = require('../src/main/vcs-status/gitlinks');
 const { tempDir } = require('./support/main-wiring');
-const { NEEDS_GIT, collectorEnv, git, makeRepo, spawnSpy } = require('./support/git-fixtures');
+const { SHARE, fakeLinks } = require('./support/fake-links');
+const { NEEDS_GIT, collectorEnv, git, makeRepo, setConfig, answeringVersion, spawnSpy } = require('./support/git-fixtures');
 
 const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
 const OBJECT = 'a'.repeat(40);
@@ -75,14 +76,14 @@ test('the filter refuses a gitlink name no text gives back, a record too long, t
 test('the listing streams through the filter, past the cap a collected output has', async () => {
   const chunks = Array.from({ length: 40_000 }, (_, i) => record('100644', `file-${i}.txt`));
   chunks.splice(20_000, 0, record('160000', 'sub'));
-  const spawnImpl = () => {
+  const spawnImpl = answeringVersion(() => {
     const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
     setImmediate(() => {
       for (let at = 0; at < chunks.length; at += 1000) child.stdout.emit('data', Buffer.concat(chunks.slice(at, at + 1000)));
       child.emit('close', 0, null);
     });
     return child;
-  };
+  });
   const runGit = createGitRunner({ spawnImpl, gitCommand: path.resolve('git-under-test') });
   assert.ok(Buffer.concat(chunks).length > 2 * 1024 * 1024);
   const filter = createGitlinkFilter();

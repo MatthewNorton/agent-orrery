@@ -121,25 +121,50 @@ function markers(file) {
   }
 }
 
+/** The subcommand of a run the git runner starts: the word after `-C <folder>`. */
+function subcommandOf(args) {
+  return args[args.indexOf('-C') + 2];
+}
+
+/** A child that writes `stdout`, then exits 0. */
+function fakeGitChild(stdout = '') {
+  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+  process.nextTick(() => {
+    if (stdout) child.stdout.emit('data', Buffer.from(stdout));
+    child.emit('close', 0, null);
+  });
+  return child;
+}
+
+/**
+ * `spawnImpl` with the `git version` run a runner starts before its first run answered here with
+ * `line` (by default a git new enough for the runner), never reaching `spawnImpl`.
+ * @param {Function} spawnImpl
+ * @param {string} [line]
+ */
+function answeringVersion(spawnImpl, line = 'git version 2.54.0\n') {
+  return (command, args, options) => (subcommandOf(args) === 'version' ? fakeGitChild(line) : spawnImpl(command, args, options));
+}
+
 /**
  * A spawn that records every run and starts real git only for the subcommands in `allow`; any
  * other run gets a child that exits at once with no output, so a run the test says must not
- * happen never reaches a path the repository names.
+ * happen never reaches a path the repository names. The runner's `git version` run is answered
+ * (answeringVersion) and not recorded.
  * @param {string[]} allow
  */
 function spawnSpy(allow) {
   /** @type {{ command: string, args: string[], options: any }[]} */
   const runs = [];
-  const spawnImpl = (command, args, options) => {
+  const spawnImpl = answeringVersion((command, args, options) => {
     runs.push({ command, args: [...args], options });
-    const subcommand = args[args.indexOf('-C') + 2];
-    if (allow.includes(subcommand)) return spawn(command, args, options);
-    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
-    process.nextTick(() => child.emit('close', 0, null));
-    return child;
-  };
-  const subcommands = () => runs.map(({ args }) => args[args.indexOf('-C') + 2]);
+    return allow.includes(subcommandOf(args)) ? spawn(command, args, options) : fakeGitChild();
+  });
+  const subcommands = () => runs.map(({ args }) => subcommandOf(args));
   return { runs, spawnImpl, subcommands };
 }
 
-module.exports = { NO_GIT, NEEDS_GIT, NEEDS_SHELL, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers, spawnSpy };
+module.exports = {
+  NO_GIT, NEEDS_GIT, NEEDS_SHELL, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers,
+  answeringVersion, spawnSpy,
+};

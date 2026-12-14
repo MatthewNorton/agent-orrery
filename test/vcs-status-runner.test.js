@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { createGitRunner, buildGitSpec, findGit, NO_HOOKS } = require('../src/main/vcs-status/runner');
 const { tempDir } = require('./support/main-wiring');
-const { NO_GIT } = require('./support/git-fixtures');
+const { NO_GIT, answeringVersion } = require('./support/git-fixtures');
 
 // An absolute path no test runs: the runner's tests hand spawn a fake child.
 const FAKE_GIT = path.join(path.parse(process.cwd()).root, 'fake', process.platform === 'win32' ? 'git.exe' : 'git');
@@ -36,10 +36,10 @@ test('runner enforces the output limit and kills the Git child without waiting f
   const child = fakeChild();
   const runner = createGitRunner({
     gitCommand: FAKE_GIT,
-    spawnImpl() {
+    spawnImpl: answeringVersion(() => {
       process.nextTick(() => child.stdout.emit('data', Buffer.alloc(4_097)));
       return child;
-    },
+    }),
     maxOutputBytes: 4_096,
     timeoutMs: 1_000,
     env: {},
@@ -56,7 +56,7 @@ test('runner returns bounded stdout, and no stderr, without exposing a shell', a
   let captured = null;
   const runner = createGitRunner({
     gitCommand: FAKE_GIT,
-    spawnImpl(command, args, options) {
+    spawnImpl: answeringVersion((command, args, options) => {
       captured = { command, args, options };
       process.nextTick(() => {
         child.stdout.emit('data', Buffer.from('ok\0'));
@@ -64,7 +64,7 @@ test('runner returns bounded stdout, and no stderr, without exposing a shell', a
         child.emit('close', 0, null);
       });
       return child;
-    },
+    }),
     env: { PATH: 'fixed' },
   });
 
@@ -117,12 +117,12 @@ function recordingRunner(env) {
   const runner = createGitRunner({
     gitCommand: FAKE_GIT,
     env,
-    spawnImpl(command, args, options) {
+    spawnImpl: answeringVersion((command, args, options) => {
       runs.push({ args, env: options.env });
       const child = fakeChild();
       process.nextTick(() => child.emit('close', 0, null));
       return child;
-    },
+    }),
   });
   return { runs, runner };
 }
@@ -179,27 +179,103 @@ test('git is found by an absolute path on PATH: empty, relative, share and devic
   assert.equal(findGit({ PATH: 'C:\\Windows' }, { platform: 'win32', fsImpl: windows }), null);
 });
 
-test('the runner spawns the git it found once, ignores a bare command name, and without git spawns nothing', async (t) => {
-  const bin = tempDir(t, 'au-bin-');
-  const found = path.join(bin, process.platform === 'win32' ? 'git.exe' : 'git');
+const GIT_NAME = process.platform === 'win32' ? 'git.exe' : 'git';
+
+/** A program file named git in `folder`, for findGit to find. */
+function plantGit(folder) {
+  const found = path.join(folder, GIT_NAME);
   fs.writeFileSync(found, '');
   fs.chmodSync(found, 0o755);
-  const commands = [];
-  const spawnImpl = (command) => {
-    commands.push(command);
+  return found;
+}
+
+/**
+ * A spawn that records each run's program and subcommand. `git version` answers the first of
+ * `versions` left, the last one once it is the only one; a run `fail` answers true for cannot start.
+ */
+function startRecorder({ versions = ['git version 2.54.0\n'], fail = () => false } = {}) {
+  const runs = [];
+  const spawnImpl = (command, args) => {
+    const subcommand = args[args.indexOf('-C') + 2];
+    runs.push([command, subcommand]);
     const child = fakeChild();
-    process.nextTick(() => child.emit('close', 0, null));
+    process.nextTick(() => {
+      if (fail(command, subcommand)) return child.emit('error', Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
+      const version = subcommand === 'version' && (versions.length > 1 ? versions.shift() : versions[0]);
+      if (version) child.stdout.emit('data', Buffer.from(version));
+      return child.emit('close', 0, null);
+    });
     return child;
   };
+  return { runs, spawnImpl };
+}
+
+test('the runner spawns the git it found, its version read once, ignores a bare command name, and without git spawns nothing', async (t) => {
+  const bin = tempDir(t, 'au-bin-');
+  const found = plantGit(bin);
+  const { runs, spawnImpl } = startRecorder();
   const runner = createGitRunner({ gitCommand: 'git', env: { PATH: bin }, spawnImpl });
   await runner(path.resolve('project'), ['status']);
   fs.rmSync(found);
   await runner(path.resolve('project'), ['status']);
-  assert.deepEqual(commands, [found, found]);
+  assert.deepEqual(runs, [[found, 'version'], [found, 'status'], [found, 'status']]);
 
   const none = createGitRunner({ env: { PATH: bin }, spawnImpl });
   assert.deepEqual(await none(path.resolve('project'), ['status']), { ok: false, code: 'GIT_UNAVAILABLE' });
-  assert.equal(commands.length, 2);
+  assert.equal(runs.length, 3);
+});
+
+test('a git older than 2.38, or whose version line does not read as one, gets no run; Apple\'s and Windows\' lines read', async () => {
+  const status = async (version) => {
+    const { runs, spawnImpl } = startRecorder({ versions: [version] });
+    const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
+    const results = [];
+    for (const args of [['config', '--list'], ['ls-files', '--stage'], ['status']]) {
+      results.push((await runner(path.resolve('project'), args)).code);
+    }
+    return [results, runs.map(([, subcommand]) => subcommand).filter((name) => name !== 'version')];
+  };
+  const refused = [['GIT_UNAVAILABLE', 'GIT_UNAVAILABLE', 'GIT_UNAVAILABLE'], []];
+  for (const line of ['git version 2.37.1 (Apple Git-137.1)\n', 'git version 2.31.1\n', 'git version 1.99.0\n', 'git version two\n', 'version 2.54.0\n', '']) {
+    assert.deepEqual(await status(line), refused, line);
+  }
+  const ran = [[null, null, null], ['config', 'ls-files', 'status']];
+  for (const line of ['git version 2.39.5 (Apple Git-154)\n', 'git version 2.54.0.windows.1\n', 'git version 2.38.0\n', 'git version 3.0.0\n']) {
+    assert.deepEqual(await status(line), ran, line);
+  }
+});
+
+test('a git not found, too old, or that could not start is looked for again on the next run; one that passed is kept', async (t) => {
+  const first = tempDir(t, 'au-bin-');
+  const second = tempDir(t, 'au-bin-');
+  const env = { PATH: [first, second].join(path.delimiter) };
+  const project = path.resolve('project');
+  const notFound = startRecorder();
+  const runner = createGitRunner({ env, spawnImpl: notFound.spawnImpl });
+  assert.equal((await runner(project, ['status'])).code, 'GIT_UNAVAILABLE');
+  const later = plantGit(second);
+  assert.equal((await runner(project, ['status'])).ok, true);
+  assert.deepEqual(notFound.runs, [[later, 'version'], [later, 'status']]);
+
+  // The first git found cannot start, for its version or after it passed; the next run finds the second.
+  for (const failed of ['version', 'status']) {
+    const gone = plantGit(first);
+    const failing = startRecorder({ fail: (command, subcommand) => command === gone && subcommand === failed });
+    const restarting = createGitRunner({ env, spawnImpl: failing.spawnImpl });
+    assert.equal((await restarting(project, ['status'])).code, 'GIT_UNAVAILABLE');
+    fs.rmSync(gone);
+    assert.equal((await restarting(project, ['status'])).ok, true);
+    const before = failed === 'version' ? [[gone, 'version']] : [[gone, 'version'], [gone, 'status']];
+    assert.deepEqual(failing.runs, [...before, [later, 'version'], [later, 'status']], failed);
+  }
+
+  // Too old, then updated in place.
+  const updating = startRecorder({ versions: ['git version 2.30.2\n', 'git version 2.43.0\n'] });
+  const updated = createGitRunner({ env: { PATH: second }, spawnImpl: updating.spawnImpl });
+  assert.equal((await updated(project, ['status'])).code, 'GIT_UNAVAILABLE');
+  assert.equal((await updated(project, ['status'])).ok, true);
+  assert.equal((await updated(project, ['status'])).ok, true);
+  assert.deepEqual(updating.runs.map(([, subcommand]) => subcommand), ['version', 'version', 'status', 'status']);
 });
 
 test('on Windows a git.exe planted in the folder git starts in never runs', {

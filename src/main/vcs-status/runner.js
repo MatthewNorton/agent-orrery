@@ -11,10 +11,15 @@ const { boundedInteger } = require('../shared/values');
 const { runBoundedProcess } = require('../shared/bounded-process');
 const { rootSpelling, platformPath } = require('../path-rule');
 
-/** @import { ProcessLimits } from '../shared/bounded-process' */
+/** @import { ProcessLimits, ProcessOutcome } from '../shared/bounded-process' */
 
 const DEFAULT_TIMEOUT_MS = 4_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
+// Security: the oldest git that reads every setting the runs depend on: the filter and hook
+// overrides in GIT_CONFIG_COUNT (2.31) and safe.bareRepository (2.38). An older git, or one whose
+// version line does not read as one, gets no run.
+const MIN_GIT_VERSION = Object.freeze([2, 38]);
+const UNAVAILABLE = Object.freeze({ ok: false, code: 'GIT_UNAVAILABLE' });
 // Security: the hooks folder every run is pointed at: a name under this file, so no folder can be
 // made there, by the app or anyone.
 const NO_HOOKS = path.join(__filename, 'no-hooks');
@@ -179,8 +184,20 @@ function gitResult({ exitCode, stdout }) {
 }
 
 /**
+ * Whether `git version` answered MIN_GIT_VERSION or newer: `git version 2.39.5 (Apple Git-154)`,
+ * `git version 2.54.0.windows.1`.
+ * @param {unknown} stdout
+ */
+function supportedVersion(stdout) {
+  const match = /^git version (\d+)\.(\d+)(?:\D|$)/.exec(String(stdout));
+  if (!match) return false;
+  const [major, minor] = [Number(match[1]), Number(match[2])];
+  return major > MIN_GIT_VERSION[0] || (major === MIN_GIT_VERSION[0] && minor >= MIN_GIT_VERSION[1]);
+}
+
+/**
  * @typedef {object} GitRunnerOptions
- * @property {string} [gitCommand] git's absolute path; otherwise it is looked up on PATH once
+ * @property {string} [gitCommand] git's absolute path; otherwise it is looked up on PATH
  * @property {NodeJS.ProcessEnv} [env]
  * @property {ProcessLimits['spawnImpl']} [spawnImpl]
  * @property {number} [timeoutMs]
@@ -194,8 +211,8 @@ function createGitRunner(options = {}) {
   const env = settings.env && typeof settings.env === 'object' ? settings.env : process.env;
   const given = typeof settings.gitCommand === 'string' && path.isAbsolute(settings.gitCommand)
     ? settings.gitCommand : null;
-  /** @type {string | null | undefined} */
-  let gitCommand;
+  /** @type {string | null} git's path, kept once its version passed */
+  let checked = null;
   const limits = Object.freeze({
     spawnImpl: typeof settings.spawnImpl === 'function' ? settings.spawnImpl : spawn,
     timeoutMs: boundedInteger(settings.timeoutMs, DEFAULT_TIMEOUT_MS, 250, 30_000),
@@ -207,6 +224,24 @@ function createGitRunner(options = {}) {
   });
 
   /**
+   * git's path, once `git version` there answered a supported version (supportedVersion), run in
+   * `dir` as every run is; else the failure to answer. Only a git that passed is kept: one not
+   * found, or too old, is looked for again on the next run.
+   * @param {string} dir
+   * @returns {Promise<string | ProcessOutcome>}
+   */
+  async function checkedGit(dir) {
+    if (checked) return checked;
+    const command = given || findGit(env);
+    if (!command) return UNAVAILABLE;
+    const result = await runBoundedProcess(buildGitSpec(command, dir, ['version'], env), limits);
+    if (!result.ok) return { ok: false, code: result.code };
+    if (!supportedVersion(result.stdout)) return UNAVAILABLE;
+    checked = command;
+    return command;
+  }
+
+  /**
    * Runs git in `dir`; `config` pairs reach it through the environment (configSettings),
    * `workTree` is the work tree git takes (workTreeSettings), and `onStdout` takes the output as it
    * comes, with no cap but its own (runBoundedProcess).
@@ -215,13 +250,16 @@ function createGitRunner(options = {}) {
    * @param {{ config?: [string, string][], workTree?: string, onStdout?: (chunk: Buffer) => boolean }} [runOptions]
    */
   return async function runGit(dir, commandArgs, { config = [], workTree, onStdout } = {}) {
-    if (gitCommand === undefined) gitCommand = given || findGit(env);
-    if (!gitCommand) return { ok: false, code: 'GIT_UNAVAILABLE' };
     const variables = configSettings(env, config, process.platform);
     if (!variables) return { ok: false, code: 'GIT_FAILED' };
+    const gitCommand = await checkedGit(dir);
+    if (typeof gitCommand !== 'string') return gitCommand;
     if (workTree) Object.assign(variables, workTreeSettings(workTree));
     const spec = buildGitSpec(gitCommand, dir, commandArgs, env, { settings: variables });
-    return runBoundedProcess(spec, onStdout ? { ...limits, onStdout } : limits);
+    const result = await runBoundedProcess(spec, onStdout ? { ...limits, onStdout } : limits);
+    // A git that could not start is looked for again on the next run.
+    if (result.code === 'GIT_UNAVAILABLE') checked = null;
+    return result;
   };
 }
 
