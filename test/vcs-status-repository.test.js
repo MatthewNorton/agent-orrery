@@ -123,6 +123,27 @@ test('alternates are followed as deep as git follows them: five files down, not 
   assert.deepEqual([0, 4, 5, 6].map(read), [false, false, false, true]);
 });
 
+test('a configuration line with a refStorage key that sets more than a format is refused; the word elsewhere is not', () => {
+  const read = (config) => findRepository('/srv/project', {
+    platform: 'linux',
+    fsImpl: repoDisk({ folders: withParents(path.posix, ['/srv/project/.git']), files: { '/srv/project/.git/config': config } }).fsImpl,
+  }).ok;
+  for (const config of [
+    '[extensions]\n\trefStorage = reftable\n',
+    '[branch "ps/refstorage-topic"]\n\tremote = origin\n',
+    '[remote "origin"]\n\turl = https://example.invalid/refstorage-bench.git\n',
+    '[alias]\n\trs = !echo refstorage\n',
+    '[tool]\n\trefStorageCache = /srv/cache\n',
+  ]) assert.equal(read(config), true, config);
+  for (const config of [
+    '[extensions]\n\trefStorage = files://elsewhere\n',
+    '[extensions] refstorage = reftable\n',
+    '[extensions]\n\tREFSTORAGE=files;x\n',
+    '[extensions]\n\trefStorage\n',
+    '[extensions]\n\trefStorage = files # a note\n',
+  ]) assert.equal(read(config), false, config);
+});
+
 test('a relative commondir or alternate is read from its folder\'s real path, as git reads it', (t) => {
   // A linked worktree whose gitdir is spelled through a link: git takes the gitdir's real path.
   const dir = tempDir(t, 'au-real-base-');
