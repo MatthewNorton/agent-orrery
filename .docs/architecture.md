@@ -85,9 +85,9 @@ or the record of how the app was built.
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
 | `src/main/` + `src/preload.js` | 96 | 14,644 lines JS (1,596 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 131 | 17,773 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/renderer/` | 131 | 17,782 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 182 | 29,169 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 182 | 29,194 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -520,7 +520,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/project/listbox.js` | 181 | The listbox the Go to palette and ALL PROJECTS share: debounce, keys, clicks by pressed entry, selection, rows kept across a refresh |
 | `app/project/directory.js` | 195 | ALL PROJECTS dialog, its rows on the shared listbox |
 | `app/route.js` | 146 | Routes: `showUniverse`, `openSystem`, `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
-| `app/travel.js` | 343 | Camera travel between the views (`A.goUniverse`, `A.goSystem`, `A.goPlanet`): the next view is built, drawn and made ready while the picture stays still, then the camera flies and the new scene goes on at the swap; an error or its time limit ends it at rest |
+| `app/travel.js` | 351 | Camera travel between the views (`A.goUniverse`, `A.goSystem`, `A.goPlanet`): the next view is built, drawn and made ready while the picture stays still, then the camera flies and the new scene goes on at the swap; an error or its time limit ends it at rest |
 | `app/travel-controls.js` | 65 | What turns camera travel on or off or ends one from outside the views: the Settings choice (`A.wireTravel`, `A.travelOn`), Esc, a lost graphics context, the test runs' hold (`A.holdTravel`) |
 | `app/boot.js` | 322 | Boot, event routing, view switching (`A.setView`) |
 | `app/ideas.js` | 155 | IDEAS panel |
@@ -530,7 +530,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/project/settings.js` | 348 | Moved-project dialog |
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
 | `app/project/tasks.js` | 273 | TASKS panel |
-| `app/project/control.js` | 386 | Project card (its status said in one lasting live region), the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
+| `app/project/control.js` | 387 | Project card (its status said in one lasting live region), the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
 | `index.html` | 626 | All panels exist in the HTML up front; modules show / hide them |
 | `styles/*.css` | 2,092 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
 
