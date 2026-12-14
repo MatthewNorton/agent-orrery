@@ -222,25 +222,31 @@ test('reads started together share one version run, and each runs the git it kep
 
 test('a read runs only the git it was given: once another read\'s run cannot start it, the read starts no other', async () => {
   const projectPath = hostPath('project');
-  const events = [];
-  let configs = 0;
-  let release = () => {};
-  let started = () => {};
-  const firstConfig = new Promise((resolve) => { started = resolve; });
-  // The first read's config waits until the second read's, which cannot start, is done.
-  const runGit = loggingRunner(events, (subcommand) => {
-    if (subcommand !== 'config') return {};
-    if (++configs > 1) return { fail: true };
-    started();
-    return { wait: new Promise((resolve) => { release = resolve; }) };
-  });
-  const collector = createLocalGitStatusCollector({ fsImpl: fakeFs(projectPath), runGit });
-  const first = collector.read(projectPath);
-  await firstConfig;
-  assert.deepEqual(await collector.read(projectPath), { ok: false, code: 'GIT_UNAVAILABLE' });
-  release();
-  assert.deepEqual(await first, { ok: false, code: 'GIT_UNAVAILABLE' });
-  assert.deepEqual(spawned(events), ['version', 'config', 'config']);
+  const index = path.join(projectPath, '.git', 'index');
+  for (const [held, next] of [['config', 'ls-files'], ['ls-files', 'status']]) {
+    const events = [];
+    let failing = false;
+    let release = () => {};
+    let started = () => {};
+    const heldRun = new Promise((resolve) => { started = resolve; });
+    // The first read's run waits until the second read's config, which cannot start, is done.
+    const runGit = loggingRunner(events, (subcommand) => {
+      if (failing) return { fail: subcommand === 'config' };
+      if (subcommand !== held) return {};
+      failing = true;
+      started();
+      return { wait: new Promise((resolve) => { release = resolve; }) };
+    });
+    // An index, so the read lists it.
+    const fsImpl = { ...fakeFs(projectPath), statSync: (at) => (at === index ? { size: 1n, mtimeNs: 1n, ctimeNs: 1n, ino: 1n } : undefined) };
+    const collector = createLocalGitStatusCollector({ fsImpl, runGit });
+    const first = collector.read(projectPath);
+    await heldRun;
+    assert.deepEqual(await collector.read(projectPath), { ok: false, code: 'GIT_UNAVAILABLE' }, held);
+    release();
+    assert.deepEqual(await first, { ok: false, code: 'GIT_UNAVAILABLE' }, held);
+    assert.deepEqual([spawned(events).includes(next), spawned(events).filter((name) => name === 'version')], [false, ['version']], held);
+  }
 });
 
 test('git\'s version is asked before the look that precedes the first run, which starts with nothing awaited after that look', async () => {
