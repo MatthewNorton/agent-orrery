@@ -36,7 +36,11 @@ const NEEDS_SHELL = { skip: NO_GIT ? 'git is not on PATH' : !markerRuns() && 'gi
 
 // A hooks folder nothing makes.
 const NO_FIXTURE_HOOKS = path.join(__dirname, 'no-fixture-hooks');
+// A commit or a fetch starts `git maintenance run --auto --detach`, which on POSIX outlives the
+// command and can write into a `.git` a test has since removed.
+const NO_MAINTENANCE = ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0'];
 const FIXTURE_FLAGS = [
+  ...NO_MAINTENANCE,
   '-c', 'commit.gpgsign=false', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
   '-c', 'core.autocrlf=false', '-c', 'core.fsmonitor=false', '-c', 'init.defaultBranch=main',
   '-c', 'protocol.file.allow=always',
@@ -58,10 +62,10 @@ function collectorEnv(extra = {}) {
   return { ...fixtureEnv(), ...extra };
 }
 
-/** Runs fixture git in `cwd`; throws when it fails. */
-function git(cwd, args) {
+/** Runs fixture git in `cwd`, with `env` over the fixture's; throws when it fails. */
+function git(cwd, args, env = {}) {
   const result = spawnSync('git', [...FIXTURE_FLAGS, '-c', `core.hooksPath=${NO_FIXTURE_HOOKS}`, ...args], {
-    cwd, shell: false, windowsHide: true, encoding: 'utf8', timeout: 20_000, env: fixtureEnv(),
+    cwd, shell: false, windowsHide: true, encoding: 'utf8', timeout: 20_000, env: { ...fixtureEnv(), ...env },
   });
   if (result.status !== 0) throw new Error(`fixture git ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
   return result.stdout.trim();
@@ -180,6 +184,6 @@ async function readOutcome(repo, allow = []) {
 }
 
 module.exports = {
-  NO_GIT, NEEDS_GIT, NEEDS_SHELL, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers,
+  NO_GIT, NEEDS_GIT, NEEDS_SHELL, NO_MAINTENANCE, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers,
   answeringVersion, spawnSpy, readWith, readOutcome,
 };

@@ -10,7 +10,7 @@ const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collec
 const { createGitHubMetadataProvider } = require('../src/main/vcs-status/github-metadata-provider');
 const { createProjectVcsStatusService } = require('../src/main/vcs-status/service');
 const { tempDir } = require('./support/main-wiring');
-const { NEEDS_GIT, collectorEnv, git: fixtureGit, makeRepo } = require('./support/git-fixtures');
+const { NEEDS_GIT, NO_MAINTENANCE, collectorEnv, git: fixtureGit, makeRepo } = require('./support/git-fixtures');
 
 function gitAvailable() {
   const result = spawnSync('git', ['--version'], {
@@ -20,7 +20,7 @@ function gitAvailable() {
 }
 
 function git(cwd, args) {
-  const result = spawnSync('git', args, {
+  const result = spawnSync('git', [...NO_MAINTENANCE, ...args], {
     cwd, shell: false, windowsHide: true, encoding: 'utf8', timeout: 10_000,
   });
   if (result.status !== 0) {
@@ -64,6 +64,17 @@ function graphqlFixture(repositories) {
   });
   return { ok: true, stdout: Buffer.from(JSON.stringify({ data })) };
 }
+
+test('a fixture commit starts no background maintenance', NEEDS_GIT, (t) => {
+  const repo = makeRepo(path.join(tempDir(t, 'au-quiet-'), 'repo'));
+  const trace = path.join(tempDir(t, 'au-trace-'), 'trace.txt');
+  fs.writeFileSync(path.join(repo, 'more.txt'), 'more\n');
+  fixtureGit(repo, ['add', '-A']);
+  fixtureGit(repo, ['commit', '-q', '-m', 'more'], { GIT_TRACE: trace });
+  const text = fs.readFileSync(trace, 'utf8');
+  assert.match(text, /commit/);
+  assert.doesNotMatch(text, /maintenance|\bgc\b/);
+});
 
 test('integrates real Git fixtures with batched GitHub metadata states', {
   skip: !gitAvailable() && 'Git is unavailable',
