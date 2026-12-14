@@ -97,7 +97,8 @@ it clean, until git itself refreshes the index. A repository the checks refuse (
 device path named by a `.git` file, `commondir`, object alternate, gitlink,
 submodule git folder or local configuration value, a link to one below the git
 folders or at a tracked folder, a link below the git folders whose real path is a
-share, more than 32 gitlinks, 64 submodule git folders, 10,000 tracked folders
+share, a gitlink whose `.git` git might not take for a repository (with git older
+than 2.54, also one that sets a repository extension), more than 32 gitlinks, 64 submodule git folders, 10,000 tracked folders
 or 64 linked ones, git folders holding more
 than 4,096 folders, 100,000 entries or 64 links) reads as unavailable, as a
 repository git cannot read does (a broken configuration line, or a partial clone

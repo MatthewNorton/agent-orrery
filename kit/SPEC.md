@@ -298,7 +298,9 @@ Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBu
 // share or device path, or that has a configuration include or a refs store at a path, more
 // than 32 gitlinks, 64 submodule git folders or 10,000 tracked folders, or git folders past the
 // walk's caps, gets no git status either, and one git cannot read, or no git 2.38 or newer on
-// PATH, reads the same (vcs unavailable; src/main/vcs-status/, SECURITY.md). A folder with no
+// PATH, reads the same (vcs unavailable; src/main/vcs-status/, SECURITY.md). So does a gitlink
+// whose `.git` git might not take for a repository (HEAD, objects, refs), and, with a git older
+// than 2.54, one whose configuration sets a repository format past 1 or any extension. A folder with no
 // `.git` on the way up, a bare repository as the project folder among them, is NOT_REPOSITORY.
 // lastActivity: ms epoch;
 // totalBytes: transcript bytes (proxy for historical activity); seed: uint32;

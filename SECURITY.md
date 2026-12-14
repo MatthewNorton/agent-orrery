@@ -138,7 +138,12 @@ especially welcome:
   tracked folder whose name is no text or that the app may not look at; or, with a gitlink,
   more than 64 submodule git folders, one that fails the same checks or that git would not take
   for a git folder, a file or link among the folders that lead to them, or more than 4,096
-  entries in those folders. Git runs at the
+  entries in those folders. A gitlink's `.git` must also be one git surely takes for a
+  repository (`HEAD` a file, not a link, naming a ref or an object; `objects` and `refs`
+  folders), and, with a git older than 2.54, which does not refuse a submodule git folder named
+  inside another's, its configuration must set no repository format past 1 and no extension, so
+  such a git never falls back to a submodule git folder for it: there, a project with a
+  submodule that uses a repository extension reads `Status unavailable`. Git runs at the
   repository's root with `GIT_WORK_TREE` set to it and `GIT_CEILING_DIRECTORIES` at its parent,
   so it reads no other repository, and the repository is looked at again just before each run;
   the links below the top of the git folders, and the tracked folders, are walked once a read.
