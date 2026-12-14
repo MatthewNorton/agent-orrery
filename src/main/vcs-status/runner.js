@@ -217,7 +217,7 @@ function atLeast(/** @type {number[]} */ [major, minor], /** @type {readonly num
  * The git a runner keeps once its version passed; nestedModulesRefused: it refuses a submodule git
  * folder inside another's (git 2.54 or newer); stamp: its program file's stat (stampOf) before the
  * version was asked.
- * @typedef {Readonly<{ command: string, nestedModulesRefused: boolean, stamp: string | null }>} KeptGit
+ * @typedef {Readonly<{ command: string, nestedModulesRefused: boolean, stamp: string }>} KeptGit
  */
 
 /** A program file's modified time, size and file number, or null when its stat fails. */
@@ -230,9 +230,9 @@ function stampOf(/** @type {string} */ command) {
   }
 }
 
-/** Whether a kept git was replaced at its path since its version was asked, or its stat failed then or fails now. */
+/** Whether a kept git was replaced at its path since its version was asked, or its stat fails now. */
 function stale(/** @type {KeptGit} */ kept) {
-  return kept.stamp === null || stampOf(kept.command) !== kept.stamp;
+  return stampOf(kept.command) !== kept.stamp;
 }
 
 /** @param {GitRunnerOptions} [options] */
@@ -278,6 +278,8 @@ function createGitRunner(options = {}) {
     if (!command) return UNAVAILABLE;
     // Taken first, so a file replaced while the version run is under way is seen by the next ready.
     const stamp = stampOf(command);
+    // Security: a git whose stat fails is asked nothing and kept for no run: no later look could tell it replaced.
+    if (stamp === null) return UNAVAILABLE;
     const result = await runBoundedProcess(buildGitSpec(command, path.dirname(command), ['version'], env), limits);
     if (!result.ok) return { ok: false, code: result.code };
     const version = versionOf(result.stdout);
