@@ -12,11 +12,19 @@
   const M = window.AUR_TRAVEL;
   /**
    * @typedef {{ mesh: BABYLON.AbstractMesh, light?: BABYLON.Vector3, closeUp?: boolean }} Anchor a travelAnchor answer
+   * @typedef {object} TravelView what a travel asks of a view (kit/SPEC.md §2; app/boot.js fills in what a view leaves out)
+   * @property {BABYLON.Scene} scene @property {(route: object) => Anchor | null} travelAnchor
+   * @property {(level: number) => void} setTravelFade @property {(light: BABYLON.Vector3 | null, level: number) => void} setTravelPose
+   * @typedef {object} TravelRig what AUR.travelRig adds to a scene (scene/travel.js)
+   * @property {BABYLON.TargetCamera} camera @property {() => boolean} prepare
+   * @property {(alpha: number, beta: number, radius: number, target: BABYLON.Vector3) => void} place
+   * @property {(strength: number, inward: boolean, point: BABYLON.Vector3, z: number, veil: number) => void} streak
+   * @property {() => void} dispose
    * @typedef {object} Leg a view under the travel's camera, from booking to the end
-   * @property {any} view @property {BABYLON.Scene} scene @property {BABYLON.ArcRotateCamera} camera its own, kept at its pose
+   * @property {TravelView} view @property {BABYLON.Scene} scene @property {BABYLON.ArcRotateCamera} camera its own, kept at its pose
    * @property {BABYLON.AbstractMesh} anchor @property {BABYLON.Vector3 | null} light @property {boolean} closeUp
    * @property {number} radius @property {boolean} input whether its camera had the pointer
-   * @property {BABYLON.Observer<BABYLON.Scene>} gone @property {any} rig AUR.travelRig's
+   * @property {BABYLON.Observer<BABYLON.Scene>} gone @property {TravelRig} rig AUR.travelRig's
    * @property {boolean} [ready] @property {boolean} [drawn] @property {BABYLON.AbstractMesh[]} [pending]
    * @property {Set<BABYLON.AbstractMesh>} [seen] the booked view's readiness (prime)
    * @typedef {object} Trip S.travel.trip; the fields after `retire` are set when its clock starts (begin)
@@ -73,7 +81,7 @@
 
   // The view's camera keeps its pose and loses the pointer while the travel's draws the scene. The
   // leg goes on `made` as its rig is made, so a throw after leaves it to rest.
-  /** @param {any} view @param {BABYLON.ArcRotateCamera} camera @param {Anchor} answer @param {Leg[]} made */
+  /** @param {TravelView} view @param {BABYLON.ArcRotateCamera} camera @param {Anchor} answer @param {Leg[]} made */
   function enter(view, camera, answer, made) {
     const scene = view.scene;
     const anchor = answer.mesh;
@@ -104,10 +112,11 @@
   /**
    * From A.setView: `next`, built for `trip`'s route, takes over at the swap, and `retire` disposes
    * the view shown once the travel is over. False if the travel is over or either view has nothing to fly at.
-   * @param {Trip} trip @param {any} next @param {() => void} retire
+   * @param {Trip} trip @param {TravelView} next @param {() => void} retire
    */
   A.travelBook = function travelBook(trip, next, retire) {
     if (S.travel.trip !== trip || trip.phase !== 'wait' || trip.leg) return false;
+    /** @type {TravelView} */
     const view = S.activeView;
     const [anchor, nextAnchor] = [view.travelAnchor(trip.route), next.travelAnchor(trip.origin)];
     const [camera, nextCamera] = [view.scene.activeCamera, next.scene.activeCamera];

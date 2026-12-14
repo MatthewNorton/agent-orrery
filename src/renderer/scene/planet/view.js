@@ -19,7 +19,7 @@
     scene.ambientColor = new BABYLON.Color3(0.06, 0.07, 0.1);
 
     const PDIA = 12;
-    const camera = AUR.viewCamera(scene, 'pcam', 1.24, PDIA * 1.9, {
+    AUR.viewCamera(scene, 'pcam', 1.24, PDIA * 1.9, {
       lowerRadiusLimit: PDIA * 1.15, upperRadiusLimit: PDIA * 4,
       lowerBetaLimit: 0.2, upperBetaLimit: 1.55, panningSensibility: 0, minZ: 0.05,
     });
