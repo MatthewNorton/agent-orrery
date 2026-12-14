@@ -249,6 +249,33 @@ test('a read runs only the git it was given: once another read\'s run cannot sta
   }
 });
 
+test('a read whose git stops being kept just as ready answers starts no run, and asks no version again', async () => {
+  const projectPath = hostPath('project');
+  const events = [];
+  let release = () => {};
+  const real = loggingRunner(events, (subcommand) => (subcommand === 'status' && !events.some(([, name]) => name === 'config')
+    ? { wait: new Promise((resolve) => { release = resolve; }), fail: true } : {}));
+  await real.ready();
+  // Another read's run, which cannot start the git kept, ends as this read's ready answers.
+  const other = real(hostPath('other'), ['status']);
+  const runGit = Object.assign((dir, args, options) => real(dir, args, options), {
+    async ready() { const kept = await real.ready(); release(); await other; return kept; },
+  });
+  const collector = createLocalGitStatusCollector({ fsImpl: fakeFs(projectPath), runGit });
+  assert.deepEqual(await collector.read(projectPath), { ok: false, code: 'GIT_UNAVAILABLE' });
+  assert.deepEqual(spawned(events), ['version', 'status']);
+});
+
+test('a read whose version run fails answers that failure and starts nothing more', async () => {
+  const projectPath = hostPath('project');
+  const events = [];
+  let versions = 0;
+  const runGit = loggingRunner(events, (subcommand) => ({ fail: subcommand === 'version' && ++versions === 1 }));
+  const collector = createLocalGitStatusCollector({ fsImpl: fakeFs(projectPath), runGit });
+  assert.deepEqual(await collector.read(projectPath), { ok: false, code: 'GIT_UNAVAILABLE' });
+  assert.deepEqual(spawned(events), ['version']);
+});
+
 test('git\'s version is asked before the look that precedes the first run, which starts with nothing awaited after that look', async () => {
   const projectPath = hostPath('project');
   const events = [];
