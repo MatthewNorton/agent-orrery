@@ -76,6 +76,16 @@ test('below a gitlink\'s git folder too, but for its objects, which status never
   });
 });
 
+test('below a gitlink\'s own .git folder too, which no modules folder holds', NEEDS_GIT, async (t) => {
+  const repo = tempRepo(t);
+  const sub = makeRepo(path.join(repo, 'sub'));
+  git(repo, ['update-index', '--add', '--cacheinfo', `160000,${git(sub, ['rev-parse', 'HEAD'])},sub`]);
+  git(repo, ['commit', '-q', '-m', 'gitlink']);
+  assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
+  shareLinks(t, path.join(sub, '.git'), ['refs/heads/f/x']);
+  assert.deepEqual(await readWith(repo, ALL_RUNS), [UNAVAILABLE, ['config', 'ls-files']]);
+});
+
 test('without a gitlink in the index, the modules folder is not read', NEEDS_GIT, async (t) => {
   const repo = tempRepo(t);
   shareLinks(t, path.join(repo, '.git', 'modules'), ['other/refs/heads/x', 'loose-file']);

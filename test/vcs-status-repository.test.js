@@ -233,7 +233,9 @@ test('a gitlink\'s .git passes only where git surely takes it for a repository; 
   // An older git may read HEAD by the repository's own object format, so 40 digits are refused where it names one.
   const own = '[extensions]\n\tobjectFormat = sha256\n';
   assert.deepEqual([usable(t, { head: `${hex40}\n`, own }), usable(t, { head: `${hex64}\n`, own }), usable(t, { head: `${hex40}\n`, own, newer: true })], [false, true, true]);
-  assert.equal(usable(t, { head: `${hex40}\n`, own: '[remote "x"]\n\turl = https://example.invalid/objectformat.git\n' }), true);
+  for (const other of ['[remote "x"]\n\turl = https://example.invalid/objectformat.git\n', '[alias]\n\tof = !echo objectformat\n']) {
+    assert.equal(usable(t, { head: `${hex40}\n`, own: other }), true, other);
+  }
 });
 
 test('a link at the top of .git whose name no text gives back is refused, and a top past 1,024 entries', () => {
