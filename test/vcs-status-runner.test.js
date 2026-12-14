@@ -320,6 +320,37 @@ test('the git a runner keeps says whether it refuses a submodule git folder insi
   assert.equal(await refuses('git version 2.37.1\n'), 'GIT_UNAVAILABLE');
 });
 
+test('a git replaced at its path is asked its version again, by its size, time or file alone, and one whose stat fails is dropped: reads under way stop', async (t) => {
+  const bin = tempDir(t, 'au-bin-');
+  const found = plantGit(bin);
+  const at = (file, seconds) => fs.utimesSync(file, seconds, seconds);
+  at(found, 1_600_000_000);
+  const { runs, spawnImpl } = startRecorder();
+  const runner = createGitRunner({ gitCommand: found, env: {}, spawnImpl });
+  const versions = () => runs.filter(([, subcommand]) => subcommand === 'version').length;
+  const kept = [await runner.ready()];
+  assert.deepEqual([await runner.ready() === kept[0], versions()], [true, 1]);
+  // Its size alone, then its modified time alone, then another file of the same size and time.
+  const changes = [
+    () => { fs.writeFileSync(found, 'x'); at(found, 1_600_000_000); },
+    () => at(found, 1_600_000_100),
+    () => { const other = path.join(bin, 'other'); fs.writeFileSync(other, 'x'); at(other, 1_600_000_100); fs.renameSync(other, found); },
+  ];
+  for (const change of changes) {
+    change();
+    kept.push(await runner.ready());
+    assert.equal(await runner.ready(), kept.at(-1));
+  }
+  assert.deepEqual([new Set(kept).size, versions()], [4, 4]);
+  // A read holding an earlier git starts nothing.
+  assert.deepEqual(await runner(path.resolve('project'), ['status'], { token: kept[0] }), { ok: false, code: 'GIT_UNAVAILABLE' });
+  fs.rmSync(found);
+  // Gone, it is dropped on each call: the spawn here is a fake that answers for any path.
+  const gone = await runner.ready();
+  assert.deepEqual([gone === kept[3], await runner.ready() === gone, versions()], [false, false, 6]);
+  assert.equal(runs.some(([, subcommand]) => subcommand === 'status'), false);
+});
+
 test('a git not found, too old, or that could not start is looked for again on the next run; one that passed is kept', async (t) => {
   const first = tempDir(t, 'au-bin-');
   const second = tempDir(t, 'au-bin-');

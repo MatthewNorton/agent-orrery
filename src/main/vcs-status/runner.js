@@ -215,9 +215,20 @@ function atLeast(/** @type {number[]} */ [major, minor], /** @type {readonly num
 
 /**
  * The git a runner keeps once its version passed; nestedModulesRefused: it refuses a submodule git
- * folder inside another's (git 2.54 or newer).
- * @typedef {Readonly<{ command: string, nestedModulesRefused: boolean }>} KeptGit
+ * folder inside another's (git 2.54 or newer); stamp: its program file's stat (stampOf) before the
+ * version was asked.
+ * @typedef {Readonly<{ command: string, nestedModulesRefused: boolean, stamp: string | null }>} KeptGit
  */
+
+/** A program file's modified time, size and file number, or null when its stat fails. */
+function stampOf(/** @type {string} */ command) {
+  try {
+    const { mtimeMs, size, ino } = fs.statSync(command);
+    return `${mtimeMs}:${size}:${ino}`;
+  } catch {
+    return null;
+  }
+}
 
 /** @param {GitRunnerOptions} [options] */
 function createGitRunner(options = {}) {
@@ -248,6 +259,9 @@ function createGitRunner(options = {}) {
    * @returns {Promise<KeptGit | ProcessOutcome>}
    */
   function ready() {
+    // Security: a git replaced at its path since its version was asked is asked again, and one
+    // whose stat fails is dropped; the reads under way then stop, their token no longer kept.
+    if (checked && (checked.stamp === null || stampOf(checked.command) !== checked.stamp)) checked = null;
     if (checked) return Promise.resolve(checked);
     if (!asking) asking = askVersion().finally(() => { asking = null; });
     return asking;
@@ -257,11 +271,13 @@ function createGitRunner(options = {}) {
   async function askVersion() {
     const command = given || findGit(env);
     if (!command) return UNAVAILABLE;
+    // Taken first, so a file replaced while the version run is under way is seen by the next ready.
+    const stamp = stampOf(command);
     const result = await runBoundedProcess(buildGitSpec(command, path.dirname(command), ['version'], env), limits);
     if (!result.ok) return { ok: false, code: result.code };
     const version = versionOf(result.stdout);
     if (!version || !atLeast(version, MIN_GIT_VERSION)) return UNAVAILABLE;
-    checked = Object.freeze({ command, nestedModulesRefused: atLeast(version, NESTED_MODULES_REFUSED) });
+    checked = Object.freeze({ command, nestedModulesRefused: atLeast(version, NESTED_MODULES_REFUSED), stamp });
     return checked;
   }
 

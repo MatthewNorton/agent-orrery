@@ -206,7 +206,8 @@ function loggingRunner(events, plan = () => ({})) {
     });
     return child;
   };
-  return createGitRunner({ gitCommand: hostPath('git', 'git'), env: {}, spawnImpl });
+  // A file that is there, so its stat holds and the runner keeps it; the spawn never starts it.
+  return createGitRunner({ gitCommand: process.execPath, env: {}, spawnImpl });
 }
 
 const spawned = (events) => events.filter(([kind]) => kind === 'spawn').map(([, name]) => name);
