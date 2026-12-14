@@ -200,7 +200,9 @@ test('Locate confirms the folder, the very one the backup gave too, and a failed
 
 test('Locate gives no project a folder an unconfirmed one holds, by its spelling, and looks at it no more than the pick does', (t) => {
   const w = createWorld(t);
-  const given = folder(w, 'given');
+  // The folder as the disk names it: an unconfirmed one is held by its spelling, and the pick by
+  // its real path (a Windows CI temp folder is spelled with an 8.3 short name).
+  const given = path.normalize(fs.realpathSync.native(folder(w, 'given')));
   // A state file with two projects on one unconfirmed folder, as an earlier run could leave: the
   // later one takes the folder's key, and once it is forgotten the key leads to its record, so
   // only the other's own path says the folder is held.
