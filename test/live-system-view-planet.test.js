@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { getSystem, getPlanet } = require('../src/main/live/system-view');
 const { countBuild } = require('../src/main/build-buckets');
-const { linkTo, outsideFolder, projectOnDisk, refuseReads, spyReaddir } = require('./support/system-view');
+const { linkTo, outsideFolder, projectOnDisk, refuseReads, spyReaddir, spyReaddirSync } = require('./support/system-view');
 test('live system view: a planet reads its folder five levels down; the root planet counts top-level files only', async (t) => {
   const { model } = projectOnDisk(t, [
     'src/a.js', 'src/b.ts', 'src/lib/c.js', 'src/lib/deeper/d.js', 'src/lib/deeper/deepest/e.js',
@@ -186,12 +186,74 @@ test('live system view: a planet read never goes into a link', async (t) => {
   assert.deepEqual([top.files, top.subdirs, top.folderRead], [2, 1, 'full']);
 });
 
+const LOSSY = 'x�';
+
+// A project holding, at the top and in its planet src, a decoy named by the lossy text of the name
+// "x" and the byte 0xFF: a link to a folder outside the project. Each test puts that folder beside it.
+function besideDecoys(t) {
+  const { root, model } = projectOnDisk(t, ['src/a.js', 'README.md'], { src: 1 });
+  const outside = outsideFolder(t, ['one.txt', 'two.txt']);
+  const sides = [root, path.join(root, 'src')];
+  for (const dir of sides) linkTo(outside, path.join(dir, LOSSY));
+  return { model, outside, sides };
+}
+
+// The folders are skipped: the system draws src alone, each decoy is the link its listing calls
+// it, and no listing (`dirs()`) reaches a decoy or what it leads to.
+async function assertSkipped(model, { outside, sides }, dirs) {
+  assert.deepEqual(getSystem(model, 'p').planets.map((planet) => planet.name), ['src']);
+  const top = await getPlanet(model, 'p', LOSSY);
+  assert.deepEqual([top.files, top.folderRead], [0, 'none'], 'the link is not read');
+  const src = await getPlanet(model, 'p', 'src');
+  assert.deepEqual([src.files, src.subdirs, src.folderRead], [2, 0, 'full'], 'a.js, and the link as the one file it is');
+  const decoys = sides.map((dir) => path.join(dir, LOSSY));
+  assert.deepEqual(dirs().filter((dir) => dir.startsWith(outside) || decoys.some((decoy) => dir.startsWith(decoy))), []);
+}
+
+test('live system view: an entry whose name is no text is skipped, so the link its lossy text names is never gone into', async (t) => {
+  const disk = besideDecoys(t);
+  // The folder, listed first: its bytes when the listing asks for bytes, the lossy text Node makes of them otherwise.
+  const folder = (options) => ({ name: options.encoding === 'buffer' ? Buffer.from([0x78, 0xff]) : LOSSY,
+    isDirectory: () => true, isSymbolicLink: () => false, isFile: () => false });
+  const entries = (list, options, dir) => (options && options.withFileTypes && disk.sides.includes(dir) ? [folder(options), ...list] : list);
+  const listed = spyReaddirSync(t, { entries });
+  const read = spyReaddir(t, { entries });
+  await assertSkipped(disk.model, disk, () => [...listed, ...read]);
+});
+
+test('on Linux a folder whose name is no text is skipped, so the link its lossy text names is never gone into', {
+  skip: process.platform === 'win32' && 'Node writes no name Windows cannot read back',
+}, async (t) => {
+  const disk = besideDecoys(t);
+  const raws = disk.sides.map((dir) => Buffer.concat([Buffer.from(path.join(dir, 'x')), Buffer.from([0xff])]));
+  const inner = (raw) => Buffer.concat([raw, Buffer.from('/inner.txt')]);
+  try {
+    fs.mkdirSync(raws[0]);
+  } catch (error) {
+    if (error && error.code === 'EILSEQ') return t.skip('this volume holds only UTF-8 names');
+    throw error;
+  }
+  try {
+    fs.mkdirSync(raws[1]);
+    for (const raw of raws) fs.writeFileSync(inner(raw), 'x');
+    const listed = spyReaddirSync(t);
+    const read = spyReaddir(t);
+    await assertSkipped(disk.model, disk, () => [...listed, ...read]);
+  } finally {
+    t.mock.restoreAll();
+    for (const raw of raws) {
+      fs.rmSync(inner(raw), { force: true });
+      if (fs.existsSync(raw)) fs.rmdirSync(raw);
+    }
+  }
+});
+
 test('live system view: a planet is what the project folder\'s listing calls a folder, whatever lstat would say', async (t) => {
   const { root, model } = projectOnDisk(t, ['vol/a.js', 'vol/deep/b.js', 'src/a.js', 'src/mount/b.js', 'src/deep/mount/c.js', 'notes'], { vol: 2, src: 1, notes: 1 });
   // Windows lists a junction to a volume as a link, and lstat calls it a folder: the listing decides.
   const asLink = (entry) => Object.assign(Object.create(entry), { isDirectory: () => false, isSymbolicLink: () => true, isFile: () => false });
   const dirs = spyReaddir(t, { entries: (list, options) => (options
-    ? list.map((entry) => (entry.name === 'vol' || entry.name === 'mount' ? asLink(entry) : entry)) : list) });
+    ? list.map((entry) => (['vol', 'mount'].includes(String(entry.name)) ? asLink(entry) : entry)) : list) });
   t.mock.method(fs.promises, 'lstat', async (file) => (/vol$|mount$/.test(String(file))
     ? { size: 0, isSymbolicLink: () => false, isDirectory: () => true } : fs.lstatSync(file)));
   const vol = await getPlanet(model, 'p', 'vol');

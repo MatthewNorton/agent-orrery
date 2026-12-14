@@ -120,6 +120,7 @@ test('saveState()/loadState() round-trip buckets, totals, firstSeen and path ids
     },
     pathIds: { [canonicalProjectPath(dir)]: SLUG },
     pathOverrides: {},
+    unconfirmedPaths: {},
     forgotten: {},
   });
   assert.deepEqual(fs.readdirSync(path.dirname(world.statePath)), ['universe-state.json'],

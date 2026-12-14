@@ -157,6 +157,9 @@ function createRecordingTerminalLauncher(fixture) {
   const fakeFs = {
     constants: { F_OK: fs.constants.F_OK },
     accessSync() { /* fixed app alias is deliberately intercepted */ },
+    lstatSync: fs.lstatSync,
+    readlinkSync: fs.readlinkSync,
+    realpathSync: fs.realpathSync,
   };
   const launcher = createTerminalLauncher({
     platform: 'win32',

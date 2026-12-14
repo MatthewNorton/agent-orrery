@@ -110,6 +110,21 @@ test('reuses fresh cache entries and force refreshes on demand', async () => {
   assert.equal(expired.git.dirty, true);
 });
 
+test('a fresh entry is reused for a project under a link, whose real path git ran in differs from its own', async () => {
+  let reads = 0;
+  const service = createProjectVcsStatusService({
+    collector: { async read() { reads++; return collected('C:\\real\\one'); } },
+    ttlMs: 100,
+    clock: () => 1_000,
+  });
+  const first = await service.refreshProject(project('one'));
+  assert.equal(first.projectPath, 'C:\\real\\one');
+  assert.equal(await service.refreshProject(project('one')), first);
+  assert.equal(reads, 1);
+  await service.refreshProject(project('one', 'C:\\workspace\\moved'));
+  assert.equal(reads, 2, 'a project that moved is read again');
+});
+
 test('path changes bypass cache and a stale in-flight path cannot overwrite the new status', async () => {
   const oldGate = deferred();
   const newGate = deferred();
@@ -209,6 +224,31 @@ test('sanitizes collector failures and supports explicit invalidation', async ()
   const timedOut = await service.refreshProject(project('one'));
   assert.equal(timedOut.errorCode, 'TIMEOUT');
   assert.equal(Object.hasOwn(timedOut, 'private'), false);
+});
+
+test('a project invalidated, or every one cleared, keeps no path the service read it for', async () => {
+  // The service's own maps, recorded as it builds them; the one keyed by id holding the path read.
+  const maps = [];
+  const OriginalMap = globalThis.Map;
+  globalThis.Map = class extends OriginalMap {
+    constructor(...entries) { super(...entries); maps.push(this); }
+  };
+  let service;
+  try {
+    service = createProjectVcsStatusService({
+      collector: { async read(projectPath) { return collected(projectPath); } },
+      clock: () => 100,
+    });
+  } finally {
+    globalThis.Map = OriginalMap;
+  }
+  await service.refresh([project('one'), project('two')]);
+  const holding = (id) => maps.filter((map) => map.get(id) === project(id).path).length;
+  assert.deepEqual([holding('one'), holding('two')], [1, 1]);
+  service.invalidate('one');
+  assert.deepEqual([holding('one'), holding('two')], [0, 1]);
+  service.clear();
+  assert.equal(holding('two'), 0);
 });
 
 test('observer failures cannot break collection or cache updates', async () => {

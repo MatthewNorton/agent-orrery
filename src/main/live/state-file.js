@@ -3,15 +3,19 @@
 
 // universe-state.json: every project the app has ever seen, with its path, name, last activity
 // and build counts per folder; which id each project path maps to; the paths the user
-// recovered by hand; and the projects the user forgot (forgotten.js). Ships and the feed are
-// never saved. A project stays in the file after its transcripts are pruned: the providers keep
-// those on their own schedule, the universe keeps the file.
+// recovered by hand; the folders an imported backup gave projects that nothing has confirmed
+// yet (projects.js unconfirmedPath); and the projects the user forgot (forgotten.js). Ships and
+// the feed are never saved. A project stays in the file after its transcripts are pruned: the
+// providers keep those on their own schedule, the universe keeps the file.
 
 const fs = require('fs');
 const path = require('path');
 const { writeFileAtomic } = require('../shared/atomic-write');
 const { pathFromKey } = require('../provider-adapters');
+const { realLocalFolder } = require('../path-safety');
+const { keyedProjectPath } = require('../path-rule');
 const { bareCopy } = require('../shared/values');
+const { savedProject } = require('./saved-project');
 const { plainObject } = require('../transcripts/fields');
 
 /** @import { LiveModel, PersistedState } from '../../types/live-model' */
@@ -44,7 +48,11 @@ function migrate(state) {
     // An entry that is not a project record has no path to bring back; the restore passes it over.
     if (!plainObject(saved) || (saved.path && typeof saved.path === 'string') || !pathsById.get(id)) continue;
     const p = pathsById.get(id);
-    try { saved.path = path.normalize(fs.realpathSync.native(p)); } catch { saved.path = p; }
+    // Security: realpath opens the folder only once the links along it are read and their targets
+    // checked, and a real path that is no local folder, or one the key rule would change
+    // (keyedProjectPath), is not taken; the path then stays as the key spells it.
+    const real = realLocalFolder(p);
+    saved.path = real && keyedProjectPath(real) === real ? real : p;
   }
   state.version = STATE_VERSION;
 }
@@ -79,15 +87,31 @@ function serializeState(model) {
     projects: bareCopy(),
     pathIds: bareCopy(model.pathIds),
     pathOverrides: bareCopy(model.pathOverrides),
+    unconfirmedPaths: bareCopy(model.unconfirmedPaths),
     forgotten: bareCopy(model.forgotten),
   };
   for (const [id, p] of model.projects) {
     out.projects[id] = {
-      path: p.path, name: p.name, lastActivity: p.lastActivity,
+      path: p.path || keptPath(model, id), name: p.name, lastActivity: p.lastActivity,
       buckets: p.buckets, bucketsCounted: p.bucketsCounted, totalBuilds: p.totalBuilds, firstSeen: p.firstSeen,
     };
   }
   return out;
+}
+
+/**
+ * The path the loaded state file held for a project that has none now, when the local-path rule
+ * refuses it (keyedProjectPath), so the restore gave the project none. Security: it is written
+ * back so a later rule can still find it, and never used: the project keeps no path. Any other
+ * path is not, and forgetting a project drops what the file held for it (forgetProject), so a
+ * project forgotten and back with no path is saved with none.
+ * @param {LiveModel} model
+ * @param {string} id
+ * @returns {string | null}
+ */
+function keptPath(model, id) {
+  const saved = Object.hasOwn(model.persisted.projects, id) ? savedProject(model.persisted.projects[id]) : null;
+  return saved && keyedProjectPath(saved.path) === null ? saved.path : null;
 }
 
 /**

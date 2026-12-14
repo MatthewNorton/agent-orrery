@@ -7,7 +7,10 @@
 const fs = require('fs');
 const path = require('path');
 const { canonicalProjectPath } = require('./provider-adapters');
+const { isLocalDirectory } = require('./path-safety');
 const { hex8 } = require('./shared/hash');
+
+/** @import { RootFolders } from './path-safety' */
 
 const MAX_WATCHED_FILES = 256;
 
@@ -41,9 +44,13 @@ function signalSources(watch) {
 /**
  * The source's newest files with a watched extension, at most 256.
  * @param {SignalSource} source
+ * @param {RootFolders} [folders] the folders this scan has looked at (path-safety.js followRoot)
  * @returns {{ fp: string, st: fs.Stats }[]}
  */
-function watchedFiles(source) {
+function watchedFiles(source, folders) {
+  // Security: the folder is listed only when its walk ends at a local folder, so none that is, or
+  // passes through, a link to a share is (isLocalDirectory). A link inside it is not followed.
+  if (!isLocalDirectory(source.directory, { folders })) return [];
   const extensions = new Set(source.extensions);
   return listRegularFilesRecursive(source.directory)
     .filter(({ fp }) => extensions.has(path.extname(fp).toLowerCase()))

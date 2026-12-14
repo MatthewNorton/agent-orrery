@@ -128,3 +128,23 @@ test('isPathInside accepts the root itself and descendants only', () => {
   assert.equal(isPathInside(root, path.dirname(root)), false);
   assert.equal(isPathInside(root, path.join(root, 'a', '..', '..', 'escape')), false);
 });
+
+test('on Linux a folder whose name is no text is skipped, as its lossy text names another folder', {
+  skip: process.platform === 'win32' && 'Node writes no name Windows cannot read back',
+}, async (t) => {
+  await withTree(['alpha'], async (root) => {
+    const raw = Buffer.concat([Buffer.from(path.join(root, 'alpha')), Buffer.from([0xff])]);
+    try {
+      fs.mkdirSync(raw);
+    } catch (error) {
+      if (error && error.code === 'EILSEQ') return t.skip('this volume holds only UTF-8 names');
+      throw error;
+    }
+    try {
+      const result = await scanProjectCandidates(root, [{ id: 'p1', name: 'alpha�' }, { id: 'p2', name: 'alpha' }]);
+      assert.deepEqual([candidatesFor(result, 'p1'), candidatesFor(result, 'p2')], [[], [path.join(root, 'alpha')]]);
+    } finally {
+      fs.rmdirSync(raw);
+    }
+  });
+});

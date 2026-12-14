@@ -9,7 +9,9 @@ const {
   isCanonicalPath,
   isCanonicalPathFor,
   isInsidePath,
+  isRealLocalFolder,
 } = require('./path-safety');
+const { rootSpelling } = require('./path-rule');
 const { validGoalId: validTaskId } = require('./shared/ids');
 
 const FAILURE_CODES = new Set(['INVALID', 'UNAVAILABLE', 'FAILED']);
@@ -94,6 +96,10 @@ function createAgentLauncher(options = {}) {
         return failure('INVALID');
       }
       if (typeof spawnImpl !== 'function') return failure('FAILED');
+      // Security: cwd is the real path the request's check answered (realLocalFolder). Another
+      // process can swap a folder along it for a link while the task is set up, so it is walked
+      // again, with no link allowed, just before Codex starts in it.
+      if (!isRealLocalFolder(cwd, { platform, fsImpl })) return failure('INVALID');
       return spawnConfirmed(spawnImpl, spec, confirmTimeoutMs);
     },
   });
@@ -142,9 +148,10 @@ function resolveCodexExecutable({ platform, arch = process.arch, env, fsImpl = f
   const flavor = flavorForPlatform(platform);
   const executableName = platform === 'win32' ? 'codex.exe' : 'codex';
 
+  // Security: each entry is held to the local-path rule too (rootSpelling), network automounts included.
   const directories = pathValue.split(flavor.delimiter)
     .map((entry) => stripTrailingSeparator(entry.trim(), platform))
-    .filter((entry) => entry.length > 0 && isCanonicalPathFor(entry, platform));
+    .filter((entry) => entry.length > 0 && isCanonicalPathFor(entry, platform) && rootSpelling(entry, platform));
 
   if (!validFilesystem(fsImpl)) throw launchError('UNAVAILABLE');
   for (const directory of directories) {

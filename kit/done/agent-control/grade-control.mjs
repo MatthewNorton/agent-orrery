@@ -183,7 +183,8 @@ if (failures.length === 0) {
   try {
     const localAppData = "C:\\Users\\Fixture User\\App Data & (Orbit) O'Brien";
     const terminalPath = path.win32.join(localAppData, 'Microsoft', 'WindowsApps', 'wt.exe');
-    const cwd = "C:\\Workspace With Spaces & (Orbit) O'Brien\\-mission;$(nope)";
+    const cwd = "C:\\Workspace With Spaces & (Orbit) O'Brien\\-mission $(nope)";
+    const cwdWithSemicolon = "C:\\Workspace With Spaces & (Orbit) O'Brien\\-mission;$(nope)";
     const accessCalls = [];
     const fakeFs = {
       constants: { F_OK: fs.constants.F_OK },
@@ -195,6 +196,9 @@ if (failures.length === 0) {
           throw error;
         }
       },
+      // The launcher walks the folder just before the terminal starts (path-safety.js): a folder here.
+      lstatSync: () => ({ isSymbolicLink: () => false, isDirectory: () => true }),
+      readlinkSync() { throw new Error('no link here'); },
     };
 
     const resolved = resolveWindowsTerminal({
@@ -231,6 +235,8 @@ if (failures.length === 0) {
         fail('C2', `unsafe terminal spec was accepted: ${JSON.stringify(input)}`);
       } catch { /* expected */ }
     }
+    const semicolonCode = await failureCode(() => buildTerminalSpec({ terminalPath, cwd: cwdWithSemicolon }));
+    if (semicolonCode !== 'INVALID') fail('C2', `a cwd holding a semicolon was not refused as INVALID: ${semicolonCode}`);
 
     const spawnCalls = [];
     const fakeChild = new EventEmitter();
