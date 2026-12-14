@@ -1,6 +1,6 @@
 'use strict';
 
-// src/renderer/app/travel.js (test/support/travel-app.js): Esc during a camera travel goes first to
+// src/renderer/app/travel-controls.js (test/support/travel-app.js): Esc during a camera travel goes first to
 // what is open over the view or to a text field it clears, and to the travel only after.
 
 const assert = require('node:assert/strict');

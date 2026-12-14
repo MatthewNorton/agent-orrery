@@ -43,8 +43,8 @@ test('travel: a step of the undo of a booking that throws leaves the later steps
     const page = await load();
     const real = page.rig();
     let [rigs, control] = [0, true];
-    page.rig((scene, from, tier) => {
-      const rig = real(scene, from, tier);
+    page.rig((scene, ...rest) => {
+      const rig = real(scene, ...rest);
       if (++rigs !== 2) return rig;
       const attach = scene.attachControl;
       scene.attachControl = (...args) => { attach.apply(scene, args); control = true; };

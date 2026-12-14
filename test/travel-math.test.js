@@ -105,6 +105,13 @@ test('the streak shows only while the camera moves fast, and follows it without 
   assert.ok(step > 0 && step < 0.25, `a frame moves it part of the way: ${step}`);
 });
 
+test('the streak drawn is whole until a travel\'s last fade seconds, none at its end, and whole a frame of MAX_STEP after the shortest arrival starts', () => {
+  const { fade } = M.STREAK;
+  assert.deepEqual([M.ending(0.8, fade + 0.5), M.ending(0.8, fade), M.ending(0.8, 0), M.ending(0.8, -0.1)], [0.8, 0.8, 0, 0]);
+  near(M.ending(0.8, fade / 2), 0.4, 1e-12, 'half way');
+  assert.equal(M.ending(0.8, M.TIMING.arrive.min - M.MAX_STEP), 0.8);
+});
+
 test('the scene around the object goes dark across the swap, without a jump, and only there', () => {
   const { swap } = M.TIMING.in, { ramp, hold } = M.TIMING.veil;
   assert.equal(M.veil(swap - hold - ramp - 0.01, swap, null), 0, 'none well before the swap');
@@ -122,4 +129,22 @@ test('an angle eases the short way round', () => {
   near(M.nearestAngle(3, -3), 2 * Math.PI - 3, 1e-12, 'across ±π');
   assert.equal(M.smooth(-1), 0);
   assert.equal(M.smooth(2), 1);
+});
+
+test('a heading is an ArcRotateCamera\'s: from a point to another, and the unit way from its target to a camera at alpha and beta', () => {
+  near(M.sunward({ x: 2, y: 9, z: 1 }, { x: 2, y: -4, z: 5 }), Math.PI / 2, 1e-12, 'toward +z, whatever the height');
+  near(M.sunward({ x: 0, y: 0, z: 0 }, { x: -1, y: 0, z: 0 }), Math.PI, 1e-12, 'toward -x');
+  const out = { x: 0, y: 0, z: 0 };
+  assert.equal(M.heading(0.7, 1.1, out), out, 'written into out');
+  near(Math.hypot(out.x, out.y, out.z), 1, 1e-12, 'a unit vector');
+  near(M.sunward({ x: 0, y: 0, z: 0 }, out), 0.7, 1e-12, 'at alpha');
+  near(Math.acos(out.y), 1.1, 1e-12, 'beta from the vertical');
+});
+
+test('a direction turned about the vertical keeps its height and length, and gains the angle in heading', () => {
+  const v = { x: 0.6, y: 0.48, z: -0.64 };
+  const out = M.turn(v, 1.2, { x: 0, y: 0, z: 0 });
+  near(M.sunward({ x: 0, y: 0, z: 0 }, out), M.nearestAngle(0, Math.atan2(v.z, v.x) + 1.2), 1e-12, 'its heading');
+  assert.deepEqual([out.y, Math.round(Math.hypot(out.x, out.y, out.z) * 1e12) / 1e12], [0.48, 1]);
+  assert.equal(M.turn(v, 0.3, v), v, 'in place');
 });

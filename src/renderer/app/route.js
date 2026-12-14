@@ -48,9 +48,12 @@
     A.setView('system', { system: data, projectId, store: S.store }, trip);
   };
 
-  /** @param {string} projectId @param {string} name @param {SystemData} [system] from a caller that holds it current (the system view) */
-  A.openPlanet = async function openPlanet(projectId, name, system) {
-    const request = A.beginRoute();
+  /**
+   * @param {string} projectId @param {string} name @param {SystemData} [system] from a caller that holds it current (the system view)
+   * @param {object | null} [trip]
+   */
+  A.openPlanet = async function openPlanet(projectId, name, system, trip) {
+    const request = A.beginRoute(trip);
     const requestedEpoch = S.streamEpoch;
     // The system rides along for the planet card's solar-system totals; without it they show dashes.
     const systemRequest = A.requestPlanetSystem(projectId, system);
@@ -62,7 +65,7 @@
     if (!data) { AUR.log('no planet data for', projectId, name); return A.openSystem(projectId); }
     S.planetSystem.data = held;
     // Main answers with the name the system view draws the planet under; its casing can differ.
-    A.setView('planet', { planet: data, projectId, name: data.name, store: S.store });
+    A.setView('planet', { planet: data, projectId, name: data.name, store: S.store }, trip);
     A.planetSystemOpened(projectId);
   };
 

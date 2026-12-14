@@ -320,7 +320,9 @@
 
   A.renderPlanetCard = function renderPlanetCard() {
     const card = document.getElementById('planet-card');
-    if (S.current.view !== 'planet') { card.classList.add('hidden'); return; }
+    // Hidden too once a camera travel is booked (its trip has a leg) and until it is over; one still
+    // waiting for its view leaves it up. A.setView draws it as it books one, and app/travel.js at the end.
+    if (S.current.view !== 'planet' || (S.travel.trip && S.travel.trip.leg)) { card.classList.add('hidden'); return; }
     /** @type {PlanetData | null} */
     const pd = A.activePlanetData();
     if (!pd) { card.classList.add('hidden'); return; }

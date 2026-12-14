@@ -24,11 +24,18 @@
   const START_BY = 0.6;
   // The most one frame advances a travel's clock: a slower frame stretches the travel, not jumps it.
   const MAX_STEP = 0.1;
-  // The streak: none below `calm` (w per second), full at `fast`; it follows within `lag` seconds.
-  const STREAK = Object.freeze({ calm: 0.35, fast: 1.8, lag: 0.08 });
+  // The streak: none below `calm` (w per second), full at `fast`; it follows within `lag` seconds, and
+  // is gone over a travel's last `fade` seconds, slow as the camera already is (the arrival lasts at
+  // least TIMING.arrive.min, so a frame of MAX_STEP after the swap still draws it whole).
+  const STREAK = Object.freeze({ calm: 0.35, fast: 1.8, lag: 0.08, fade: 0.25 });
   // A glide starts at most STEEP times its mean speed. One whose end lies behind the camera's motion
   // (a new view framed farther out than it was flying in) runs on and turns, up to TURN times it.
   const STEEP = 6, TURN = -5;
+  // Where the veil starts and is full, in radii of the object flown at: wide around a sun, whose corona
+  // both views draw; close around a world, as its two views draw different things around it.
+  const HALO = Object.freeze({ sun: Object.freeze([2, 5]), world: Object.freeze([1.15, 1.8]) });
+
+  /** @typedef {{ x: number, y: number, z: number }} Point */
 
   const clamp01 = (u) => Math.min(1, Math.max(0, u));
   const smooth = (u) => { const v = clamp01(u); return v * v * (3 - 2 * v); };
@@ -71,6 +78,8 @@
     const goal = smooth((Math.abs(rate) - STREAK.calm) / (STREAK.fast - STREAK.calm));
     return goal + (level - goal) * Math.exp(-dt / STREAK.lag);
   }
+  /** The streak `level` as drawn with `left` seconds of the travel to go: none on its last frame. */
+  const ending = (level, left) => level * smooth(left / STREAK.fade);
 
   /**
    * How dark the frame around the object is, for a swap planned at `swap` and made at `swapped`
@@ -89,6 +98,29 @@
 
   /** `to` moved by whole turns to within half a turn of `from`, so an angle eases the short way. */
   const nearestAngle = (from, to) => to - 2 * Math.PI * Math.round((to - from) / (2 * Math.PI));
+  /** The heading, as an ArcRotateCamera's alpha, from `at` toward `to`. @param {Point} at @param {Point} to */
+  const sunward = (at, to) => Math.atan2(to.z - at.z, to.x - at.x);
+  /**
+   * The direction from an ArcRotateCamera's target to the camera at `alpha` and `beta`, a unit vector written into `out`.
+   * @template {Point} T @param {number} alpha @param {number} beta @param {T} out @returns {T}
+   */
+  function heading(alpha, beta, out) {
+    out.x = Math.cos(alpha) * Math.sin(beta);
+    out.y = Math.cos(beta);
+    out.z = Math.sin(alpha) * Math.sin(beta);
+    return out;
+  }
+  /**
+   * `v` turned about the vertical so its heading grows by `angle`, written into `out` (which may be `v`).
+   * @template {Point} T @param {Point} v @param {number} angle @param {T} out @returns {T}
+   */
+  function turn(v, angle, out) {
+    const c = Math.cos(angle), s = Math.sin(angle), x = v.x, z = v.z;
+    out.x = x * c - z * s;
+    out.y = v.y;
+    out.z = x * s + z * c;
+    return out;
+  }
 
-  return { TIMING, WAIT, START_BY, MAX_STEP, STREAK, smooth, glide, glideAt, glideRate, arrival, advance, streak, veil, sizeAt, wOf, nearestAngle };
+  return { TIMING, WAIT, START_BY, MAX_STEP, STREAK, HALO, smooth, glide, glideAt, glideRate, arrival, advance, streak, ending, veil, sizeAt, wOf, nearestAngle, sunward, heading, turn };
 });

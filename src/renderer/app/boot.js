@@ -233,10 +233,10 @@
   }
 
   // ---------- view switching ----------
-  // The extras a view may leave out (kit/SPEC.md view contract), as no-ops.
+  // The extras a view may leave out, as no-ops; the view contract in kit/SPEC.md §2 says what each does.
   const VIEW_DEFAULTS = {
     resize() {}, setQuality() {}, setSkyLook() {}, setOrbitRings() {}, setSearchMatches() {}, setShipFocus() {},
-    focusShip: () => false, shipFocusState: () => null, travelAnchor: () => null, setTravelFade() {},
+    focusShip: () => false, shipFocusState: () => null, travelAnchor: () => null, setTravelFade() {}, setTravelPose() {},
   };
 
   function makeCtx() {

@@ -37,10 +37,10 @@
     document.body.appendChild(vcsLayer);
     // The page's part of the view goes with its scene, also when the build fails (AUR.buildView).
     scene.onDisposeObservable.addOnce(() => vcsLayer.remove());
-    // The markers stand where the view's own camera puts their projects, so they hide while another
-    // camera (a travel's) draws the map, and fade back in (topbar.css) once it has the map again.
+    // The markers stand where the view's own camera puts their projects, so they hide while a
+    // travel's camera draws the map, and fade back in (topbar.css) once it has the map again.
     scene.onActiveCameraChanged.add(() => {
-      const own = scene.activeCamera === camera;
+      const own = !AUR.travelDraws(scene);
       Object.assign(vcsLayer.style, { visibility: own ? '' : 'hidden', opacity: own ? '' : '0' });
       if (own) view.markLabelLayoutDirty();
     });
@@ -49,6 +49,9 @@
     const glyphs = new Map(); // projectId -> glyph record
     const ships = new Map();  // shipId -> ship record
     const galaxies = new Map(); // galaxy key -> rendered region record
+    // The glyph a camera travel was last asked about: while a travel's camera draws the map
+    // (AUR.travelDraws) its sun is at its full size (animateGlyphs).
+    let anchored = null;
     const view = {
       engine, scene, canvas, camera, gui, store, glyphs, ships, galaxies, glow,
       fields: ctx.galaxyFields || new Map(),
@@ -205,7 +208,7 @@
         view.markLabelLayoutDirty();
         view.updatePanSpeed();
       }
-      view.animateGlyphs(dt, now, t);
+      view.animateGlyphs(dt, now, t, AUR.travelDraws(scene) ? anchored : null);
       view.animateShips(dt, now, t);
       view.animateStars();
     });
@@ -276,13 +279,13 @@
       setSearchMatches: view.setSearchMatches,
       setQuality: view.setStarsQuality,
       resize: view.reframeCamera,
-      // What a travel to or from `route` flies at (app/travel.js): the system's sun, grown in.
+      // What a travel to or from `route` flies at (app/travel.js): the system's sun.
       travelAnchor(route) {
         const g = route.view === 'system' && glyphs.get(route.projectId);
         if (!g || !g.sun.isEnabled()) return null;
-        g.appear = 1;
-        g.root.scaling.setAll(1);
-        return g.sun;
+        anchored = g;
+        g.root.scaling.setAll(1); // to book its radius at; a glyph growing in is set back the next frame unless a travel draws the map
+        return { mesh: g.sun };
       },
       setTravelFade(level) { gui.rootContainer.alpha = 1 - level; },
       dispose() {

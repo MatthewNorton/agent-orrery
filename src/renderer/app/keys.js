@@ -6,7 +6,7 @@
 // then the toast; the agent view (with no dialog over it), the directory and the search take their
 // own Escape first. During a camera travel, an Escape that the panels menu, Settings, the search,
 // the directory or a text field with text does not take ends the travel and does nothing else
-// (app/travel.js).
+// (app/travel-controls.js).
 'use strict';
 
 (function () {

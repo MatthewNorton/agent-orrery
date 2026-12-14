@@ -1,6 +1,7 @@
 // Planet close-up: one large generated world (worlds/material.js) with its air, clouds and
 // rings, generated moons, and this project's ships orbiting with name labels. The detail map
-// lands after the view opens; readiness is held until it does (kit 15 D3).
+// lands after the view opens; readiness is held until it does, unless a travel's camera draws it
+// (kit 15 D3; kit/SPEC.md §2).
 'use strict';
 
 (function () {
@@ -41,14 +42,19 @@
     const epoch = maps.open(scene);
     let tier = ctx.quality;
     const sunHex = AUR.sunColor(project.seed);
-    const sunPosition = key.direction.scale(-1e5); // the shaders' sun agrees with the key light the ships use
+    // Where the shaders' sun stands, and the way the key light the ships use shines: from SUNWARD at
+    // rest, and from a camera travel's pose for it while one flies to or from the system (setTravelPose).
+    const SUNWARD = key.direction.scale(-1).normalize();
+    const restSun = SUNWARD.scale(1e5); // where it stands at rest, which a travel is told (travelAnchor)
+    const sunPosition = restSun.clone();
     const worldOpts = { segments: 64, clouds: true, glow, maps, epoch };
     const world = W.createWorld(scene, W.worldSpec(projectId, name, sunHex), { ...worldOpts, name: 'planet', radius: PDIA / 2 });
     const planet = world.globe;
     planet.metadata = { worldType: world.spec.cls };
     // Tilted from a parent node, so the globe spins about its own axis.
+    const TILT = 0.35;
     const tilt = new BABYLON.TransformNode('planet-tilt', scene);
-    tilt.rotation.z = 0.35;
+    tilt.rotation.z = TILT;
     planet.parent = tilt;
     world.setSun(sunPosition);
     world.setClouds(tier.key === 'high');
@@ -67,8 +73,10 @@
       clearTimeout(holdTimer);
     };
     const holdTimer = setTimeout(release, 6000);
-    // Released with the scene too, also when the build fails after this (AUR.buildView).
+    // Released with the scene too, also when the build fails after this (AUR.buildView). A travel's
+    // camera shows the planet as a cut does, with the best map at hand, so readiness waits for no detail map.
     scene.onDisposeObservable.addOnce(release);
+    scene.onActiveCameraChanged.add(() => { if (AUR.travelDraws(scene)) release(); });
     let latest = null;
     const showDetail = () => {
       const shown = latest = world.show(SIZES[tier.key].detail, 3, PLACEHOLDER.planet);
@@ -187,9 +195,19 @@
         sky.setSize(next.sky);
       },
       setSkyLook: sky.setLook,
-      dispose() {
-        AUR.disposeView(scene, gui);
+      travelAnchor: (route) => (route.view === 'system' && route.projectId === projectId
+        ? { mesh: planet, light: restSun, closeUp: true } : null),
+      setTravelFade(level) { gui.rootContainer.alpha = 1 - level; },
+      // `level` of the way from rest to the system's pose: no tilt, and lit from `light` (a direction).
+      // The globe's shells, its rings and the moons share its sun, so they follow.
+      setTravelPose(light, level) {
+        tilt.rotation.z = TILT * (1 - level);
+        if (light) BABYLON.Vector3.SlerpToRef(SUNWARD, light, level, sunPosition);
+        else sunPosition.copyFrom(SUNWARD);
+        key.direction.copyFrom(sunPosition).scaleInPlace(-1);
+        sunPosition.scaleInPlace(1e5);
       },
+      dispose() { AUR.disposeView(scene, gui); },
     };
   };
 })();

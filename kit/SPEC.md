@@ -82,24 +82,64 @@ view is built. A system or planet view that cannot be built falls back to the un
 that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
 `setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
-`travelAnchor(route)` and `setTravelFade(level)`;
+`travelAnchor(route)`, `setTravelFade(level)` and `setTravelPose(light, level)`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
-Camera travel (`app/travel.js`, `travel-math.js`, `scene/travel.js`): the routes the viewer asks
+Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
+`travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
-the travel's own at the mesh `travelAnchor(route)` returns, a sphere both views draw (the universe's
-glyph sun, at its full size even while it still grows in, and the system's sun), and hand it from
-one scene to the next at the same size, place and speed; a view that returns `null` gets the cut it
-always had, as a step to or from a planet does. To travel, a view needs:
+the travel's own at an object both views draw, and hand it from one scene to the next at the same
+size, place and speed: the universe's glyph sun and the system's sun, or a system's planet on its
+orbit and the planet view's globe. Each view names that object in `travelAnchor(route)`. The view
+left is asked about the route the travel goes to twice, when the route is asked for and when the
+new view is booked, and gives the same answer both times; the new view is asked once, at booking,
+about the route the travel comes from. A route either view answers with `null` (a planet to the
+universe or to another system) gets the cut it always had. A travel flies in (`TIMING.in` in
+`travel-math.js`) when the new view's answer says it is the object's close-up, and out otherwise,
+however far either camera stands. A world lit in both views is seen at the same heading from its
+light in each: flying in, the camera turns on the way to the new view's heading and pitch, and at
+the swap the travel turns the new globe about its own axis (its `rotation.y`) to show the camera
+the face the old one showed. At the swap the close-up is posed as the other view shows the object
+(`setTravelPose`): untilted, and lit from the same direction. It takes that pose over the
+departure when it is the view left, and eases back to its own over the arrival when it is the new
+view. To travel, a view needs:
 - an `ArcRotateCamera` as its scene's active camera, holding its rest framing. It never moves
   during a travel, and it is the scene's camera again, with the pointer, once the travel ends;
 - per-frame code that reads `scene.activeCamera`, not its own camera, for what is drawn (the
-  travel's camera has the scene meanwhile);
-- `travelAnchor(route)`: a sphere whose parents are each scaled the same on every axis. Its
-  radius is its bounding box's half size times its largest world scale, read at booking;
+  travel's camera has the scene meanwhile; `AUR.travelDraws(scene)` in `scene/common.js` says
+  whether it does, as `AUR.travelRig` marks its camera);
+- `travelAnchor(route)`: `null`, or `{ mesh, light, closeUp }`. `mesh` is a sphere whose
+  parents are each scaled the same on every axis; its radius is its bounding box's half size times
+  its largest world scale, read at booking. `light` is, for a lit world, where its light stands at
+  rest (as the view gives it to the world's `setSun`), in a vector of the answer's own, and absent
+  for a sun; the streak's veil closes nearer an object with a light than one without (`HALO` in
+  `travel-math.js`). `closeUp` is true from the view that is the object's close-up: the system for
+  its sun, the planet view for its globe. An answer changes nothing a view shows: asked about a
+  route that then cuts, its object goes on growing in and pulsing. While a travel's camera has the
+  scene, the object a view was last asked about is at its full size: the universe grows its glyph in
+  at once, and the system holds the planet at its full size, without its pulse. An answer may set
+  the object's scale to the one its radius is read at, which the view's next frame sets back unless
+  a travel's camera has the scene. A view relies neither on its object's
+  `rotation.y` nor on its own camera's being the scene's while a travel is under way;
 - `setTravelFade(level)`, which fades what it draws over the scene: from 0 at rest to 1 at full
-  speed, and 0 again once its own camera has the scene back. The universe also hides its repository
+  speed, and back to 0 by the travel's last frame, as the streak is (after the swap both go over
+  the travel's last `STREAK.fade` seconds, `ending` in `travel-math.js`), so nothing steps as the
+  view's own camera takes the scene back; 0 again then. A booked view is set to 1, so what
+  it draws over the scene waits for the swap. The universe also hides its repository
   markers while a travel's camera has the scene and fades them back in once its own camera has it,
   and lays its labels out at its own camera's framing throughout, so they fade in where they stay.
+  A system flying at one of its planets dims its sun's photosphere, corona and glow with the same
+  level, as the planet view draws none of them, and draws them whole again at rest;
+- `setTravelPose(light, level)`, for a close-up posed unlike the other view: at `level` 1 it
+  is posed as that view shows the object, lit from `light` (a unit vector in its own scene: the other view's
+  light turned by the travel's turn in heading), and at 0 it is at rest again (`light` is then
+  `null`). The planet view untilts its globe and moves its sun, which the globe's shells and rings
+  and its moons share, and its key light with it.
+
+A view's readiness hold lifts once a travel's camera has its scene: the planet view then shows the
+widest map cached, and the sharper ones as they come, as a cut does, without waiting for its detail
+map. The planet card goes down as a travel is booked, not at the click: it stays up while a travel
+waits for its view, also when that wait lapses and the route then cuts. `A.setView` draws the chrome
+as it books the travel, and `A.endTravel` draws the card again once the travel is over.
 
 Nothing moves until the next view is built, drawn and ready. The view shown keeps its camera, and
 the picture stays still, while the route's data comes. `A.setView(name, data, trip)` then builds
@@ -433,7 +473,7 @@ Design tokens (put in `:root`):
   Space backdrop picks the look of the system and planet views' sky from `AUR.app.const.SKY_LOOKS`
   (Vivid · Soft · Distant · Faint; Distant is the default), and Orbit rings turns the system
   view's orbit rings on or off (on by default). Both are kept per viewer in localStorage
-  (`app/scenery.js`) and change the open view at once. Camera travel (`app/travel.js`, kept per
+  (`app/scenery.js`) and change the open view at once. Camera travel (`app/travel-controls.js`, kept per
   viewer; `C.TRAVEL_CHOICES`) is Follow system · Always · Never: Follow system, the default,
   travels unless the system asks for reduced motion, and a stored value that is none of the three
   reads as Follow system; a pick that turns travel off ends a travel under way. On Panels (`app/panels/look.js`, both
@@ -974,7 +1014,7 @@ out. The view and the route take the planet's name from the answer
   rotation about a tilted axis, the atmosphere shell, clouds on oceanic worlds on
   the high tier, rings on ringed giants. Its detail map (1024 or 2048 wide by
   tier) lands after the view opens; the scene stays unready until it is bound or
-  6 s pass. 1–2 small rocky moons with their own maps. The system view's baked sky (`AUR.addSky`)
+  6 s pass, or a travel's camera takes it (§2). 1–2 small rocky moons with their own maps. The system view's baked sky (`AUR.addSky`)
   as backdrop.
 - This project's ships orbit the planet with name labels.
 - Left panels (stacked):
@@ -1065,9 +1105,11 @@ targeting and safe Windows Terminal fallback arguments, and writes two screensho
   layer (a system's sky cube beside the universe's galaxy volumes), from the moment the next view
   is built until the task after the travel ends, or only until it ends when a route or agent focus
   ends it to build a view of its own (§2). Planet-map requests are not doubled: the universe makes
-  none, and a system's epoch closes with its scene. On the synthetic profile the overlap lasted
-  1.03–1.30 s out of a system and 1.64–1.93 s into one, and the camera started moving 0.17–0.37 s
-  after the click out of a system and 0.41–0.62 s into one. The new view's build, first draws and
+  none, a system and its planet's view share one job for the same map, and each view's epoch closes
+  with its scene. On the synthetic profile (Balanced and High, two runs each) the overlap lasted
+  1.07–1.28 s out of a system and 1.63–1.96 s into one, and the camera started moving 0.18–0.35 s
+  after the click out of a system and 0.42–0.64 s into one; 1.08–1.12 s and 0.17–0.20 s out of a
+  planet, and 1.33–1.48 s and 0.09–0.20 s into one. The new view's build, first draws and
   readiness come before the camera moves (§2): until it is ready to draw, the new scene is drawn
   first in each frame and the view left over it, so its texture loads and shader compiles are paid
   while the picture is still, and those of a mesh added once the camera moves are paid before the
