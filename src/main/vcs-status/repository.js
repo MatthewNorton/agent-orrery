@@ -42,9 +42,12 @@ function lookFor(/** @type {LookOptions} */ { platform = process.platform, fsImp
     windows,
     fsImpl,
     flavor: platformPath(platform),
-    /** What a path leads to: 'absent', 'folder' or 'other'; a refused or unreadable walk refuses. */
-    kind(/** @type {string} */ at) {
-      const kind = followRoot(at, { platform, fsImpl, folders });
+    /**
+     * What a path leads to: 'absent', 'folder' or 'other'; a refused or unreadable walk refuses,
+     * and with `links` false so does any link along the path.
+     */
+    kind(/** @type {string} */ at, links = true) {
+      const kind = followRoot(at, { platform, fsImpl, folders, links });
       if (isRefused(kind)) throw REFUSED;
       return kind;
     },
@@ -57,10 +60,6 @@ function lookFor(/** @type {LookOptions} */ { platform = process.platform, fsImp
     /** Whether a path a repository file names is absolute, as git reads it on this platform. */
     absolute(/** @type {string} */ raw) {
       return windows ? /^[A-Za-z]:[\\/]/.test(raw) : raw.startsWith('/');
-    },
-    /** Whether `at` is a folder with no link along it. */
-    linkless(/** @type {string} */ at) {
-      return followRoot(at, { platform, fsImpl, folders, links: false }) === 'folder';
     },
   };
 }
@@ -143,7 +142,7 @@ function commonDirOf(look, gitDir, spelled = false) {
   const file = look.flavor.join(gitDir, 'commondir');
   if (look.kind(file) === 'absent') return gitDir;
   const raw = pathLine(look, file);
-  if (spelled && !look.absolute(raw) && !look.linkless(gitDir)) throw REFUSED;
+  if (spelled && !look.absolute(raw) && look.kind(gitDir, false) !== 'folder') throw REFUSED;
   const common = namedPath(look, look.real(gitDir), raw);
   if (look.kind(common) !== 'folder') throw REFUSED;
   return common;
@@ -220,7 +219,8 @@ function gitFolders(/** @type {Look} */ look, /** @type {string} */ realBase) {
 /**
  * Where git will find the repository of a project's real path, and whether every path it would
  * open from the repository's files is local; NOT_REPOSITORY when no `.git` lies on the way up.
- * @param {string} realPath a real path with no link along it (realLocalFolder's answer)
+ * @param {string} realPath realLocalFolder's answer; refused when it is no longer a folder with no
+ * link along it
  * @param {LookOptions} [options]
  * @returns {RepositoryLook}
  */
@@ -228,6 +228,8 @@ function findRepository(realPath, options = {}) {
   try {
     const look = lookFor(options);
     const { flavor } = look;
+    // Security: a real path has no link along it, so one along it now was put there after realpath answered.
+    if (look.kind(realPath, false) !== 'folder') throw REFUSED;
     let root = realPath;
     while (look.kind(flavor.join(root, '.git')) === 'absent') {
       const parent = flavor.dirname(root);
@@ -268,8 +270,7 @@ function checkGitlinks(root, gitlinks, options = {}) {
     for (const gitlink of gitlinks) {
       const folder = look.flavor.join(root, gitlink);
       if (!relativeInside(root, folder, { separator: look.flavor.sep })) return null;
-      const kind = followRoot(folder, { platform: options.platform, fsImpl: look.fsImpl, links: false });
-      if (isRefused(kind)) return null;
+      const kind = look.kind(folder, false);
       const found = kind === 'folder' ? gitFolders(look, folder) : null;
       if (found) folders.add(found.gitDir).add(found.commonDir);
     }

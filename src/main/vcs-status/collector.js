@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { bufferValue } = require('../shared/values');
-const { isRealLocalFolder, realLocalFolderAsync } = require('../path-safety');
+const { realLocalFolderAsync } = require('../path-safety');
 const { createGitRunner } = require('./runner');
 const { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor, namesShare } = require('./config-list');
 const { findRepository, checkGitlinks, UNAVAILABLE } = require('./repository');
@@ -200,7 +200,7 @@ function createLocalGitStatusCollector(options = {}) {
       // before it.
       const realPath = await realLocalFolderAsync(projectPath, { fsImpl });
       if (!realPath) return failure('PROJECT_UNAVAILABLE');
-      const look = () => (isRealLocalFolder(realPath, { fsImpl }) ? findRepository(realPath, { fsImpl }) : UNAVAILABLE);
+      const look = () => findRepository(realPath, { fsImpl });
       const first = look();
       if (first.ok === false) return failure(first.code);
       const again = () => {

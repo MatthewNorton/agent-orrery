@@ -185,6 +185,36 @@ test('a link at the top of .git whose name no text gives back is refused, and a 
   assert.equal(read(Array.from({ length: 1025 }, (_, index) => entry(`f${index}`))), false);
 });
 
+test('a look walks the real path with no link allowed, each folder lstat\'d once, and refuses a link along it or a folder it cannot read', () => {
+  // `link` is a link to /srv/real, a repository too; `unreadable` fails lstat.
+  const read = ({ link, unreadable } = {}) => {
+    const { fsImpl } = repoDisk({ folders: withParents(path.posix, ['/srv/project/.git', '/srv/real/.git']) });
+    const counts = new Map();
+    const lstatSync = fsImpl.lstatSync;
+    fsImpl.lstatSync = (p, options) => {
+      counts.set(p, (counts.get(p) || 0) + 1);
+      if (p === unreadable) throw Object.assign(new Error(p), { code: 'EACCES' });
+      if (p === link) return { isSymbolicLink: () => true, isDirectory: () => false, dev: 0 };
+      return lstatSync(p, options);
+    };
+    fsImpl.readlinkSync = (p) => {
+      if (p === link) return Buffer.from('/srv/real');
+      throw Object.assign(new Error(p), { code: 'EINVAL' });
+    };
+    return { result: findRepository('/srv/project', { platform: 'linux', fsImpl }), counts };
+  };
+  // A repository with no commondir and no alternates, whose look asks realpath nothing.
+  const plain = read();
+  assert.equal(plain.result.ok, true);
+  assert.equal(plain.counts.get('/srv'), 1);
+  assert.equal(plain.counts.get('/srv/project'), 1);
+  assert.deepEqual([...plain.counts].filter(([, count]) => count !== 1), []);
+  const unavailable = { ok: false, code: 'PROJECT_UNAVAILABLE' };
+  assert.deepEqual(read({ link: '/srv/project' }).result, unavailable);
+  assert.deepEqual(read({ unreadable: '/srv' }).result, unavailable);
+  assert.deepEqual(read({ unreadable: '/srv/project' }).result, unavailable);
+});
+
 test('a FIFO where a path file belongs is refused without blocking on it', {
   skip: process.platform === 'win32' && 'FIFOs are POSIX',
 }, (t) => {
