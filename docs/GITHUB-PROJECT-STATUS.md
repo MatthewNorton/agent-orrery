@@ -100,8 +100,8 @@ folders or at a tracked folder, a link below the git folders whose real path is 
 share, a gitlink whose `.git` git might not take for a repository (with git older
 than 2.54, also one that sets a repository extension), more than 32 gitlinks, 64 submodule git folders, 10,000 tracked folders
 or 64 linked ones, git folders holding more
-than 4,096 folders, 100,000 entries or 64 links) reads as unavailable, as a
-repository git cannot read does (a broken configuration line, or a partial clone
+than 4,096 folders, 100,000 entries or 64 links) reads as unavailable (code
+`PROJECT_UNAVAILABLE`), as a repository git cannot read does (a broken configuration line, or a partial clone
 when status would need an object it lacks). A project folder with no `.git` on
 the way up, a bare repository among them, is no repository and gets no git run.
 

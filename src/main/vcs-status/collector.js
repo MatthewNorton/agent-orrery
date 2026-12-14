@@ -173,6 +173,8 @@ function createLocalGitStatusCollector(options = {}) {
   async function listTracked(repo, stamp, config) {
     const filter = createGitlinkFilter();
     const result = await runGit(repo.root, GITLINK_ARGS, { workTree: repo.root, config, onStdout: filter.push });
+    // A listing the filter refused stopped git as over the output limit; it is a refusal all the same.
+    if (filter.refused()) return failure('PROJECT_UNAVAILABLE');
     if (!succeeded(result)) return failed(result);
     const tracked = filter.finish();
     if (!tracked) return failure('PROJECT_UNAVAILABLE');

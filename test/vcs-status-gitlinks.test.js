@@ -156,6 +156,17 @@ async function readOnce(repo, version) {
   return poll(collector, spy, repo);
 }
 
+test('an index past the gitlink cap is refused as the project, though the filter stopped ls-files as over the output limit', NEEDS_GIT, async (t) => {
+  const repo = makeRepo(path.join(tempDir(t, 'au-gitlinks-'), 'repo'));
+  const head = git(repo, ['rev-parse', 'HEAD']);
+  const add = (from, to) => git(repo, ['update-index', '--add',
+    ...Array.from({ length: to - from }, (_, i) => ['--cacheinfo', `160000,${head},s${from + i}`]).flat()]);
+  add(0, 32);
+  assert.deepEqual(await readOnce(repo), ['ok', ['config', 'ls-files', 'status']]);
+  add(32, 33);
+  assert.deepEqual(await readOnce(repo), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']]);
+});
+
 test('a gitlink\'s refs store passes as a format name; at a path, which status reads the gitlink\'s refs from, it is refused', NEEDS_GIT, async (t) => {
   const { repo, sub } = withGitlink(t);
   const config = path.join(sub, '.git', 'config');

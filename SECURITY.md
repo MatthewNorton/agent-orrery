@@ -123,7 +123,7 @@ especially welcome:
   check), every link below each gitlink's and submodule's git folders (but their objects), and
   each folder the index tracks a path in. Each path is read as git reads it and
   held to the local-path rule, and a link to a local folder is walked in turn. It refuses, as
-  status unavailable, a repository whose `config` or `config.worktree`, or a gitlink's or
+  status unavailable with the code `PROJECT_UNAVAILABLE`, a repository whose `config` or `config.worktree`, or a gitlink's or
   submodule's, has an include of any form or a `refStorage` line that sets more than `files`
   or `reftable` (a refs store at a path, where status reads the refs from); whose listing holds
   a local or worktree value spelled as a share or a `\\.\` or `\??\`

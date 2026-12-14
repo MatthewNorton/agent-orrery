@@ -36,9 +36,9 @@ function addFolders(folders, bytes) {
 
 /**
  * A filter for `ls-files --stage -z` output, records of `<mode> <object> <stage>\t<path>\0`:
- * push takes each chunk and answers false once the output is past a limit; finish answers the
- * gitlink paths and the folders the paths are in, `/`-separated, or null when the output was
- * refused or ended inside a record.
+ * push takes each chunk and answers false once the output is past a limit, and refused says
+ * whether it did; finish answers the gitlink paths and the folders the paths are in,
+ * `/`-separated, or null when the output was refused or ended inside a record.
  */
 function createGitlinkFilter() {
   /** @type {Set<string>} */
@@ -79,6 +79,7 @@ function createGitlinkFilter() {
       if (carry.length > MAX_RECORD_BYTES) refused = true;
       return !refused;
     },
+    refused: () => refused,
     finish() {
       return refused || carry.length ? null : { gitlinks: [...paths], folders: [...folders] };
     },
