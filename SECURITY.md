@@ -117,7 +117,7 @@ especially welcome:
   git would read as a bare repository, and every link below the git folder, the common folder
   and each alternate object folder (all but `lfs` and `annex` at the top, which git does not
   read, and `modules`, which is checked before status). Before status, when the index holds a
-  gitlink: `.gitmodules`,
+  gitlink: `.gitmodules` (refused when it is a link, which git does not track),
   each submodule git folder below `modules` in the git folder and the common folder, checked as
   a gitlink's `.git` is (status reads a gitlink from there when its `.git` fails git's own
   check), every link below each gitlink's and submodule's git folders (but their objects), and
@@ -148,8 +148,9 @@ especially welcome:
   so it reads no other repository, and the repository is looked at again just before each run;
   the links below the top of the git folders, and the tracked folders, are walked once a read.
   The project card then reads `Status unavailable`, never `Clean`. As everywhere, a mapped or
-  mounted network drive is local by the rule, though a link below the git folders whose real
-  path is a share is refused, as a project whose real path is one is; and a change between the
+  mounted network drive is local by the rule, though a link below the git folders, or a tracked
+  folder that is a link, whose real path is a share is refused, as a project whose real path is
+  one is; and a change between the
   last look or walk and git's own read is read, which takes a process that can write to the
   repository.
 

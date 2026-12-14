@@ -11,14 +11,15 @@
 const fs = require('node:fs');
 const { followRoot, isRefused } = require('../path-safety');
 const { platformPath } = require('../path-rule');
-const { MAX_LINKS, absent } = require('./walk');
+const { MAX_LINKS, absent, realOf } = require('./walk');
 
 // The folders looked at together.
 const AT_ONCE = 32;
 
 /**
- * Whether no folder in `folders` (`/`-separated, relative to `root`) is a link whose target the
- * local-path rule refuses; a folder that is gone is passed, since git finds nothing below it.
+ * Whether no folder in `folders` (`/`-separated, relative to `root`) is a link whose target, or
+ * for a link to a folder whose real path, the local-path rule refuses; a folder that is gone is
+ * passed, since git finds nothing below it.
  * Security: each link is followed on the main thread, so past as many links as the walk of the
  * git folders takes (walk.js), the folders are refused.
  * @param {string} root
@@ -42,8 +43,11 @@ async function checkTrackedFolders(root, folders, { platform = process.platform,
       return absent(error);
     }
     if (++links > MAX_LINKS) return false;
-    // Security: a link is followed as one in the git folder is (repository.js).
-    return !isRefused(followRoot(at, { platform, fsImpl }));
+    // Security: a link is followed as one in the git folder is (repository.js), and one to a folder
+    // must have a real path that is a local folder, as a link below the git folders must (walk.js).
+    const kind = followRoot(at, { platform, fsImpl });
+    if (isRefused(kind)) return false;
+    return kind !== 'folder' || (await realOf(at, { platform, fsImpl })) !== null;
   };
   for (const level of byDepth) {
     for (let start = 0; level && start < level.length; start += AT_ONCE) {

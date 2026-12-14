@@ -76,10 +76,21 @@ test('tracked folders that are links to a local folder pass up to the walk\'s li
   const check = (count) => {
     const links = Object.fromEntries(Array.from({ length: count }, (_, i) => [`/srv/project/d${i}`, '/srv/target']));
     const folders = Object.keys(links).map((at) => path.posix.basename(at));
-    return checkTrackedFolders('/srv/project', folders, { platform: 'linux', fsImpl: virtualDisk(links).fsImpl });
+    return checkTrackedFolders('/srv/project', folders, { platform: 'linux', fsImpl: virtualDisk(links, { real: links }).fsImpl });
   };
   assert.equal(await check(MAX_LINKS), true);
   assert.equal(await check(MAX_LINKS + 1), false);
+});
+
+test('a tracked folder that is a link to a local folder whose real path is a share is refused: a mapped network drive', async () => {
+  const check = (real) => checkTrackedFolders('/srv/project', ['docs'], {
+    platform: 'linux', fsImpl: virtualDisk({ '/srv/project/docs': '/srv/mapped' }, { real: { '/srv/project/docs': real } }).fsImpl,
+  });
+  assert.equal(await check('/srv/mapped'), true);
+  // On Windows realpath answers \\host\share\x for a mapped drive; here, a network path by the rule.
+  assert.equal(await check('/net/host/share/x'), false);
+  // A real path with a link along it is no real path.
+  assert.equal(await check('/srv/project/docs'), false);
 });
 
 test('a folder gone is passed, one that cannot be looked at is refused', async () => {

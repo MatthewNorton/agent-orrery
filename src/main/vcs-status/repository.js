@@ -386,8 +386,8 @@ function checkGitlinks(repo, gitlinks, options = {}) {
       folders.add(found.gitDir).add(found.commonDir);
     }
     if (gitlinks.length) {
-      // Security: status reads the submodule names from it.
-      look.kind(look.flavor.join(root, '.gitmodules'));
+      // Security: status reads the submodule names from it; one that is a link, which git never tracks, is refused.
+      look.kind(look.flavor.join(root, '.gitmodules'), false);
       checkModules(look, new Set([repo.gitDir, repo.commonDir]), folders);
     }
     return [...folders];

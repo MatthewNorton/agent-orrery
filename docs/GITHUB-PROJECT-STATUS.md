@@ -96,8 +96,9 @@ without its filter and counts as changed, where the user's own `git status` read
 it clean, until git itself refreshes the index. A repository the checks refuse (a configuration include or refs store at a path, a share or
 device path named by a `.git` file, `commondir`, object alternate, gitlink,
 submodule git folder or local configuration value, a link to one below the git
-folders or at a tracked folder, a link below the git folders whose real path is a
-share, a gitlink whose `.git` git might not take for a repository (with git older
+folders or at a tracked folder, a link below the git folders or at a tracked
+folder whose real path is a share, a `.gitmodules` that is a link (with a
+gitlink), a gitlink whose `.git` git might not take for a repository (with git older
 than 2.54, also one that sets a repository extension), more than 32 gitlinks, 64 submodule git folders, 10,000 tracked folders
 or 64 linked ones, git folders holding more
 than 4,096 folders, 100,000 entries or 64 links) reads as unavailable (code

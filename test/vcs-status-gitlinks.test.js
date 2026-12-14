@@ -217,11 +217,18 @@ test('a gitlink git refuses is read from its folder below modules, which is chec
   }
 });
 
-test('with a gitlink, a .gitmodules that is a link to a share gets no status run: status reads the submodule names from it', NEEDS_GIT, async (t) => {
+test('with a gitlink, a .gitmodules that is a link gets no status run, to a local file too: status reads the submodule names from it, and git tracks none that is a link', NEEDS_GIT, async (t) => {
   const { repo } = withGitlink(t);
+  const local = path.join(path.dirname(repo), 'gitmodules-elsewhere');
+  fs.writeFileSync(local, '');
+  fs.writeFileSync(path.join(repo, '.gitmodules'), '');
   assert.deepEqual(await readOnce(repo), ['ok', ['config', 'ls-files', 'status']]);
-  fakeLinks(t, { [path.join(repo, '.gitmodules')]: SHARE });
-  assert.deepEqual(await readOnce(repo), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']]);
+  for (const [name, target] of [['a share', SHARE], ['a local file', local]]) {
+    await t.test(name, async (st) => {
+      fakeLinks(st, { [path.join(repo, '.gitmodules')]: target });
+      assert.deepEqual(await readOnce(repo), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']]);
+    });
+  }
 });
 
 test('in a linked work tree, the modules folder below its own git folder is checked', NEEDS_GIT, async (t) => {

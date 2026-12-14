@@ -33,6 +33,23 @@ function absent(error) {
 }
 
 /**
+ * A linked folder's real path, or null on failure.
+ * Security: null too unless it is a local folder with no link along it, as a project's real path
+ * must be: a link to a mapped network drive leads to a share.
+ * @param {string} at
+ * @param {{ platform: string, fsImpl: typeof fs }} options
+ */
+async function realOf(at, { platform, fsImpl }) {
+  try {
+    const text = exactName(await fsImpl.promises.realpath(at, { encoding: 'buffer' }));
+    const real = text === null ? null : platformPath(platform).normalize(text);
+    return real !== null && isRealLocalFolder(real, { platform, fsImpl }) ? real : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * One read's walk: every call to `below` counts against the same caps.
  * @param {{ platform?: string, fsImpl?: typeof fs }} [options]
  */
@@ -40,21 +57,6 @@ function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
   const flavor = platformPath(platform);
   const counts = { folders: 0, entries: 0, links: 0 };
   const walked = new Set();
-
-  /**
-   * A linked folder's real path, to walk it once however many links lead to it; null on failure.
-   * Security: null too unless it is a local folder with no link along it, as a project's real path
-   * must be: a link to a mapped network drive leads to a share.
-   */
-  async function realOf(/** @type {string} */ at) {
-    try {
-      const text = exactName(await fsImpl.promises.realpath(at, { encoding: 'buffer' }));
-      const real = text === null ? null : flavor.normalize(text);
-      return real !== null && isRealLocalFolder(real, { platform, fsImpl }) ? real : null;
-    } catch {
-      return null;
-    }
-  }
 
   /**
    * Whether `entry` of `folder` is fine to pass, and the folder to walk next from it, if any.
@@ -70,7 +72,8 @@ function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
     const kind = followRoot(at, { platform, fsImpl });
     if (isRefused(kind)) return false;
     if (kind !== 'folder') return null;
-    const real = await realOf(at);
+    // Walked once, however many links lead to it.
+    const real = await realOf(at, { platform, fsImpl });
     if (real === null) return false;
     return walked.has(real) ? null : real;
   }
@@ -127,4 +130,4 @@ function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
   });
 }
 
-module.exports = { createWalk, absent, MAX_FOLDERS, MAX_ENTRIES, MAX_LINKS };
+module.exports = { createWalk, absent, realOf, MAX_FOLDERS, MAX_ENTRIES, MAX_LINKS };

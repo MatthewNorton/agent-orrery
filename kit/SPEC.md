@@ -295,7 +295,9 @@ Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBu
 // files do not apply; filters are off, so a Git LFS or git-crypt file whose stat data changed
 // counts as changed. A repository whose `.git` file, `commondir`, alternates, gitlinks,
 // submodule git folders, local configuration, git folders or tracked folders name or link to a
-// share or device path, or that has a configuration include or a refs store at a path, more
+// share or device path (a link below the git folders or at a tracked folder by its real path
+// too), that has a gitlink and a `.gitmodules` that is a link, or that has a configuration
+// include or a refs store at a path, more
 // than 32 gitlinks, 64 submodule git folders or 10,000 tracked folders, or git folders past the
 // walk's caps, gets no git status either (code PROJECT_UNAVAILABLE), and one git cannot read, or no git 2.38 or newer on
 // PATH, reads the same (vcs unavailable; src/main/vcs-status/, SECURITY.md). So does a gitlink
