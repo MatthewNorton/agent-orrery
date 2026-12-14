@@ -7,7 +7,7 @@
 
 const { bufferValue } = require('../shared/values');
 const { exactName } = require('../path-safety');
-const { isLocalSpelling } = require('../path-rule');
+const { isLocalSpelling, isShareSpelling } = require('../path-rule');
 
 const CONFIG_LIST_ARGS = Object.freeze(['config', '--list', '--null', '--show-scope']);
 // Security: the overrides one status run may carry; a configuration naming more is refused.
@@ -108,7 +108,7 @@ function namesShare(entries) {
   return entries.some(({ scope, key, value }) => {
     if ((scope !== 'local' && scope !== 'worktree') || value === null || URL_KEY.test(key)) return false;
     const spelled = value.trim();
-    if (/^[\\/]{2}|^[\\/]\?\?[\\/]/.test(spelled) || (spelled.startsWith('/') && !isLocalSpelling(spelled))) return true;
+    if (isShareSpelling(spelled) || (spelled.startsWith('/') && !isLocalSpelling(spelled))) return true;
     if (key === 'extensions.refstorage') return !/^(?:files|reftable)$/.test(spelled);
     return !NOT_OPENED.test(key) && (spelled.startsWith('%(prefix)') || spelled.split(/[\\/]/).includes('..'));
   });

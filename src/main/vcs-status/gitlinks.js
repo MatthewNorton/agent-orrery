@@ -10,8 +10,8 @@
 // and it runs again only when the index file changed.
 
 const fs = require('node:fs');
-const path = require('node:path');
 const { exactName } = require('../path-safety');
+const { platformPath } = require('../path-rule');
 
 const GITLINK_ARGS = Object.freeze(['ls-files', '--stage', '-z']);
 // Security: one index record, the gitlinks and the folders one repository may track; past any,
@@ -93,7 +93,7 @@ function createGitlinkFilter() {
  */
 function indexStamp(gitDir, { fsImpl = fs, platform = process.platform } = {}) {
   try {
-    const index = (platform === 'win32' ? path.win32 : path.posix).join(gitDir, 'index');
+    const index = platformPath(platform).join(gitDir, 'index');
     const stats = fsImpl.statSync(index, { bigint: true, throwIfNoEntry: false });
     return stats ? `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}:${stats.ino}` : 'none';
   } catch {

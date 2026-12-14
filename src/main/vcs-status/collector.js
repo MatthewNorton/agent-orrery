@@ -7,7 +7,7 @@ const { bufferValue } = require('../shared/values');
 const { isRealLocalFolder, realLocalFolderAsync } = require('../path-safety');
 const { createGitRunner } = require('./runner');
 const { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor, namesShare } = require('./config-list');
-const { findRepository, checkGitlinks } = require('./repository');
+const { findRepository, checkGitlinks, UNAVAILABLE } = require('./repository');
 const { createWalk } = require('./walk');
 const { checkTrackedFolders } = require('./tracked-folders');
 const { GITLINK_ARGS, createGitlinkFilter, indexStamp } = require('./gitlinks');
@@ -29,7 +29,6 @@ function failure(code) {
   return Object.freeze({ ok: false, code: FAILURE_CODES.has(code) ? code : 'GIT_FAILED' });
 }
 
-const UNAVAILABLE = Object.freeze({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('PROJECT_UNAVAILABLE') });
 // The repositories whose lists of gitlinks and folders one collector keeps.
 const MAX_KEPT_LISTS = 256;
 // Security: untracked files are not listed, so git opens no `.git` file in an untracked folder, and

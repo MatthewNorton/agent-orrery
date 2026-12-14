@@ -11,8 +11,8 @@
 // gitlink's `.git` (checkGitlinks); the links below them are walk.js's.
 
 const fs = require('node:fs');
-const path = require('node:path');
-const { exactName, followRoot, realLocalFolder, relativeInside } = require('../path-safety');
+const { exactName, followRoot, isRefused, realLocalFolder, relativeInside } = require('../path-safety');
+const { isShareSpelling, platformPath } = require('../path-rule');
 
 // Git's own limit on chained alternates: a file this deep is read, its lines are not followed.
 const MAX_ALTERNATE_DEPTH = 5;
@@ -41,11 +41,11 @@ function lookFor(/** @type {LookOptions} */ { platform = process.platform, fsImp
   return {
     windows,
     fsImpl,
-    flavor: windows ? path.win32 : path.posix,
+    flavor: platformPath(platform),
     /** What a path leads to: 'absent', 'folder' or 'other'; a refused or unreadable walk refuses. */
     kind(/** @type {string} */ at) {
       const kind = followRoot(at, { platform, fsImpl, folders });
-      if (kind === 'refused' || kind === 'unreadable') throw REFUSED;
+      if (isRefused(kind)) throw REFUSED;
       return kind;
     },
     /** A folder's real path, with no link along it. */
@@ -109,7 +109,7 @@ function pathFile(/** @type {Look} */ look, /** @type {string} */ file) {
  * @param {string} raw
  */
 function namedPath(look, realBase, raw) {
-  if (!raw || /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(raw)) throw REFUSED;
+  if (!raw || isShareSpelling(raw)) throw REFUSED;
   const absolute = look.absolute(raw);
   if (look.windows && !absolute && /^[\\/]|^[A-Za-z]:/.test(raw)) throw REFUSED;
   const names = raw.split(look.windows ? /[\\/]/ : '/');
@@ -264,7 +264,7 @@ function checkGitlinks(root, gitlinks, options = {}) {
       const folder = look.flavor.join(root, gitlink);
       if (!relativeInside(root, folder, { separator: look.flavor.sep })) return null;
       const kind = followRoot(folder, { platform: options.platform, fsImpl: look.fsImpl, links: false });
-      if (kind === 'refused' || kind === 'unreadable') return null;
+      if (isRefused(kind)) return null;
       const found = kind === 'folder' ? gitFolders(look, folder) : null;
       if (found) folders.add(found.gitDir).add(found.commonDir);
     }
@@ -274,4 +274,4 @@ function checkGitlinks(root, gitlinks, options = {}) {
   }
 }
 
-module.exports = { findRepository, checkGitlinks };
+module.exports = { findRepository, checkGitlinks, UNAVAILABLE };

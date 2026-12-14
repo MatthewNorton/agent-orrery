@@ -9,7 +9,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { boundedInteger } = require('../shared/values');
 const { runBoundedProcess } = require('../shared/bounded-process');
-const { rootSpelling } = require('../path-rule');
+const { rootSpelling, platformPath } = require('../path-rule');
 
 /** @import { ProcessLimits } from '../shared/bounded-process' */
 
@@ -54,7 +54,7 @@ function envValue(env, name, platform) {
  */
 function findGit(env, { platform = process.platform, fsImpl = fs } = {}) {
   const windows = windowsHost(platform);
-  const flavor = windows ? path.win32 : path.posix;
+  const flavor = platformPath(platform);
   for (const folder of String(envValue(env, 'PATH', platform) || '').split(windows ? ';' : ':')) {
     if (!rootSpelling(folder, platform)) continue;
     const candidate = flavor.join(folder, windows ? 'git.exe' : 'git');

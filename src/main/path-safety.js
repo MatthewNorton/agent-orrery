@@ -193,6 +193,11 @@ function followRoot(value, { platform = process.platform, fsImpl = fs, folders =
   return end.kind === 'link' ? 'refused' : end.kind;
 }
 
+/** Whether a followRoot answer refuses the path: 'refused', or 'unreadable' on the way. */
+function isRefused(/** @type {string} */ kind) {
+  return kind === 'refused' || kind === 'unreadable';
+}
+
 /**
  * Where Windows holds a folder the walk has reached, or null when realpath fails.
  * @param {string} folder
@@ -374,6 +379,7 @@ module.exports = {
   isAbsolutePosixPath,
   localAbsolutePath,
   followRoot,
+  isRefused,
   isLocalDirectory,
   exactName,
   realLocalFolder,

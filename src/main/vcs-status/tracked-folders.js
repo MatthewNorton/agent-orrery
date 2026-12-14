@@ -9,9 +9,9 @@
 // passed. Another process can change a folder after it was looked at; that is not seen.
 
 const fs = require('node:fs');
-const path = require('node:path');
-const { followRoot } = require('../path-safety');
-const { MAX_LINKS } = require('./walk');
+const { followRoot, isRefused } = require('../path-safety');
+const { platformPath } = require('../path-rule');
+const { MAX_LINKS, absent } = require('./walk');
 
 // The folders looked at together.
 const AT_ONCE = 32;
@@ -26,7 +26,7 @@ const AT_ONCE = 32;
  * @param {{ platform?: string, fsImpl?: typeof fs }} [options]
  */
 async function checkTrackedFolders(root, folders, { platform = process.platform, fsImpl = fs } = {}) {
-  const flavor = platform === 'win32' ? path.win32 : path.posix;
+  const flavor = platformPath(platform);
   /** @type {string[][]} */
   const byDepth = [];
   for (const folder of folders) {
@@ -39,12 +39,11 @@ async function checkTrackedFolders(root, folders, { platform = process.platform,
     try {
       if (!(await fsImpl.promises.lstat(at)).isSymbolicLink()) return true;
     } catch (error) {
-      return error.code === 'ENOENT' || error.code === 'ENOTDIR';
+      return absent(error);
     }
     if (++links > MAX_LINKS) return false;
     // Security: a link is followed as one in the git folder is (repository.js).
-    const kind = followRoot(at, { platform, fsImpl });
-    return kind !== 'refused' && kind !== 'unreadable';
+    return !isRefused(followRoot(at, { platform, fsImpl }));
   };
   for (const level of byDepth) {
     for (let start = 0; level && start < level.length; start += AT_ONCE) {

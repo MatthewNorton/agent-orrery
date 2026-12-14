@@ -184,6 +184,21 @@ function rootSpelling(value, platform) {
   return typeof value === 'string' && isLocalProjectPath(value) && flavorFor(value, platform);
 }
 
+/**
+ * Security: whether a spelling starts as a share or device path: two slashes or backslashes, or
+ * `\??\` or `/??/`, which Windows reads as an NT object path.
+ * @param {string} value
+ */
+function isShareSpelling(value) {
+  return /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(value);
+}
+
+/** Node's path functions in the platform's syntax: path.win32 on Windows, path.posix elsewhere. */
+function platformPath(/** @type {string} */ platform) {
+  return platform === 'win32' ? path.win32 : path.posix;
+}
+
 module.exports = {
   isLocalProjectPath, isLocalSpelling, canonicalProjectPath, pathFromKey, keyedProjectPath, pathFlavor, flavorFor, rootSpelling,
+  isShareSpelling, platformPath,
 };

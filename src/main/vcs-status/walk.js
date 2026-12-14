@@ -10,8 +10,8 @@
 // links. Another process can change the folders while the walk awaits; that is not seen.
 
 const fs = require('node:fs');
-const path = require('node:path');
-const { exactName, followRoot } = require('../path-safety');
+const { exactName, followRoot, isRefused } = require('../path-safety');
+const { platformPath } = require('../path-rule');
 
 /** @import { Repository } from './repository' */
 
@@ -25,6 +25,7 @@ const NEVER_READ = Object.freeze(['modules', 'lfs', 'annex']);
 // A gitlink's objects too: status reads only its refs, to see whether its commit moved.
 const GITLINK_NEVER_READ = Object.freeze([...NEVER_READ, 'objects']);
 
+/** Whether an fs error says the path is not there: ENOENT, or ENOTDIR for a file on the way. */
 function absent(error) {
   return Boolean(error) && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
 }
@@ -34,7 +35,7 @@ function absent(error) {
  * @param {{ platform?: string, fsImpl?: typeof fs }} [options]
  */
 function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
-  const flavor = platform === 'win32' ? path.win32 : path.posix;
+  const flavor = platformPath(platform);
   const counts = { folders: 0, entries: 0, links: 0 };
   const walked = new Set();
 
@@ -60,7 +61,7 @@ function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
     if (++counts.links > MAX_LINKS) return false;
     // A fresh lstat answer for each link: one kept over an await could be stale.
     const kind = followRoot(at, { platform, fsImpl });
-    if (kind === 'refused' || kind === 'unreadable') return false;
+    if (isRefused(kind)) return false;
     if (kind !== 'folder') return null;
     const real = await realOf(at);
     if (real === null) return false;
@@ -119,4 +120,4 @@ function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
   });
 }
 
-module.exports = { createWalk, MAX_FOLDERS, MAX_ENTRIES, MAX_LINKS };
+module.exports = { createWalk, absent, MAX_FOLDERS, MAX_ENTRIES, MAX_LINKS };
