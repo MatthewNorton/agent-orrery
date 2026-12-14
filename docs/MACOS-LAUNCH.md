@@ -58,7 +58,7 @@ since macOS 15, right-click → Open no longer gets past the block.
 |---|---|---|---|
 | Transcript tailing, universe, replay | yes | yes | yes |
 | Open Terminal | focus the agent's Windows Terminal pane or classic console; dormant projects use `wt.exe` | focus the agent's Terminal.app tab by TTY; dormant projects use `/usr/bin/open -a Terminal` | unavailable |
-| Open Folder | shows the project folder in File Explorer, selected in the folder that holds it | shows it in Finder, selected; a folder macOS takes as a package (`.app` and the like) is shown, not run | shows it in the desktop's file manager, selected where the file manager can |
+| Open Folder | shows the project folder in File Explorer, selected in the folder that holds it | shows it in Finder, selected; a folder macOS takes as a package (`.app` and the like) is shown, not run | shows it in the desktop's file manager, selected where the file manager can; with neither a file manager nor the desktop portal answering, Electron opens a folder above it instead (see `SECURITY.md`) |
 | Start Codex on an IDEAS task | native `codex.exe` on `PATH` or the npm package | native `codex` on `PATH` (Homebrew or npm global) | native `codex` on `PATH` (npm global) |
 | Desktop shortcut | `scripts/windows-shortcuts.ps1` | `scripts/macos-shortcuts.sh` | none |
 
