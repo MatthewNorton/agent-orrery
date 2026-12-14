@@ -252,6 +252,20 @@ test('a git older than 2.38, whose version line does not read as one, or whose v
   assert.deepEqual(runs.map(([, subcommand]) => subcommand), ['version']);
 });
 
+test('the runner says whether the git it kept refuses a submodule git folder inside another\'s: 2.54 and newer do', async () => {
+  const refuses = async (version) => {
+    const { spawnImpl } = startRecorder({ versions: [version] });
+    const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
+    const before = runner.nestedModulesRefused();
+    await runner(path.resolve('project'), ['status']);
+    return [before, runner.nestedModulesRefused()];
+  };
+  assert.deepEqual(await refuses('git version 2.53.9\n'), [false, false]);
+  assert.deepEqual(await refuses('git version 2.54.0.windows.1\n'), [false, true]);
+  assert.deepEqual(await refuses('git version 3.0.0\n'), [false, true]);
+  assert.deepEqual(await refuses('git version 2.37.1\n'), [false, false]);
+});
+
 test('a git not found, too old, or that could not start is looked for again on the next run; one that passed is kept', async (t) => {
   const first = tempDir(t, 'au-bin-');
   const second = tempDir(t, 'au-bin-');

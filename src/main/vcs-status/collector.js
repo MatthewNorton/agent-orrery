@@ -218,6 +218,8 @@ function createLocalGitStatusCollector(options = {}) {
       const entries = parseConfigList(listing.stdout);
       const config = overridesFor(entries);
       if (!config || namesShare(entries)) return failure('PROJECT_UNAVAILABLE');
+      // Security: a git older than 2.54 holds a gitlink's own git folder to more (checkGitlinks).
+      const gitlinkOptions = { fsImpl, nestedModulesRefused: runGit.nestedModulesRefused?.() === true };
 
       // The gitlinks and folders the index holds: those kept for the index file as it is now, or a
       // list from ls-files. The index is stat'd only right after a look has walked it. Then the
@@ -236,12 +238,12 @@ function createLocalGitStatusCollector(options = {}) {
         tracked = listed;
       }
       const { gitlinks, folders } = tracked;
-      const gitlinkFolders = checkGitlinks(repo, gitlinks, { fsImpl });
+      const gitlinkFolders = checkGitlinks(repo, gitlinks, gitlinkOptions);
       if (!gitlinkFolders || !(await walk.gitlinks(gitlinkFolders))
         || !(await checkTrackedFolders(repo.root, folders, { fsImpl }))) return failure('PROJECT_UNAVAILABLE');
       repo = again();
       if (!repo.ok) return repo;
-      if (!checkGitlinks(repo, gitlinks, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
+      if (!checkGitlinks(repo, gitlinks, gitlinkOptions)) return failure('PROJECT_UNAVAILABLE');
       const statusResult = await runGit(repo.root, STATUS_ARGS, { workTree: repo.root, config });
       if (!succeeded(statusResult)) return failed(statusResult);
 

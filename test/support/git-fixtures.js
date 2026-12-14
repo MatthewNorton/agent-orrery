@@ -150,16 +150,17 @@ function answeringVersion(spawnImpl, line = 'git version 2.54.0\n') {
  * A spawn that records every run and starts real git only for the subcommands in `allow`; any
  * other run gets a child that exits at once with no output, so a run the test says must not
  * happen never reaches a path the repository names. The runner's `git version` run is answered
- * (answeringVersion) and not recorded.
+ * with `version` (answeringVersion) and not recorded.
  * @param {string[]} allow
+ * @param {string} [version]
  */
-function spawnSpy(allow) {
+function spawnSpy(allow, version) {
   /** @type {{ command: string, args: string[], options: any }[]} */
   const runs = [];
   const spawnImpl = answeringVersion((command, args, options) => {
     runs.push({ command, args: [...args], options });
     return allow.includes(subcommandOf(args)) ? spawn(command, args, options) : fakeGitChild();
-  });
+  }, version);
   const subcommands = () => runs.map(({ args }) => subcommandOf(args));
   return { runs, spawnImpl, subcommands };
 }

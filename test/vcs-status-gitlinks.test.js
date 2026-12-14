@@ -116,11 +116,11 @@ async function poll(collector, spy, repo) {
 async function readListing(repo, gitlinks) {
   const spy = spawnSpy(['config']);
   const real = createGitRunner({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
-  const runGit = async (dir, args, options) => {
+  const runGit = Object.assign(async (dir, args, options) => {
     if (args[0] !== 'ls-files') return real(dir, args, options);
     options.onStdout(Buffer.concat(gitlinks.map((name) => record('160000', name))));
     return { ok: true, code: null, stdout: Buffer.alloc(0) };
-  };
+  }, { nestedModulesRefused: real.nestedModulesRefused });
   const result = await createLocalGitStatusCollector({ runGit }).read(repo);
   return [result.ok || result, spy.subcommands()];
 }
@@ -136,8 +136,8 @@ test('a gitlink whose .git file or commondir names a share, or whose configurati
     [path.join('.git', 'config'), '[extensions]\n\trefStorage = files\\\n://x\n'],
   ]) {
     const repo = makeRepo(path.join(tempDir(t, 'au-gitlinks-'), 'repo'));
-    const sub = path.join(repo, 'sub');
-    fs.mkdirSync(path.join(sub, '.git'), { recursive: true });
+    const sub = makeRepo(path.join(repo, 'sub'));
+    assert.deepEqual(await readListing(repo, ['sub']), [true, ['config', 'status']], `${file}, before`);
     if (file === '.git') fs.rmSync(path.join(sub, '.git'), { recursive: true });
     fs.writeFileSync(path.join(sub, file), text);
     assert.deepEqual(await readListing(repo, ['sub']), [UNAVAILABLE, ['config']], file);
@@ -146,9 +146,12 @@ test('a gitlink whose .git file or commondir names a share, or whose configurati
   }
 });
 
-/** A read of `repo` by a fresh collector, with real config and ls-files and a faked status. */
-async function readOnce(repo) {
-  const spy = spawnSpy(['config', 'ls-files']);
+/**
+ * A read of `repo` by a fresh collector, with real config and ls-files and a faked status, for a git
+ * that answers `version` (by default 2.54).
+ */
+async function readOnce(repo, version) {
+  const spy = spawnSpy(['config', 'ls-files'], version);
   const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
   return poll(collector, spy, repo);
 }
@@ -221,10 +224,58 @@ test('in a linked work tree, the modules folder below its own git folder is chec
   assert.deepEqual(await readOnce(worktree), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']]);
 });
 
+const OLDER = 'git version 2.53.0\n';
+const NEWER = 'git version 2.54.0\n';
+
+test('a gitlink whose .git fails git\'s format check is refused for git 2.53, which could read it from a name below modules inside another submodule\'s git folder; read for 2.54', NEEDS_GIT, async (t) => {
+  for (const [name, change] of [
+    ['format 99', (config) => setConfig(config, 'core.repositoryformatversion', '99')],
+    ['an extension', (config) => setConfig(config, 'extensions.worktreeConfig', 'true')],
+  ]) {
+    const { repo, sub } = withGitlink(t);
+    assert.deepEqual(await readOnce(repo, OLDER), ['ok', ['config', 'ls-files', 'status']], name);
+    change(path.join(sub, '.git', 'config'));
+    assert.deepEqual(await readOnce(repo, OLDER), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']], name);
+    // Git 2.54 refuses such a name; the modules check covers any other.
+    assert.deepEqual(await readOnce(repo, NEWER), ['ok', ['config', 'ls-files', 'status']], name);
+  }
+});
+
+test('a gitlink .git git may not take for a repository is refused for any git: no refs folder, a HEAD that is a link or that names nothing', NEEDS_GIT, async (t) => {
+  for (const [name, change] of [
+    ['no refs folder', (gitDir) => fs.rmSync(path.join(gitDir, 'refs'), { recursive: true })],
+    // Git takes a HEAD that is a link to refs/..., which the app does not read as git does.
+    ['a HEAD that is a link', (gitDir, st) => {
+      fs.writeFileSync(path.join(gitDir, 'HEAD.target'), 'ref: refs/heads/main\n');
+      fakeLinks(st, { [path.join(gitDir, 'HEAD')]: path.join(gitDir, 'HEAD.target') });
+    }],
+    ['a HEAD that names nothing', (gitDir) => fs.writeFileSync(path.join(gitDir, 'HEAD'), 'nothing\n')],
+  ]) {
+    await t.test(name, async (st) => {
+      const { repo, sub } = withGitlink(st);
+      change(path.join(sub, '.git'), st);
+      for (const version of [OLDER, NEWER]) {
+        assert.deepEqual(await readOnce(repo, version), ['PROJECT_UNAVAILABLE', ['config', 'ls-files']], version);
+      }
+    });
+  }
+});
+
+test('a submodule git submodule add made, at a branch or detached, reads for git 2.53 and 2.54', NEEDS_GIT, async (t) => {
+  const upstream = makeRepo(path.join(tempDir(t, 'au-upstream-'), 'upstream'), { 'u.txt': 'u\n' });
+  const repo = makeRepo(path.join(tempDir(t, 'au-gitlinks-'), 'repo'));
+  git(repo, ['submodule', 'add', '-q', upstream, 'sub']);
+  git(repo, ['commit', '-q', '-m', 'submodule']);
+  for (const version of [OLDER, NEWER]) assert.deepEqual(await readOnce(repo, version), ['ok', ['config', 'ls-files', 'status']], version);
+  git(path.join(repo, 'sub'), ['checkout', '-q', '--detach']);
+  for (const version of [OLDER, NEWER]) assert.deepEqual(await readOnce(repo, version), ['ok', ['config', 'ls-files', 'status']], version);
+});
+
 test('on Windows git 2.54 itself refuses a submodule git folder inside another\'s: a pipe its configuration includes is never connected to', {
   skip: process.platform !== 'win32' ? 'a local pipe stands in for a share on Windows only' : NEEDS_GIT.skip,
 }, async (t) => {
-  // The modules check does not look into a git folder; git refuses the name a/objects/zz.
+  // The modules check does not look into a git folder; git 2.54 refuses the name a/objects/zz, and
+  // for an older git the gitlink's .git, which git refuses, is refused first.
   const pipe = `au-nested-${process.pid}`;
   const hits = [];
   const server = net.createServer((socket) => { hits.push(pipe); socket.destroy(); });

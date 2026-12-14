@@ -184,9 +184,13 @@ function checkLinks(/** @type {Look} */ look, /** @type {string} */ dir) {
   }
 }
 
+/** A configuration file's bytes as text, '' when there is none. */
+function configText(/** @type {Look} */ look, /** @type {string} */ file) {
+  return look.kind(file) === 'absent' ? '' : readCapped(look, file, MAX_CONFIG_BYTES).toString('latin1');
+}
+
 function checkConfig(/** @type {Look} */ look, /** @type {string} */ file) {
-  if (look.kind(file) === 'absent') return;
-  const text = readCapped(look, file, MAX_CONFIG_BYTES).toString('latin1');
+  const text = configText(look, file);
   // Security: git follows include.path and includeIf.<condition>.path in a repository's
   // configuration on every run, `git config --no-includes` too, so one that has any is refused.
   if (/\[\s*include/i.test(text)) throw REFUSED;
@@ -250,9 +254,10 @@ function gitFolders(/** @type {Look} */ look, /** @type {string} */ realBase) {
  * from `modules/<name>` below the git folder instead, <name> taken from `.gitmodules` in the work
  * tree, the index or HEAD. So each folder below `modules` that holds HEAD is checked as a gitlink's
  * git folder (checkGitDir) and its folders added to `folders`; it must be one git takes for a git
- * folder (HEAD naming a ref or an object, objects and refs folders), and is not looked into (git
- * refuses a submodule git folder inside another). A folder that holds no HEAD is looked into; any
- * other entry, a link or a file, which git would read as a gitdir file, is refused.
+ * folder (HEAD naming a ref or an object, objects and refs folders), and is not looked into: git
+ * 2.54 refuses a name inside another, and for an older git checkUsable keeps git from falling back
+ * to `modules`. A folder that holds no HEAD is looked into; a link or a file, which git would read
+ * as a gitdir file, is refused.
  * @param {Look} look
  * @param {Iterable<string>} bases the repository's git folder and common folder
  * @param {Set<string>} folders
@@ -283,6 +288,33 @@ function checkModules(look, bases, folders) {
       }
     }
   }
+}
+
+/**
+ * Security: git reads a gitlink from below `modules` only when its own `.git` is no repository to
+ * git, so that is refused unless git surely takes it for one: HEAD a file, not a link, naming a ref
+ * or a whole object, and objects and refs folders in its common folder. For a git older than 2.54
+ * (`older`), which takes a name there inside another submodule's git folder, also no repository
+ * format past 1 and no extensions, and a HEAD of 40 hex digits only where the repository's own
+ * configuration names no object format (`ownFormat`): git may read HEAD by the repository's.
+ * @param {Look} look
+ * @param {{ gitDir: string, commonDir: string }} found
+ */
+function checkUsable(look, found, /** @type {boolean} */ older, /** @type {boolean} */ ownFormat) {
+  const { flavor } = look;
+  const { gitDir, commonDir } = found;
+  const head = flavor.join(gitDir, 'HEAD');
+  look.kind(head);
+  if (look.fsImpl.lstatSync(head).isSymbolicLink()) throw REFUSED;
+  const text = pathFile(look, head);
+  const detached = /^([0-9a-f]{40}|[0-9a-f]{64})\r?\n?$/.exec(text);
+  const object = detached !== null && (detached[1].length === 64 || !(older && ownFormat));
+  if (!/^ref:[ \t]*refs\//.test(text) && !object) throw REFUSED;
+  if (['objects', 'refs'].some((name) => look.kind(flavor.join(commonDir, name)) !== 'folder')) throw REFUSED;
+  if (!older) return;
+  const config = configText(look, flavor.join(commonDir, 'config'));
+  if (/\[\s*extensions/i.test(config) || config.split(/\r?\n/).some((line) => /(?:^|\])\s*repositoryformatversion\s*(?:[=;#\\]|$)/i.test(line)
+    && !/^\s*repositoryformatversion\s*=\s*[01]\s*$/i.test(line))) throw REFUSED;
 }
 
 /**
@@ -327,12 +359,13 @@ function findRepository(realPath, options = {}) {
  * though not the other paths its values name, nor its alternates), and so does every submodule
  * git folder below `modules` (checkModules): the git folders and common folders of both, whose
  * links below the top walk.js walks, or null. A gitlink with no folder or no `.git` is one git does
- * not open.
+ * not open; one with a `.git` git might not take for a repository is refused (checkUsable).
  * Security: a gitlink path that leaves the root, or a link along a gitlink's folder, is refused:
  * git reads a relative gitdir from the folder as spelled, which a link would move.
  * @param {Pick<Repository, 'root' | 'gitDir' | 'commonDir'>} repo
  * @param {readonly string[]} gitlinks paths relative to the root, as the index holds them
- * @param {LookOptions} [options]
+ * @param {LookOptions & { nestedModulesRefused?: boolean }} [options] nestedModulesRefused: the
+ * git that runs refuses a submodule git folder inside another's (git 2.54 or newer)
  * @returns {string[] | null}
  */
 function checkGitlinks(repo, gitlinks, options = {}) {
@@ -340,12 +373,17 @@ function checkGitlinks(repo, gitlinks, options = {}) {
     const look = lookFor(options);
     const { root } = repo;
     const folders = new Set();
+    const older = options.nestedModulesRefused !== true;
+    const ownFormat = older && gitlinks.length > 0
+      && /(?:^|\])\s*objectformat\s*(?:[=;#\\]|$)/im.test(configText(look, look.flavor.join(repo.commonDir, 'config')));
     for (const gitlink of gitlinks) {
       const folder = look.flavor.join(root, gitlink);
       if (!relativeInside(root, folder, { separator: look.flavor.sep })) return null;
       const kind = look.kind(folder, false);
       const found = kind === 'folder' ? gitFolders(look, folder) : null;
-      if (found) folders.add(found.gitDir).add(found.commonDir);
+      if (!found) continue;
+      checkUsable(look, found, older, ownFormat);
+      folders.add(found.gitDir).add(found.commonDir);
     }
     if (gitlinks.length) {
       // Security: status reads the submodule names from it.

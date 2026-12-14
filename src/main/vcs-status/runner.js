@@ -19,6 +19,9 @@ const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
 // overrides in GIT_CONFIG_COUNT (2.31) and safe.bareRepository (2.38). An older git, or one whose
 // version line does not read as one, gets no run.
 const MIN_GIT_VERSION = Object.freeze([2, 38]);
+// Security: the oldest git seen to refuse a submodule git folder inside another's; with an older
+// one, a gitlink's own git folder is held to more (checkGitlinks, nestedModulesRefused).
+const NESTED_MODULES_REFUSED = Object.freeze([2, 54]);
 const UNAVAILABLE = Object.freeze({ ok: false, code: 'GIT_UNAVAILABLE' });
 // Security: the hooks folder every run is pointed at: a name under this file, so no folder can be
 // made there, by the app or anyone.
@@ -184,15 +187,18 @@ function gitResult({ exitCode, stdout }) {
 }
 
 /**
- * Whether `git version` answered MIN_GIT_VERSION or newer: `git version 2.39.5 (Apple Git-154)`,
- * `git version 2.54.0.windows.1`.
+ * `git version`'s answer as [major, minor]: `git version 2.39.5 (Apple Git-154)`,
+ * `git version 2.54.0.windows.1`; null when it does not read as a version.
  * @param {unknown} stdout
  */
-function supportedVersion(stdout) {
+function versionOf(stdout) {
   const match = /^git version (\d+)\.(\d+)(?:\D|$)/.exec(String(stdout));
-  if (!match) return false;
-  const [major, minor] = [Number(match[1]), Number(match[2])];
-  return major > MIN_GIT_VERSION[0] || (major === MIN_GIT_VERSION[0] && minor >= MIN_GIT_VERSION[1]);
+  return match ? [Number(match[1]), Number(match[2])] : null;
+}
+
+/** Whether the version [major, minor] is `floor` or newer. */
+function atLeast(/** @type {number[]} */ [major, minor], /** @type {readonly number[]} */ floor) {
+  return major > floor[0] || (major === floor[0] && minor >= floor[1]);
 }
 
 /**
@@ -211,7 +217,7 @@ function createGitRunner(options = {}) {
   const env = settings.env && typeof settings.env === 'object' ? settings.env : process.env;
   const given = typeof settings.gitCommand === 'string' && path.isAbsolute(settings.gitCommand)
     ? settings.gitCommand : null;
-  /** @type {string | null} git's path, kept once its version passed */
+  /** @type {{ command: string, nestedModulesRefused: boolean } | null} git's path, kept once its version passed */
   let checked = null;
   const limits = Object.freeze({
     spawnImpl: typeof settings.spawnImpl === 'function' ? settings.spawnImpl : spawn,
@@ -224,20 +230,21 @@ function createGitRunner(options = {}) {
   });
 
   /**
-   * git's path, once `git version` there answered a supported version (supportedVersion), run in
-   * `dir` as every run is; else the failure to answer. Only a git that passed is kept: one not
-   * found, or too old, is looked for again on the next run.
+   * git's path, once `git version` there answered MIN_GIT_VERSION or newer, run in `dir` as every
+   * run is; else the failure to answer. Only a git that passed is kept: one not found, or too old,
+   * is looked for again on the next run.
    * @param {string} dir
    * @returns {Promise<string | ProcessOutcome>}
    */
   async function checkedGit(dir) {
-    if (checked) return checked;
+    if (checked) return checked.command;
     const command = given || findGit(env);
     if (!command) return UNAVAILABLE;
     const result = await runBoundedProcess(buildGitSpec(command, dir, ['version'], env), limits);
     if (!result.ok) return { ok: false, code: result.code };
-    if (!supportedVersion(result.stdout)) return UNAVAILABLE;
-    checked = command;
+    const version = versionOf(result.stdout);
+    if (!version || !atLeast(version, MIN_GIT_VERSION)) return UNAVAILABLE;
+    checked = { command, nestedModulesRefused: atLeast(version, NESTED_MODULES_REFUSED) };
     return command;
   }
 
@@ -249,7 +256,7 @@ function createGitRunner(options = {}) {
    * @param {readonly string[]} commandArgs
    * @param {{ config?: [string, string][], workTree?: string, onStdout?: (chunk: Buffer) => boolean }} [runOptions]
    */
-  return async function runGit(dir, commandArgs, { config = [], workTree, onStdout } = {}) {
+  async function runGit(dir, commandArgs, { config = [], workTree, onStdout } = {}) {
     const variables = configSettings(env, config, process.platform);
     if (!variables) return { ok: false, code: 'GIT_FAILED' };
     const gitCommand = await checkedGit(dir);
@@ -260,7 +267,12 @@ function createGitRunner(options = {}) {
     // A git that could not start is looked for again on the next run.
     if (result.code === 'GIT_UNAVAILABLE') checked = null;
     return result;
-  };
+  }
+
+  return Object.assign(runGit, {
+    /** Whether the git kept refuses a submodule git folder inside another's; false while none is. */
+    nestedModulesRefused: () => Boolean(checked && checked.nestedModulesRefused),
+  });
 }
 
 module.exports = {

@@ -173,7 +173,7 @@ test('a relative commondir in a .git folder reached through a link is refused, a
   // P/.git is a link to S/wt, whose commondir is ../c: git reads P/c, the real path gives S/c.
   const dir = tempDir(t, 'au-spelled-');
   const wt = path.join(dir, 'S', 'wt');
-  for (const folder of [wt, path.join(dir, 'S', 'c'), path.join(dir, 'P', 'c'), path.join(dir, 'root', 'sub')]) {
+  for (const folder of [wt, path.join(dir, 'S', 'c', 'objects'), path.join(dir, 'S', 'c', 'refs'), path.join(dir, 'P', 'c'), path.join(dir, 'root', 'sub')]) {
     fs.mkdirSync(folder, { recursive: true });
   }
   fs.writeFileSync(path.join(wt, 'HEAD'), 'ref: refs/heads/main\n');
@@ -191,6 +191,49 @@ test('a relative commondir in a .git folder reached through a link is refused, a
   assert.deepEqual(read('../c'), [false, false]);
   // Absolute, the commondir is read alike by both.
   assert.deepEqual(read(path.join(dir, 'S', 'c')), [true, true]);
+});
+
+/**
+ * Whether checkGitlinks passes a gitlink `sub` whose `.git` folder holds a HEAD reading `head`, a
+ * configuration reading `config`, and objects and refs folders but those `missing` names, in a
+ * repository whose configuration reads `own`, for a git that refuses a submodule git folder inside
+ * another's (`newer`) or not.
+ */
+function usable(t, { head = 'ref: refs/heads/main\n', config = '', own = '', missing = [], newer = false }) {
+  const root = path.join(tempDir(t, 'au-usable-'), 'root');
+  const gitDir = path.join(root, 'sub', '.git');
+  fs.mkdirSync(gitDir, { recursive: true });
+  fs.mkdirSync(path.join(root, '.git'));
+  for (const name of ['objects', 'refs']) if (!missing.includes(name)) fs.mkdirSync(path.join(gitDir, name));
+  fs.writeFileSync(path.join(gitDir, 'HEAD'), head);
+  if (config) fs.writeFileSync(path.join(gitDir, 'config'), config);
+  if (own) fs.writeFileSync(path.join(root, '.git', 'config'), own);
+  const repo = { root, gitDir: path.join(root, '.git'), commonDir: path.join(root, '.git') };
+  return checkGitlinks(repo, ['sub'], { nestedModulesRefused: newer }) !== null;
+}
+
+test('a gitlink\'s .git passes only where git surely takes it for a repository; for a git older than 2.54, only with no format past 1 and no extensions', (t) => {
+  const [hex40, hex64] = ['a'.repeat(40), 'b'.repeat(64)];
+  for (const newer of [false, true]) {
+    for (const head of ['ref: refs/heads/main\n', 'ref:refs/heads/x', `${hex40}\n`, `${hex64}\r\n`]) {
+      assert.equal(usable(t, { head, newer }), true, head);
+    }
+    // Git reads `ref:` and `refs/` as spelled; the app takes no object id cut short or followed by more.
+    for (const head of ['REF: refs/heads/main\n', 'ref: heads/main\n', `${hex40}x\n`, `${hex40.slice(1)}\n`, 'nothing\n', '']) {
+      assert.equal(usable(t, { head, newer }), false, head);
+    }
+    for (const missing of [['objects'], ['refs']]) assert.equal(usable(t, { missing, newer }), false, missing[0]);
+    for (const config of ['[core]\n\trepositoryformatversion = 0\n', '[core]\n\trepositoryformatversion = 1\n', '[remote "x"]\n\turl = https://example.invalid/extensions.git\n']) {
+      assert.equal(usable(t, { config, newer }), true, config);
+    }
+  }
+  for (const config of ['[core]\n\trepositoryformatversion = 99\n', '[core]\n\trepositoryformatversion = 2\n', '[core]\n\trepositoryformatversion\n', '[core] repositoryformatversion = 0\n', '[extensions]\n\tworktreeConfig = true\n', '[ Extensions "x"]\n']) {
+    assert.deepEqual([usable(t, { config }), usable(t, { config, newer: true })], [false, true], config);
+  }
+  // An older git may read HEAD by the repository's own object format, so 40 digits are refused where it names one.
+  const own = '[extensions]\n\tobjectFormat = sha256\n';
+  assert.deepEqual([usable(t, { head: `${hex40}\n`, own }), usable(t, { head: `${hex64}\n`, own }), usable(t, { head: `${hex40}\n`, own, newer: true })], [false, true, true]);
+  assert.equal(usable(t, { head: `${hex40}\n`, own: '[remote "x"]\n\turl = https://example.invalid/objectformat.git\n' }), true);
 });
 
 test('a link at the top of .git whose name no text gives back is refused, and a top past 1,024 entries', () => {
