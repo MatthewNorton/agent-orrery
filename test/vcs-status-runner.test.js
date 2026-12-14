@@ -242,14 +242,35 @@ test('the runner asks the version in git\'s own folder, and with a git kept star
   };
   const runner = createGitRunner({ env: { PATH: bin }, spawnImpl });
   const project = path.resolve('project');
-  assert.equal(await runner.ready(), null);
-  assert.deepEqual(started, [['version', bin]]);
+  const token = await runner.ready();
+  assert.deepEqual([token.ok, started], [undefined, [['version', bin]]]);
   // The spawn has happened by the time the call returns: nothing stands between a look and it.
-  const pending = runner(project, ['status']);
+  const pending = runner(project, ['status'], { token });
   assert.deepEqual(started, [['version', bin], ['status', project]]);
   await pending;
-  assert.equal(await runner.ready(), null);
+  assert.equal(await runner.ready(), token);
   assert.equal(started.length, 2);
+});
+
+test('calls to ready while the version run is under way share it, and get the same git', async () => {
+  const { runs, spawnImpl } = startRecorder();
+  const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
+  const [first, second] = await Promise.all([runner.ready(), runner.ready()]);
+  assert.deepEqual([first === second, first.ok, runs.length], [true, undefined, 1]);
+});
+
+test('a run given a git that is no longer kept starts nothing, and asks no version', async () => {
+  const project = path.resolve('project');
+  const { runs, spawnImpl } = startRecorder({ fail: (command, subcommand) => subcommand === 'config' });
+  const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
+  const token = await runner.ready();
+  // Another read's run cannot start the git kept, which is then looked for again.
+  assert.equal((await runner(project, ['config'], { token })).code, 'GIT_UNAVAILABLE');
+  assert.deepEqual(await runner(project, ['status'], { token }), { ok: false, code: 'GIT_UNAVAILABLE' });
+  assert.deepEqual(runs.map(([, subcommand]) => subcommand), ['version', 'config']);
+  // A run with no git given finds one again.
+  assert.equal((await runner(project, ['status'])).ok, true);
+  assert.deepEqual(runs.map(([, subcommand]) => subcommand), ['version', 'config', 'version', 'status']);
 });
 
 test('a git older than 2.38, whose version line does not read as one, or whose version run fails, gets no run; Apple\'s and Windows\' lines read', async () => {
@@ -278,18 +299,16 @@ test('a git older than 2.38, whose version line does not read as one, or whose v
   assert.deepEqual(runs.map(([, subcommand]) => subcommand), ['version']);
 });
 
-test('the runner says whether the git it kept refuses a submodule git folder inside another\'s: 2.54 and newer do', async () => {
+test('the git a runner keeps says whether it refuses a submodule git folder inside another\'s: 2.54 and newer do', async () => {
   const refuses = async (version) => {
     const { spawnImpl } = startRecorder({ versions: [version] });
-    const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
-    const before = runner.nestedModulesRefused();
-    await runner(path.resolve('project'), ['status']);
-    return [before, runner.nestedModulesRefused()];
+    const kept = await createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl }).ready();
+    return 'ok' in kept ? kept.code : kept.nestedModulesRefused;
   };
-  assert.deepEqual(await refuses('git version 2.53.9\n'), [false, false]);
-  assert.deepEqual(await refuses('git version 2.54.0.windows.1\n'), [false, true]);
-  assert.deepEqual(await refuses('git version 3.0.0\n'), [false, true]);
-  assert.deepEqual(await refuses('git version 2.37.1\n'), [false, false]);
+  assert.equal(await refuses('git version 2.53.9\n'), false);
+  assert.equal(await refuses('git version 2.54.0.windows.1\n'), true);
+  assert.equal(await refuses('git version 3.0.0\n'), true);
+  assert.equal(await refuses('git version 2.37.1\n'), 'GIT_UNAVAILABLE');
 });
 
 test('a git not found, too old, or that could not start is looked for again on the next run; one that passed is kept', async (t) => {

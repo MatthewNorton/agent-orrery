@@ -3,12 +3,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { EventEmitter } = require('node:events');
 const {
   createLocalGitStatusCollector,
   parsePorcelainV2,
   githubIdentity,
   selectGithubRemote,
 } = require('../src/main/vcs-status/collector');
+const { createGitRunner } = require('../src/main/vcs-status/runner');
 const { parseConfigList, remotesOf } = require('../src/main/vcs-status/config-list');
 const { SHARE, virtualDisk } = require('./support/fake-links');
 
@@ -183,6 +185,62 @@ test('fails closed for invalid, unavailable, non-repository, timed-out, and over
     });
     assert.deepEqual(await collector.read(path.resolve('project')), { ok: false, code: expected });
   }
+});
+
+/**
+ * A runner over a spawn that logs ['spawn', subcommand] and ['close', subcommand] in `events`: it
+ * answers `git version` with 2.54 and any other run with nothing, once `plan(subcommand)`'s `wait`
+ * settled; a `fail` run cannot start.
+ */
+function loggingRunner(events, plan = () => ({})) {
+  const spawnImpl = (command, args) => {
+    const subcommand = args[args.indexOf('-C') + 2];
+    const { wait = null, fail = false } = plan(subcommand);
+    events.push(['spawn', subcommand]);
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    Promise.resolve(wait).then(() => {
+      if (fail) return child.emit('error', Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
+      if (subcommand === 'version') child.stdout.emit('data', Buffer.from('git version 2.54.0\n'));
+      events.push(['close', subcommand]);
+      return child.emit('close', 0, null);
+    });
+    return child;
+  };
+  return createGitRunner({ gitCommand: hostPath('git', 'git'), env: {}, spawnImpl });
+}
+
+const spawned = (events) => events.filter(([kind]) => kind === 'spawn').map(([, name]) => name);
+
+test('reads started together share one version run, and each runs the git it kept', async () => {
+  const projectPath = hostPath('project');
+  const events = [];
+  const collector = createLocalGitStatusCollector({ fsImpl: fakeFs(projectPath), runGit: loggingRunner(events) });
+  const results = await Promise.all([collector.read(projectPath), collector.read(projectPath)]);
+  assert.deepEqual(results.map((result) => result.ok), [true, true]);
+  assert.deepEqual(spawned(events).sort(), ['config', 'config', 'status', 'status', 'version']);
+});
+
+test('a read runs only the git it was given: once another read\'s run cannot start it, the read starts no other', async () => {
+  const projectPath = hostPath('project');
+  const events = [];
+  let configs = 0;
+  let release = () => {};
+  let started = () => {};
+  const firstConfig = new Promise((resolve) => { started = resolve; });
+  // The first read's config waits until the second read's, which cannot start, is done.
+  const runGit = loggingRunner(events, (subcommand) => {
+    if (subcommand !== 'config') return {};
+    if (++configs > 1) return { fail: true };
+    started();
+    return { wait: new Promise((resolve) => { release = resolve; }) };
+  });
+  const collector = createLocalGitStatusCollector({ fsImpl: fakeFs(projectPath), runGit });
+  const first = collector.read(projectPath);
+  await firstConfig;
+  assert.deepEqual(await collector.read(projectPath), { ok: false, code: 'GIT_UNAVAILABLE' });
+  release();
+  assert.deepEqual(await first, { ok: false, code: 'GIT_UNAVAILABLE' });
+  assert.deepEqual(spawned(events), ['version', 'config', 'config']);
 });
 
 test('a project folder on a share, or whose path holds a link to one, is unavailable before realpath or git reach it', async () => {

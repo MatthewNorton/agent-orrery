@@ -12,7 +12,7 @@ const { createWalk } = require('./walk');
 const { checkTrackedFolders } = require('./tracked-folders');
 const { GITLINK_ARGS, createGitlinkFilter, indexStamp } = require('./gitlinks');
 
-/** @import { GitRunnerOptions } from './runner' */
+/** @import { GitRunnerOptions, KeptGit } from './runner' */
 /** @import { Repository } from './repository' */
 
 const FAILURE_CODES = new Set([
@@ -169,10 +169,11 @@ function createLocalGitStatusCollector(options = {}) {
    * @param {Repository} repo
    * @param {string} stamp
    * @param {[string, string][]} config
+   * @param {{ token?: KeptGit }} sameGit
    */
-  async function listTracked(repo, stamp, config) {
+  async function listTracked(repo, stamp, config, sameGit) {
     const filter = createGitlinkFilter();
-    const result = await runGit(repo.root, GITLINK_ARGS, { workTree: repo.root, config, onStdout: filter.push });
+    const result = await runGit(repo.root, GITLINK_ARGS, { workTree: repo.root, config, onStdout: filter.push, ...sameGit });
     // A listing the filter refused stopped git as over the output limit; it is a refusal all the same.
     if (filter.refused()) return failure('PROJECT_UNAVAILABLE');
     if (!succeeded(result)) return failed(result);
@@ -212,20 +213,22 @@ function createLocalGitStatusCollector(options = {}) {
       const walk = createWalk({ fsImpl });
       if (!(await walk.repository(first))) return failure('PROJECT_UNAVAILABLE');
       // The git to run and its version are settled here, so no run of it stands between a look
-      // and the git that follows.
-      const unready = typeof runGit.ready === 'function' ? await runGit.ready() : null;
-      if (unready) return failed(unready);
+      // and the git that follows. Security: every run of the read starts that git or none.
+      const answer = typeof runGit.ready === 'function' ? await runGit.ready() : undefined;
+      if (answer && 'ok' in answer) return failed(answer);
+      const token = answer && 'command' in answer ? answer : undefined;
+      const sameGit = token ? { token } : {};
       let repo = again();
       if (!repo.ok) return repo;
 
       // The configuration first: the remotes, and the filters and hooks status must not start.
-      const listing = await runGit(repo.root, CONFIG_LIST_ARGS, { workTree: repo.root });
+      const listing = await runGit(repo.root, CONFIG_LIST_ARGS, { workTree: repo.root, ...sameGit });
       if (!succeeded(listing)) return failed(listing);
       const entries = parseConfigList(listing.stdout);
       const config = overridesFor(entries);
       if (!config || namesShare(entries)) return failure('PROJECT_UNAVAILABLE');
       // Security: a git older than 2.54 holds a gitlink's own git folder to more (checkGitlinks).
-      const gitlinkOptions = { fsImpl, nestedModulesRefused: runGit.nestedModulesRefused?.() === true };
+      const gitlinkOptions = { fsImpl, nestedModulesRefused: token?.nestedModulesRefused === true };
 
       // The gitlinks and folders the index holds: those kept for the index file as it is now, or a
       // list from ls-files. The index is stat'd only right after a look has walked it. Then the
@@ -239,7 +242,7 @@ function createLocalGitStatusCollector(options = {}) {
       const list = kept.get(repo.gitDir);
       let tracked = stamp === 'none' ? { gitlinks: [], folders: [] } : list && list.stamp === stamp ? list.tracked : null;
       if (!tracked) {
-        const listed = await listTracked(repo, stamp, config);
+        const listed = await listTracked(repo, stamp, config, sameGit);
         if ('ok' in listed) return listed;
         tracked = listed;
       }
@@ -250,7 +253,7 @@ function createLocalGitStatusCollector(options = {}) {
       repo = again();
       if (!repo.ok) return repo;
       if (!checkGitlinks(repo, gitlinks, gitlinkOptions)) return failure('PROJECT_UNAVAILABLE');
-      const statusResult = await runGit(repo.root, STATUS_ARGS, { workTree: repo.root, config });
+      const statusResult = await runGit(repo.root, STATUS_ARGS, { workTree: repo.root, config, ...sameGit });
       if (!succeeded(statusResult)) return failed(statusResult);
 
       const git = parsePorcelainV2(statusResult.stdout);

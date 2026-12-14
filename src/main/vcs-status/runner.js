@@ -210,6 +210,12 @@ function atLeast(/** @type {number[]} */ [major, minor], /** @type {readonly num
  * @property {number} [maxOutputBytes]
  */
 
+/**
+ * The git a runner keeps once its version passed; nestedModulesRefused: it refuses a submodule git
+ * folder inside another's (git 2.54 or newer).
+ * @typedef {Readonly<{ command: string, nestedModulesRefused: boolean }>} KeptGit
+ */
+
 /** @param {GitRunnerOptions} [options] */
 function createGitRunner(options = {}) {
   /** @type {GitRunnerOptions} */
@@ -217,8 +223,10 @@ function createGitRunner(options = {}) {
   const env = settings.env && typeof settings.env === 'object' ? settings.env : process.env;
   const given = typeof settings.gitCommand === 'string' && path.isAbsolute(settings.gitCommand)
     ? settings.gitCommand : null;
-  /** @type {{ command: string, nestedModulesRefused: boolean } | null} git's path, kept once its version passed */
+  /** @type {KeptGit | null} git's path, kept once its version passed */
   let checked = null;
+  /** @type {Promise<KeptGit | ProcessOutcome> | null} the version run under way, every caller's */
+  let asking = null;
   const limits = Object.freeze({
     spawnImpl: typeof settings.spawnImpl === 'function' ? settings.spawnImpl : spawn,
     timeoutMs: boundedInteger(settings.timeoutMs, DEFAULT_TIMEOUT_MS, 250, 30_000),
@@ -230,43 +238,49 @@ function createGitRunner(options = {}) {
   });
 
   /**
-   * Null once `git version` answered MIN_GIT_VERSION or newer; else the failure to answer. Only a
-   * git that passed is kept: one not found, or too old, is looked for again on the next run.
-   * Security: the version is asked in git's own folder, never in a project's.
-   * @returns {Promise<ProcessOutcome | null>}
+   * The git kept once `git version` answered MIN_GIT_VERSION or newer, which a read passes to each
+   * of its runs (runGit); else the failure to answer. Only a git that passed is kept: one not
+   * found, or too old, is looked for again on the next call. Calls while the version run is under
+   * way share it, and so get the same git.
+   * @returns {Promise<KeptGit | ProcessOutcome>}
    */
-  async function ready() {
-    if (checked) return null;
+  function ready() {
+    if (checked) return Promise.resolve(checked);
+    if (!asking) asking = askVersion().finally(() => { asking = null; });
+    return asking;
+  }
+
+  /** Security: the version is asked in git's own folder, never in a project's. */
+  async function askVersion() {
     const command = given || findGit(env);
     if (!command) return UNAVAILABLE;
     const result = await runBoundedProcess(buildGitSpec(command, path.dirname(command), ['version'], env), limits);
     if (!result.ok) return { ok: false, code: result.code };
     const version = versionOf(result.stdout);
     if (!version || !atLeast(version, MIN_GIT_VERSION)) return UNAVAILABLE;
-    checked = { command, nestedModulesRefused: atLeast(version, NESTED_MODULES_REFUSED) };
-    return null;
+    checked = Object.freeze({ command, nestedModulesRefused: atLeast(version, NESTED_MODULES_REFUSED) });
+    return checked;
   }
 
   /**
    * Runs git in `dir`; `config` pairs reach it through the environment (configSettings),
-   * `workTree` is the work tree git takes (workTreeSettings), and `onStdout` takes the output as it
-   * comes, with no cap but its own (runBoundedProcess).
+   * `workTree` is the work tree git takes (workTreeSettings), `onStdout` takes the output as it
+   * comes, with no cap but its own (runBoundedProcess), and `token` is the git ready gave the read,
+   * the only one the run may start.
    * @param {string} dir
    * @param {readonly string[]} commandArgs
-   * @param {{ config?: [string, string][], workTree?: string, onStdout?: (chunk: Buffer) => boolean }} [runOptions]
+   * @param {{ config?: [string, string][], workTree?: string, onStdout?: (chunk: Buffer) => boolean, token?: KeptGit }} [runOptions]
    * @returns {Promise<ProcessOutcome>}
    */
-  async function runGit(dir, commandArgs, { config = [], workTree, onStdout } = {}) {
+  async function runGit(dir, commandArgs, { config = [], workTree, onStdout, token } = {}) {
     const variables = configSettings(env, config, process.platform);
     if (!variables) return { ok: false, code: 'GIT_FAILED' };
-    // Security: with a git kept (ready), nothing is awaited before the spawn, so a look taken
-    // just before the call still holds when git starts.
-    if (!checked) {
-      const failure = await ready();
-      if (failure) return failure;
-    }
-    const kept = checked;
-    if (!kept) return UNAVAILABLE;
+    // Security: a read runs only the git its checks were chosen for (ready), and no other once that
+    // one is no longer kept. With a git given or kept, nothing is awaited before the spawn, so a
+    // look taken just before the call still holds when git starts.
+    if (token && token !== checked) return UNAVAILABLE;
+    const kept = checked || (await ready());
+    if ('ok' in kept) return kept;
     if (workTree) Object.assign(variables, workTreeSettings(workTree));
     const spec = buildGitSpec(kept.command, dir, commandArgs, env, { settings: variables });
     const result = await runBoundedProcess(spec, onStdout ? { ...limits, onStdout } : limits);
@@ -275,11 +289,7 @@ function createGitRunner(options = {}) {
     return result;
   }
 
-  return Object.assign(runGit, {
-    ready,
-    /** Whether the git kept refuses a submodule git folder inside another's; false while none is. */
-    nestedModulesRefused: () => Boolean(checked && checked.nestedModulesRefused),
-  });
+  return Object.assign(runGit, { ready });
 }
 
 module.exports = {
