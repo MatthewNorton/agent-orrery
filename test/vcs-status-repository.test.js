@@ -144,6 +144,20 @@ test('a configuration line with a refStorage key that sets more than a format is
   ]) assert.equal(read(config), false, config);
 });
 
+test('an include header is refused where git reads one, a byte order mark first included; one in a comment or a value is not', () => {
+  const read = (config) => findRepository('/srv/project', {
+    platform: 'linux',
+    fsImpl: repoDisk({ folders: withParents(path.posix, ['/srv/project/.git']), files: { '/srv/project/.git/config': config } }).fsImpl,
+  }).ok;
+  for (const config of [
+    '# [include]\n\tpath = elsewhere\n', ';[includeIf "gitdir:/"]\n', '[alias]\n\tx = [include]\n', '[alias]\n\tx = a[includeIf "x"]\n',
+  ]) assert.equal(read(config), true, config);
+  for (const config of [
+    '﻿[include]\n\tpath = elsewhere\n', '﻿ \t[Include]\n', '[core]\n  [INCLUDE]\n', '[core][includeIf "gitdir:/"]\n',
+    '[core]\r[include]\n', '[core] bare = false\n[ include ]\n',
+  ]) assert.equal(read(config), false, config);
+});
+
 test('a relative commondir or alternate is read from its folder\'s real path, as git reads it', (t) => {
   // A linked worktree whose gitdir is spelled through a link: git takes the gitdir's real path.
   const dir = tempDir(t, 'au-real-base-');
@@ -227,9 +241,12 @@ test('a gitlink\'s .git passes only where git surely takes it for a repository; 
       assert.equal(usable(t, { config, newer }), true, config);
     }
   }
-  for (const config of ['[core]\n\trepositoryformatversion = 99\n', '[core]\n\trepositoryformatversion = 2\n', '[core]\n\trepositoryformatversion\n', '[core] repositoryformatversion = 0\n', '[extensions]\n\tworktreeConfig = true\n', '[ Extensions "x"]\n']) {
+  for (const config of ['[core]\n\trepositoryformatversion = 99\n', '[core]\n\trepositoryformatversion = 2\n', '[core]\n\trepositoryformatversion\n', '[core] repositoryformatversion = 0\n', '[extensions]\n\tworktreeConfig = true\n', '[ Extensions "x"]\n',
+    '﻿[extensions]\n\tworktreeConfig = true\n', '[core][extensions]\n']) {
     assert.deepEqual([usable(t, { config }), usable(t, { config, newer: true })], [false, true], config);
   }
+  // A header in a comment or a value is none to git.
+  for (const config of ['# [extensions]\n', '[alias]\n\tx = [extensions]\n']) assert.equal(usable(t, { config }), true, config);
   // An older git may read HEAD by the repository's own object format, so 40 digits are refused where it names one.
   const own = '[extensions]\n\tobjectFormat = sha256\n';
   assert.deepEqual([usable(t, { head: `${hex40}\n`, own }), usable(t, { head: `${hex64}\n`, own }), usable(t, { head: `${hex40}\n`, own, newer: true })], [false, true, true]);

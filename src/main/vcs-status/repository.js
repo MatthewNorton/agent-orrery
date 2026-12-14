@@ -184,16 +184,17 @@ function checkLinks(/** @type {Look} */ look, /** @type {string} */ dir) {
   }
 }
 
-/** A configuration file's bytes as text, '' when there is none. */
+/** A configuration file's bytes as text, less a UTF-8 byte order mark first, which git skips; '' when there is none. */
 function configText(/** @type {Look} */ look, /** @type {string} */ file) {
-  return look.kind(file) === 'absent' ? '' : readCapped(look, file, MAX_CONFIG_BYTES).toString('latin1');
+  return look.kind(file) === 'absent' ? '' : readCapped(look, file, MAX_CONFIG_BYTES).toString('latin1').replace(/^\u00ef\u00bb\u00bf/, '');
 }
 
 function checkConfig(/** @type {Look} */ look, /** @type {string} */ file) {
   const text = configText(look, file);
   // Security: git follows include.path and includeIf.<condition>.path in a repository's
-  // configuration on every run, `git config --no-includes` too, so one that has any is refused.
-  if (/\[\s*include/i.test(text)) throw REFUSED;
+  // configuration on every run, `git config --no-includes` too, so one that has any is refused: a
+  // section header where git reads one, at a line's start or after another header's `]`.
+  if (text.split(/\r?\n/).some((line) => /(?:^|\])\s*\[\s*include/i.test(line))) throw REFUSED;
   // Security: a refs store at a path (extensions.refStorage with a payload) is where status reads
   // the refs, a gitlink's too; a line with a refStorage key is refused unless it sets a format alone.
   if (text.split(/\r?\n/).some((line) => /(?:^|\])\s*refstorage\s*(?:[=;#\\]|$)/i.test(line)
@@ -313,8 +314,8 @@ function checkUsable(look, found, /** @type {boolean} */ older, /** @type {boole
   if (['objects', 'refs'].some((name) => look.kind(flavor.join(commonDir, name)) !== 'folder')) throw REFUSED;
   if (!older) return;
   const config = configText(look, flavor.join(commonDir, 'config'));
-  if (/\[\s*extensions/i.test(config) || config.split(/\r?\n/).some((line) => /(?:^|\])\s*repositoryformatversion\s*(?:[=;#\\]|$)/i.test(line)
-    && !/^\s*repositoryformatversion\s*=\s*[01]\s*$/i.test(line))) throw REFUSED;
+  if (config.split(/\r?\n/).some((line) => /(?:^|\])\s*\[\s*extensions/i.test(line)
+    || (/(?:^|\])\s*repositoryformatversion\s*(?:[=;#\\]|$)/i.test(line) && !/^\s*repositoryformatversion\s*=\s*[01]\s*$/i.test(line)))) throw REFUSED;
 }
 
 /**
