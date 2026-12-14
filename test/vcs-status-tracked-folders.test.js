@@ -20,14 +20,14 @@ const ALL_RUNS = ['config', 'ls-files', 'status'];
 const FILES = { 'top.txt': 't\n', 'docs/a.md': 'a\n', 'docs/.gitattributes': '*.md text\n', 'docs/deep/b.md': 'b\n' };
 
 /** Reads `repo` with config and ls-files started for real, status too only when allowed. */
-const readWith = (repo, allow = ['config', 'ls-files']) => readOutcome(repo, allow);
+const readTracked = (repo, allow = ['config', 'ls-files']) => readOutcome(repo, allow);
 
 test('a tracked folder that is a link to a share, at any depth, gets no status run', NEEDS_GIT, async (t) => {
   for (const name of ['docs', 'docs/deep']) {
     const repo = tempRepo(t, FILES);
     await t.test(name, async (st) => {
       fakeLinks(st, { [path.join(repo, ...name.split('/'))]: SHARE });
-      assert.deepEqual(await readWith(repo), [UNAVAILABLE, ['config', 'ls-files']]);
+      assert.deepEqual(await readTracked(repo), [UNAVAILABLE, ['config', 'ls-files']]);
     });
   }
 });
@@ -38,11 +38,11 @@ test('a tracked folder that is a link to a local folder passes: git reads throug
   fs.renameSync(path.join(repo, 'docs'), moved);
   // A junction on Windows needs no privilege; elsewhere the type is ignored.
   fs.symlinkSync(moved, path.join(repo, 'docs'), 'junction');
-  assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
+  assert.deepEqual(await readTracked(repo, ALL_RUNS), [true, ALL_RUNS]);
   // A link to a share below the linked folder is refused as one in the repository would be: it is
   // faked at both spellings that reach it, through the junction and through its target.
   fakeLinks(t, { [path.join(repo, 'docs', 'deep')]: SHARE, [path.join(moved, 'deep')]: SHARE });
-  assert.deepEqual(await readWith(repo), [UNAVAILABLE, ['config', 'ls-files']]);
+  assert.deepEqual(await readTracked(repo), [UNAVAILABLE, ['config', 'ls-files']]);
 });
 
 test('the folders are looked at on every read, the kept list of them too', NEEDS_GIT, async (t) => {
@@ -99,6 +99,6 @@ test('a folder gone is passed, one that cannot be looked at is refused', async (
 test('the folders are looked at through promises, never lstatSync', NEEDS_GIT, async (t) => {
   const repo = tempRepo(t, FILES);
   const asked = watchPaths(t, fs, 'lstatSync');
-  assert.deepEqual(await readWith(repo, ALL_RUNS), [true, ALL_RUNS]);
+  assert.deepEqual(await readTracked(repo, ALL_RUNS), [true, ALL_RUNS]);
   assert.deepEqual(asked.filter((p) => p.startsWith(path.join(repo, 'docs'))), []);
 });

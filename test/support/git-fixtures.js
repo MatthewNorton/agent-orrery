@@ -170,7 +170,7 @@ function spawnSpy(allow, version) {
 async function readWith(repo, allow = []) {
   const spy = spawnSpy(allow);
   const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
-  return { result: await collector.read(repo), runs: spy.subcommands(), spy };
+  return { result: await collector.read(repo), runs: spy.subcommands() };
 }
 
 /** readWith's answer as a pair: true or the failure, and the runs. */

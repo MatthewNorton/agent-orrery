@@ -12,6 +12,7 @@ const { savedProject, validKey } = require('../src/main/live/saved-project');
 const { CASED_COUNTS, own, KEPT_APART } = require('./support/bucket-cases');
 const { SEC, SLUG, T0, claude, createWorld, ofType, writeState } = require('./support/transcripts');
 const { appendAndPoll, startClaude } = require('./support/live-session');
+const { realPathOf } = require('./support/main-wiring');
 
 const MAX = Number.MAX_SAFE_INTEGER;
 const LONG = 'n'.repeat(5000);
@@ -64,7 +65,7 @@ test('a state file and a backup holding the same odd entry give the same project
   const w = createWorld(t);
   const dir = (name) => {
     fs.mkdirSync(path.join(w.root, 'folders', name), { recursive: true });
-    return path.normalize(fs.realpathSync.native(path.join(w.root, 'folders', name)));
+    return realPathOf(path.join(w.root, 'folders', name));
   };
   const projects = {
     control: { name: 'bell\u0007name', totalBuilds: '12', buckets: { src: '3', lib: 2.9, 'tab\tname': 5 } },

@@ -149,11 +149,13 @@ function removeTree(dir) {
   if (!linksLeft) fs.rmSync(dir, { recursive: true, force: true });
 }
 
-// Native realpath: Windows CI temp dirs are 8.3 short names the app expands.
+/** A path as the disk names it: Windows CI temp dirs are 8.3 short names the app expands. */
+const realPathOf = (p) => path.normalize(fs.realpathSync.native(p));
+
 function tempDir(t, prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   t.after(() => removeTree(dir));
-  return path.normalize(fs.realpathSync.native(dir));
+  return realPathOf(dir);
 }
 
 function liveProject(id, projectPath, extra = {}) {
@@ -178,6 +180,7 @@ module.exports = {
   callNames,
   fakeCtx,
   tempDir,
+  realPathOf,
   liveProject,
   setPlatform,
 };

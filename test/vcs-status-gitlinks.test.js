@@ -310,8 +310,8 @@ test('on Windows a submodule git folder inside another\'s is never read, whateve
   const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repo);
   await new Promise((resolve) => setTimeout(resolve, 50));
 
-  const [, major, minor] = /(\d+)\.(\d+)/.exec(git(repo, ['version'])).map(Number);
-  const code = major > 2 || (major === 2 && minor >= 54) ? 'GIT_FAILED' : 'PROJECT_UNAVAILABLE';
+  const { nestedModulesRefused } = await createGitRunner({ env: collectorEnv() }).ready();
+  const code = nestedModulesRefused ? 'GIT_FAILED' : 'PROJECT_UNAVAILABLE';
   assert.deepEqual([result, hits], [{ ok: false, code }, []]);
 });
 

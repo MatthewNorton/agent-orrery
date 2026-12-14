@@ -17,7 +17,7 @@ const { createProjectPathsIpc } = require('../src/main/ipc/project-paths');
 const { registerIpc } = require('../src/main/ipc/register');
 const { createReplayControl } = require('../src/main/replay-control');
 const { createProjectVcsStatusService } = require('../src/main/vcs-status/service');
-const { fakeCtx, trustedEvent } = require('./support/main-wiring');
+const { fakeCtx, realPathOf, trustedEvent } = require('./support/main-wiring');
 const { MIN, SLUG, T0, CODEX_SESSION, appendJsonl, claude, codex, createWorld, readState, writeState } = require('./support/transcripts');
 
 const TIED_SESSION = '019f0000-0000-7000-8000-000000000301';
@@ -152,7 +152,7 @@ test('a transcript confirms a folder in its own spelling, and the backup\'s over
   assert.equal(tracker.projects.get('given').path, respelled(given));
   // The owner's Locate, which keeps the real path: a transcript in another spelling of that folder
   // leaves it as Locate spelled it.
-  const located = path.normalize(fs.realpathSync.native(chosen));
+  const located = realPathOf(chosen);
   tracker.remapProjectPath('owned', chosen);
   appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, given)], T0 - MIN);
   appendJsonl(w.codexFile(TIED_SESSION), [codex.meta(T0 - MIN, TIED_SESSION, respelled(located))], T0 - MIN);
@@ -201,8 +201,8 @@ test('Locate confirms the folder, the very one the backup gave too, and a failed
 test('Locate gives no project a folder an unconfirmed one holds, by its spelling, and looks at it no more than the pick does', (t) => {
   const w = createWorld(t);
   // The folder as the disk names it: an unconfirmed one is held by its spelling, and the pick by
-  // its real path (a Windows CI temp folder is spelled with an 8.3 short name).
-  const given = path.normalize(fs.realpathSync.native(folder(w, 'given')));
+  // its real path.
+  const given = realPathOf(folder(w, 'given'));
   // A state file with two projects on one unconfirmed folder, as an earlier run could leave: the
   // later one takes the folder's key, and once it is forgotten the key leads to its record, so
   // only the other's own path says the folder is held.
