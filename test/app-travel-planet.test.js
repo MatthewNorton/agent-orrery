@@ -168,22 +168,25 @@ test('travel: the planet view\'s readiness lifts once the travel\'s camera has i
   await atRest(page);
 });
 
-test('travel: the planet card stays down while a travel has the planet\'s scene, and is up again once it is over on the planet', async () => {
-  const card = (page) => !page.document.getElementById('planet-card').classList.contains('hidden');
+// Whether the planet card is up.
+const card = (page) => !page.document.getElementById('planet-card').classList.contains('hidden');
+
+test('travel: the planet card stays down while a booked travel has the planet\'s scene, and is up again once it is over on the planet', async () => {
   for (const leaving of [false, true]) {
     const page = await inSystem(undefined, leaving);
-    const up = [card(page)];
+    const before = card(page);
     (leaving ? (p) => p.back() : (p) => p.app.goPlanet('p', 'src'))(page);
-    up.push(card(page)); // waiting for the view
+    const waiting = card(page); // waiting for the view: up on the planet left
     await page.turns();
-    up.push(card(page)); // booked
+    const up = [card(page)]; // booked
     while (page.state.travel.trip) {
       page.frame();
+      if (page.state.travel.trip) page.app.renderPlanetCard(); // the chrome drawn again meanwhile, as live events have it
       up.push(card(page));
     }
     await page.turns();
     const label = leaving ? 'leaving the planet' : 'flying to the planet';
-    assert.deepEqual([up[0], up.slice(1, -1).some(Boolean), up.at(-1), card(page)], [leaving, false, !leaving, !leaving], label);
+    assert.deepEqual([before, waiting, up.slice(0, -1).some(Boolean), up.at(-1), card(page)], [leaving, leaving, false, !leaving, !leaving], label);
   }
   // The planet view left by a travel goes once that travel is over: a travel to a planet that starts
   // before it goes keeps the card down all the same.
@@ -198,6 +201,26 @@ test('travel: the planet card stays down while a travel has the planet\'s scene,
   assert.deepEqual([left.scene.isDisposed, Boolean(page.state.travel.trip.leg), card(page)], [true, true, false]);
   await atRest(page);
   assert.equal(card(page), true);
+});
+
+test('travel: leaving a planet, the card stays up while the travel waits for the system and as the wait lapses, and goes down once, as the route cuts', async () => {
+  const page = await inSystem(undefined, true);
+  const release = page.holdAnswers();
+  const up = [card(page)];
+  page.back();
+  up.push(card(page));
+  page.frame(3);
+  page.app.renderPlanetCard(); // the chrome drawn again meanwhile, as live events have it
+  up.push(card(page));
+  page.idle(M.WAIT * 1000);
+  page.waitDue();
+  up.push(Boolean(page.state.travel.trip), card(page)); // the wait lapsed
+  release();
+  await page.turns();
+  up.push(card(page)); // the route cut
+  assert.deepEqual(up, [true, true, true, false, true, false]);
+  await atRest(page);
+  assert.equal(settledState(page).view, 'system');
 });
 
 test('travel: a route that shares no object with the view shown is a cut', async () => {

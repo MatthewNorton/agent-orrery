@@ -137,8 +137,9 @@ view. To travel, a view needs:
 
 A view's readiness hold lifts once a travel's camera has its scene: the planet view then shows the
 widest map cached, and the sharper ones as they come, as a cut does, without waiting for its detail
-map. The planet card is down while a travel has the planet's scene, and the chrome draws it again
-once the travel is over.
+map. The planet card goes down as a travel is booked, not at the click: it stays up while a travel
+waits for its view, also when that wait lapses and the route then cuts. `A.setView` draws the chrome
+as it books the travel, and `A.endTravel` draws the card again once the travel is over.
 
 Nothing moves until the next view is built, drawn and ready. The view shown keeps its camera, and
 the picture stays still, while the route's data comes. `A.setView(name, data, trip)` then builds

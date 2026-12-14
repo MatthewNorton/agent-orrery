@@ -73,7 +73,6 @@
     /** @type {Trip} */
     const trip = { route, origin: { ...S.current }, phase: 'wait', leg: null, next: null, observer: null, booked: 0 };
     S.travel.trip = trip;
-    A.scheduleChrome(C.CHROME.PLANET); // the planet card hides while a travel has the planet's scene
     trip.deadline = setTimeout(lapse, M.WAIT * 1000, trip);
     return trip;
   }
