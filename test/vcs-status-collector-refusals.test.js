@@ -12,7 +12,7 @@ const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collec
 const { createGitRunner } = require('../src/main/vcs-status/runner');
 const { tempDir } = require('./support/main-wiring');
 const { SHARE, fakeLinks, watchPaths } = require('./support/fake-links');
-const { NEEDS_GIT, collectorEnv, makeRepo, tempRepo, spawnSpy } = require('./support/git-fixtures');
+const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, spawnSpy } = require('./support/git-fixtures');
 
 const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
 const SHARES = ['//host.invalid/share/x', '\\\\host.invalid\\share\\x', '/??/UNC/host.invalid/share/x', '\\??\\UNC\\host.invalid\\share\\x'];
@@ -88,7 +88,8 @@ test('a share path in the repository configuration gets only the listing, a shar
   for (const [key, value] of [
     ['core.worktree', SHARES[0]], ['core.excludesfile', SHARES[1]], ['core.attributesfile', SHARES[2]],
     ['diff.orderfile', SHARES[3]], ['blame.ignorerevsfile', '  //host.invalid/share/revs'],
-    ['core.hookspath', '/net/host.invalid/share'],
+    ['core.hookspath', '/net/host.invalid/share'], ['core.attributesfile', '%(prefix)///host.invalid/share/x'],
+    ['core.excludesfile', '../../../../net/host.invalid/x'], ['extensions.refstorage', 'files:////host.invalid/share/x'],
   ]) {
     assert.deepEqual(await read('local', key, value), [UNAVAILABLE, ['config']], key);
     assert.deepEqual(await read('worktree', key, value), [UNAVAILABLE, ['config']], key);
@@ -97,6 +98,19 @@ test('a share path in the repository configuration gets only the listing, a shar
   for (const key of ['remote.origin.url', 'remote.origin.pushurl', 'submodule.sub.url', 'url.//host.invalid/.insteadof']) {
     assert.deepEqual(await read('local', key, SHARES[1]), [true, ['config', 'ls-files', 'status']], key);
   }
+  assert.deepEqual(await read('local', 'core.worktree', '../../../sub'), [true, ['config', 'ls-files', 'status']]);
+});
+
+test('a submodule folder read as a project gets its status, though its configuration names the work tree with ..', NEEDS_GIT, async (t) => {
+  const dir = tempDir(t, 'au-submodule-project-');
+  const upstream = makeRepo(path.join(dir, 'upstream'));
+  const repo = makeRepo(path.join(dir, 'repo'));
+  git(repo, ['submodule', 'add', '-q', upstream, 'sub']);
+  assert.match(fs.readFileSync(path.join(repo, '.git', 'modules', 'sub', 'config'), 'utf8'), /worktree = \.\.\//);
+
+  const { result, runs } = await readWith(path.join(repo, 'sub'), ['config', 'ls-files', 'status']);
+
+  assert.deepEqual([result.ok, result.git && result.git.dirty, runs], [true, false, ['config', 'ls-files', 'status']]);
 });
 
 // Makes readdir report each of `links` as a link, as fakeLinks makes lstat and readlink do.

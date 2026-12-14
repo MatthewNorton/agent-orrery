@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseConfigList, remotesOf, overridesFor } = require('../src/main/vcs-status/config-list');
+const { parseConfigList, remotesOf, overridesFor, namesShare } = require('../src/main/vcs-status/config-list');
 
 const listing = (rows) => Buffer.concat(rows.map(([scope, key, value]) => Buffer.concat([
   Buffer.from(`${scope}\0`), Buffer.isBuffer(key) ? key : Buffer.from(key),
@@ -52,4 +52,30 @@ test('a filter or hook name that is no UTF-8 text, or more names than one run ma
   const many = Array.from({ length: 65 }, (_, index) => ['local', `filter.f${index}.clean`, 'evil']);
   assert.equal(overridesFor(parseConfigList(listing(many))), null);
   assert.equal(overridesFor(parseConfigList(listing(many.slice(0, 64)))).length, 256);
+});
+
+test('a repository value git could expand or climb to another path is refused; the work tree and aliases may climb', () => {
+  const refused = (scope, key, value) => namesShare([{ scope, key, exact: true, value }]);
+  for (const value of [
+    '%(prefix)///host.invalid/share/x', '%(prefix)/C:/elsewhere', ' %(prefix)/x', '../../../../net/host.invalid/x',
+    'attributes/../../x', '..\\..\\x', '..',
+  ]) {
+    assert.equal(refused('local', 'core.attributesfile', value), true, value);
+    assert.equal(refused('worktree', 'diff.orderfile', value), true, value);
+    assert.equal(refused('global', 'core.attributesfile', value), false, value);
+  }
+  for (const value of ['./%(prefix)/x', 'a..b/c', 'attributes', 'C:/Users/fixture/attributes']) {
+    assert.equal(refused('local', 'core.attributesfile', value), false, value);
+  }
+  assert.equal(refused('local', 'core.worktree', '../../../sub'), false);
+  assert.equal(refused('local', 'alias.up', '!cd ../.. && git status'), false);
+  assert.equal(refused('local', 'core.worktree', '//host.invalid/share'), true);
+  assert.equal(refused('local', 'submodule.sub.url', '../sub.git'), false);
+});
+
+test('a refStorage extension passes only as a format name: a payload names where status reads refs', () => {
+  const refused = (value) => namesShare([{ scope: 'local', key: 'extensions.refstorage', exact: true, value }]);
+  assert.deepEqual(['files', 'reftable', ' reftable '].map(refused), [false, false, false]);
+  assert.deepEqual(['files:///C:/elsewhere', 'reftable:///srv/refs', 'reftable://', 'files:refs', 'other'].map(refused),
+    [true, true, true, true, true]);
 });

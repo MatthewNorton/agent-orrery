@@ -90,20 +90,27 @@ function overridesFor(entries) {
 
 // The keys whose value is a URL: no run here fetches or pushes, so none is opened.
 const URL_KEY = /^(?:remote\..+\.(?:url|pushurl)|submodule\..+\.url|url\..+\.(?:insteadof|pushinsteadof))$/s;
+// Keys no run here opens a path from: the work tree, which GIT_WORK_TREE sets (a submodule's own
+// configuration names it with `..`), and aliases, which no builtin command starts.
+const NOT_OPENED = /^(?:core\.worktree|alias\..+)$/s;
 
 /**
  * Security: whether the repository's own configuration (local or worktree scope) holds a value
- * spelled as a share or device path, which status could open: core.worktree, core.excludesFile,
- * core.attributesFile and diff.orderFile among others. Any key counts but a URL key: two slashes
- * or backslashes first, `\??\` or `/??/`, or a POSIX path the local-path rule refuses (`/net`,
- * `/Network`, `/proc`).
+ * that could lead git off the local disk; a backstop to the files runner.js pins. Any key counts
+ * but a URL key: two slashes or backslashes first (a share), `\??\` or `/??/`, or a POSIX path the
+ * local-path rule refuses (`/net`, `/Network`, `/proc`); and, past NOT_OPENED, `%(prefix)` first,
+ * which git expands to its own folder or to the absolute path after it, or a `..` name. A device
+ * name such as `CON` or `COM1` is not refused here. extensions.refStorage passes only as a format
+ * name: a payload names the folder status reads refs from.
  * @param {ConfigEntry[]} entries
  */
 function namesShare(entries) {
   return entries.some(({ scope, key, value }) => {
     if ((scope !== 'local' && scope !== 'worktree') || value === null || URL_KEY.test(key)) return false;
     const spelled = value.trim();
-    return /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(spelled) || (spelled.startsWith('/') && !isLocalSpelling(spelled));
+    if (/^[\\/]{2}|^[\\/]\?\?[\\/]/.test(spelled) || (spelled.startsWith('/') && !isLocalSpelling(spelled))) return true;
+    if (key === 'extensions.refstorage') return !/^(?:files|reftable)$/.test(spelled);
+    return !NOT_OPENED.test(key) && (spelled.startsWith('%(prefix)') || spelled.split(/[\\/]/).includes('..'));
   });
 }
 
