@@ -10,6 +10,7 @@ const { plainObject } = require('../transcripts/fields');
 
 const os = require('os');
 const path = require('path');
+const { normalizedSpelling } = require('../path-rule');
 const { loadState } = require('./state-file');
 const { loadForgotten } = require('./forgotten');
 
@@ -53,7 +54,8 @@ function createLiveModel(statePath, options, publish) {
   for (const [projectId, projectPath] of Object.entries(persisted.pathOverrides || {})) {
     if (typeof projectId === 'string' && projectId && typeof projectPath === 'string' &&
         path.isAbsolute(projectPath)) {
-      pathOverrides[projectId] = path.normalize(projectPath);
+      // Security: a share spelling stays as spelled, for the local-path rule to refuse (normalizedSpelling).
+      pathOverrides[projectId] = normalizedSpelling(projectPath);
     }
   }
   return {

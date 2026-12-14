@@ -193,6 +193,15 @@ function isShareSpelling(value) {
   return /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(value);
 }
 
+/**
+ * path.normalize for a path the local-path rule is still to judge. Security: a share spelling stays
+ * as spelled, for the rule to refuse: POSIX normalize reads `//host/share` as a local `/host/share`.
+ * @param {string} value
+ */
+function normalizedSpelling(value) {
+  return isShareSpelling(value) ? value : path.normalize(value);
+}
+
 /** Node's path functions in the platform's syntax: path.win32 on Windows, path.posix elsewhere. */
 function platformPath(/** @type {string} */ platform) {
   return platform === 'win32' ? path.win32 : path.posix;
@@ -200,5 +209,5 @@ function platformPath(/** @type {string} */ platform) {
 
 module.exports = {
   isLocalProjectPath, isLocalSpelling, canonicalProjectPath, pathFromKey, keyedProjectPath, pathFlavor, flavorFor, rootSpelling,
-  isShareSpelling, platformPath,
+  isShareSpelling, normalizedSpelling, platformPath,
 };
