@@ -184,6 +184,6 @@ async function readOutcome(repo, allow = []) {
 }
 
 module.exports = {
-  NO_GIT, NEEDS_GIT, NEEDS_SHELL, NO_MAINTENANCE, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers,
+  NO_GIT, NEEDS_GIT, NEEDS_SHELL, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers,
   answeringVersion, spawnSpy, readWith, readOutcome,
 };
