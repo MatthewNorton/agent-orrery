@@ -79,11 +79,9 @@ especially welcome:
   local too, so a project on a mapped network drive gets none of them,
   and the folder is walked again just before each starts.
   A drive-letter path counts as local by its spelling: a mapped network drive or a `subst` drive
-  is read as a local one. The walk holds the root's own path only; a program started there reads
-  what it reads. Git, for one, follows a `.git` file's `gitdir:`, a `commondir`, object
-  alternates and configuration includes, looks for `.git` in the folders above the root, and
-  runs the filters a repository's configuration names. The main process turns Electron's asar
-  handling off (`process.noAsar`, first thing in `src/main/main.js` and in each file under
+  is read as a local one. The walk holds the root's own path only; a terminal or an agent started
+  there reads what it reads, and git status gets the checks in the next item. The main process
+  turns Electron's asar handling off (`process.noAsar`, first thing in `src/main/main.js` and in each file under
   `scripts/` that Electron is started with), so every read sees plain files and a file named
   `*.asar` is never opened as an archive. The planet read (`src/main/live/system-view.js`) goes
   by what each folder's listing calls a folder, by the name the disk holds (an entry whose name is
@@ -95,6 +93,33 @@ especially welcome:
   folder holding the one swapped: inside the project for a planet folder, the project's parent or
   a folder above it for the root. On a local, single-user machine that is one of the user's own
   processes, the observed agents among them.
+- Git status in a project folder (`src/main/vcs-status/`). The app runs git by the absolute
+  path it finds once on `PATH` (folders spelled local only, never the working folder), with no
+  pager, hooks folder, file monitor, untracked cache, transport (`protocol.allow=never`) or lazy
+  fetch from a promisor remote, no optional locks, no implicit bare repository
+  (`safe.bareRepository=explicit`), and none of the inherited variables that point git at
+  another repository, index, object store, work tree or ceiling. A read is `git config --list`,
+  then `git ls-files --stage` when the index file changed, then `git status` with
+  `--untracked-files=no` (git opens no `.git` in an untracked folder) and
+  `--ignore-submodules=dirty` (no git runs inside a submodule). Every filter and hook the listing
+  names, in any scope, is switched off by name for the later runs, through `GIT_CONFIG_COUNT`, so
+  git starts none of the filters, hooks, file monitors or transports a repository names. Before
+  any run the app walks the repository git would find above the project's real path: the
+  `.git` entry, a `.git` file's `gitdir:`,
+  `commondir`, object alternates to git's own depth of five, the root git would read as a bare
+  repository, and the links in these folders: the git folder and its `logs`, `rebase-merge`,
+  `rebase-apply` and `sequencer`; the common folder and its `info`, `objects`, `objects/info`,
+  `objects/pack`, `refs` and `refs/heads`. Each path is read as git reads it and held to the
+  local-path rule. It refuses, as status unavailable, a repository whose `config` or
+  `config.worktree` has an include of any form, whose listing holds a local or worktree value
+  spelled as a share or device path (URL keys aside), whose files name a path that is not a plain
+  drive or relative path on Windows, or whose index holds more than 32 gitlinks or a gitlink
+  that leaves the repository, lies behind a link, or whose `.git` fails the same checks. Git runs
+  at the repository's root with `GIT_WORK_TREE` set to it and `GIT_CEILING_DIRECTORIES` at its
+  parent, so it reads no other repository, and the repository is looked at again just before
+  each run. The project card then reads `Status unavailable`, never `Clean`. As everywhere, a
+  mapped or mounted network drive is local by the rule, and a change between the last look and
+  git's own read is read, which takes a process that can write to the repository.
 
 ## Supported versions
 

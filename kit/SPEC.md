@@ -290,7 +290,13 @@ Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBu
 // forms, `/proc` or a top-level dot folder. A network mount that is no link (`/Volumes`, `/mnt`,
 // a bind mount) is local by it. A folder whose path holds `;` gets no Windows Terminal. A drive-letter path is local by its spelling, a mapped network drive or a
 // `subst` drive included; one whose real path is a share gets no terminal, agent or git status
-// (vcs unavailable). lastActivity: ms epoch;
+// (vcs unavailable). vcs.git counts tracked changes only: no untracked file, nothing inside a
+// submodule (a submodule whose commit moved counts). A repository whose `.git` file, `commondir`,
+// alternates, gitlinks or local configuration name a share or device path, or that has a
+// configuration include or more than 32 gitlinks, gets no git status either, and one git cannot
+// read reads the same (vcs unavailable; src/main/vcs-status/, SECURITY.md). A folder with no
+// `.git` on the way up, a bare repository as the project folder among them, is NOT_REPOSITORY.
+// lastActivity: ms epoch;
 // totalBytes: transcript bytes (proxy for historical activity); seed: uint32;
 // galaxy is derived portably from cwd (workspace/home/container/path) and
 // deleted paths use key `graveyard` with label `Graveyard`.
@@ -985,7 +991,12 @@ route logs that and shows the universe instead (`app/route.js`).
   and a dormant project opens a new shell. Unavailable session terminals report
   failure without opening a substitute shell. Drones use their known parent.
   (The mockup shows a fake progress %; we deliberately show honest metrics in
-  the same visual style.)
+  the same visual style.) In the system view the card also holds the repository
+  status (`components/project-vcs-status.js`): `BRANCH`, `WORKTREE` (`Clean` or
+  `<n> uncommitted`) and `PULL REQUESTS`; a vcs status that is `unavailable`
+  for any reason but `NOT_REPOSITORY` reads `Status unavailable` in `WORKTREE`,
+  with no count on the card or the project markers, no `GITHUB` / `LOCAL ONLY`
+  badge, and `Not fetched` in `PULL REQUESTS`.
 - TASKS panel (system view only, below the project card): reads the trusted
   project's root `GOALS.md`, shows open/total checklist progress, and supports
   adding, toggling, or removing manual goals. Removal is confirmed and uses an
