@@ -87,8 +87,12 @@ test('the gitdir is read as git reads it: a trailing space stays part of the pat
   });
   // Git opens `/srv/git ` (with the space), which does not exist here.
   assert.equal(findRepository('/srv/project', { platform: 'linux', fsImpl }).ok, false);
-  const lineEnds = repoDisk({ folders: withParents(path.posix, ['/srv/project', '/srv/git']), files: { '/srv/project/.git': 'gitdir: /srv/git\r\n\n' } });
-  assert.equal(findRepository('/srv/project', { platform: 'linux', fsImpl: lineEnds.fsImpl }).gitDir, '/srv/git');
+  const read = (text) => findRepository('/srv/project', {
+    platform: 'linux', fsImpl: repoDisk({ folders: withParents(path.posix, ['/srv/project', '/srv/git']), files: { '/srv/project/.git': text } }).fsImpl,
+  });
+  assert.equal(read('gitdir: /srv/git\r\n\n').gitDir, '/srv/git');
+  // Git takes no other prefix, and a line break inside the path is part of it.
+  for (const text of ['GITDIR: /srv/git\n', 'gitdir:/srv/git\n', 'gitdir: /srv/git\n/x\n']) assert.equal(read(text).ok, false, text);
 });
 
 test('alternates: a share line, a quoted line, one past the cap, and each chained file are refused or followed as git does', () => {

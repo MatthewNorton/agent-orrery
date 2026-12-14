@@ -121,6 +121,11 @@ test('ls-files runs only when the index changed, and every gitlink is checked ag
   fs.writeFileSync(path.join(repo, 'tracked.txt'), 'changed\n');
   git(repo, ['add', 'tracked.txt']);
   assert.deepEqual(await poll(collector, spy, repo), ['ok', ['config', 'ls-files', 'status']]);
+  // An index written again at the same size is listed again too.
+  const index = path.join(repo, '.git', 'index');
+  fs.writeFileSync(index, fs.readFileSync(index));
+  fs.utimesSync(index, new Date(), new Date(Date.now() + 5_000));
+  assert.deepEqual(await poll(collector, spy, repo), ['ok', ['config', 'ls-files', 'status']]);
   // The index is as it was: the kept list is used, and its gitlink is checked again all the same.
   allow.splice(0, allow.length, 'config');
   fs.writeFileSync(path.join(sub, '.git', 'commondir'), '//host.invalid/share/x\n');

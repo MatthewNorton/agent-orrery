@@ -93,15 +93,15 @@ function pathFile(/** @type {Look} */ look, /** @type {string} */ file) {
 /**
  * Security: the path a repository file names, as git reads it: an absolute one as written, a
  * relative one from `realBase`, a real path with no link along it. Refused before any walk: two
- * slashes or backslashes first (a share or device), `\??\` or `/??/`, a line break or NUL; on
- * Windows a path rooted at no drive (`\x`, `/x`) or relative to a drive (`C:x`); and a `..` after
- * another name, which would climb from wherever a link before it leads.
+ * slashes or backslashes first (a share or device), `\??\` or `/??/`; on Windows a path rooted at
+ * no drive (`\x`, `/x`) or relative to a drive (`C:x`); and a `..` after another name, which would
+ * climb from wherever a link before it leads. The walk's own rule refuses a line break or NUL.
  * @param {Look} look
  * @param {string} realBase
  * @param {string} raw
  */
 function namedPath(look, realBase, raw) {
-  if (!raw || /[\0\r\n]/.test(raw) || /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(raw)) throw REFUSED;
+  if (!raw || /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(raw)) throw REFUSED;
   const absolute = look.windows ? /^[A-Za-z]:[\\/]/.test(raw) : raw.startsWith('/');
   if (look.windows && !absolute && /^[\\/]|^[A-Za-z]:/.test(raw)) throw REFUSED;
   const names = raw.split(look.windows ? /[\\/]/ : '/');
