@@ -327,6 +327,34 @@ test('a mark in the state file that names no usable folder holds the project\'s 
   assert.deepEqual(readState(w.statePath).unconfirmedPaths, {});
 });
 
+/** `coded` and the Claude project, neither with a folder, each with a mark that names none, and a transcript naming a folder for each. */
+function pathlessMarked(w, coded) {
+  writeState(w.statePath, { version: 2, projects: { coded: { totalBuilds: 1 }, [SLUG]: { totalBuilds: 1, lastActivity: T0 - 10 * MIN } },
+    pathIds: { [canonicalProjectPath(coded)]: 'coded' }, unconfirmedPaths: { coded: null, [SLUG]: null } });
+  appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, coded)], T0 - MIN);
+  appendJsonl(w.claudeFile(), [claude.prompt(w.projectDir, T0 - MIN)], T0 - MIN);
+  return w.live().tracker;
+}
+const shownAs = (tracker) => ['coded', SLUG].map((id) => [tracker.projects.get(id).path, tracker.projects.get(id).exists]);
+
+test('a project with no folder and a mark that names none takes the folder a transcript names, confirmed, for Codex and Claude alike', (t) => {
+  const w = createWorld(t);
+  const coded = folder(w, 'coded');
+  const tracker = pathlessMarked(w, coded);
+  tracker.scan(false);
+  assert.deepEqual([shownAs(tracker), { ...tracker.model.unconfirmedPaths }], [[[coded, true], [w.projectDir, true]], {}]);
+});
+
+test('a project with no folder that adopts its override confirms nothing from a transcript naming another folder', (t) => {
+  const w = createWorld(t);
+  const [coded, other] = [folder(w, 'coded'), folder(w, 'other')];
+  const tracker = pathlessMarked(w, coded);
+  // Edited in: an override no folder was taken from yet.
+  Object.assign(tracker.model.pathOverrides, { coded: other, [SLUG]: other });
+  tracker.scan(false);
+  assert.deepEqual([shownAs(tracker), Object.keys(tracker.model.unconfirmedPaths).sort()], [[[other, false], [other, false]], ['coded', SLUG].sort()]);
+});
+
 test('a transcript with no folder confirms nothing for a project with none', (t) => {
   const w = createWorld(t);
   writeState(w.statePath, { version: 2, projects: { [SLUG]: { totalBuilds: 1, lastActivity: T0 - 10 * MIN } }, unconfirmedPaths: { [SLUG]: null } });
