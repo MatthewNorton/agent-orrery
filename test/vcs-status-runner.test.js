@@ -179,6 +179,15 @@ test('git is found by an absolute path on PATH: empty, relative, share and devic
   assert.equal(findGit({ PATH: 'C:\\Windows' }, { platform: 'win32', fsImpl: windows }), null);
 });
 
+test('a Windows PATH entry in double quotes is the folder inside them, held to the same rule; elsewhere quotes are part of the name', () => {
+  const windows = diskWith(['C:\\Program Files\\Git\\cmd\\git.exe']);
+  const list = '"";"cmd";"\\\\host\\share\\bin";""C:\\Program Files\\Git\\cmd"";"C:\\Program Files\\Git\\cmd"';
+  assert.equal(findGit({ Path: list }, { platform: 'win32', fsImpl: windows }), 'C:\\Program Files\\Git\\cmd\\git.exe');
+  assert.deepEqual(windows.asked, ['C:\\Program Files\\Git\\cmd\\git.exe']);
+  const posix = diskWith(['/usr/bin/git', '"/usr/bin"/git']);
+  assert.equal(findGit({ PATH: '"/usr/bin"' }, { platform: 'linux', fsImpl: posix }), null);
+});
+
 const GIT_NAME = process.platform === 'win32' ? 'git.exe' : 'git';
 
 /** A program file named git in `folder`, for findGit to find. */

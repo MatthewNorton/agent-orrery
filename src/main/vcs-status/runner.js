@@ -55,7 +55,8 @@ function envValue(env, name, platform) {
  * Security: git's absolute path, from the first PATH folder that holds it, or null. Only folders
  * spelled local and absolute count (rootSpelling), so an empty or relative entry never stands for
  * the working folder, and spawn gets a path it does not search for: on Windows libuv looks in the
- * working folder before PATH for a bare name.
+ * working folder before PATH for a bare name. A Windows entry in double quotes is the folder
+ * inside them, as Windows' own search reads it, held to the same rule.
  * @param {NodeJS.ProcessEnv} env
  * @param {{ platform?: string, fsImpl?: Pick<typeof fs, 'statSync' | 'accessSync'> }} [options]
  * @returns {string | null}
@@ -63,7 +64,9 @@ function envValue(env, name, platform) {
 function findGit(env, { platform = process.platform, fsImpl = fs } = {}) {
   const windows = windowsHost(platform);
   const flavor = platformPath(platform);
-  for (const folder of String(envValue(env, 'PATH', platform) || '').split(windows ? ';' : ':')) {
+  for (const entry of String(envValue(env, 'PATH', platform) || '').split(windows ? ';' : ':')) {
+    // Security: the quotes come off before the spelling rule, never after it.
+    const folder = windows ? entry.replace(/^"(.*)"$/s, '$1') : entry;
     if (!rootSpelling(folder, platform)) continue;
     const candidate = flavor.join(folder, windows ? 'git.exe' : 'git');
     try {
