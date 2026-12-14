@@ -5,41 +5,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
 const { createGitHubMetadataProvider } = require('../src/main/vcs-status/github-metadata-provider');
 const { createProjectVcsStatusService } = require('../src/main/vcs-status/service');
 const { tempDir } = require('./support/main-wiring');
-const { NEEDS_GIT, collectorEnv, git: fixtureGit, makeRepo } = require('./support/git-fixtures');
-
-function gitAvailable() {
-  const result = spawnSync('git', ['--version'], {
-    shell: false, windowsHide: true, stdio: 'ignore', timeout: 5_000,
-  });
-  return result.status === 0;
-}
-
-function git(cwd, args) {
-  const result = spawnSync('git', args, {
-    cwd, shell: false, windowsHide: true, encoding: 'utf8', timeout: 10_000,
-  });
-  if (result.status !== 0) {
-    throw new Error(`fixture git command failed (${args[0]}): ${result.stderr || result.stdout}`);
-  }
-}
+const { NEEDS_GIT, collectorEnv, git, makeRepo } = require('./support/git-fixtures');
 
 function createRepository(root, name, options = {}) {
-  const repositoryPath = path.join(root, name);
-  fs.mkdirSync(repositoryPath, { recursive: true });
-  git(repositoryPath, ['init']);
-  git(repositoryPath, ['checkout', '-B', 'main']);
-  fs.writeFileSync(path.join(repositoryPath, 'tracked.txt'), `${name}\n`, 'utf8');
-  git(repositoryPath, ['add', 'tracked.txt']);
-  git(repositoryPath, [
-    '-c', 'user.name=Agent Universe Fixture',
-    '-c', 'user.email=fixture@example.invalid',
-    'commit', '-m', 'fixture',
-  ]);
+  const repositoryPath = makeRepo(path.join(root, name), { 'tracked.txt': `${name}\n` });
   if (options.remote) git(repositoryPath, ['remote', 'add', 'origin', options.remote]);
   if (options.detached) git(repositoryPath, ['checkout', '--detach', 'HEAD']);
   if (options.dirty) {
@@ -65,8 +38,19 @@ function graphqlFixture(repositories) {
   return { ok: true, stdout: Buffer.from(JSON.stringify({ data })) };
 }
 
+test('a fixture commit starts no background maintenance', NEEDS_GIT, (t) => {
+  const repo = makeRepo(path.join(tempDir(t, 'au-quiet-'), 'repo'));
+  const trace = path.join(tempDir(t, 'au-trace-'), 'trace.txt');
+  fs.writeFileSync(path.join(repo, 'more.txt'), 'more\n');
+  git(repo, ['add', '-A']);
+  git(repo, ['commit', '-q', '-m', 'more'], { GIT_TRACE: trace });
+  const text = fs.readFileSync(trace, 'utf8');
+  assert.match(text, /commit/);
+  assert.doesNotMatch(text, /maintenance|\bgc\b/);
+});
+
 test('integrates real Git fixtures with batched GitHub metadata states', {
-  skip: !gitAvailable() && 'Git is unavailable',
+  skip: NEEDS_GIT.skip,
 }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-universe-vcs-fixture-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -90,7 +74,7 @@ test('integrates real Git fixtures with batched GitHub metadata states', {
     },
   });
   const service = createProjectVcsStatusService({
-    collector: createLocalGitStatusCollector(), githubProvider, clock: () => 100,
+    collector: createLocalGitStatusCollector({ env: collectorEnv() }), githubProvider, clock: () => 100,
   });
 
   const statuses = await service.refresh([
@@ -124,7 +108,7 @@ test('integrates real Git fixtures with batched GitHub metadata states', {
 });
 
 test('integrates a real repository with rate-limit stale-count fallback', {
-  skip: !gitAvailable() && 'Git is unavailable',
+  skip: NEEDS_GIT.skip,
 }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-universe-rate-fixture-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -144,7 +128,7 @@ test('integrates a real repository with rate-limit stale-count fallback', {
     },
   });
   const service = createProjectVcsStatusService({
-    collector: createLocalGitStatusCollector(), githubProvider, clock: () => now,
+    collector: createLocalGitStatusCollector({ env: collectorEnv() }), githubProvider, clock: () => now,
   });
 
   const ready = await service.refreshProject(project('rate', repositoryPath));
@@ -160,7 +144,7 @@ test('integrates a real repository with rate-limit stale-count fallback', {
 });
 
 test('collecting status does not modify the repository index', {
-  skip: !gitAvailable() && 'Git is unavailable',
+  skip: NEEDS_GIT.skip,
 }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-universe-read-only-fixture-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -172,7 +156,7 @@ test('collecting status does not modify the repository index', {
   const beforeBytes = fs.readFileSync(indexPath);
   const beforeStat = fs.statSync(indexPath, { bigint: true });
 
-  const result = await createLocalGitStatusCollector().read(repositoryPath);
+  const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repositoryPath);
 
   const afterStat = fs.statSync(indexPath, { bigint: true });
   assert.equal(result.ok, true);
@@ -195,7 +179,7 @@ test('ordinary repositories read as before; one with only new files reads clean'
 
   const changed = makeRepo(path.join(dir, 'changed'), { 'a.txt': 'a\n', 'b.txt': 'b\n' });
   fs.writeFileSync(path.join(changed, 'a.txt'), 'changed\n');
-  fixtureGit(changed, ['mv', 'b.txt', 'c.txt']);
+  git(changed, ['mv', 'b.txt', 'c.txt']);
   fs.writeFileSync(path.join(changed, 'new.txt'), 'new\n');
   assert.deepEqual(summary(await read(changed)), ['main', false, 2]);
 
@@ -204,11 +188,11 @@ test('ordinary repositories read as before; one with only new files reads clean'
   assert.deepEqual(summary(await read(fresh)), ['main', false, 0]);
 
   const detached = makeRepo(path.join(dir, 'detached'));
-  fixtureGit(detached, ['checkout', '-q', '--detach']);
+  git(detached, ['checkout', '-q', '--detach']);
   assert.deepEqual(summary(await read(detached)), [null, true, 0]);
 
   // A linked worktree: a .git file and a commondir, both local.
-  fixtureGit(clean, ['worktree', 'add', '-q', '-b', 'side', path.join(dir, 'linked')]);
+  git(clean, ['worktree', 'add', '-q', '-b', 'side', path.join(dir, 'linked')]);
   fs.writeFileSync(path.join(dir, 'linked', 'a.txt'), 'changed\n');
   assert.deepEqual(summary(await read(path.join(dir, 'linked'))), ['side', false, 1]);
 
