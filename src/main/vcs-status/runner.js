@@ -15,8 +15,9 @@ const { rootSpelling } = require('../path-rule');
 
 const DEFAULT_TIMEOUT_MS = 4_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
-// Security: the hooks folder every run is pointed at, which the app never makes.
-const NO_HOOKS = path.join(__dirname, 'no-hooks');
+// Security: the hooks folder every run is pointed at: a name under this file, so no folder can be
+// made there, by the app or anyone.
+const NO_HOOKS = path.join(__filename, 'no-hooks');
 // Security: inherited variables that would send git to another repository, refs store or graft
 // or shallow file than the folder's, give `git config --list` another file than status reads
 // (GIT_CONFIG), or take git's output from the app's pipes (Windows' GIT_REDIRECT_*).

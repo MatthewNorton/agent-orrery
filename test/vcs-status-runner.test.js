@@ -91,7 +91,7 @@ test('every git run gets no pager, no fsmonitor, no discovered bare repository, 
     '-c', 'safe.bareRepository=explicit', '-c', 'protocol.allow=never', '-c', `core.hooksPath=${NO_HOOKS}`,
     '-c', 'core.attributesFile=/dev/null', '-c', 'core.excludesFile=/dev/null', '-c', 'diff.orderFile=/dev/null',
   ]);
-  assert.equal(fs.existsSync(NO_HOOKS), false);
+  assert.deepEqual([fs.existsSync(NO_HOOKS), fs.statSync(path.dirname(NO_HOOKS)).isFile()], [false, true]);
   assert.deepEqual(
     ['GIT_OPTIONAL_LOCKS', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GIT_NO_LAZY_FETCH', 'PATH'].map((name) => spec.options.env[name]),
     ['0', '0', 'Never', '1', 'fixed'],

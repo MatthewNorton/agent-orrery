@@ -10,6 +10,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
 const { createGitRunner } = require('../src/main/vcs-status/runner');
+const { CONFIG_LIST_ARGS, parseConfigList, overridesFor } = require('../src/main/vcs-status/config-list');
 const { tempDir } = require('./support/main-wiring');
 const {
   NEEDS_GIT, NEEDS_SHELL, collectorEnv, git, setConfig, makeRepo, touch, marker, markers,
@@ -259,4 +260,25 @@ test('no hook runs: neither one in .git/hooks nor one set in the configuration',
 
   assert.deepEqual(markers(log), []);
   assert.equal(result.ok, true);
+});
+
+test('the overrides switch a configured hook off by name, and the hooks folder is one git finds nothing in', NEEDS_SHELL, async (t) => {
+  // No run of the collector's starts a hook event (status writes no index), so one is started here
+  // with the overrides the listing gives, as a later git version's status might start one.
+  const dir = tempDir(t, 'au-hook-enabled-');
+  const log = path.join(dir, 'markers.txt');
+  const repo = makeRepo(path.join(dir, 'repo'));
+  const hook = path.join(repo, '.git', 'hooks', 'pre-commit');
+  fs.writeFileSync(hook, `#!/bin/sh\n${marker(log, 'hooks-folder', { exit: 0 })}\n`);
+  fs.chmodSync(hook, 0o755);
+  const config = path.join(repo, '.git', 'config');
+  setConfig(config, 'hook.watch.event', 'pre-commit');
+  setConfig(config, 'hook.watch.command', marker(log, 'config-hook', { exit: 0 }));
+  const run = createGitRunner({ env: collectorEnv() });
+  const listing = await run(repo, [...CONFIG_LIST_ARGS], { workTree: repo });
+
+  const overrides = overridesFor(parseConfigList(listing.stdout)) || [];
+  const result = await run(repo, ['hook', 'run', '--ignore-missing', 'pre-commit'], { workTree: repo, config: overrides });
+
+  assert.deepEqual([result.ok, markers(log)], [true, []]);
 });
