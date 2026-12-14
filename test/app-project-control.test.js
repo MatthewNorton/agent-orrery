@@ -107,20 +107,22 @@ function planetSetup(planet, { project = {}, system = null, files = [], more = {
   return { app: AUR.app, state, window, document, card, scheduled, logged };
 }
 
-test('planet card: it is down while a camera travel has the planet\'s scene, and up on the planet otherwise', () => {
+test('planet card: it is down while a booked camera travel has the planet\'s scene, up while one waits for its view, and up on the planet otherwise', () => {
   const { app, state, document } = planetSetup({ name: 'src' });
   const up = () => {
     app.renderPlanetCard();
     return !document.getElementById('planet-card').classList.contains('hidden');
   };
   const seen = [up()];
-  state.travel.trip = { phase: 'depart' };
+  state.travel.trip = { phase: 'wait', leg: null };
+  seen.push(up());
+  state.travel.trip = { phase: 'depart', leg: {} };
   seen.push(up());
   state.travel.trip = null;
   seen.push(up());
   state.current.view = 'system';
   seen.push(up());
-  assert.deepEqual(seen, [true, false, true, false]);
+  assert.deepEqual(seen, [true, true, false, true, false]);
 });
 
 test('planet card: the share of builds is never 0% of a planet with builds, nor 100% of one without them all', () => {
