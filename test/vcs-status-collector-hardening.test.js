@@ -11,12 +11,12 @@ const path = require('node:path');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
 const { tempDir } = require('./support/main-wiring');
 const {
-  NEEDS_GIT, collectorEnv, git, setConfig, makeRepo, touch, marker, markers,
+  NEEDS_GIT, NEEDS_SHELL, collectorEnv, git, setConfig, makeRepo, touch, marker, markers,
 } = require('./support/git-fixtures');
 
 const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n') + '\n';
 
-test('a missing object is not fetched from a promisor remote: no fetch, no transport program, status unavailable', NEEDS_GIT, async (t) => {
+test('a missing object is not fetched from a promisor remote: no fetch, no transport program, status unavailable', NEEDS_SHELL, async (t) => {
   const dir = tempDir(t, 'au-lazy-');
   const log = path.join(dir, 'markers.txt');
   const trace = path.join(dir, 'trace.txt');
@@ -43,7 +43,7 @@ test('a missing object is not fetched from a promisor remote: no fetch, no trans
   assert.deepEqual(markers(trace).filter((line) => /\bfetch\b/.test(line)), []);
 });
 
-test('a repository fsmonitor program never runs', NEEDS_GIT, async (t) => {
+test('a repository fsmonitor program never runs', NEEDS_SHELL, async (t) => {
   const dir = tempDir(t, 'au-fsmonitor-');
   const log = path.join(dir, 'markers.txt');
   const repo = makeRepo(path.join(dir, 'repo'));
@@ -56,7 +56,7 @@ test('a repository fsmonitor program never runs', NEEDS_GIT, async (t) => {
   assert.deepEqual(markers(log), []);
 });
 
-test('no filter driver runs: clean and process filters, one chosen in info/attributes, one named x=y', NEEDS_GIT, async (t) => {
+test('no filter driver runs: clean and process filters, one chosen in info/attributes, one named x=y', NEEDS_SHELL, async (t) => {
   const dir = tempDir(t, 'au-filters-');
   const log = path.join(dir, 'markers.txt');
   const files = { 'a.txt': 'a\n', 'b.dat': 'b\n', 'c.bin': 'c\n', 'd.raw': 'd\n' };
@@ -79,7 +79,7 @@ test('no filter driver runs: clean and process filters, one chosen in info/attri
   assert.equal(result.git.dirty, false);
 });
 
-test('a filter defined only in the system configuration does not run either', NEEDS_GIT, async (t) => {
+test('a filter defined only in the system configuration does not run either', NEEDS_SHELL, async (t) => {
   const dir = tempDir(t, 'au-system-filter-');
   const log = path.join(dir, 'markers.txt');
   const system = path.join(dir, 'system.gitconfig');
@@ -94,7 +94,7 @@ test('a filter defined only in the system configuration does not run either', NE
   assert.equal(result.ok, true);
 });
 
-test('a submodule is not looked into: its own filter never runs, and a moved submodule commit still counts', NEEDS_GIT, async (t) => {
+test('a submodule is not looked into: its own filter never runs, and a moved submodule commit still counts', NEEDS_SHELL, async (t) => {
   const dir = tempDir(t, 'au-submodule-');
   const log = path.join(dir, 'markers.txt');
   const repo = makeRepo(path.join(dir, 'repo'));
@@ -166,7 +166,7 @@ test('git opens no .git file in an untracked folder: a pipe it names is never co
   assert.deepEqual([result.ok, result.git.changedFiles], [true, 0]);
 });
 
-test('no hook runs: neither one in .git/hooks nor one set in the configuration', NEEDS_GIT, async (t) => {
+test('no hook runs: neither one in .git/hooks nor one set in the configuration', NEEDS_SHELL, async (t) => {
   const dir = tempDir(t, 'au-hooks-');
   const log = path.join(dir, 'markers.txt');
   const repo = makeRepo(path.join(dir, 'repo'));

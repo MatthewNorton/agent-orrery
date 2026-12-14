@@ -4,9 +4,11 @@
 // command runs with no hooks, no signing and no global or system configuration, so making one
 // never starts anything. A marker is a shell line git runs as a filter, hook or transport program:
 // it appends to a file the test reads, and `cat` passes a filter's input through. Git runs such a
-// line through its own shell (Git for Windows brings one), so the tests need git on PATH, not sh.
+// line through its own shell (Git for Windows brings one); a test that shows a marker never fires
+// needs that shell to work, so it skips (NEEDS_SHELL) unless a marker git runs here does fire.
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { spawn, spawnSync } = require('node:child_process');
@@ -14,6 +16,22 @@ const { tempDir } = require('./main-wiring');
 
 const NO_GIT = spawnSync('git', ['--version'], { shell: false, windowsHide: true, stdio: 'ignore', timeout: 10_000 }).status !== 0;
 const NEEDS_GIT = { skip: NO_GIT && 'git is not on PATH' };
+
+/** Whether git here runs a marker: a shell alias (`!`) git starts as it would a filter. */
+function markerRuns() {
+  if (NO_GIT) return false;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'au-marker-'));
+  try {
+    const log = path.join(dir, 'probe.txt');
+    spawnSync('git', ['-c', `alias.au-probe=!${marker(log, 'probe', { exit: 0 })}`, 'au-probe'], {
+      cwd: dir, env: fixtureEnv(), shell: false, windowsHide: true, stdio: 'ignore', timeout: 20_000,
+    });
+    return markers(log).includes('probe');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const NEEDS_SHELL = { skip: NO_GIT ? 'git is not on PATH' : !markerRuns() && 'git cannot run a shell line here' };
 
 // A hooks folder nothing makes.
 const NO_FIXTURE_HOOKS = path.join(__dirname, 'no-fixture-hooks');
@@ -124,4 +142,4 @@ function spawnSpy(allow) {
   return { runs, spawnImpl, subcommands };
 }
 
-module.exports = { NO_GIT, NEEDS_GIT, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers, spawnSpy };
+module.exports = { NO_GIT, NEEDS_GIT, NEEDS_SHELL, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers, spawnSpy };

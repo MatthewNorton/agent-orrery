@@ -7,7 +7,8 @@
 // names. Each path is read here as git reads it, held to the local-path rule and walked with
 // followRoot (each link along it read with readlink and its target held to the rule too), so a
 // repository that names a share or device path is refused before git could open it. The links in
-// the folders status reads are walked the same way, and so is each gitlink's `.git` (checkGitlinks).
+// the folders GIT_FOLDERS and COMMON_FOLDERS list are walked the same way, and so is each gitlink's
+// `.git` (checkGitlinks).
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -20,7 +21,7 @@ const MAX_ALTERNATES = 64;
 // A `.git` file, a commondir file or an alternates file; and a configuration file.
 const MAX_PATH_FILE_BYTES = 64 * 1024;
 const MAX_CONFIG_BYTES = 1024 * 1024;
-// The folders, in the git folder and in the common folder, whose entries status may open.
+// The folders, in the git folder and in the common folder, whose links are walked.
 const GIT_FOLDERS = Object.freeze(['', 'logs', 'rebase-merge', 'rebase-apply', 'sequencer']);
 const COMMON_FOLDERS = Object.freeze(['', 'info', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads']);
 

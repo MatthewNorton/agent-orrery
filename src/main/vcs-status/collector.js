@@ -181,8 +181,8 @@ function createLocalGitStatusCollector(options = {}) {
       // Security: git starts only in a local folder whose real path has no link along it
       // (realLocalFolderAsync): realpath opens the root only once the walk ends at a folder, and
       // the real path it answers is walked with no link allowed. Git runs at the root of the
-      // repository that path is in, and only once every path git would open from the
-      // repository's files is local too (findRepository). Another process can change any of these
+      // repository that path is in, and only once the paths the repository's files name, and the
+      // links in the folders findRepository lists, are local too. Another process can change any of these
       // while git runs, so all of it is looked at again just before each git starts, with no
       // await between the look and the start (look). A change after a look is not seen. Each look
       // starts afresh: a folders map shared over an await would answer from a look taken before it.
