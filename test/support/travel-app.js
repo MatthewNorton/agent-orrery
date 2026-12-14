@@ -215,11 +215,19 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     while (state.travel.trip && count < limit) { frame(); count++; }
     return count;
   };
+  // Frames while `going()` holds, `each()` after each one, at most `limit`; asserts it stopped holding
+  // (a regression fails the test instead of hanging it) and returns how many it took.
+  const framesWhile = (going, each = () => {}, limit = 400) => {
+    let count = 0;
+    while (going() && count < limit) { frame(); each(); count++; }
+    assert.ok(!going(), `still going after ${limit} frames`);
+    return count;
+  };
   // The scene drawn on top: the view the travel leaves until its swap, else the view shown.
   const shown = () => (state.travel.trip && state.travel.trip.next ? state.travel.trip.leg.scene : state.activeScene);
   app.showUniverse();
   const page = {
-    app, state, engine, views, logged, saved, document, window, motion, frame, idle, turns, travelOut, shown,
+    app, state, engine, views, logged, saved, document, window, motion, frame, idle, turns, travelOut, framesWhile, shown,
     answerWith: (fn) => { answer = fn; },
     answerPlanetWith: (fn) => { planetAnswer = fn; },
     // The systems' and the planets' data held back until the function returned is called.

@@ -61,12 +61,12 @@ test('travel: the streak aims at the planet every frame as it moves on its orbit
   const anchor = page.state.travel.trip.leg.anchor;
   const start = anchor.getAbsolutePosition().clone();
   let [frames, off] = [0, 0];
-  while (page.state.travel.trip && page.state.travel.trip.leg.anchor === anchor) {
-    seen.aimed = null;
-    page.frame();
+  seen.aimed = null;
+  page.framesWhile(() => page.state.travel.trip && page.state.travel.trip.leg.anchor === anchor, () => {
     if (seen.aimed) off = Math.max(off, seen.aimed.subtract(anchor.getAbsolutePosition()).length());
     frames += seen.aimed ? 1 : 0;
-  }
+    seen.aimed = null;
+  });
   const moved = anchor.getAbsolutePosition().subtract(start).length();
   // Within the planet's own move in one frame of where it is, though it moved most of its radius (0.8).
   assert.ok(frames > 20 && moved > 0.5 && off < 0.03, `${frames} frames, moved ${moved}, off by ${off}`);
@@ -94,10 +94,9 @@ test('travel: flying in to a planet, a turn near half a circle stays the short w
   const turn = M.sunward(next.anchor.getAbsolutePosition(), next.light) - M.sunward(leg.anchor.getAbsolutePosition(), leg.light);
   leg.camera.alpha = next.camera.alpha - turn - (Math.PI - 0.02);
   const alphas = [];
-  while (page.state.travel.trip && page.state.travel.trip.phase !== 'arrive') {
-    page.frame();
+  page.framesWhile(() => page.state.travel.trip && page.state.travel.trip.phase !== 'arrive', () => {
     if (page.state.travel.trip.pose) alphas.push(page.state.travel.trip.pose.alpha);
-  }
+  });
   const steps = alphas.slice(1).map((alpha, i) => Math.abs(alpha - alphas[i]));
   // Half a turn in the swap's 0.55 s peaks near 0.14 rad a frame; the long way round would jump by radians.
   assert.ok(Math.max(...steps) < 0.2 && Math.abs(alphas.at(-1) - alphas[0]) > 3, `steps up to ${Math.max(...steps)}, turned ${alphas.at(-1) - alphas[0]}`);
@@ -115,10 +114,7 @@ test('travel: the planet takes the system\'s pose over the departure and its own
     };
     go(page);
     await page.turns();
-    while (page.state.travel.trip) {
-      page.frame();
-      tilt();
-    }
+    page.framesWhile(() => page.state.travel.trip, tilt);
     tilt();
     await atRest(page);
     return seen;
@@ -147,7 +143,7 @@ test('travel: toward the close-up is the timing in and away from it the timing o
         await page.turns();
         const trip = page.state.travel.trip;
         trip.next.camera.radius = nextRadius;
-        while (trip.phase === 'wait') page.frame();
+        page.framesWhile(() => trip.phase === 'wait');
         assert.equal(trip.timing.total === M.TIMING.in.total ? 'in' : 'out', timing, label);
         await atRest(page, label);
       }
@@ -179,11 +175,10 @@ test('travel: the planet card stays down while a booked travel has the planet\'s
     const waiting = card(page); // waiting for the view: up on the planet left
     await page.turns();
     const up = [card(page)]; // booked
-    while (page.state.travel.trip) {
-      page.frame();
+    page.framesWhile(() => page.state.travel.trip, () => {
       if (page.state.travel.trip) page.app.renderPlanetCard(); // the chrome drawn again meanwhile, as live events have it
       up.push(card(page));
-    }
+    });
     await page.turns();
     const label = leaving ? 'leaving the planet' : 'flying to the planet';
     assert.deepEqual([before, waiting, up.slice(0, -1).some(Boolean), up.at(-1), card(page)], [leaving, leaving, false, !leaving, !leaving], label);
