@@ -165,14 +165,15 @@ test('a ref that is a link to a local file is followed by git and passed by the 
 
 /**
  * A walk over a disk of its own: `tree` maps each folder to its entries, [name, kind, target?]; a
- * link's real path is its target's. A folder `errors` names fails to open with that code.
+ * link's real path is its target's, unless `real` gives another. A folder `errors` names fails to
+ * open with that code.
  */
-function walkOver(tree, { files = [], errors = {} } = {}) {
+function walkOver(tree, { files = [], errors = {}, real = {} } = {}) {
   const links = {};
   for (const [folder, entries] of Object.entries(tree)) {
     for (const [name, kind, target] of entries) if (kind === 'link') links[path.posix.join(folder, name)] = target;
   }
-  const disk = virtualDisk(links, { files, real: links });
+  const disk = virtualDisk(links, { files, real: { ...links, ...real } });
   disk.fsImpl.promises.opendir = async (folder) => {
     if (Object.hasOwn(errors, folder)) throw Object.assign(new Error(errors[folder]), { code: errors[folder] });
     const list = (tree[folder] || []).map(([name, kind]) => ({
@@ -207,6 +208,16 @@ test('the walk refuses a name no text gives back, and walks a linked folder once
   assert.equal(await walkOver({ '/srv/project/.git': shared, '/srv/shared': [['x', 'link', '//host/share']] }), false);
   // A link back to a folder walked already ends there; walked again, it would loop to the caps.
   assert.equal(await walkOver({ '/srv/project/.git': [['refs', 'folder']], '/srv/project/.git/refs': [['loop', 'link', '/srv/project/.git']] }), true);
+});
+
+test('the walk refuses a link whose real path is a share, though the link names a local folder: a mapped network drive', async () => {
+  const tree = { '/srv/project/.git': [['m', 'link', '/srv/mapped']], '/srv/mapped': [['x', 'file']] };
+  assert.equal(await walkOver(tree), true);
+  // On Windows realpath answers \\host\share\x for a mapped drive; here, a network path by the rule.
+  assert.equal(await walkOver(tree, { real: { '/srv/project/.git/m': '/net/host/share/x' } }), false);
+  // A real path with a link along it is no real path.
+  const linked = walkOver({ ...tree, '/srv': [['mapped', 'link', '/srv/elsewhere']] }, { real: { '/srv/project/.git/m': '/srv/mapped' } });
+  assert.equal(await linked, false);
 });
 
 test('the walk passes a folder gone before it was opened, and refuses one it may not open', async () => {

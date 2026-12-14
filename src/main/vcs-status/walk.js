@@ -11,7 +11,7 @@
 // links. Another process can change the folders while the walk awaits; that is not seen.
 
 const fs = require('node:fs');
-const { exactName, followRoot, isRefused } = require('../path-safety');
+const { exactName, followRoot, isRefused, isRealLocalFolder } = require('../path-safety');
 const { platformPath } = require('../path-rule');
 
 /** @import { Repository } from './repository' */
@@ -41,11 +41,16 @@ function createWalk({ platform = process.platform, fsImpl = fs } = {}) {
   const counts = { folders: 0, entries: 0, links: 0 };
   const walked = new Set();
 
-  /** A linked folder's real path, to walk it once however many links lead to it; null on failure. */
+  /**
+   * A linked folder's real path, to walk it once however many links lead to it; null on failure.
+   * Security: null too unless it is a local folder with no link along it, as a project's real path
+   * must be: a link to a mapped network drive leads to a share.
+   */
   async function realOf(/** @type {string} */ at) {
     try {
-      const real = exactName(await fsImpl.promises.realpath(at, { encoding: 'buffer' }));
-      return real === null ? null : flavor.normalize(real);
+      const text = exactName(await fsImpl.promises.realpath(at, { encoding: 'buffer' }));
+      const real = text === null ? null : flavor.normalize(text);
+      return real !== null && isRealLocalFolder(real, { platform, fsImpl }) ? real : null;
     } catch {
       return null;
     }
