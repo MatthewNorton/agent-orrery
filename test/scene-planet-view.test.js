@@ -8,25 +8,17 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { Vector3 } = require('babylonjs');
-const { loadView, travelCamera } = require('./support/scene-fakes');
+const { fakeWorlds, loadView, travelCamera } = require('./support/scene-fakes');
 
 // A planet view of planet src of project p, its detail map never made: each world it makes (the
 // globe first, then its moons), its tilt node and its key light.
 function loadPlanet() {
   const camera = { name: 'pcam' };
   const gui = { rootContainer: { alpha: 1 }, dispose() {} };
-  const worlds = [], nodes = [], lights = [];
-  const createWorld = (scene, spec, opts) => {
-    const world = { globe: { name: opts.name }, spec: { cls: 'rocky' }, outerRadius: 7, sun: null,
-      setSun(at) { world.sun = at; }, setClouds() {}, update() {}, show: () => new Promise(() => {}) };
-    worlds.push(world);
-    return world;
-  };
+  const nodes = [], lights = [];
+  const worlds = fakeWorlds((scene, opts) => ({ name: opts.name }));
   const loaded = loadView('scene/planet/view.js', {
-    aur: {
-      viewCamera: () => camera, guiLayer: () => gui,
-      worlds: { textures: { SIZES: { high: { detail: 2048 } }, PLACEHOLDER: { planet: 64 } }, createWorld, worldSpec: () => ({}), moonSpec: () => ({}) },
-    },
+    aur: { viewCamera: () => camera, guiLayer: () => gui, worlds },
     babylon: {
       Vector3,
       TransformNode: function TransformNode(name) { Object.assign(this, { name, rotation: { x: 0, y: 0, z: 0 } }); nodes.push(this); },
@@ -38,7 +30,7 @@ function loadPlanet() {
   const view = loaded.AUR.buildView(loaded.AUR.views.planet, loaded.engine, data, ctx);
   const scene = loaded.made[0];
   scene.activeCamera = camera;
-  return { ...loaded, view, scene, camera, gui, worlds, tilt: nodes.find((node) => node.name === 'planet-tilt'), key: lights.find((light) => light.name === 'key') };
+  return { ...loaded, view, scene, camera, gui, worlds: worlds.made, tilt: nodes.find((node) => node.name === 'planet-tilt'), key: lights.find((light) => light.name === 'key') };
 }
 const round = (v) => [v.x, v.y, v.z].map((n) => Math.round(n * 1e6) / 1e6);
 const unit = (v) => round(v.clone().normalize());

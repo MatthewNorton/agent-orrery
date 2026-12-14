@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const BABYLON = require('babylonjs');
 const { fakeDocument, fakeElement } = require('./fake-dom');
 const { runRenderer, withoutBoot } = require('./renderer-source');
+const { fakeWorlds } = require('./scene-fakes');
 const M = require('../../src/renderer/travel-math.js');
 
 BABYLON.Logger.LogLevels = BABYLON.Logger.NoneLogLevel;
@@ -23,6 +24,8 @@ const REAL = (() => {
   return window.AUR.app;
 })();
 const KEY = REAL.const.TRAVEL_STORAGE_KEY;
+// The routes a test walks a page through (page.walk), by the view each opens.
+const STEPS = { universe: (app) => app.goUniverse(), system: (app) => app.goSystem('p'), planet: (app) => app.goPlanet('p', 'src') };
 
 /**
  * The app showing the universe, with `stored` as the saved Camera travel setting (none if
@@ -52,6 +55,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     performance: { now: () => clock.now },
   };
   runRenderer('util.js', { window, document });
+  runRenderer('util-scene.js', { window, BABYLON }); // AUR.orbitPoint; its drawing helpers are stood in for below
   for (const file of ['travel-math.js', 'shortcuts.js']) runRenderer(file, { window });
   Object.assign(window.AUR, {
     log: (...args) => logged.push(args.join(' ')), ships: { dispose() {} },
@@ -70,19 +74,15 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   };
   const none = () => {};
   const { PLANET } = REAL.const.CHROME;
-  // The chrome drawn at once: the planet card (app/project/control.js) of each mask with it, and the masks.
-  const chrome = [];
   window.AUR.app = {
     state, const: { CHROME: { PLANET }, TRAVEL_STORAGE_KEY: KEY, TRAVEL_CHOICES: REAL.const.TRAVEL_CHOICES, FRAME_ERRORS: REAL.const.FRAME_ERRORS,
       FRAME_ERROR_CHARS: REAL.const.FRAME_ERROR_CHARS,
       AGENT_FOCUS_ENVIRONMENTS: { exterior: { camera: 'exterior' } } },
     clearProjectSearch: none, exitAgentFocus: none, stopTasksView: none, startTasksView: none,
     refreshProjectSearchFromStore: none, applyEvent: none, chromeMaskFor: () => 0, refreshShipHulls: none, workedShipIds: () => [],
+    // The chrome drawn at once: the planet card (app/project/control.js) of each mask with it.
     renderChrome: () => window.AUR.app.renderPlanetCard(),
-    scheduleChrome(mask) {
-      chrome.push(mask);
-      if (mask & PLANET) window.AUR.app.renderPlanetCard();
-    },
+    scheduleChrome(mask) { if (mask & PLANET) window.AUR.app.renderPlanetCard(); },
     renderHistory: none, renderAgents: none, renderChromeNow: none,
     requestPlanetSystem: async () => null, planetSystemOpened: none,
     activePlanetData: () => (state.activeView && state.activeView.planetData) || null, shipsInProject: () => [],
@@ -141,22 +141,12 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   };
   // The planet view itself (scene/planet/view.js), over stand-ins for its worlds (each a sphere that
   // keeps the light it is given), its sky, its labels and its ships. Its detail map never comes.
-  const worlds = [];
+  const worlds = fakeWorlds((scene, opts) => sphere(scene, opts.name, opts.radius, [0, 0, 0]));
   Object.assign(window.AUR, {
-    worlds: {
-      textures: { SIZES: { low: { detail: 1024 }, balanced: { detail: 1024 }, high: { detail: 2048 } }, PLACEHOLDER: { planet: 128 } },
-      worldSpec: () => ({}), moonSpec: () => ({}),
-      createWorld(scene, spec, opts) {
-        const world = { globe: sphere(scene, opts.name, opts.radius, [0, 0, 0]), spec: { cls: 'rocky' }, outerRadius: opts.radius * 1.05,
-          sun: null, setSun(at) { world.sun = at; }, setClouds() {}, update() {}, show: () => new Promise(() => {}) };
-        worlds.push(world);
-        return world;
-      },
-    },
+    worlds,
     color4: (hex, alpha) => new BABYLON.Color4(0, 0, 0, alpha), addSky: () => ({ setSize() {}, setLook() {} }), guiLayer: () => ({ rootContainer: { alpha: 1 }, dispose() {} }), label: () => ({ dispose() {} }),
     shipMesh: (scene, ship) => ({ mesh: new BABYLON.TransformNode(`p_${ship.id}`, scene), scale: 1 }),
     shipLights: none, shipFit: () => ({}), fitShip: none,
-    orbitPoint: (angle, radius, y, out) => out.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius),
   });
   runRenderer('scene/planet/view.js', { window, document, BABYLON, setTimeout: () => 0, clearTimeout: none });
   const planetView = window.AUR.views.planet;
@@ -186,7 +176,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
       sun.rotation.y = 0.6; // it spins
       const planet = sphere(scene, 'pl_src', 0.8, [0, 0, 0]);
       let angle = 0.6;
-      const orbit = () => planet.position.set(ORBIT.radius * Math.cos(angle), 0, ORBIT.radius * Math.sin(angle));
+      const orbit = () => window.AUR.orbitPoint(angle, ORBIT.radius, 0, planet.position);
       orbit();
       scene.onBeforeRenderObservable.add(() => {
         angle += ORBIT.speed / 60;
@@ -228,20 +218,52 @@ async function load({ stored, reduced = false, settings = false, compiled = true
   // The scene drawn on top: the view the travel leaves until its swap, else the view shown.
   const shown = () => (state.travel.trip && state.travel.trip.next ? state.travel.trip.leg.scene : state.activeScene);
   app.showUniverse();
-  return {
-    app, state, engine, views, worlds, chrome, logged, saved, document, window, motion, frame, idle, turns, travelOut, shown,
+  const page = {
+    app, state, engine, views, logged, saved, document, window, motion, frame, idle, turns, travelOut, shown,
     answerWith: (fn) => { answer = fn; },
     answerPlanetWith: (fn) => { planetAnswer = fn; },
+    // The systems' and the planets' data held back until the function returned is called.
+    holdAnswers() {
+      let release;
+      const late = new Promise((resolve) => { release = resolve; });
+      const [system, planet] = [answer, planetAnswer];
+      answer = (...args) => late.then(() => system(...args));
+      planetAnswer = (...args) => late.then(() => planet(...args));
+      return release;
+    },
     failBuilding: (name) => { failing = name; },
     waitDue: () => {
       for (const wait of waits.filter(({ due }) => due <= clock.now)) { waits.splice(waits.indexOf(wait), 1); wait.fn(); }
     },
     queued: () => waits.length, // the timers waiting, due or not
     // The light the world `mesh` draws is given now, as a travel's pose moves it; null if no world draws it.
-    lightOf: (mesh) => (worlds.find((world) => world.globe === mesh) || {}).sun || null,
+    lightOf: (mesh) => (worlds.made.find((world) => world.globe === mesh) || {}).sun || null,
     // AUR.travelRig, or with `fn` given, replaced by it.
     rig: (fn) => (fn ? (window.AUR.travelRig = fn) : window.AUR.travelRig),
+    // Each rig made from now on gives `fn` what its streak draws, and itself, once it has drawn it;
+    // returns what puts the rig back.
+    onStreak(fn) {
+      const real = window.AUR.travelRig;
+      window.AUR.travelRig = (...args) => {
+        const rig = real(...args);
+        const streak = rig.streak;
+        rig.streak = (...drawn) => { streak(...drawn); fn(...drawn, rig); };
+        return rig;
+      };
+      return () => { window.AUR.travelRig = real; };
+    },
+    back: () => document.getElementById('back-btn').fire('click'),
+    // Each view of `path` ('system' for system p, 'planet' for its planet src, 'universe') in turn,
+    // asked for as the page shows the one before, and at rest.
+    async walk(path) {
+      for (const view of path) {
+        STEPS[view](app);
+        await turns();
+        await atRest(page);
+      }
+    },
   };
+  return page;
 }
 
 // Once the travel is over and the timers it set have run, one scene is alive and nothing of the

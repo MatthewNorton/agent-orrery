@@ -7,7 +7,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { runRenderer } = require('./support/renderer-source');
-const { anything, travelCamera } = require('./support/scene-fakes');
+const { accepting, anything, travelCamera } = require('./support/scene-fakes');
 
 // Opens the system view on `planets`; a planet named in `failing` has no world. Its scene runs its
 // frame on `frame()`, and has its own camera until a test gives it another.
@@ -19,7 +19,6 @@ function openSystem(planets, failing = []) {
   runRenderer('util.js', { window, document: {} });
   const real = Object.assign(window.AUR, { views: {}, log: (...args) => logged.push(args.join(' ')) });
   const none = () => ({});
-  const accepting = { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) };
   const common = { AUR: new Proxy({}, accepting) };
   runRenderer('scene/common.js', { window: common, document: {}, BABYLON: anything() });
   real.travelDraws = common.AUR.travelDraws;

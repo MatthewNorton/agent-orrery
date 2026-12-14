@@ -12,14 +12,10 @@ const M = require('../src/renderer/travel-math.js');
 // The universe, a system, back to the universe.
 async function roundTrip(page) {
   const steps = [];
-  page.app.goSystem('p');
-  await page.turns();
-  await atRest(page);
-  steps.push(settledState(page));
-  page.app.goUniverse();
-  await page.turns();
-  await atRest(page);
-  steps.push(settledState(page));
+  for (const view of ['system', 'universe']) {
+    await page.walk([view]);
+    steps.push(settledState(page));
+  }
   return steps;
 }
 
@@ -70,15 +66,11 @@ test('travel: a streak is kept for the graphics tier, never drawn, so each trave
 
 test('travel: the object flown at keeps its size and place on screen across the swap, and the camera its speed', async () => {
   // From the universe; then, each from the end of the one before: out of a system, to a planet on its orbit, back to the system.
-  const ways = { in: [], out: ['in'], planet: ['in'], back: ['in', 'planet'] };
+  const ways = { in: [], out: ['system'], planet: ['system'], back: ['system', 'planet'] };
   const routes = { in: (app) => app.goSystem('p'), out: (app) => app.goUniverse(), planet: (app) => app.goPlanet('p', 'src'), back: (app) => app.goSystem('p') };
   for (const [go, path] of Object.entries(ways)) {
     const page = await load();
-    for (const step of path) {
-      routes[step](page.app);
-      await page.turns();
-      await atRest(page);
-    }
+    await page.walk(path);
     routes[go](page.app);
     await page.turns();
     const seen = flight(page);
@@ -133,7 +125,7 @@ test('travel: Back, a sun opened in the universe and a jump to a project each fl
   await page.turns();
   flew.push(booked());
   await atRest(page);
-  page.document.getElementById('back-btn').fire('click');
+  page.back();
   flew.push(booked());
   await atRest(page);
   page.app.jumpToProject('q');

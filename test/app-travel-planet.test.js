@@ -13,23 +13,15 @@ const M = require('../src/renderer/travel-math.js');
 // A page showing system p at rest, and with `planet`, then planet src.
 async function inSystem(options, planet = false) {
   const page = await load(options);
-  page.app.goSystem('p');
-  await page.turns();
-  await atRest(page);
-  if (planet) {
-    page.app.goPlanet('p', 'src');
-    await page.turns();
-    await atRest(page);
-  }
+  await page.walk(planet ? ['system', 'planet'] : ['system']);
   return page;
 }
-const back = (page) => page.document.getElementById('back-btn').fire('click');
 
 test('travel: a planet and back again end where the cuts end, with one scene, the view camera and its pointer; travel off or reduced motion cuts', async () => {
   // The planet, then Back; each step's view at rest, and whether a travel was booked for it.
   const steps = async (page) => {
     const [seen, flew] = [[], []];
-    for (const go of [() => page.app.goPlanet('p', 'src'), () => back(page)]) {
+    for (const go of [() => page.app.goPlanet('p', 'src'), () => page.back()]) {
       go();
       await page.turns();
       flew.push(Boolean(page.state.travel.trip && page.state.travel.trip.leg));
@@ -51,19 +43,12 @@ test('travel: a planet and back again end where the cuts end, with one scene, th
 
 // Each rig made from now on reports the point it aims at, and the halo its pass gives the shader.
 function watchStreak(page) {
-  const real = page.rig();
   const seen = { aimed: null, halos: new Set() };
   const effect = { setFloat() {}, setFloat2(name, near, far) { if (name === 'halo') seen.halos.add(`${near},${far}`); } };
-  page.rig((...args) => {
-    const rig = real(...args);
-    const streak = rig.streak;
-    rig.streak = (strength, inward, point, ...rest) => {
-      seen.aimed = point.clone();
-      streak(strength, inward, point, ...rest);
-      const pass = rig.camera._postProcesses.find(Boolean);
-      if (pass) pass.onApplyObservable.notifyObservers(effect);
-    };
-    return rig;
+  page.onStreak((strength, inward, point, z, veil, rig) => {
+    seen.aimed = point.clone();
+    const pass = rig.camera._postProcesses.find(Boolean);
+    if (pass) pass.onApplyObservable.notifyObservers(effect);
   });
   return seen;
 }
@@ -87,7 +72,7 @@ test('travel: the streak aims at the planet every frame as it moves on its orbit
   assert.ok(frames > 20 && moved > 0.5 && off < 0.03, `${frames} frames, moved ${moved}, off by ${off}`);
   await atRest(page);
   const halos = [];
-  for (const go of [() => back(page), () => page.app.goUniverse()]) {
+  for (const go of [() => page.back(), () => page.app.goUniverse()]) {
     halos.push([...seen.halos]);
     seen.halos.clear();
     go();
@@ -139,7 +124,7 @@ test('travel: the planet takes the system\'s pose over the departure and its own
     return seen;
   };
   const arriving = await tilts(await inSystem(), (page) => page.app.goPlanet('p', 'src'));
-  const leaving = await tilts(await inSystem(undefined, true), back);
+  const leaving = await tilts(await inSystem(undefined, true), (page) => page.back());
   const steps = (seen) => Math.max(...seen.slice(1).map((tilt, i) => Math.abs(tilt - seen[i])));
   const ends = (seen) => [seen[0], seen.at(-1)].map((tilt) => Math.round(tilt * 1e6) / 1e6);
   assert.deepEqual([ends(arriving), ends(leaving)], [[0, 0.35], [0.35, 0]], 'untilted at the swap, its own tilt at rest');
@@ -158,7 +143,7 @@ test('travel: toward the close-up is the timing in and away from it the timing o
         const label = `${from} at ${radius} to ${to} at ${nextRadius}`;
         const page = from === 'universe' ? await load() : await inSystem(undefined, from === 'planet');
         page.state.activeScene.activeCamera.radius = radius;
-        (to === 'system' && from === 'planet' ? back : go[to])(page);
+        (to === 'system' && from === 'planet' ? (p) => p.back() : go[to])(page);
         await page.turns();
         const trip = page.state.travel.trip;
         trip.next.camera.radius = nextRadius;
@@ -188,7 +173,7 @@ test('travel: the planet card stays down while a travel has the planet\'s scene,
   for (const leaving of [false, true]) {
     const page = await inSystem(undefined, leaving);
     const up = [card(page)];
-    (leaving ? back : (p) => p.app.goPlanet('p', 'src'))(page);
+    (leaving ? (p) => p.back() : (p) => p.app.goPlanet('p', 'src'))(page);
     up.push(card(page)); // waiting for the view
     await page.turns();
     up.push(card(page)); // booked
@@ -203,7 +188,7 @@ test('travel: the planet card stays down while a travel has the planet\'s scene,
   // The planet view left by a travel goes once that travel is over: a travel to a planet that starts
   // before it goes keeps the card down all the same.
   const page = await inSystem(undefined, true);
-  back(page);
+  page.back();
   await page.turns();
   page.travelOut();
   const left = page.views.find((record) => record.name === 'planet');

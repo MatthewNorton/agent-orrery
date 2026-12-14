@@ -15,16 +15,14 @@ const M = require('../src/renderer/travel-math.js');
 const UNDER_WAIT = Math.floor(M.WAIT * 1000 / FRAME) - 1;
 const PAST_WAIT = 3;
 
-const STEP = { system: (page) => page.app.goSystem('p'), planet: (page) => page.app.goPlanet('p', 'src') };
-// Each route: the views it starts from, how it is asked for and the view it goes to.
+// Each route: the views it starts from (page.walk), how it is asked for and the view it goes to.
 const ROUTES = {
-  'universe to system': { path: [], go: STEP.system, to: 'system' },
+  'universe to system': { path: [], go: (page) => page.app.goSystem('p'), to: 'system' },
   'system to universe': { path: ['system'], go: (page) => page.app.goUniverse(), to: 'universe' },
-  'system to planet': { path: ['system'], go: STEP.planet, to: 'planet' },
-  'planet to system': { path: ['system', 'planet'], go: (page) => page.document.getElementById('back-btn').fire('click'), to: 'system' },
+  'system to planet': { path: ['system'], go: (page) => page.app.goPlanet('p', 'src'), to: 'planet' },
+  'planet to system': { path: ['system', 'planet'], go: (page) => page.back(), to: 'system' },
 };
 const PHASES = ['wait', 'depart', 'arrive'];
-const back = (page) => page.document.getElementById('back-btn').fire('click');
 // Each way to end a travel under way: in which phases, and the view it leaves shown, given the route,
 // the phase and the page as it ends, when that is not the route's. `runs`: the travel goes on to its
 // own end.
@@ -77,7 +75,7 @@ const ENDS = {
   'a second navigation': { end: (page) => page.app.goUniverse(), to: () => 'universe' },
   // Back from the route's view once it is built, else from the view shown: from a planet to its
   // system, from a system to the universe.
-  back: { end: back, to: (route, phase, page) => (page.state.current.view === 'planet' ? 'system' : 'universe') },
+  back: { end: (page) => page.back(), to: (route, phase, page) => (page.state.current.view === 'planet' ? 'system' : 'universe') },
   // Focus takes the view to ship s's system; a planet asked for before it still opens once its data comes.
   'agent focus': { end: (page) => page.app.enterAgentFocus('s'), to: (route, phase) => (phase === 'wait' && route.to === 'planet' ? 'planet' : 'system') },
   'the scene left disposed': { phases: ['depart'], end: (page) => page.shown().dispose() },
@@ -95,11 +93,7 @@ const ENDS = {
 // The page at rest at the start of `route`, with Settings' Camera travel row.
 async function start(route) {
   const page = await load({ settings: true });
-  for (const step of route.path) {
-    STEP[step](page);
-    await page.turns();
-    await atRest(page);
-  }
+  await page.walk(route.path);
   return page;
 }
 
@@ -139,12 +133,7 @@ test('travel: a view slower than the wait, an anchor gone at booking, a booking 
   const ways = {
     // The route's data comes after the wait: the view opens as a cut once it does.
     'the wait out': async (page, route) => {
-      let release;
-      const late = new Promise((resolve) => { release = resolve; });
-      const answer = route.to === 'planet' ? 'answerPlanetWith' : 'answerWith';
-      const slow = (id, name) => late.then(() => (route.to === 'planet' ? { name, project: { id, seed: 1 }, builds: 0, resources: [] }
-        : { project: { id }, planets: [{ name: 'src' }] }));
-      page[answer](slow);
+      const release = page.holdAnswers();
       route.go(page);
       page.frame(UNDER_WAIT);
       page.waitDue();
@@ -205,14 +194,8 @@ test('travel: a view slower than the wait, an anchor gone at booking, a booking 
 test('travel: on each route the streak and the overlays\' fade are gone by the travel\'s last frame, and near full at the swap', async () => {
   for (const [name, route] of Object.entries(ROUTES)) {
     const page = await start(route);
-    const real = page.rig();
     const streaks = [];
-    page.rig((...args) => {
-      const rig = real(...args);
-      const streak = rig.streak;
-      rig.streak = (level, ...rest) => { streaks.push(level); return streak(level, ...rest); };
-      return rig;
-    });
+    const restore = page.onStreak((level) => streaks.push(level));
     route.go(page);
     await page.turns();
     let swap = null;
@@ -221,7 +204,7 @@ test('travel: on each route the streak and the overlays\' fade are gone by the t
       page.frame();
       if (phase === 'depart' && page.state.travel.trip?.phase === 'arrive') swap = streaks.at(-1);
     }
-    page.rig(real);
+    restore();
     const fades = page.views.at(-1).fades;
     const lastFade = fades.filter(([, own]) => !own).at(-1)[0];
     assert.deepEqual([page.views.at(-1).name, swap > 0.9, streaks.at(-1) <= 0.02, lastFade <= 0.02, fades.at(-1)],
@@ -231,23 +214,16 @@ test('travel: on each route the streak and the overlays\' fade are gone by the t
 
 test('travel: a swap held by a view not ready draws the streak at its speed\'s level until the swap, past the travel\'s planned end', async () => {
   const page = await start(ROUTES['universe to system']);
-  const real = page.rig();
   const drawn = [];
-  page.rig((...args) => {
-    const rig = real(...args);
-    const streak = rig.streak;
-    rig.streak = (level, ...rest) => {
-      const trip = page.state.travel.trip;
-      if (trip.phase === 'depart') drawn.push([level, trip.pose.level, trip.t >= trip.timing.total]);
-      return streak(level, ...rest);
-    };
-    return rig;
+  const restore = page.onStreak((level) => {
+    const trip = page.state.travel.trip;
+    if (trip.phase === 'depart') drawn.push([level, trip.pose.level, trip.t >= trip.timing.total]);
   });
   ROUTES['universe to system'].go(page);
   await page.turns();
   page.views.at(-1).ready = false;
   page.travelOut();
-  page.rig(real);
+  restore();
   assert.deepEqual([drawn.some(([, , late]) => late), drawn.every(([level, kept]) => level === kept)], [true, true]);
 });
 

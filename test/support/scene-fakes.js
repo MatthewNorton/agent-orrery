@@ -7,18 +7,34 @@ const assert = require('node:assert/strict');
 const { fakeDocument, fakeElement } = require('./fake-dom');
 const { runRenderer } = require('./renderer-source');
 
+// A Proxy handler for an object whose missing properties are each `anything()`, kept once read.
+const accepting = { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) };
+
 // Callable, constructible, and every property is another one: it stands in for Babylon and for
 // whatever a drawing helper returns.
 function anything() {
-  return new Proxy(function () {}, {
-    get: (target, key) => (key in target ? target[key] : (target[key] = anything())),
-    apply: () => anything(),
-    construct: () => anything(),
-  });
+  return new Proxy(function () {}, { ...accepting, apply: () => anything(), construct: () => anything() });
 }
 
 // A camera as AUR.travelRig makes one, marked as a travel's (AUR.travelDraws).
 const travelCamera = () => ({ name: 'travel-camera', metadata: { travel: true } });
+
+// AUR.worlds for a view to make its globe and moons with, `globe(scene, opts)` making each one's mesh:
+// a world keeps the light it is given (`sun`), and its detail map never comes. `made` lists them.
+function fakeWorlds(globe) {
+  const made = [];
+  return {
+    made,
+    textures: { SIZES: { low: { detail: 1024 }, balanced: { detail: 1024 }, high: { detail: 2048 } }, PLACEHOLDER: { planet: 128 } },
+    worldSpec: () => ({}), moonSpec: () => ({}),
+    createWorld(scene, spec, opts) {
+      const world = { globe: globe(scene, opts), spec: { cls: 'rocky' }, outerRadius: opts.radius * 1.05, sun: null,
+        setSun(at) { world.sun = at; }, setClouds() {}, update() {}, show: () => new Promise(() => {}) };
+      made.push(world);
+      return world;
+    },
+  };
+}
 
 // A scene as `new BABYLON.Scene(engine)` makes one: listed by `engine` until disposed, holding the
 // pending data it is given. It disposes as Babylon 9.36 does: once; its onDisposeObservable first,
@@ -50,7 +66,7 @@ function fakeScene(engine) {
       if (index > -1) engine.scenes.splice(index, 1);
       scene.isDisposed = true;
     },
-  }, { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
+  }, accepting);
   engine.scenes.push(scene);
   return scene;
 }
@@ -85,11 +101,10 @@ function loadView(file, { partFiles = [], parts = () => {}, aur = {}, babylon = 
   runRenderer('util.js', { window, document });
   const real = Object.assign(window.AUR, { log: () => {}, ships: { dispose() {} } }, aur);
   // What util.js and common.js do not define (the Babylon-facing helpers) accepts anything.
-  window.AUR = new Proxy(real, { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
+  window.AUR = new Proxy(real, accepting);
   const engine = { scenes: [], getRenderingCanvas: () => ({ style: {} }) };
   const made = [];
-  const BABYLON = new Proxy({ ...babylon, Scene: function Scene(owner) { return made[made.push(fakeScene(owner)) - 1]; } },
-    { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) });
+  const BABYLON = new Proxy({ ...babylon, Scene: function Scene(owner) { return made[made.push(fakeScene(owner)) - 1]; } }, accepting);
   const globals = { window, document, BABYLON, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
   runRenderer('scene/common.js', globals);
   for (const part of partFiles) runRenderer(part, globals);
@@ -104,4 +119,4 @@ function assertNoDisposeErrors(engine) {
   assert.deepEqual(thrown, [], 'a dispose observer threw');
 }
 
-module.exports = { anything, assertNoDisposeErrors, fakeScene, fakeTimers, loadView, travelCamera };
+module.exports = { accepting, anything, assertNoDisposeErrors, fakeScene, fakeTimers, fakeWorlds, loadView, travelCamera };
