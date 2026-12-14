@@ -6,14 +6,14 @@
 
 const fs = require('fs');
 const path = require('path');
-const { canonicalProjectPath } = require('../provider-adapters');
+const { keyedProjectPath } = require('../path-rule');
 const { claudeRecordToSignals, claudeRecordFacts, claudeTool } = require('../transcripts/claude');
 const { plainObject } = require('../transcripts/fields');
 const { relativeInside } = require('../path-safety');
 const { liveShip } = require('../universe/public-shape');
 const { queue, pushFeed } = require('./events');
 const { READ_LIMIT_BYTES, LINE_LIMIT_BYTES } = require('./model');
-const { adoptProjectPath } = require('./projects');
+const { adoptProjectPath, confirmProjectPath } = require('./projects');
 const { ensureShip, spawnDrone, setModel, addPending, departShip } = require('./ships');
 const { addBuild } = require('./builds');
 const { noteRecord, noteHead, checkDrift } = require('./drift');
@@ -148,7 +148,14 @@ function parseLine(model, line, tail) {
  * @returns {LiveShip}
  */
 function applyClaudeSession(model, project, tail, session, ts) {
-  if (!project.path && canonicalProjectPath(session.cwd)) adoptProjectPath(model, project, session.cwd);
+  // Security: a cwd by the rule the take holds it to (keyedProjectPath), so one it would refuse is
+  // not adopted again on each record.
+  const cwd = project.path ? null : keyedProjectPath(session.cwd);
+  if (cwd) {
+    adoptProjectPath(model, project, cwd);
+    // Security: the record's own folder confirms the one just adopted, as a scanned transcript's does.
+    confirmProjectPath(model, project, cwd);
+  }
   if (ts > project.lastActivity) project.lastActivity = ts;
   const ship = ensureShip(model, tail.project, tail.session, session.kind === 'drone', ts);
   ship.lastEvent = Math.max(ship.lastEvent, ts);

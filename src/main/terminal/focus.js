@@ -3,13 +3,15 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapters');
+const { canonicalProjectPath } = require('../provider-adapters');
+const { rootSpelling } = require('../path-rule');
 const { runHelper } = require('./process');
 const { focusMacTerminal } = require('./macos');
 
 /**
  * @typedef {{ provider: string, sessionId: string, transcriptPath: string,
- *   registryDirectory?: string | null, cwd: string }} TerminalSession
+ *   registryDirectory?: string | null, cwd: string, projectPath?: string | null }} TerminalSession
+ *   cwd is the project's real folder; projectPath is the project's own spelling of it.
  */
 
 function createTerminalFocus({ platform = process.platform, env = process.env,
@@ -33,9 +35,8 @@ function createTerminalFocus({ platform = process.platform, env = process.env,
           result = await focusMacTerminal(session, candidates, boundedRun);
         } else {
           const root = env.SystemRoot;
-          if (!isLocalProjectPath(root) || !path.win32.isAbsolute(root)) {
-            return { ok: false, code: 'UNAVAILABLE' };
-          }
+          // Security: a drive path only (rootSpelling); `/??/UNC/host/share` is rooted to Win32 too.
+          if (!rootSpelling(root, 'win32')) return { ok: false, code: 'UNAVAILABLE' };
           // Security: the helper is fixed; all session data travels as JSON on stdin,
           // never as PowerShell source, command arguments, or a renderer-supplied PID.
           result = await boundedRun(path.win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
@@ -59,14 +60,21 @@ function missing() { return { ok: false, code: 'TERMINAL_NOT_FOUND' }; }
 function validSession(session) {
   return session && ['claude', 'codex'].includes(session.provider) &&
     typeof session.sessionId === 'string' && /^[\w-]{1,160}$/.test(session.sessionId) &&
-    [session.cwd, session.transcriptPath].every((p) => isLocalProjectPath(p) && path.isAbsolute(p));
+    // Security: spelled local and fully qualified as this host's disk reads it (rootSpelling), so a
+    // POSIX spelling never reaches Windows' parser.
+    [session.cwd, session.transcriptPath].every((p) => rootSpelling(p, process.platform));
 }
 
 // Claude closes transcripts between writes; its own live-session registry supplies the PID.
 // Codex holds its rollout open, so the OS can identify the exact owner of that file.
 function registryCandidates(session, fsImpl) {
   const directory = session.registryDirectory;
-  if (session.provider !== 'claude' || !isLocalProjectPath(directory) || !path.isAbsolute(directory)) return [];
+  if (session.provider !== 'claude' || !rootSpelling(directory, process.platform)) return [];
+  // Security: Claude writes the folder as the shell spelled it, which a junction or a subst drive
+  // keeps apart from the real one, so an entry is kept for either; the spelling is held to the
+  // local-path rule (rootSpelling) and nothing is read for it.
+  const folders = new Set([session.cwd, session.projectPath]
+    .filter((p) => rootSpelling(p, process.platform)).map(canonicalProjectPath));
   try {
     const candidates = [];
     for (const name of fsImpl.readdirSync(directory).slice(0, 4096)) {
@@ -78,7 +86,7 @@ function registryCandidates(session, fsImpl) {
         if (record.sessionId !== session.sessionId || !Number.isSafeInteger(record.pid) ||
             record.pid <= 0 || name !== `${record.pid}.json` ||
             !Number.isFinite(record.startedAt) || record.startedAt <= 0 ||
-            canonicalProjectPath(record.cwd) !== canonicalProjectPath(session.cwd)) continue;
+            !folders.has(canonicalProjectPath(record.cwd))) continue;
         candidates.push({ pid: record.pid, startedAt: record.startedAt });
       } catch { /* stale or partially written registry entry */ }
     }

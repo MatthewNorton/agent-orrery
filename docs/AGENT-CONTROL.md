@@ -38,6 +38,10 @@ may require Automation permission for this action. Other macOS terminal hosts
 and Linux are unsupported. Closed, inaccessible, or headless agent sessions
 report that their terminal cannot be found; they never fall back to a new shell.
 
+On both platforms, a Claude session registry entry counts when it names the
+session and the project's folder, by its real path or as the project spells it
+(a project reached through a junction, a `subst` drive or a symbolic link).
+
 For a Codex thread with more than one rollout in flight, both platforms ask about
 the newest: the rollout whose own id (a UUIDv7) holds the latest UTC time, rather
 than the one whose name, which holds local time, sorts last. A rollout whose id
@@ -52,7 +56,9 @@ the local project directory. It accepts no renderer-supplied paths, PIDs,
 executables, commands, prompts, or arguments. Helper input is data, never code;
 helpers have bounded execution and output. A dormant project's shell still uses
 the fixed Windows Terminal app alias or `/usr/bin/open -a Terminal`, with its
-working directory passed as one opaque argument. See [MACOS-LAUNCH.md](MACOS-LAUNCH.md).
+working directory passed as one opaque argument. Windows Terminal reads a `;` in its arguments
+as the start of another command, so a folder whose path holds one gets no Windows Terminal.
+See [MACOS-LAUNCH.md](MACOS-LAUNCH.md).
 
 The terminal control is not an agent launcher: it does not launch or pretype a
 provider command or prompt, and Agent Orrery never owns, manages, types into,

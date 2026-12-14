@@ -25,11 +25,12 @@ function scanSignals(model, isStartup) {
   for (const warning of config.warnings || []) warnOnce(model, warning);
   const now = Date.now();
   const seenFiles = new Set();
+  const folders = new Map(); // each folder along the watched folders is looked at once in this scan
   for (const source of signalSources(config.watch || [])) {
     // Security follow-up: a UNC/device projectPath has no project key; skip it instead of fnv1a(null).
     const projectKey = canonicalProjectPath(source.projectPath);
     if (!projectKey) continue;
-    for (const { fp, st } of watchedFiles(source)) {
+    for (const { fp, st } of watchedFiles(source, folders)) {
       seenFiles.add(fp);
       const project = ensureProjectForPath(model, source.projectPath, `project:${hex8(projectKey)}`, st.mtimeMs, 0);
       if (!project || now - st.mtimeMs > HOT_WINDOW_MS) continue;

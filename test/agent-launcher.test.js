@@ -10,39 +10,11 @@ const {
   buildTaskPrompt,
 } = require('../src/main/agent-launcher');
 const { codexRecordToSignals } = require('../src/main/provider-adapters');
+const { fakeFs } = require('./support/launcher-disk');
 
 const TASK_ID = '123e4567-e89b-42d3-a456-426614174000';
 const PROJECT = 'C:\\Work\\agent-universe';
 const CODEX = 'C:\\Program Files\\Codex\\codex.exe';
-
-function fakeFs(entries) {
-  const files = new Map(Object.entries(entries).map(([name, entry]) => [name.toLowerCase(), entry]));
-  const find = (name) => {
-    const entry = files.get(String(name).toLowerCase());
-    if (!entry) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
-    return entry;
-  };
-  const status = (entry, symbolicLink = false) => ({
-    isFile: () => entry.file !== false,
-    isSymbolicLink: () => symbolicLink,
-  });
-  return {
-    constants: { X_OK: 1 },
-    lstatSync(name) {
-      const entry = find(name);
-      return status(entry, entry.symlink === true);
-    },
-    statSync(name) {
-      return status(find(name));
-    },
-    realpathSync(name) {
-      return find(name).realpath || name;
-    },
-    accessSync(name) {
-      if (find(name).executable === false) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
-    },
-  };
-}
 
 test('task prompt identifies the exact tagged goal and leaves completion to Agent Orrery', () => {
   const prompt = buildTaskPrompt({ taskId: TASK_ID, text: 'Add the root task list' });
@@ -338,6 +310,22 @@ test('Linux resolver finds the npm x64 native package through the global prefix'
   }), native);
 });
 
+test('a PATH entry spelled through a network automount, or one Windows reads as another, is never looked in', () => {
+  for (const [platform, refused, codex, cwd] of [
+    ['darwin', ['/net/host/bin', '/Network/Servers/h/bin'], '/opt/codex/bin/codex', MAC_PROJECT],
+    ['win32', ['C:\\Tools.\\Codex', 'C:\\NUL\\Codex'], CODEX, PROJECT],
+  ]) {
+    const [sep, delimiter, name] = platform === 'win32' ? ['\\', ';', 'codex.exe'] : ['/', ':', 'codex'];
+    const fsImpl = fakeFs({ [codex]: {}, ...Object.fromEntries(refused.map((dir) => [`${dir}${sep}${name}`, {}])) });
+    const asked = [];
+    const lstat = fsImpl.lstatSync;
+    fsImpl.lstatSync = (p) => { asked.push(p); return lstat(p); };
+    const PATH = [...refused, codex.slice(0, codex.lastIndexOf(sep))].join(delimiter);
+    assert.equal(resolveCodexExecutable({ platform, arch: 'x64', env: { PATH }, fsImpl, cwd }), codex, platform);
+    assert.deepEqual(asked.filter((p) => refused.some((dir) => p.startsWith(dir))), [], platform);
+  }
+});
+
 test('macOS launcher spawns the native binary with the same fixed no-shell spec', async () => {
   const real = '/opt/homebrew/Cellar/codex/1.0.0/bin/codex';
   let call = null;
@@ -360,4 +348,33 @@ test('macOS launcher spawns the native binary with the same fixed no-shell spec'
   ]);
   assert.equal(call.options.shell, false);
   assert.equal(call.options.cwd, MAC_PROJECT);
+});
+
+test('the project folder is walked again just before Codex starts, so one swapped for any link is refused', async () => {
+  const launch = async (platform, cwd, codex, swapTo) => {
+    // Folders a link could lead to that are spelled local: a mapped network drive, an SMB mount on macOS.
+    const fsImpl = fakeFs({ [codex]: {}, 'Z:\\x': { folder: true }, '/Volumes': { folder: true }, '/Volumes/share': { folder: true } });
+    const access = fsImpl.accessSync;
+    // The swap lands after the caller's own check, while the launcher looks for Codex.
+    fsImpl.accessSync = (name, mode) => { if (swapTo) fsImpl.swap(cwd, swapTo); return access(name, mode); };
+    let spawned = 0;
+    const launcher = createAgentLauncher({
+      platform, arch: 'arm64', env: { PATH: platform === 'win32' ? 'C:\\Program Files\\Codex' : '/opt/codex/bin' }, fsImpl,
+      spawnImpl: () => {
+        spawned += 1;
+        const child = new EventEmitter();
+        child.unref = () => {};
+        setImmediate(() => child.emit('spawn'));
+        return child;
+      },
+      confirmTimeoutMs: 50,
+    });
+    return [await launcher.launch({ cwd, taskId: TASK_ID }), spawned];
+  };
+  assert.deepEqual(await launch('win32', PROJECT, CODEX, null), [{ ok: true }, 1]);
+  assert.deepEqual(await launch('win32', PROJECT, CODEX, '\\\\host\\share'), [{ ok: false, code: 'INVALID' }, 0]);
+  assert.deepEqual(await launch('darwin', MAC_PROJECT, '/opt/codex/bin/codex', null), [{ ok: true }, 1]);
+  assert.deepEqual(await launch('darwin', MAC_PROJECT, '/opt/codex/bin/codex', '/net/host/share'), [{ ok: false, code: 'INVALID' }, 0]);
+  assert.deepEqual(await launch('win32', PROJECT, CODEX, 'Z:\\x'), [{ ok: false, code: 'INVALID' }, 0]);
+  assert.deepEqual(await launch('darwin', MAC_PROJECT, '/opt/codex/bin/codex', '/Volumes/share'), [{ ok: false, code: 'INVALID' }, 0]);
 });

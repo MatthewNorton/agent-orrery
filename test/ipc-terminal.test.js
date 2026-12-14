@@ -8,6 +8,8 @@ const { createTerminalIpc } = require('../src/main/ipc/terminal');
 const {
   deferred, fakeCtx, fakeTracker, liveProject, setPlatform, tempDir, trustedEvent, untrustedEvent,
 } = require('./support/main-wiring');
+const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
 
 // `next` is called per launch when set, so a test can hand back a pending or failing outcome.
 function fakeLauncher() {
@@ -42,6 +44,52 @@ test('liveProjectCwd resolves a live project to its canonical directory', (t) =>
   fs.symlinkSync(real, link, 'junction');
   ctx.tracker.projects.set('linked', liveProject('linked', link));
   assert.equal(terminal.liveProjectCwd('linked'), real, 'links resolve to their target');
+});
+
+test('liveProjectCwd never hands out a folder whose name Windows reads as another', WINDOWS_ONLY, (t) => {
+  const { ctx, terminal } = terminalCtx(t);
+  const { dotted, spaced, plain } = windowsRenamed(t);
+  for (const p of [dotted, spaced]) {
+    ctx.tracker.projects.set('renamed', liveProject('renamed', p));
+    assert.equal(terminal.liveProjectCwd('renamed'), null, p);
+  }
+  ctx.tracker.projects.set('plain', liveProject('plain', plain));
+  assert.equal(terminal.liveProjectCwd('plain'), plain);
+});
+
+test('liveProjectCwd never hands out, nor realpaths, a folder whose path holds a link to a share', (t) => {
+  const { ctx, terminal, dir } = terminalCtx(t);
+  const shared = path.join(dir, 'share-link');
+  fakeLinks(t, { [shared]: SHARE });
+  const asked = watchPaths(t, fs.realpathSync, 'native');
+  for (const p of [shared, path.join(shared, 'proj')]) {
+    ctx.tracker.projects.set('linked', liveProject('linked', p));
+    assert.equal(terminal.liveProjectCwd('linked'), null, p);
+  }
+  assert.deepEqual(under(asked, shared), []);
+  assert.equal(terminal.liveProjectCwd('alpha'), dir, 'a local folder still resolves');
+});
+
+test('liveProjectCwd never realpaths a root whose walk ends at no folder, though the kernel would reach one', (t) => {
+  const { terminal, dir } = terminalCtx(t);
+  fakeLinks(t, { [dir]: `${dir}-gone` });
+  const asked = watchPaths(t, fs.realpathSync, 'native');
+  assert.equal(terminal.liveProjectCwd('alpha'), null);
+  assert.deepEqual(under(asked, dir), []);
+});
+
+test('liveProjectCwd refuses a folder whose realpath is a network path, or has a link along it by the time it is walked', (t) => {
+  const { terminal, dir } = terminalCtx(t);
+  const realpath = fs.realpathSync.native;
+  let answer = `${SHARE}${path.sep}alpha`;
+  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => (String(p) === dir ? answer : realpath(p, ...rest)));
+  // The real path's spelling is a share: the spelling rule alone refuses it.
+  assert.equal(terminal.liveProjectCwd('alpha'), null);
+  // A real path has no link, so a link along it now, even to a local folder, is refused.
+  answer = path.join(dir, 'real');
+  fs.mkdirSync(answer);
+  fakeLinks(t, { [answer]: dir });
+  assert.equal(terminal.liveProjectCwd('alpha'), null);
 });
 
 test('liveProjectCwd refuses anything that is not a present local directory', (t) => {
@@ -190,8 +238,21 @@ test('focuses the sole live session instead of opening a fresh terminal', async 
   ctx.terminalFocus = { focus: async (request) => { focused.push(request); return { ok: true }; } };
   assert.deepEqual(await terminal.handleOpenTerminal(event, 'alpha'), { ok: true });
   assert.equal(launcher.requests.length, 0);
-  assert.deepEqual(focused, [{ cwd: dir, provider: 'claude', sessionId: ship.name,
+  assert.deepEqual(focused, [{ cwd: dir, projectPath: dir, provider: 'claude', sessionId: ship.name,
     transcriptPath: path.join(dir, 'first.jsonl'), registryDirectory: path.join(dir, '.claude', 'sessions') }]);
+});
+
+test('a session in a project reached through a junction is looked up by the real folder and the project\'s own spelling', async (t) => {
+  const { ctx, terminal, dir, event } = terminalCtx(t);
+  const [real, link] = [path.join(dir, 'real'), path.join(dir, 'link')];
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, link, 'junction');
+  ctx.tracker.projects.set('alpha', liveProject('alpha', link));
+  addSession(ctx, dir, 'first');
+  const focused = [];
+  ctx.terminalFocus = { focus: async (request) => { focused.push(request); return { ok: true }; } };
+  assert.deepEqual(await terminal.handleOpenTerminal(event, 'alpha'), { ok: true });
+  assert.deepEqual([focused[0].cwd, focused[0].projectPath], [fs.realpathSync.native(real), link]);
 });
 
 test('two agents in the same project require a selection and the exact ship selects its own session', async (t) => {

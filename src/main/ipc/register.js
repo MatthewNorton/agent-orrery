@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-const { isLocalProjectPath } = require('../provider-adapters');
+const { isLocalDirectory } = require('../path-safety');
 const { githubIdentity } = require('../vcs-status/collector');
 const { isPlanetSegment } = require('../build-buckets');
 const guards = require('./guards');
@@ -75,8 +75,11 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
       ctx.harness.openedProjects.push(id);
       return '';
     }
-    // Security: only open local directories; a UNC path would force an SMB round-trip.
-    if (p && p.exists && isLocalProjectPath(p.path)) return shell.openPath(p.path);
+    // Security: `exists` can be a scan old, or set by any source. The shell gets only a path
+    // spelled local whose lstat walk, each link read and its target checked, ends at a folder at
+    // the time of the click (isLocalDirectory), and the file manager shows it rather than opens
+    // it (showItemInFolder), so a folder macOS takes as a package is shown, never run.
+    if (p && p.exists && isLocalDirectory(p.path)) shell.showItemInFolder(p.path);
     return '';
   });
 }

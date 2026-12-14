@@ -22,6 +22,8 @@ const { bufferValue } = require('./values');
  * @property {string} unavailableCode
  * @property {(close: { exitCode: number | null, signal: string | null, stdout: Buffer,
  *   stderr: Buffer }) => ProcessOutcome} onClose
+ * @property {(chunk: Buffer) => boolean} [onStdout] takes stdout as it comes instead, uncounted;
+ *   false stops the child as over the output limit
  */
 
 /**
@@ -34,7 +36,7 @@ const { bufferValue } = require('./values');
  * @param {ProcessLimits} limits
  * @returns {Promise<ProcessOutcome>}
  */
-function runBoundedProcess(spec, { spawnImpl, timeoutMs, maxOutputBytes, unavailableCode, onClose }) {
+function runBoundedProcess(spec, { spawnImpl, timeoutMs, maxOutputBytes, unavailableCode, onClose, onStdout }) {
   return new Promise((resolve) => {
     let child;
     try {
@@ -80,7 +82,9 @@ function runBoundedProcess(spec, { spawnImpl, timeoutMs, maxOutputBytes, unavail
       target.push(data);
     };
 
-    child.stdout.on('data', collect(stdout));
+    child.stdout.on('data', !onStdout ? collect(stdout) : (chunk) => {
+      if (!settled && !onStdout(bufferValue(chunk))) stop('OUTPUT_LIMIT');
+    });
     child.stderr.on('data', collect(stderr));
     child.once('error', () => finish({ ok: false, code: unavailableCode }));
     child.once('close', (exitCode, signal) => {

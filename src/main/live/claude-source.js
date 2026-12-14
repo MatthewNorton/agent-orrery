@@ -6,11 +6,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapters');
+const { canonicalProjectPath } = require('../provider-adapters');
+const { keyedProjectPath } = require('../path-rule');
 const { pushFeed } = require('./events');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS, HEAD_BYTES } = require('./model');
 const {
-  createProject, adoptProjectPath, updateProjectExists, preferredProjectPath, projectIdAtPath,
+  createProject, adoptProjectPath, preferredProjectPath, projectIdAtPath,
+  unconfirmedPath, confirmProjectPath,
 } = require('./projects');
 const { ensureShip } = require('./ships');
 const { stillForgotten } = require('./forgotten');
@@ -73,18 +75,24 @@ function scanClaude(model, isStartup) {
       if (!project) {
         project = createProject(model, projectId, projPath, { lastActivity: newest, totalBytes, claudeBytes: totalBytes });
         if (!isStartup) pushFeed(model, 'discover', `New system discovered: ${project.name}`, project.id);
-      } else if (projPath) {
+      } else if (projPath && !project.path) {
+        // Security: the scan never re-points a project that has a path; the owner's Locate
+        // (remapProjectPath) does. An imported backup gives a path only to a project with none.
         adoptProjectPath(model, project, projPath);
       }
+      // Security: the transcript's own folder confirms the project's, one just created or adopted too.
+      confirmProjectPath(model, project, discoveredPath);
       if (pathKey) {
         model.projectPathIndex.set(pathKey, project.id);
         model.pathIds[pathKey] = project.id;
       }
+    } else if (totalBytes !== project.claudeBytes && unconfirmedPath(model, project)) {
+      // A folder a backup gave is confirmed by the transcripts' own, read again when they grow.
+      confirmProjectPath(model, project, newestFile ? readCwd(newestFile) : null);
     }
     project.claudeBytes = totalBytes;
     project.totalBytes = totalBytes + (project.codexBytes || 0);
     if (newest > project.lastActivity) project.lastActivity = newest;
-    if (project.path) updateProjectExists(model, project);
 
     // Tail any file fresh enough to matter; at startup, note where every file ends.
     for (const { fp, st } of stats) {
@@ -136,8 +144,8 @@ function readCwd(file) {
   const m = (head === null ? '' : head.toString('utf8')).match(/"cwd":"((?:[^"\\]|\\.)*)"/);
   if (!m) return null;
   try {
-    const cwd = JSON.parse(`"${m[1]}"`);
-    return isLocalProjectPath(cwd) ? cwd : null;
+    // Security: the path its key names, without the whitespace around it (keyedProjectPath).
+    return keyedProjectPath(JSON.parse(`"${m[1]}"`));
   } catch { return null; }
 }
 

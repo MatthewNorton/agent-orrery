@@ -68,11 +68,46 @@ main application.
 
 The local collector lives in `src/main/vcs-status/collector.js`. Its
 `createLocalGitStatusCollector().read(projectPath)` method executes two bounded,
-non-shell Git commands and returns the same `git` and `github` fields consumed
-by the renderer component. It resolves the project to a real directory, disables
-optional locks and filesystem-monitor hooks, limits runtime and output, treats a
-repository with no remotes as a valid local-only project, and returns explicit
-failure codes instead of guessing clean state.
+non-shell Git commands (three when the index changed since the last read, and
+`git version` before the first until it passes) and
+returns the same `git` and `github` fields consumed by the renderer component:
+`git config --list` for the remotes and the filters and hooks to switch off,
+`git ls-files --stage` for the gitlinks and tracked folders when the index changed, then
+`git status --porcelain=v2 --branch -z --untracked-files=no --ignore-submodules=dirty`.
+It runs git by the absolute path found on `PATH`, once `git version` there
+answers 2.38 or newer (`runner.js`), resolves the
+project to a real directory, checks the paths the repository's files name and the
+links below its git folders before any run (`repository.js`, `walk.js`), and each
+gitlink, submodule git folder below `modules` and tracked folder before status
+(`gitlinks.js`, `repository.js`, `tracked-folders.js`),
+disables optional locks, filesystem-monitor hooks, hooks, filters, transports and
+lazy fetch, pins the attributes, excludes and order files to the null device,
+limits runtime and output, treats a repository with no remotes as a valid
+local-only project, and returns explicit failure codes instead of guessing clean
+state. SECURITY.md lists what it refuses.
+
+The worktree state counts tracked changes only: an untracked file is not
+listed, so a project with nothing but new files reads clean, and a submodule is
+not looked into, so changes inside one do not count while a submodule whose
+commit moved still does. The user's global attributes and excludes files do not
+apply to it. Filters are switched off, so a Git LFS or git-crypt file whose stat
+data changed since the index was written (a touch, a copy, a sync tool) is hashed
+without its filter and counts as changed, where the user's own `git status` reads
+it clean, until git itself refreshes the index. A repository the checks refuse (a configuration include or refs store at a path, a submodule
+git folder named in its local configuration (`submodule.<name>.gitdir` or
+`extensions.submodulePathConfig`), a share or
+device path named by a `.git` file, `commondir`, object alternate, gitlink,
+submodule git folder or local configuration value, a link to one below the git
+folders or at a tracked folder, a link below the git folders or at a tracked
+folder whose real path is a share, a `.gitmodules` that is a link (with a
+gitlink), a gitlink whose `.git` git might not take for a repository (with git older
+than 2.54, also one that sets a repository extension), more than 32 gitlinks, 64 submodule git folders, 10,000 tracked folders
+or 64 linked ones, git folders holding more
+than 4,096 folders, 100,000 entries or 64 links) reads as unavailable (code
+`PROJECT_UNAVAILABLE`), as a repository git cannot read does with the code
+`GIT_FAILED` (a broken configuration line, or a partial clone when status would
+need an object it lacks). A project folder with no `.git` on
+the way up, a bare repository among them, is no repository and gets no git run.
 
 `src/main/vcs-status/service.js` coordinates the collector across a
 project snapshot. It deduplicates IDs, caps the number of accepted projects,
@@ -112,7 +147,11 @@ nodes, and live preload events replace only the affected project's `vcs` value.
 
 The solar-system project card mounts the module's repository details in a
 compact three-column layout: current branch, clean/uncommitted worktree state,
-and open pull-request count. Stale counts stay labeled as stale. Repository
+and open pull-request count. Stale counts stay labeled as stale. When local
+status is unavailable the worktree row reads `Status unavailable`, with no
+count on the card or the markers, and the card makes no remote claim: no
+GitHub or local-only badge, and pull requests read `Not fetched`. A folder
+that is no repository reads as before. Repository
 links leave Electron through a bounded IPC handler that accepts canonical
 `github.com/owner/repository` URLs only.
 
@@ -120,7 +159,13 @@ The integration suite creates disposable real Git repositories and exercises
 the collector, multi-project service, and GitHub provider together. It covers
 clean and dirty GitHub projects, detached HEAD, a named local-only branch,
 private/unavailable GitHub metadata, a missing folder, and stale PR retention
-after a simulated rate limit.
+after a simulated rate limit, plus a staged rename, a subfolder project, a
+linked worktree and a project with only untracked files. The
+`vcs-status-collector-hardening`, `-refusals`, `vcs-status-repository`,
+`vcs-status-gitlinks`, `vcs-status-walk` and `vcs-status-tracked-folders` suites
+show, offline, that git starts none of the filters, hooks, file monitors or
+transports a repository's configuration names as the listing read it, and that a
+repository whose files name a share, or that links to one, gets no further git run.
 
 ## Data-source decision
 
@@ -132,7 +177,8 @@ Use two providers behind one main-process service:
 
 1. **Local Git provider** — run Git directly with argument arrays, never through
    a shell. A single `git status --porcelain=v2 --branch -z` call can provide the
-   branch and working-tree state. Read configured remote URLs locally and
+   branch and working-tree state. Read configured remote URLs locally (from the
+   same `git config --list` that names the filters and hooks to switch off) and
    normalize HTTPS and SSH GitHub URLs.
 2. **GitHub provider** — use GitHub GraphQL for remote-only enrichment. Batch
    repositories into a query and request
@@ -173,3 +219,5 @@ Official references:
   and avoid retry loops.
 - Missing or moved project path: report local status as unavailable; never turn
   that into a false clean state.
+- Repository the checks refuse, a failed read, or no git 2.38 or newer on `PATH`: report
+  local status as unavailable, which the card shows as `Status unavailable`.

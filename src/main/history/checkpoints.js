@@ -10,7 +10,7 @@
 const { bareCopy } = require('../shared/values');
 const { copyCountedBuilds } = require('../universe/builds');
 const { MAX_CHECKPOINTS } = require('./checkpoint-plan');
-const { safeExists } = require('./model');
+const { isLocalDirectory } = require('../path-safety');
 
 /**
  * @import { HistoryModel, ModelState } from './model'
@@ -88,7 +88,10 @@ function cloneCursors(cursors) {
  */
 function restoreCheckpoint(checkpoint, model) {
   const state = cloneModelState(checkpoint.state);
-  for (const project of state.projects.values()) project.exists = safeExists(project.path);
+  // Security: the root walk, which reads each link before anything follows it, decides `exists`
+  // (isLocalDirectory); each folder along the roots is looked at once in this pass.
+  const folders = new Map();
+  for (const project of state.projects.values()) project.exists = isLocalDirectory(project.path, { folders });
   Object.assign(model.state, state);
   return cloneCursors(checkpoint.cursors);
 }

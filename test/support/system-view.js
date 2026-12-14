@@ -20,15 +20,26 @@ function projectOnDisk(t, files, buckets = {}) {
 }
 
 // Watches the folder reads a planet makes (fs.promises.readdir): `before(dir, options)` runs ahead
-// of each and may throw in its place, `entries(list, options)` changes what one answers. Returns
-// every folder a read was asked for.
+// of each and may throw in its place, `entries(list, options, dir)` changes what one answers.
+// Returns every folder a read was asked for.
 function spyReaddir(t, { before = () => {}, entries = (list) => list } = {}) {
   const readdir = fs.promises.readdir;
   const dirs = [];
   t.mock.method(fs.promises, 'readdir', async (dir, options) => {
     dirs.push(String(dir));
     before(String(dir), options);
-    return entries(await readdir.call(fs.promises, dir, options), options);
+    return entries(await readdir.call(fs.promises, dir, options), options, String(dir));
+  });
+  return dirs;
+}
+
+// Watches the system view's own listings (fs.readdirSync) as spyReaddir does the planet reads'.
+function spyReaddirSync(t, { entries = (list) => list } = {}) {
+  const readdirSync = fs.readdirSync;
+  const dirs = [];
+  t.mock.method(fs, 'readdirSync', (dir, options) => {
+    dirs.push(String(dir));
+    return entries(readdirSync(dir, options), options, String(dir));
   });
   return dirs;
 }
@@ -56,4 +67,4 @@ function outsideFolder(t, files) {
   return outside;
 }
 
-module.exports = { linkTo, outsideFolder, projectOnDisk, refuseReads, spyReaddir };
+module.exports = { linkTo, outsideFolder, projectOnDisk, refuseReads, spyReaddir, spyReaddirSync };
