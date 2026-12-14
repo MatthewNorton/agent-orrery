@@ -150,17 +150,19 @@ test('a transcript confirms a folder in its own spelling, and the backup\'s over
   tracker.importBackup(backupOf({ given: { path: path.join(w.root, 'elsewhere') }, owned: { path: path.join(w.root, 'gone') } },
     { pathOverrides: { given: respelled(given) } }));
   assert.equal(tracker.projects.get('given').path, respelled(given));
-  // The owner's Locate: a transcript in another spelling of that folder leaves it as the owner spelled it.
+  // The owner's Locate, which keeps the real path: a transcript in another spelling of that folder
+  // leaves it as Locate spelled it.
+  const located = path.normalize(fs.realpathSync.native(chosen));
   tracker.remapProjectPath('owned', chosen);
   appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, given)], T0 - MIN);
-  appendJsonl(w.codexFile(TIED_SESSION), [codex.meta(T0 - MIN, TIED_SESSION, respelled(chosen))], T0 - MIN);
+  appendJsonl(w.codexFile(TIED_SESSION), [codex.meta(T0 - MIN, TIED_SESSION, respelled(located))], T0 - MIN);
   tracker.scan(false);
   const shown = (live) => ['given', 'owned'].map((id) => [live.projects.get(id).path, live.projects.get(id).exists]);
-  assert.deepEqual(shown(tracker), [[given, true], [chosen, true]]);
+  assert.deepEqual(shown(tracker), [[given, true], [located, true]]);
   tracker.saveState();
   const saved = readState(w.statePath);
-  assert.deepEqual([saved.pathOverrides, saved.unconfirmedPaths, saved.projects.given.path], [{ owned: chosen }, {}, given]);
-  assert.deepEqual(shown(w.live().tracker), [[given, true], [chosen, true]], 'and after a restart');
+  assert.deepEqual([saved.pathOverrides, saved.unconfirmedPaths, saved.projects.given.path], [{ owned: located }, {}, given]);
+  assert.deepEqual(shown(w.live().tracker), [[given, true], [located, true]], 'and after a restart');
 });
 
 test('a same-machine restore comes back usable with no step by the user, whether it scans first or imports first', (t) => {
