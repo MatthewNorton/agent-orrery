@@ -12,13 +12,7 @@ const { tempDir } = require('./support/main-wiring');
 const { NEEDS_GIT, collectorEnv, git, makeRepo } = require('./support/git-fixtures');
 
 function createRepository(root, name, options = {}) {
-  const repositoryPath = path.join(root, name);
-  fs.mkdirSync(repositoryPath, { recursive: true });
-  git(repositoryPath, ['init', '-q']);
-  git(repositoryPath, ['checkout', '-B', 'main']);
-  fs.writeFileSync(path.join(repositoryPath, 'tracked.txt'), `${name}\n`, 'utf8');
-  git(repositoryPath, ['add', 'tracked.txt']);
-  git(repositoryPath, ['commit', '-q', '-m', 'fixture']);
+  const repositoryPath = makeRepo(path.join(root, name), { 'tracked.txt': `${name}\n` });
   if (options.remote) git(repositoryPath, ['remote', 'add', 'origin', options.remote]);
   if (options.detached) git(repositoryPath, ['checkout', '--detach', 'HEAD']);
   if (options.dirty) {
@@ -80,7 +74,7 @@ test('integrates real Git fixtures with batched GitHub metadata states', {
     },
   });
   const service = createProjectVcsStatusService({
-    collector: createLocalGitStatusCollector(), githubProvider, clock: () => 100,
+    collector: createLocalGitStatusCollector({ env: collectorEnv() }), githubProvider, clock: () => 100,
   });
 
   const statuses = await service.refresh([
@@ -134,7 +128,7 @@ test('integrates a real repository with rate-limit stale-count fallback', {
     },
   });
   const service = createProjectVcsStatusService({
-    collector: createLocalGitStatusCollector(), githubProvider, clock: () => now,
+    collector: createLocalGitStatusCollector({ env: collectorEnv() }), githubProvider, clock: () => now,
   });
 
   const ready = await service.refreshProject(project('rate', repositoryPath));
@@ -162,7 +156,7 @@ test('collecting status does not modify the repository index', {
   const beforeBytes = fs.readFileSync(indexPath);
   const beforeStat = fs.statSync(indexPath, { bigint: true });
 
-  const result = await createLocalGitStatusCollector().read(repositoryPath);
+  const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repositoryPath);
 
   const afterStat = fs.statSync(indexPath, { bigint: true });
   assert.equal(result.ok, true);
