@@ -124,11 +124,15 @@ async function readListing(repo, gitlinks) {
   return [result.ok || result, spy.subcommands()];
 }
 
-test('a gitlink whose .git file or commondir names a share, or whose configuration has an include, gets no status run', NEEDS_GIT, async (t) => {
+test('a gitlink whose .git file or commondir names a share, or whose configuration has an include or a refs store at a path, gets no status run', NEEDS_GIT, async (t) => {
   for (const [file, text] of [
     ['.git', 'gitdir: //host.invalid/share/x\n'], [path.join('.git', 'commondir'), '\\\\host.invalid\\share\\x\n'],
     // Status reads a gitlink's configuration, and follows its includes.
     [path.join('.git', 'config'), '[include]\n\tpath = elsewhere\n'],
+    // And reads its refs from the refs store its configuration names.
+    [path.join('.git', 'config'), '[extensions]\n\trefStorage = files:////host.invalid/share/x\n'],
+    [path.join('.git', 'config'), '[EXTENSIONS]\n\trefstorage = "files"\n'],
+    [path.join('.git', 'config'), '[extensions]\n\trefStorage = files\\\n://x\n'],
   ]) {
     const repo = makeRepo(path.join(tempDir(t, 'au-gitlinks-'), 'repo'));
     const sub = path.join(repo, 'sub');

@@ -170,9 +170,15 @@ function checkLinks(/** @type {Look} */ look, /** @type {string} */ dir) {
 
 function checkConfig(/** @type {Look} */ look, /** @type {string} */ file) {
   if (look.kind(file) === 'absent') return;
+  const text = readCapped(look, file, MAX_CONFIG_BYTES).toString('latin1');
   // Security: git follows include.path and includeIf.<condition>.path in a repository's
   // configuration on every run, `git config --no-includes` too, so one that has any is refused.
-  if (/\[\s*include/i.test(readCapped(look, file, MAX_CONFIG_BYTES).toString('latin1'))) throw REFUSED;
+  if (/\[\s*include/i.test(text)) throw REFUSED;
+  // Security: a refs store at a path (extensions.refStorage with a payload) is where status reads
+  // the refs, a gitlink's too; a line naming refStorage is refused unless it sets a format alone.
+  if (text.split(/\r?\n/).some((line) => /refstorage/i.test(line) && !/^\s*refstorage\s*=\s*(?:files|reftable)\s*$/i.test(line))) {
+    throw REFUSED;
+  }
 }
 
 /**
