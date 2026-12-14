@@ -40,10 +40,11 @@ function fakeWorlds(globe) {
 // pending data it is given. It disposes as Babylon 9.36 does: once; its onDisposeObservable first,
 // where an observer that throws skips the ones after it and its error is not thrown (it is kept in
 // `engine.disposeErrors`, which assertNoDisposeErrors reads); then it leaves the engine's list and
-// is disposed. Setting its active camera notifies onActiveCameraChanged. What else a view asks of it
-// (its other observables, its metadata) accepts anything.
+// is disposed. Setting its active camera notifies onActiveCameraChanged; `frame()` runs its
+// onBeforeRenderObservable's observers, as a render does. What else a view asks of it (its other
+// observables, its metadata) accepts anything.
 function fakeScene(engine) {
-  const observers = [], cameraObservers = [];
+  const observers = [], cameraObservers = [], beforeRender = [];
   let activeCamera = null;
   if (!engine.disposeErrors) engine.disposeErrors = [];
   const scene = new Proxy({
@@ -51,6 +52,12 @@ function fakeScene(engine) {
     get activeCamera() { return activeCamera; },
     set activeCamera(camera) { activeCamera = camera; for (const fn of cameraObservers) fn(scene); },
     onActiveCameraChanged: { add: (fn) => cameraObservers.push(fn) },
+    onBeforeRenderObservable: {
+      add: (fn) => { beforeRender.push(fn); return fn; },
+      remove: (fn) => { if (beforeRender.includes(fn)) beforeRender.splice(beforeRender.indexOf(fn), 1); },
+      clear: () => { beforeRender.length = 0; },
+    },
+    frame: () => { for (const fn of [...beforeRender]) fn(scene); },
     getEngine: () => engine,
     onDisposeObservable: { add: (fn) => observers.push(fn), addOnce: (fn) => observers.push(fn) },
     addPendingData: (data) => scene.pendingData.add(data),

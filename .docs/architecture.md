@@ -85,9 +85,9 @@ or the record of how the app was built.
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
 | `src/main/` + `src/preload.js` | 96 | 14,644 lines JS (1,596 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 131 | 17,769 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/renderer/` | 131 | 17,773 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 182 | 29,129 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 182 | 29,169 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -495,9 +495,9 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `components/project-vcs-status.js` | 277 | Pure presentation for git / GitHub markers and details |
 | `scene/common.js` | 165 | Creates `AUR.sceneParts`; whether a travel's camera draws a scene (`AUR.travelDraws`); the shared camera, ship mesh, the box a hull fills in its ship's own frame, teardown and mesh disposal |
 | `scene/travel.js` | 139 | `AUR.travelRig`: what a camera travel adds to a scene for its length, a camera standing in for the view's own and on it a radial streak that rises with speed |
-| `scene/universe/view.js` | 293 | Galaxy map: builds the `view` object and merges its parts |
+| `scene/universe/view.js` | 296 | Galaxy map: builds the `view` object and merges its parts |
 | `scene/universe/galaxies.js` | 214 | Galaxy discs, outlines, labels, glyph placement, camera framing |
-| `scene/universe/glyphs.js` | 144 | A project glyph's live state: dimming, search focus, attention halo, VCS markers, sun pulse |
+| `scene/universe/glyphs.js` | 145 | A project glyph's live state: dimming, search focus, attention halo, VCS markers, sun pulse |
 | `scene/universe/labels.js` | 271 | Dirty-driven label layout (`updateLabelLayout`) |
 | `scene/universe/ships.js` | 49 | Ships orbiting their project's glyph |
 | `scene/universe/stats.js` | 165 | Measured metrics for the harness and gates |

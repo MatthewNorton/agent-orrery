@@ -113,10 +113,12 @@ view. To travel, a view needs:
   rest (as the view gives it to the world's `setSun`), in a vector of the answer's own, and absent
   for a sun; the streak's veil closes nearer an object with a light than one without (`HALO` in
   `travel-math.js`). `closeUp` is true from the view that is the object's close-up: the system for
-  its sun, the planet view for its globe. An answer may settle the object: the universe sets a glyph
-  still growing in to its full size, and the system sets the planet to its full size, which it keeps,
-  without its pulse, only while a travel's camera has the scene: asked about a route that then cuts,
-  the planet goes on growing in and pulsing. A view relies neither on its object's
+  its sun, the planet view for its globe. An answer changes nothing a view shows: asked about a
+  route that then cuts, its object goes on growing in and pulsing. While a travel's camera has the
+  scene, the object a view was last asked about is at its full size: the universe grows its glyph in
+  at once, and the system holds the planet at its full size, without its pulse. An answer may set
+  the object's scale to the one its radius is read at, which the view's next frame sets back unless
+  a travel's camera has the scene. A view relies neither on its object's
   `rotation.y` nor on its own camera's being the scene's while a travel is under way;
 - `setTravelFade(level)`, which fades what it draws over the scene: from 0 at rest to 1 at full
   speed, and back to 0 by the travel's last frame, as the streak is (after the swap both go over

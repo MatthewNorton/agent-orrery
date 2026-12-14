@@ -109,10 +109,11 @@
       view.markLabelLayoutDirty();
     }
 
-    function animateGlyphs(dt, now, t) {
+    // `held` is the glyph whose sun a camera travel's camera flies at, grown in at once.
+    function animateGlyphs(dt, now, t, held) {
       for (const g of glyphs.values()) {
         // appear-in
-        if (g.appear < 1) { g.appear = Math.min(1, g.appear + dt * 2.2); g.root.scaling.setAll(g.appear); }
+        if (g.appear < 1) { g.appear = g === held ? 1 : Math.min(1, g.appear + dt * 2.2); g.root.scaling.setAll(g.appear); }
         // sun pulse
         let k = g.mul;
         k *= g.searchFactor;

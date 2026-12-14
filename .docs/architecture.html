@@ -427,7 +427,7 @@ const NODES = {
     job: 'Every panel exists in the HTML from the start; modules show and hide them. styles/ holds every style, in 13 files.',
     issues: ['The test harness drives the app through its element ids'] },
 
-  vuni: { label: 'scene/universe/view.js', lines: 293, note: 'galaxy map · + 6 parts', layer: 'view', path: 'src/renderer/scene/universe/view.js',
+  vuni: { label: 'scene/universe/view.js', lines: 296, note: 'galaxy map · + 6 parts', layer: 'view', path: 'src/renderer/scene/universe/view.js',
     job: 'Galaxy map: one glyph per project, galaxy discs, ships orbiting suns, label de-cluttering, search dimming, git markers. scene/universe/view.js builds one view object and merges its parts from AUR.sceneParts.universe (galaxies, glyphs, labels, ships, stars, stats in scene/universe/; created by scene/common.js).',
     issues: ['updateLabelLayout (scene/universe/labels.js) is one 158-line function', 'A live project add resets your camera zoom',
       'Ship-building code is duplicated in all three scenes'] },
@@ -1121,8 +1121,8 @@ const SIZES_MAIN = [
   ['shared/atomic-write.js', 28], ['shared/values.js', 49], ['shared/ids.js', 23], ['shared/build-histogram.js', 55], ['user-data.js', 43],
 ];
 const SIZES_REN = [
-  ['styles/*.css', 2092, 0, 'shell'], ['scene/universe/view.js', 293, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
-  ['scene/universe/galaxies.js', 214, 0, 'view'], ['scene/universe/glyphs.js', 144, 0, 'view'], ['scene/universe/ships.js', 49, 0, 'view'], ['scene/universe/stars.js', 262, 0, 'view'],
+  ['styles/*.css', 2092, 0, 'shell'], ['scene/universe/view.js', 296, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
+  ['scene/universe/galaxies.js', 214, 0, 'view'], ['scene/universe/glyphs.js', 145, 0, 'view'], ['scene/universe/ships.js', 49, 0, 'view'], ['scene/universe/stars.js', 262, 0, 'view'],
   ['scene/system/view.js', 215, 0, 'view'], ['scene/system/planets.js', 67, 0, 'view'], ['scene/system/ships.js', 218, 0, 'view'], ['scene/system/focus.js', 283, 0, 'view'], ['scene/system/belt.js', 43, 0, 'view'], ['scene/system/exhaust.js', 102, 0, 'view'], ['scene/system/worlds.js', 100, 0, 'view'],
   ['scene/common.js', 165, 0, 'view'], ['scene/sky.js', 72, 0, 'view'], ['scene/travel.js', 139, 0, 'view'],
   ['worlds/textures.js', 289, 0, 'view'], ['worlds/shaders.js', 272, 0, 'view'], ['worlds/material.js', 247, 0, 'view'], ['worlds/classes.js', 210, 0, 'view'],
