@@ -198,12 +198,14 @@ test('travel: on each route the streak and the overlays\' fade are gone by the t
     const restore = page.onStreak((level) => streaks.push(level));
     route.go(page);
     await page.turns();
-    let [swap, phase] = [null, page.state.travel.trip?.phase];
-    page.framesWhile(() => page.state.travel.trip, () => {
-      if (phase === 'depart' && page.state.travel.trip?.phase === 'arrive') swap = streaks.at(-1);
-      phase = page.state.travel.trip?.phase;
-    });
-    restore();
+    assert.ok(page.state.travel.trip, `${name}: no travel booked`);
+    let [swap, phase] = [null, page.state.travel.trip.phase];
+    try {
+      page.framesWhile(() => page.state.travel.trip, () => {
+        if (phase === 'depart' && page.state.travel.trip?.phase === 'arrive') swap = streaks.at(-1);
+        phase = page.state.travel.trip?.phase;
+      });
+    } finally { restore(); }
     const fades = page.views.at(-1).fades;
     const lastFade = fades.filter(([, own]) => !own).at(-1)[0];
     assert.deepEqual([page.views.at(-1).name, swap > 0.9, streaks.at(-1) <= 0.02, lastFade <= 0.02, fades.at(-1)],
