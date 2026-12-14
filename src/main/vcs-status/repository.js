@@ -55,6 +55,14 @@ function lookFor(/** @type {LookOptions} */ { platform = process.platform, fsImp
       if (!real) throw REFUSED;
       return real;
     },
+    /** Whether a path a repository file names is absolute, as git reads it on this platform. */
+    absolute(/** @type {string} */ raw) {
+      return windows ? /^[A-Za-z]:[\\/]/.test(raw) : raw.startsWith('/');
+    },
+    /** Whether `at` is a folder with no link along it. */
+    linkless(/** @type {string} */ at) {
+      return followRoot(at, { platform, fsImpl, folders, links: false }) === 'folder';
+    },
   };
 }
 
@@ -103,7 +111,7 @@ function pathFile(/** @type {Look} */ look, /** @type {string} */ file) {
  */
 function namedPath(look, realBase, raw) {
   if (!raw || /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(raw)) throw REFUSED;
-  const absolute = look.windows ? /^[A-Za-z]:[\\/]/.test(raw) : raw.startsWith('/');
+  const absolute = look.absolute(raw);
   if (look.windows && !absolute && /^[\\/]|^[A-Za-z]:/.test(raw)) throw REFUSED;
   const names = raw.split(look.windows ? /[\\/]/ : '/');
   const first = names.findIndex((name) => name !== '..');
@@ -118,11 +126,21 @@ function gitDirOfFile(/** @type {Look} */ look, /** @type {string} */ realBase, 
   return namedPath(look, realBase, text.slice('gitdir: '.length).replace(/[\r\n]+$/, ''));
 }
 
-/** The common folder a git folder's `commondir` names, or the git folder itself without one. */
-function commonDirOf(/** @type {Look} */ look, /** @type {string} */ gitDir) {
+/**
+ * The common folder a git folder's `commondir` names, or the git folder itself without one.
+ * Security: git reads a relative commondir from a `.git` folder as spelled (`spelled`; Windows
+ * resolves the `..` in it by the spelling), from a `.git` file's gitdir at its real path, and the app
+ * from the real path: with a link along a spelled git folder the two differ, so it is refused.
+ * @param {Look} look
+ * @param {string} gitDir
+ * @param {boolean} [spelled]
+ */
+function commonDirOf(look, gitDir, spelled = false) {
   const file = look.flavor.join(gitDir, 'commondir');
   if (look.kind(file) === 'absent') return gitDir;
-  const common = namedPath(look, look.real(gitDir), pathFile(look, file).replace(/[\r\n]+$/, ''));
+  const raw = pathFile(look, file).replace(/[\r\n]+$/, '');
+  if (spelled && !look.absolute(raw) && !look.linkless(gitDir)) throw REFUSED;
+  const common = namedPath(look, look.real(gitDir), raw);
   if (look.kind(common) !== 'folder') throw REFUSED;
   return common;
 }
@@ -181,7 +199,7 @@ function gitFolders(/** @type {Look} */ look, /** @type {string} */ realBase) {
   if (kind === 'absent') return null;
   const gitDir = kind === 'folder' ? dotGit : gitDirOfFile(look, realBase, dotGit);
   if (look.kind(gitDir) !== 'folder') throw REFUSED;
-  const commonDir = commonDirOf(look, gitDir);
+  const commonDir = commonDirOf(look, gitDir, kind === 'folder');
   checkLinks(look, gitDir, GIT_FOLDERS);
   checkLinks(look, commonDir, COMMON_FOLDERS);
   checkConfig(look, look.flavor.join(commonDir, 'config'));

@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { findRepository } = require('../src/main/vcs-status/repository');
+const { findRepository, checkGitlinks } = require('../src/main/vcs-status/repository');
 const { tempDir } = require('./support/main-wiring');
 
 // `pipes` are files whose fstat says they are no regular file.
@@ -146,6 +146,28 @@ test('a relative commondir or alternate is read from its folder\'s real path, as
   fs.mkdirSync(project);
   fs.writeFileSync(path.join(project, '.git'), `gitdir: ${path.join(dir, 'l', 'repo.git')}\n`);
   assert.deepEqual(findRepository(project), { ok: false, code: 'PROJECT_UNAVAILABLE' });
+});
+
+test('a relative commondir in a .git folder reached through a link is refused, a gitlink\'s too: git reads it from the spelling', (t) => {
+  // P/.git is a link to S/wt, whose commondir is ../c: git reads P/c, the real path gives S/c.
+  const dir = tempDir(t, 'au-spelled-');
+  const wt = path.join(dir, 'S', 'wt');
+  for (const folder of [wt, path.join(dir, 'S', 'c'), path.join(dir, 'P', 'c'), path.join(dir, 'root', 'sub')]) {
+    fs.mkdirSync(folder, { recursive: true });
+  }
+  fs.writeFileSync(path.join(wt, 'HEAD'), 'ref: refs/heads/main\n');
+  fs.writeFileSync(path.join(dir, 'P', 'c', 'config'), '[include]\n\tpath = elsewhere\n');
+  // A junction on Windows needs no privilege; elsewhere the type is ignored.
+  fs.symlinkSync(wt, path.join(dir, 'P', '.git'), 'junction');
+  fs.symlinkSync(wt, path.join(dir, 'root', 'sub', '.git'), 'junction');
+  const read = (commondir) => {
+    fs.writeFileSync(path.join(wt, 'commondir'), `${commondir}\n`);
+    return [findRepository(path.join(dir, 'P')).ok, checkGitlinks(path.join(dir, 'root'), ['sub'])];
+  };
+
+  assert.deepEqual(read('../c'), [false, false]);
+  // Absolute, the commondir is read alike by both.
+  assert.deepEqual(read(path.join(dir, 'S', 'c')), [true, true]);
 });
 
 test('a link in .git whose name no text gives back is refused', () => {
