@@ -19,7 +19,7 @@ const { savedProject } = require('../src/main/live/saved-project');
 const { casedCounts, KEPT_APART, KEPT_AS_ONE, KEPT_LARGER } = require('./support/bucket-cases');
 const { newModel, record } = require('./support/live-model');
 const { projectsById } = require('./support/live-session');
-const { T0, appendJsonl, claude, createWorld, hex8, readState, writeState } = require('./support/transcripts');
+const { CODEX_SESSION, MIN, SLUG, T0, appendJsonl, claude, codex, createWorld, hex8, readState, writeState } = require('./support/transcripts');
 const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
 const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
 const { tempDir } = require('./support/main-wiring');
@@ -262,3 +262,22 @@ test('live projects: a scan looks at each folder along its project roots once', 
   assert.equal(looked.filter((p) => p === parent).length, 1);
 });
 
+
+test('live projects: a transcript that creates a project confirms the folder a kept mark holds for it, for Codex and Claude alike', async (t) => {
+  for (const named of [false, true]) {
+    await t.test(named ? 'a mark naming the folder' : 'a mark naming none', (st) => {
+      const w = createWorld(st);
+      const coded = path.join(w.root, 'coded');
+      fs.mkdirSync(coded);
+      // Marks for ids the state file keeps no project for, so none is restored to hold them.
+      writeState(w.statePath, { version: 2, projects: {}, pathIds: { [canonicalProjectPath(coded)]: 'coded' },
+        unconfirmedPaths: named ? { coded, [SLUG]: w.projectDir } : { coded: null, [SLUG]: null } });
+      appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, coded)], T0 - MIN);
+      appendJsonl(w.claudeFile(), [claude.prompt(w.projectDir, T0 - MIN)], T0 - MIN);
+      const { tracker } = w.live();
+      tracker.scan(false);
+      const shown = ['coded', SLUG].map((id) => [tracker.model.projects.get(id).path, tracker.model.projects.get(id).exists]);
+      assert.deepEqual([shown, { ...tracker.model.unconfirmedPaths }], [[[coded, true], [w.projectDir, true]], {}]);
+    });
+  }
+});

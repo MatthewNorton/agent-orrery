@@ -261,10 +261,10 @@ function ensureProjectForPath(model, projectPath, fallbackId, activity, totalByt
     if (activity > project.lastActivity) project.lastActivity = activity;
     // Security follow-up: only adopt a path that survived preferredProjectPath (never null).
     if (!project.path && preferredPath) adoptProjectPath(model, project, preferredPath);
-    // Security: the transcript's own folder confirms the project's, one just adopted too; never
-    // preferredPath, which may be the backup's.
-    confirmProjectPath(model, project, projectPath);
   }
+  // Security: the transcript's own folder confirms the project's, one just created or adopted
+  // too; never preferredPath, which may be the backup's.
+  confirmProjectPath(model, project, projectPath);
   model.projectPathIndex.set(key, id);
   model.pathIds[key] = id;
   return project;

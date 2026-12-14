@@ -75,13 +75,13 @@ function scanClaude(model, isStartup) {
       if (!project) {
         project = createProject(model, projectId, projPath, { lastActivity: newest, totalBytes, claudeBytes: totalBytes });
         if (!isStartup) pushFeed(model, 'discover', `New system discovered: ${project.name}`, project.id);
-      } else {
+      } else if (projPath && !project.path) {
         // Security: the scan never re-points a project that has a path; the owner's Locate
         // (remapProjectPath) does. An imported backup gives a path only to a project with none.
-        if (projPath && !project.path) adoptProjectPath(model, project, projPath);
-        // The transcript's own folder confirms the project's, one just adopted too.
-        confirmProjectPath(model, project, discoveredPath);
+        adoptProjectPath(model, project, projPath);
       }
+      // Security: the transcript's own folder confirms the project's, one just created or adopted too.
+      confirmProjectPath(model, project, discoveredPath);
       if (pathKey) {
         model.projectPathIndex.set(pathKey, project.id);
         model.pathIds[pathKey] = project.id;
