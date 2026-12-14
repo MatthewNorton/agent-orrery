@@ -24,7 +24,7 @@ Built with Electron and Babylon.js. The renderer is fully offline — no network
 
 ## Getting started
 
-Requirements: Node.js 22.12 or newer and npm. Windows and macOS are first-class, including the terminal-launch integration (see `docs/WINDOWS-LAUNCH.md` and `docs/MACOS-LAUNCH.md`); Linux runs the viewer without terminal control. On macOS and Linux, projects under the network automounts `/net` and `/Network` do not appear with their folders (see `docs/MACOS-LAUNCH.md`).
+Requirements: Node.js 22.12 or newer and npm, and git 2.38 or newer on `PATH` for the project card's git status. Windows and macOS are first-class, including the terminal-launch integration (see `docs/WINDOWS-LAUNCH.md` and `docs/MACOS-LAUNCH.md`); Linux runs the viewer without terminal control. On macOS and Linux, projects under the network automounts `/net` and `/Network` do not appear with their folders (see `docs/MACOS-LAUNCH.md`).
 
 ```sh
 git clone https://github.com/MatthewNorton/agent-orrery.git
