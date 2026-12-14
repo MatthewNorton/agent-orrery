@@ -185,7 +185,7 @@ test('a link at the top of .git whose name no text gives back is refused, and a 
   assert.equal(read(Array.from({ length: 1025 }, (_, index) => entry(`f${index}`))), false);
 });
 
-test('a look walks the real path with no link allowed, each folder lstat\'d once, and refuses a link along it or a folder it cannot read', () => {
+test('a look walks the real path with no link allowed, lstat\'ing each folder once where there is no commondir or alternate, and refuses a link along it or a folder it cannot read', () => {
   // `link` is a link to /srv/real, a repository too; `unreadable` fails lstat.
   const read = ({ link, unreadable } = {}) => {
     const { fsImpl } = repoDisk({ folders: withParents(path.posix, ['/srv/project/.git', '/srv/real/.git']) });
