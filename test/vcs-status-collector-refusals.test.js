@@ -11,7 +11,7 @@ const path = require('node:path');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
 const { createGitRunner } = require('../src/main/vcs-status/runner');
 const { tempDir } = require('./support/main-wiring');
-const { SHARE, fakeLinks } = require('./support/fake-links');
+const { SHARE, fakeLinks, watchPaths } = require('./support/fake-links');
 const { NEEDS_GIT, collectorEnv, makeRepo, tempRepo, spawnSpy } = require('./support/git-fixtures');
 
 const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
@@ -93,9 +93,9 @@ test('a share path in the repository configuration gets only the listing, a shar
     assert.deepEqual(await read('local', key, value), [UNAVAILABLE, ['config']], key);
     assert.deepEqual(await read('worktree', key, value), [UNAVAILABLE, ['config']], key);
   }
-  assert.deepEqual(await read('global', 'core.excludesfile', SHARES[0]), [true, ['config', 'status']]);
+  assert.deepEqual(await read('global', 'core.excludesfile', SHARES[0]), [true, ['config', 'ls-files', 'status']]);
   for (const key of ['remote.origin.url', 'remote.origin.pushurl', 'submodule.sub.url', 'url.//host.invalid/.insteadof']) {
-    assert.deepEqual(await read('local', key, SHARES[1]), [true, ['config', 'status']], key);
+    assert.deepEqual(await read('local', key, SHARES[1]), [true, ['config', 'ls-files', 'status']], key);
   }
 });
 
@@ -130,16 +130,16 @@ test('a link inside .git to a local folder is followed, not refused', NEEDS_GIT,
   fs.renameSync(info, moved);
   // A junction on Windows needs no privilege; elsewhere the type is ignored.
   fs.symlinkSync(moved, info, 'junction');
-  const { result, runs } = await readWith(repo, ['config', 'status']);
-  assert.deepEqual([result.ok, runs], [true, ['config', 'status']]);
+  const { result, runs } = await readWith(repo, ['config', 'ls-files', 'status']);
+  assert.deepEqual([result.ok, runs], [true, ['config', 'ls-files', 'status']]);
 });
 
 /**
  * A collector over real git for the spied subcommands, which calls `change(subcommand)` once each
- * git run returns.
+ * git run returns; with `warm`, one read first, before any change.
  */
-async function changeDuring(repo, change) {
-  const spy = spawnSpy(['config', 'status']);
+async function changeDuring(repo, change, { warm = false } = {}) {
+  const spy = spawnSpy(['config', 'ls-files', 'status']);
   const real = createGitRunner({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
   let changing = false;
   const runGit = async (dir, args, options) => {
@@ -147,17 +147,28 @@ async function changeDuring(repo, change) {
     if (changing) change(args[0]);
     return result;
   };
+  const collector = createLocalGitStatusCollector({ runGit });
+  if (warm) assert.equal((await collector.read(repo)).ok, true);
   changing = true;
-  const result = await createLocalGitStatusCollector({ runGit }).read(repo);
-  return [result, spy.subcommands()];
+  const before = spy.runs.length;
+  const result = await collector.read(repo);
+  return [result, spy.subcommands().slice(before)];
 }
 
 const include = (repo) => fs.appendFileSync(path.join(repo, '.git', 'config'), '[include]\n\tpath = elsewhere\n');
 
 test('the repository is looked at again after the listing: a change then gets no further run', NEEDS_GIT, async (t) => {
+  for (const warm of [false, true]) {
+    const repo = tempRepo(t);
+    const outcome = await changeDuring(repo, (ran) => ran === 'config' && include(repo), { warm });
+    assert.deepEqual(outcome, [UNAVAILABLE, ['config']], `gitlinks kept: ${warm}`);
+  }
+});
+
+test('the repository is looked at again after ls-files: a change then gets no status', NEEDS_GIT, async (t) => {
   const repo = tempRepo(t);
-  const outcome = await changeDuring(repo, (ran) => ran === 'config' && include(repo));
-  assert.deepEqual(outcome, [UNAVAILABLE, ['config']]);
+  const outcome = await changeDuring(repo, (ran) => ran === 'ls-files' && include(repo));
+  assert.deepEqual(outcome, [UNAVAILABLE, ['config', 'ls-files']]);
 });
 
 test('a repository that is another one after the listing, though as local, gets no further run', NEEDS_GIT, async (t) => {
@@ -171,6 +182,19 @@ test('a repository that is another one after the listing, though as local, gets 
   assert.deepEqual(outcome, [UNAVAILABLE, ['config']]);
 });
 
+test('the index is stat\'d only after a look walked it: a link there to a share is never followed', NEEDS_GIT, async (t) => {
+  const repo = tempRepo(t);
+  const index = path.join(repo, '.git', 'index');
+  /** @type {string[] | null} */
+  let stats = null;
+  const outcome = await changeDuring(repo, (ran) => {
+    if (ran !== 'config') return;
+    fakeLinks(t, { [index]: SHARE });
+    listedAsLinks(t, { [index]: SHARE });
+    stats = watchPaths(t, fs, 'statSync');
+  }, { warm: true });
+  assert.deepEqual([outcome, stats && stats.filter((p) => p === index)], [[UNAVAILABLE, ['config']], []]);
+});
 
 test('a repository whose parent folder holds the path delimiter gets no git run, since git would split its ceiling there', NEEDS_GIT, async (t) => {
   const repo = makeRepo(path.join(tempDir(t, 'au-delimiter-'), `a${path.delimiter}b`, 'repo'));

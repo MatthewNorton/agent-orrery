@@ -7,7 +7,8 @@ const { bufferValue } = require('../shared/values');
 const { isRealLocalFolder, realLocalFolderAsync } = require('../path-safety');
 const { createGitRunner } = require('./runner');
 const { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor, namesShare } = require('./config-list');
-const { findRepository } = require('./repository');
+const { findRepository, checkGitlinks } = require('./repository');
+const { GITLINK_ARGS, createGitlinkFilter, indexStamp } = require('./gitlinks');
 
 /** @import { GitRunnerOptions } from './runner' */
 /** @import { Repository } from './repository' */
@@ -27,6 +28,8 @@ function failure(code) {
 }
 
 const UNAVAILABLE = Object.freeze({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('PROJECT_UNAVAILABLE') });
+// The repositories whose gitlink lists one collector keeps.
+const MAX_KEPT_LISTS = 256;
 // Security: untracked files are not listed, so git opens no `.git` file in an untracked folder, and
 // a submodule is not looked into: a moved commit is reported, changes inside it are not.
 const STATUS_ARGS = Object.freeze([
@@ -148,6 +151,28 @@ function createLocalGitStatusCollector(options = {}) {
   const settings = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
   const fsImpl = settings.fsImpl && typeof settings.fsImpl === 'object' ? settings.fsImpl : fs;
   const runGit = typeof settings.runGit === 'function' ? settings.runGit : createGitRunner(settings);
+  /** @type {Map<string, { stamp: string, gitlinks: string[] }>} the gitlinks by git folder, by index file */
+  const kept = new Map();
+
+  /**
+   * The gitlinks ls-files lists in a repository's index, kept with the stamp the index file had
+   * just before it ran (gitlinks.js).
+   * @param {Repository} repo
+   * @param {string} stamp
+   * @param {[string, string][]} config
+   */
+  async function listGitlinks(repo, stamp, config) {
+    const filter = createGitlinkFilter();
+    const result = await runGit(repo.root, [...GITLINK_ARGS], { workTree: repo.root, config, onStdout: filter.push });
+    if (!succeeded(result)) return failed(result);
+    const gitlinks = filter.finish();
+    if (!gitlinks) return failure('PROJECT_UNAVAILABLE');
+    kept.delete(repo.gitDir);
+    if (kept.size >= MAX_KEPT_LISTS) kept.delete(/** @type {string} */ (kept.keys().next().value));
+    kept.set(repo.gitDir, { stamp, gitlinks });
+    return gitlinks;
+  }
+
   return Object.freeze({
     async read(inputPath) {
       const projectPath = normalizedProjectPath(inputPath);
@@ -178,8 +203,23 @@ function createLocalGitStatusCollector(options = {}) {
       const config = overridesFor(entries);
       if (!config || namesShare(entries)) return failure('PROJECT_UNAVAILABLE');
 
-      const repo = again();
+      // The gitlinks the index holds: those kept for the index file as it is now, or a list from
+      // ls-files, after which the repository is looked at once more. The index is stat'd only
+      // right after a look has walked it.
+      let repo = again();
       if (repo.ok === false) return failure(repo.code);
+      const stamp = indexStamp(repo.gitDir, { fsImpl });
+      if (stamp === null) return failure('PROJECT_UNAVAILABLE');
+      const list = kept.get(repo.gitDir);
+      let gitlinks = stamp === 'none' ? [] : list && list.stamp === stamp ? list.gitlinks : null;
+      if (!gitlinks) {
+        const listed = await listGitlinks(repo, stamp, config);
+        if (!Array.isArray(listed)) return listed;
+        gitlinks = listed;
+        repo = again();
+        if (repo.ok === false) return failure(repo.code);
+      }
+      if (!checkGitlinks(repo.root, gitlinks, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
       const statusResult = await runGit(repo.root, [...STATUS_ARGS], { workTree: repo.root, config });
       if (!succeeded(statusResult)) return failed(statusResult);
 

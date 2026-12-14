@@ -200,19 +200,21 @@ function createGitRunner(options = {}) {
   });
 
   /**
-   * Runs git in `dir`; `config` pairs reach it through the environment (configSettings), and
-   * `workTree` is the work tree git takes (workTreeSettings).
+   * Runs git in `dir`; `config` pairs reach it through the environment (configSettings),
+   * `workTree` is the work tree git takes (workTreeSettings), and `onStdout` takes the output as it
+   * comes, with no cap but its own (runBoundedProcess).
    * @param {string} dir
    * @param {string[]} commandArgs
-   * @param {{ config?: [string, string][], workTree?: string }} [runOptions]
+   * @param {{ config?: [string, string][], workTree?: string, onStdout?: (chunk: Buffer) => boolean }} [runOptions]
    */
-  return async function runGit(dir, commandArgs, { config = [], workTree } = {}) {
+  return async function runGit(dir, commandArgs, { config = [], workTree, onStdout } = {}) {
     if (gitCommand === undefined) gitCommand = given || findGit(env);
     if (!gitCommand) return { ok: false, code: 'GIT_UNAVAILABLE' };
     const settings = configSettings(env, config, process.platform);
     if (!settings) return { ok: false, code: 'GIT_FAILED' };
     if (workTree) Object.assign(settings, workTreeSettings(workTree));
-    return runBoundedProcess(buildGitSpec(gitCommand, dir, commandArgs, env, { settings }), limits);
+    const spec = buildGitSpec(gitCommand, dir, commandArgs, env, { settings });
+    return runBoundedProcess(spec, onStdout ? { ...limits, onStdout } : limits);
   };
 }
 

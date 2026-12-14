@@ -7,11 +7,11 @@
 // names. Each path is read here as git reads it, held to the local-path rule and walked with
 // followRoot (each link along it read with readlink and its target held to the rule too), so a
 // repository that names a share or device path is refused before git could open it. The links in
-// the folders status reads are walked the same way.
+// the folders status reads are walked the same way, and so is each gitlink's `.git` (checkGitlinks).
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { exactName, followRoot, realLocalFolder } = require('../path-safety');
+const { exactName, followRoot, realLocalFolder, relativeInside } = require('../path-safety');
 
 // Git's own limit on chained alternates: a file this deep is read, its lines are not followed.
 const MAX_ALTERNATE_DEPTH = 5;
@@ -218,4 +218,31 @@ function findRepository(realPath, options = {}) {
   }
 }
 
-module.exports = { findRepository };
+/**
+ * Whether every gitlink's `.git` under `root` leads only to local paths, as the repository's own
+ * must (gitFolders: status reads a gitlink's configuration with its includes, though not the
+ * paths its values name, nor its alternates). A gitlink with no folder or no `.git` is one git
+ * does not open.
+ * Security: a gitlink path that leaves the root, or a link along a gitlink's folder, is refused:
+ * git reads a relative gitdir from the folder as spelled, which a link would move.
+ * @param {string} root
+ * @param {readonly string[]} gitlinks paths relative to root, as the index holds them
+ * @param {LookOptions} [options]
+ */
+function checkGitlinks(root, gitlinks, options = {}) {
+  try {
+    const look = lookFor(options);
+    for (const gitlink of gitlinks) {
+      const folder = look.flavor.join(root, gitlink);
+      if (!relativeInside(root, folder, { separator: look.flavor.sep })) return false;
+      const kind = followRoot(folder, { platform: options.platform, fsImpl: look.fsImpl, links: false });
+      if (kind === 'refused' || kind === 'unreadable') return false;
+      if (kind === 'folder') gitFolders(look, folder);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { findRepository, checkGitlinks };

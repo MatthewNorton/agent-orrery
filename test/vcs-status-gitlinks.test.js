@@ -1,0 +1,142 @@
+'use strict';
+
+// The gitlinks a repository's index tracks: listed by ls-files only when the index file changed,
+// every one checked before each status, and its listing streamed past the output cap.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
+const { createGitRunner } = require('../src/main/vcs-status/runner');
+const { GITLINK_ARGS, createGitlinkFilter } = require('../src/main/vcs-status/gitlinks');
+const { tempDir } = require('./support/main-wiring');
+const { NEEDS_GIT, collectorEnv, git, makeRepo, spawnSpy } = require('./support/git-fixtures');
+
+const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
+const OBJECT = 'a'.repeat(40);
+const record = (mode, name, stage = 0) => Buffer.from(`${mode} ${OBJECT} ${stage}\t${name}\0`);
+
+test('the filter keeps the gitlink paths of records split anywhere, once each', () => {
+  const output = Buffer.concat([
+    record('100644', 'a.txt'), record('160000', 'sub'), record('120000', 'link'),
+    record('160000', 'deep/er sub'), record('160000', 'sub', 2), record('160000', 'sub', 3),
+  ]);
+  for (let size = 1; size <= output.length; size += 7) {
+    const filter = createGitlinkFilter();
+    for (let at = 0; at < output.length; at += size) assert.equal(filter.push(output.subarray(at, at + size)), true);
+    assert.deepEqual(filter.finish(), ['sub', 'deep/er sub'], `chunks of ${size}`);
+  }
+});
+
+test('the filter refuses a gitlink name no text gives back, a record too long, too many gitlinks, a cut record', () => {
+  const refused = (...chunks) => {
+    const filter = createGitlinkFilter();
+    const answers = chunks.map((chunk) => filter.push(chunk));
+    return [answers.includes(false), filter.finish()];
+  };
+  assert.deepEqual(refused(Buffer.concat([Buffer.from(`160000 ${OBJECT} 0\t`), Buffer.from([0xff, 0]), record('160000', 'x')])), [true, null]);
+  assert.deepEqual(refused(Buffer.from(`100644 ${OBJECT} 0\t${'x'.repeat(70_000)}`)), [true, null]);
+  assert.deepEqual(refused(Buffer.concat(Array.from({ length: 1025 }, (_, i) => record('160000', `s${i}`)))), [true, null]);
+  assert.deepEqual(refused(Buffer.concat(Array.from({ length: 1024 }, (_, i) => record('160000', `s${i}`)))).map((v) => (Array.isArray(v) ? v.length : v)), [false, 1024]);
+  assert.deepEqual(refused(record('160000', 'sub').subarray(0, 50)), [false, null]);
+});
+
+test('the listing streams through the filter, past the cap a collected output has', async () => {
+  const chunks = Array.from({ length: 40_000 }, (_, i) => record('100644', `file-${i}.txt`));
+  chunks.splice(20_000, 0, record('160000', 'sub'));
+  const spawnImpl = () => {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    setImmediate(() => {
+      for (let at = 0; at < chunks.length; at += 1000) child.stdout.emit('data', Buffer.concat(chunks.slice(at, at + 1000)));
+      child.emit('close', 0, null);
+    });
+    return child;
+  };
+  const runGit = createGitRunner({ spawnImpl, gitCommand: path.resolve('git-under-test') });
+  assert.ok(Buffer.concat(chunks).length > 2 * 1024 * 1024);
+  const filter = createGitlinkFilter();
+  const streamed = await runGit(path.resolve('repo'), [...GITLINK_ARGS], { onStdout: filter.push });
+  assert.equal(streamed.ok, true);
+  assert.deepEqual(filter.finish(), ['sub']);
+  assert.deepEqual(await runGit(path.resolve('repo'), [...GITLINK_ARGS]), { ok: false, code: 'OUTPUT_LIMIT' });
+});
+
+/** A repository tracking a gitlink at `sub`, whose own repository is a real one in `sub`. */
+function withGitlink(t) {
+  const repo = makeRepo(path.join(tempDir(t, 'au-gitlinks-'), 'repo'));
+  const sub = makeRepo(path.join(repo, 'sub'), { 's.txt': 's\n' });
+  git(repo, ['update-index', '--add', '--cacheinfo', `160000,${git(sub, ['rev-parse', 'HEAD'])},sub`]);
+  git(repo, ['commit', '-q', '-m', 'gitlink']);
+  return { repo, sub };
+}
+
+async function poll(collector, spy, repo) {
+  const before = spy.runs.length;
+  const result = await collector.read(repo);
+  return [result.ok ? 'ok' : result.code, spy.subcommands().slice(before)];
+}
+
+/**
+ * Reads `repo` with real config only, and an ls-files that lists `gitlinks`: a git that listed
+ * them for real would not open them, and status, which would, never starts here.
+ */
+async function readListing(repo, gitlinks) {
+  const spy = spawnSpy(['config']);
+  const real = createGitRunner({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
+  const runGit = async (dir, args, options) => {
+    if (args[0] !== 'ls-files') return real(dir, args, options);
+    options.onStdout(Buffer.concat(gitlinks.map((name) => record('160000', name))));
+    return { ok: true, exitCode: 0, signal: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+  };
+  const result = await createLocalGitStatusCollector({ runGit }).read(repo);
+  return [result.ok || result, spy.subcommands()];
+}
+
+test('a gitlink whose .git file or commondir names a share, or whose configuration has an include, gets no status run', NEEDS_GIT, async (t) => {
+  for (const [file, text] of [
+    ['.git', 'gitdir: //host.invalid/share/x\n'], [path.join('.git', 'commondir'), '\\\\host.invalid\\share\\x\n'],
+    // Status reads a gitlink's configuration, and follows its includes.
+    [path.join('.git', 'config'), '[include]\n\tpath = elsewhere\n'],
+  ]) {
+    const repo = makeRepo(path.join(tempDir(t, 'au-gitlinks-'), 'repo'));
+    const sub = path.join(repo, 'sub');
+    fs.mkdirSync(path.join(sub, '.git'), { recursive: true });
+    if (file === '.git') fs.rmSync(path.join(sub, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(sub, file), text);
+    assert.deepEqual(await readListing(repo, ['sub']), [UNAVAILABLE, ['config']], file);
+    fs.rmSync(sub, { recursive: true });
+    assert.deepEqual(await readListing(repo, ['sub']), [true, ['config', 'status']], `${file}, the folder gone`);
+  }
+});
+
+test('ls-files runs only when the index changed, and every gitlink is checked again on each poll', NEEDS_GIT, async (t) => {
+  const { repo, sub } = withGitlink(t);
+  const allow = ['config', 'ls-files', 'status'];
+  const spy = spawnSpy(allow);
+  const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
+  assert.deepEqual(await poll(collector, spy, repo), ['ok', ['config', 'ls-files', 'status']]);
+  assert.deepEqual(await poll(collector, spy, repo), ['ok', ['config', 'status']]);
+  fs.writeFileSync(path.join(repo, 'tracked.txt'), 'changed\n');
+  git(repo, ['add', 'tracked.txt']);
+  assert.deepEqual(await poll(collector, spy, repo), ['ok', ['config', 'ls-files', 'status']]);
+  // The index is as it was: the kept list is used, and its gitlink is checked again all the same.
+  allow.splice(0, allow.length, 'config');
+  fs.writeFileSync(path.join(sub, '.git', 'commondir'), '//host.invalid/share/x\n');
+  assert.deepEqual(await poll(collector, spy, repo), ['PROJECT_UNAVAILABLE', ['config']]);
+});
+
+test('a gitlink path that leaves the repository is refused, even to a local repository', NEEDS_GIT, async (t) => {
+  const repo = makeRepo(path.join(tempDir(t, 'au-gitlink-escape-'), 'repo'));
+  makeRepo(path.join(path.dirname(repo), 'outside'));
+  assert.deepEqual(await readListing(repo, ['../outside']), [UNAVAILABLE, ['config']]);
+});
+
+test('a gitlink whose folder is reached through a link is refused', NEEDS_GIT, async (t) => {
+  const repo = makeRepo(path.join(tempDir(t, 'au-gitlink-link-'), 'repo'));
+  const elsewhere = makeRepo(path.join(path.dirname(repo), 'elsewhere'));
+  fs.symlinkSync(elsewhere, path.join(repo, 'sub'), 'junction');
+  assert.deepEqual(await readListing(repo, ['sub']), [UNAVAILABLE, ['config']]);
+  assert.deepEqual(await readListing(repo, ['other']), [true, ['config', 'status']]);
+});
