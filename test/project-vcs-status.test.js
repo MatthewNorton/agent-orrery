@@ -153,6 +153,64 @@ test('reads the live renderer project shape with status nested under vcs', () =>
   assert.equal(statusUi.matchesSearch(project, 'feat/live'), true);
 });
 
+// The card's rows as [label, value, the value's title, tone] and the directory markers' labels.
+function shown(project) {
+  const { fakeDocument, textOf, withClass } = require('./support/fake-dom');
+  const document = fakeDocument();
+  document.createElementNS = (namespace, tag) => document.createElement(tag);
+  const details = statusUi.createDetails(project, { document });
+  const rows = withClass(details, 'project-vcs-detail-row').map((row) => {
+    const [value] = withClass(row, 'project-vcs-detail-value');
+    return [textOf(withClass(row, 'project-vcs-detail-label')[0]), textOf(value), value.title,
+      row.className.replace('project-vcs-detail-row', '').trim()];
+  });
+  const markers = withClass(statusUi.createMarkers(project, { document }), 'project-vcs-marker')
+    .map((marker) => marker.getAttribute('aria-label'));
+  const badges = withClass(details, 'project-vcs-connection').map(textOf);
+  return { rows, badges, text: textOf(details), markers };
+}
+
+const ready = (git) => ({ id: 'p', name: 'P', vcs: { state: 'ready', git, github: null, errorCode: null } });
+
+test('a status git could not be read for shows as unavailable: no "Clean", no count, no remote claim, on the card or the marker', () => {
+  for (const errorCode of ['PROJECT_UNAVAILABLE', 'GIT_UNAVAILABLE', 'GIT_FAILED', 'TIMEOUT', 'OUTPUT_LIMIT']) {
+    // A git or GitHub part left on an unavailable status is not read either.
+    const leftover = [{ branch: 'main', dirty: true, changedFiles: 3 }, { nameWithOwner: 'acme/x', state: 'ready', openPullRequests: 2 }];
+    for (const [git, github] of [[null, null], leftover]) {
+      const project = { id: 'p', name: 'P', vcs: { state: 'unavailable', git, github, errorCode } };
+      const { rows, badges, text, markers } = shown(project);
+      assert.deepEqual(rows[1], ['WORKTREE', 'Status unavailable', 'Status unavailable', ''], errorCode);
+      assert.equal(rows[0][1], 'Branch unavailable', errorCode);
+      // The remote is unknown: no GITHUB or LOCAL ONLY badge, and pull requests are not fetched.
+      assert.deepEqual(rows[2], ['PULL REQUESTS', 'Not fetched', 'Not fetched', ''], errorCode);
+      assert.deepEqual(badges, [], errorCode);
+      assert.doesNotMatch(text, /Clean|uncommitted|\d|LOCAL ONLY|No GitHub remote|acme/, errorCode);
+      assert.deepEqual(markers, [], errorCode);
+      assert.equal(statusUi.normalize(project).unavailable, true);
+      // The status itself, given as it comes from the main process, reads the same.
+      assert.equal(shown({ id: 'p', name: 'P', ...project.vcs }).rows[1][1], 'Status unavailable', errorCode);
+    }
+  }
+});
+
+test('a read status still shows "Clean" or its count, and a folder that is no repository reads as before', () => {
+  const clean = shown(ready({ branch: 'main', dirty: false, changedFiles: 0 }));
+  assert.deepEqual(clean.rows, [
+    ['BRANCH', 'main', 'main', ''], ['WORKTREE', 'Clean', 'Clean', 'is-clean'],
+    ['PULL REQUESTS', 'No GitHub remote', 'No GitHub remote', ''],
+  ]);
+  assert.deepEqual(clean.badges, ['LOCAL ONLY']);
+  const remote = { nameWithOwner: 'acme/x', state: 'ready', openPullRequests: 2 };
+  const hosted = shown({ id: 'p', name: 'P', vcs: { state: 'ready', git: { branch: 'main' }, github: remote, errorCode: null } });
+  assert.deepEqual([hosted.badges, hosted.rows[2][1]], [['GITHUB'], '2 open']);
+  const dirty = shown(ready({ branch: 'main', dirty: true, changedFiles: 2 }));
+  assert.deepEqual(dirty.rows[1], ['WORKTREE', '2 uncommitted', '2 uncommitted', 'is-dirty']);
+  assert.deepEqual(dirty.markers, ['2 uncommitted changes']);
+  const none = { id: 'p', name: 'P', vcs: { state: 'unavailable', git: null, github: null, errorCode: 'NOT_REPOSITORY' } };
+  assert.deepEqual(shown(none), shown({ id: 'p', name: 'P' }));
+  assert.equal(statusUi.normalize(none).unavailable, false);
+});
+
 test('labels stale pull-request counts without discarding the last known value', () => {
   const status = statusUi.normalize({
     name: 'Stale',

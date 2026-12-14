@@ -47,10 +47,16 @@
   function normalize(input) {
     const source = input && typeof input === 'object' ? input : {};
     const vcs = source.vcs && typeof source.vcs === 'object' ? source.vcs : {};
-    const git = source.git && typeof source.git === 'object' ? source.git
-      : vcs.git && typeof vcs.git === 'object' ? vcs.git : {};
-    const github = source.github && typeof source.github === 'object' ? source.github
-      : vcs.github && typeof vcs.github === 'object' ? vcs.github : {};
+    // A status git could not be read for holds no worktree or remote facts: no count, never "Clean",
+    // and no claim about a GitHub remote. A folder that is no repository reads as before.
+    const held = source.vcs && typeof source.vcs === 'object' ? vcs : source;
+    const unavailable = held.state === 'unavailable' && held.errorCode !== 'NOT_REPOSITORY';
+    const git = unavailable ? {}
+      : source.git && typeof source.git === 'object' ? source.git
+        : vcs.git && typeof vcs.git === 'object' ? vcs.git : {};
+    const github = unavailable ? {}
+      : source.github && typeof source.github === 'object' ? source.github
+        : vcs.github && typeof vcs.github === 'object' ? vcs.github : {};
     const remote = githubIdentity(github.url || github.remoteUrl || '');
     const explicitName = text(github.nameWithOwner);
     const nameWithOwner = explicitName || (remote && remote.nameWithOwner) || null;
@@ -70,6 +76,7 @@
       branch,
       branchLabel: detached ? 'Detached HEAD' : branch || 'Branch unavailable',
       detached,
+      unavailable,
       dirty,
       changedFiles,
       hasGitHub,
@@ -193,6 +200,7 @@
   }
 
   function pullRequestLabel(status) {
+    if (status.unavailable) return 'Not fetched';
     if (!status.hasGitHub) return 'No GitHub remote';
     if (status.githubState === 'loading') return 'Checking GitHub…';
     if (status.githubState === 'error') return 'GitHub unavailable';
@@ -209,13 +217,14 @@
 
     const head = element(doc, 'header', 'project-vcs-details-head');
     head.appendChild(element(doc, 'span', 'project-vcs-details-title', 'REPOSITORY STATUS'));
-    const connection = element(
-      doc,
-      'span',
-      `project-vcs-connection ${status.hasGitHub ? 'is-connected' : 'is-local'}`,
-      status.hasGitHub ? 'GITHUB' : 'LOCAL ONLY'
-    );
-    head.appendChild(connection);
+    if (!status.unavailable) {
+      head.appendChild(element(
+        doc,
+        'span',
+        `project-vcs-connection ${status.hasGitHub ? 'is-connected' : 'is-local'}`,
+        status.hasGitHub ? 'GITHUB' : 'LOCAL ONLY'
+      ));
+    }
     details.appendChild(head);
 
     if (status.hasGitHub) {
@@ -236,10 +245,11 @@
 
     const rows = element(doc, 'div', 'project-vcs-detail-rows');
     rows.appendChild(detailRow(doc, 'branch', 'BRANCH', status.branchLabel, status.detached ? 'is-warning' : ''));
-    const changes = status.dirty
-      ? status.changedFiles == null ? 'Uncommitted changes' : `${status.changedFiles} uncommitted`
-      : 'Clean';
-    rows.appendChild(detailRow(doc, 'branch', 'WORKTREE', changes, status.dirty ? 'is-dirty' : 'is-clean'));
+    const changes = status.unavailable ? 'Status unavailable'
+      : status.dirty ? status.changedFiles == null ? 'Uncommitted changes' : `${status.changedFiles} uncommitted`
+        : 'Clean';
+    const changesTone = status.unavailable ? '' : status.dirty ? 'is-dirty' : 'is-clean';
+    rows.appendChild(detailRow(doc, 'branch', 'WORKTREE', changes, changesTone));
     const pulls = pullRequestLabel(status);
     const pullTone = status.openPullRequests > 0 ? 'has-pulls' : '';
     rows.appendChild(detailRow(doc, 'pullRequest', 'PULL REQUESTS', pulls, pullTone));
