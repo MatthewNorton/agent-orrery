@@ -191,9 +191,10 @@ function plantGit(folder) {
 
 /**
  * A spawn that records each run's program and subcommand. `git version` answers the first of
- * `versions` left, the last one once it is the only one; a run `fail` answers true for cannot start.
+ * `versions` left, the last one once it is the only one, and exits with `versionExit`; a run
+ * `fail` answers true for cannot start.
  */
-function startRecorder({ versions = ['git version 2.54.0\n'], fail = () => false } = {}) {
+function startRecorder({ versions = ['git version 2.54.0\n'], versionExit = 0, fail = () => false } = {}) {
   const runs = [];
   const spawnImpl = (command, args) => {
     const subcommand = args[args.indexOf('-C') + 2];
@@ -203,7 +204,7 @@ function startRecorder({ versions = ['git version 2.54.0\n'], fail = () => false
       if (fail(command, subcommand)) return child.emit('error', Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
       const version = subcommand === 'version' && (versions.length > 1 ? versions.shift() : versions[0]);
       if (version) child.stdout.emit('data', Buffer.from(version));
-      return child.emit('close', 0, null);
+      return child.emit('close', subcommand === 'version' ? versionExit : 0, null);
     });
     return child;
   };
@@ -225,7 +226,7 @@ test('the runner spawns the git it found, its version read once, ignores a bare 
   assert.equal(runs.length, 3);
 });
 
-test('a git older than 2.38, or whose version line does not read as one, gets no run; Apple\'s and Windows\' lines read', async () => {
+test('a git older than 2.38, whose version line does not read as one, or whose version run fails, gets no run; Apple\'s and Windows\' lines read', async () => {
   const status = async (version) => {
     const { runs, spawnImpl } = startRecorder({ versions: [version] });
     const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
@@ -243,6 +244,12 @@ test('a git older than 2.38, or whose version line does not read as one, gets no
   for (const line of ['git version 2.39.5 (Apple Git-154)\n', 'git version 2.54.0.windows.1\n', 'git version 2.38.0\n', 'git version 3.0.0\n']) {
     assert.deepEqual(await status(line), ran, line);
   }
+
+  // A version run that fails answers its own failure, whatever it printed.
+  const { runs, spawnImpl } = startRecorder({ versionExit: 1 });
+  const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
+  assert.equal((await runner(path.resolve('project'), ['status'])).code, 'GIT_FAILED');
+  assert.deepEqual(runs.map(([, subcommand]) => subcommand), ['version']);
 });
 
 test('a git not found, too old, or that could not start is looked for again on the next run; one that passed is kept', async (t) => {
