@@ -17,10 +17,13 @@ const DEFAULT_TIMEOUT_MS = 4_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
 // Security: the hooks folder every run is pointed at, which the app never makes.
 const NO_HOOKS = path.join(__dirname, 'no-hooks');
-// Security: inherited variables that would send git to another repository than the folder's.
+// Security: inherited variables that would send git to another repository, refs store or graft
+// or shallow file than the folder's, give `git config --list` another file than status reads
+// (GIT_CONFIG), or take git's output from the app's pipes (Windows' GIT_REDIRECT_*).
 const REPOSITORY_VARIABLES = Object.freeze([
   'GIT_DIR', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  'GIT_WORK_TREE', 'GIT_CEILING_DIRECTORIES',
+  'GIT_WORK_TREE', 'GIT_CEILING_DIRECTORIES', 'GIT_CONFIG', 'GIT_REFERENCE_BACKEND', 'GIT_GRAFT_FILE',
+  'GIT_SHALLOW_FILE', 'GIT_REDIRECT_STDIN', 'GIT_REDIRECT_STDOUT', 'GIT_REDIRECT_STDERR',
 ]);
 
 function windowsHost(platform) {

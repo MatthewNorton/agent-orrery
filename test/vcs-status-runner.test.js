@@ -102,7 +102,8 @@ test('git looks only in the folder it is given: inherited repository variables a
   const inherited = {
     GIT_DIR: 'a', GIT_COMMON_DIR: 'b', GIT_INDEX_FILE: 'c', GIT_OBJECT_DIRECTORY: 'd',
     GIT_ALTERNATE_OBJECT_DIRECTORIES: 'e', git_dir: 'f', Git_No_Lazy_Fetch: '0', KEEP: 'yes',
-    GIT_WORK_TREE: 'g', Git_Ceiling_Directories: 'h',
+    GIT_WORK_TREE: 'g', Git_Ceiling_Directories: 'h', GIT_CONFIG: 'i', GIT_REFERENCE_BACKEND: 'j', GIT_GRAFT_FILE: 'k',
+    GIT_SHALLOW_FILE: 'l', Git_Redirect_Stdin: 'm', GIT_REDIRECT_STDOUT: 'n', GIT_REDIRECT_STDERR: 'o',
   };
   const windows = buildGitSpec(FAKE_GIT, path.resolve('project'), ['status'], inherited, { platform: 'win32' }).options.env;
   assert.deepEqual(Object.keys(windows).filter((name) => !/^(GIT_OPTIONAL_LOCKS|GIT_TERMINAL_PROMPT|GCM_INTERACTIVE)$/.test(name)).sort(),

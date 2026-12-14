@@ -16,6 +16,7 @@ const {
 } = require('./support/git-fixtures');
 
 const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n') + '\n';
+const ON_WINDOWS = process.platform === 'win32' ? NEEDS_GIT : { skip: 'a local pipe stands in for a share, and GIT_REDIRECT_* is read, on Windows only' };
 
 test('a missing object is not fetched from a promisor remote: no fetch, no transport program, status unavailable', NEEDS_SHELL, async (t) => {
   const dir = tempDir(t, 'au-lazy-');
@@ -78,6 +79,32 @@ test('no filter driver runs: clean and process filters, one chosen in info/attri
   assert.deepEqual(markers(log), []);
   assert.equal(result.ok, true);
   assert.equal(result.git.dirty, false);
+});
+
+test('an inherited GIT_CONFIG hides no repository filter from the listing: the filter still never runs', NEEDS_SHELL, async (t) => {
+  const dir = tempDir(t, 'au-git-config-');
+  const log = path.join(dir, 'markers.txt');
+  const empty = path.join(dir, 'empty.gitconfig');
+  fs.writeFileSync(empty, '');
+  const repo = makeRepo(path.join(dir, 'repo'), { 'a.txt': 'a\n', '.gitattributes': '*.txt filter=repo\n' });
+  setConfig(path.join(repo, '.git', 'config'), 'filter.repo.clean', marker(log, 'repo'));
+  touch(path.join(repo, 'a.txt'));
+
+  const result = await createLocalGitStatusCollector({ env: collectorEnv({ GIT_CONFIG: empty }) }).read(repo);
+
+  assert.deepEqual(markers(log), []);
+  assert.equal(result.ok, true);
+});
+
+test('on Windows an inherited GIT_REDIRECT_STDOUT takes no output from the app: a change still counts', ON_WINDOWS, async (t) => {
+  const dir = tempDir(t, 'au-redirect-');
+  const repo = makeRepo(path.join(dir, 'repo'));
+  fs.writeFileSync(path.join(repo, 'tracked.txt'), 'changed\n');
+
+  const env = collectorEnv({ GIT_REDIRECT_STDOUT: path.join(dir, 'stdout.txt') });
+  const result = await createLocalGitStatusCollector({ env }).read(repo);
+
+  assert.deepEqual([result.ok, result.git && result.git.branch, result.git && result.git.changedFiles], [true, 'main', 1]);
 });
 
 test('a filter defined only in the system configuration does not run either', NEEDS_SHELL, async (t) => {
@@ -144,8 +171,6 @@ test('the work tree is the folder the app checked, whatever core.worktree names'
   // Read in `other`, both files would be missing.
   assert.deepEqual([result.ok, result.git.changedFiles], [true, 1]);
 });
-
-const ON_WINDOWS = process.platform === 'win32' ? NEEDS_GIT : { skip: 'a local pipe stands in for a share on Windows only' };
 
 test('git opens no .git file in an untracked folder: a pipe it names is never connected to', ON_WINDOWS, async (t) => {
   // Git opens `<gitdir>/HEAD` first; `//./pipe/zz/..` makes that the pipe named HEAD.
