@@ -252,6 +252,16 @@ test('an entry merges into the project holding its folder when the index names a
   assert.deepEqual([tracker.projects.get('held').totalBuilds, Object.keys(tracker.model.forgotten)], [4, ['twin']]);
 });
 
+test('an import looks through the live projects once, however many entries it holds', (t) => {
+  const w = createWorld(t);
+  writeState(w.statePath, { version: 2, projects: { kept: { path: w.projectDir } } });
+  const { tracker } = w.live();
+  const looks = t.mock.method(tracker.model.projects, 'values');
+  const entries = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`p${i}`, { path: path.join(w.root, 'many', `p${i}`) }]));
+  assert.deepEqual(tracker.importBackup(backupOf(entries)), { added: 50, merged: 0 });
+  assert.equal(looks.mock.callCount(), 1);
+});
+
 test('two entries of one backup that give one folder make one project', (t) => {
   const w = createWorld(t);
   const given = folder(w, 'given');

@@ -91,6 +91,13 @@ function parseBackup(text) {
 function importProjects(model, backup) {
   const targets = new Map();
   const added = new Set();
+  // Security: the index can name a forgotten project at a folder a live one holds, so the live
+  // projects are also found by the key of their path's spelling (no disk), read once: the import
+  // moves none of them, and a folder it gives a project is indexed.
+  const spelledAt = new Map();
+  for (const project of model.projects.values()) {
+    if (project.path) spelledAt.set(canonicalProjectPath(project.path), project.id);
+  }
   for (const [id, saved] of backup.projects) {
     // Security: the project is looked for at the folder the entry would give, the override it
     // would hold before the file's path (as restoreProject takes it), so an entry whose folder a
@@ -99,7 +106,7 @@ function importProjects(model, backup) {
     const folder = preferredProjectPath(model, id, (!model.pathOverrides[id] && keyedProjectPath(saved.override)) || saved.path);
     const key = canonicalProjectPath(folder);
     const indexed = projectIdAtPath(model, key);
-    const owner = liveHolder(model, key, indexed);
+    const owner = (indexed && model.projects.has(indexed) ? indexed : key && spelledAt.get(key)) || null;
     liftForgotten(model, id);
     const existing = model.projects.get(id) || (owner && model.projects.get(owner)) || null;
     if (existing && existing.id === owner) liftForgotten(model, owner);
@@ -141,22 +148,6 @@ function importProjects(model, backup) {
     if (added.has(targets.get(id)) && !model.projects.has(model.pathIds[key])) model.pathIds[key] = targets.get(id);
   }
   return { added: added.size, merged: targets.size - added.size };
-}
-
-/**
- * Security: the live project at the folder `key`: the one the path index names or, as the index
- * can name a forgotten project, one whose path is spelled so (the spelling alone, no disk).
- * @param {LiveModel} model
- * @param {string | null} key
- * @param {string | null} indexed the id the index names for `key`
- * @returns {string | null}
- */
-function liveHolder(model, key, indexed) {
-  if (indexed && model.projects.has(indexed)) return indexed;
-  for (const project of key ? model.projects.values() : []) {
-    if (canonicalProjectPath(project.path) === key) return project.id;
-  }
-  return null;
 }
 
 module.exports = { MAX_BACKUP_BYTES, createBackup, parseBackup, importProjects };
