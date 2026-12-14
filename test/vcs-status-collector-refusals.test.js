@@ -88,8 +88,8 @@ test('a share path in the repository configuration gets only the listing, a shar
   for (const [key, value] of [
     ['core.worktree', SHARES[0]], ['core.excludesfile', SHARES[1]], ['core.attributesfile', SHARES[2]],
     ['diff.orderfile', SHARES[3]], ['blame.ignorerevsfile', '  //host.invalid/share/revs'],
-    ['core.hookspath', '/net/host.invalid/share'], ['core.attributesfile', '%(prefix)///host.invalid/share/x'],
-    ['core.excludesfile', '../../../../net/host.invalid/x'], ['extensions.refstorage', 'files:////host.invalid/share/x'],
+    ['core.hookspath', '/net/host.invalid/share'], ['blame.ignorerevsfile', '%(prefix)///host.invalid/share/x'],
+    ['commit.template', '../../../../net/host.invalid/x'], ['extensions.refstorage', 'files:////host.invalid/share/x'],
     // Git reads the extension only at repository format 1, which a git that does not know it refuses.
     ['extensions.submodulepathconfig', 'true'], ['submodule.sub.gitdir', 'modules/sub'],
   ]) {
@@ -101,6 +101,8 @@ test('a share path in the repository configuration gets only the listing, a shar
     assert.deepEqual(await read('local', key, SHARES[1]), [true, ['config', 'ls-files', 'status']], key);
   }
   assert.deepEqual(await read('local', 'core.worktree', '../../../sub'), [true, ['config', 'ls-files', 'status']]);
+  // The hooks folder is pinned on git's command line, so git opens none the repository names.
+  assert.deepEqual(await read('local', 'core.hookspath', '../.githooks'), [true, ['config', 'ls-files', 'status']]);
 });
 
 test('a repository configuration that names a submodule git folder gets only the listing, a local one too', NEEDS_GIT, async (t) => {

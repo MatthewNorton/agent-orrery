@@ -91,8 +91,9 @@ function overridesFor(entries) {
 // The keys whose value is a URL: no run here fetches or pushes, so none is opened.
 const URL_KEY = /^(?:remote\..+\.(?:url|pushurl)|submodule\..+\.url|url\..+\.(?:insteadof|pushinsteadof))$/s;
 // Keys no run here opens a path from: the work tree, which GIT_WORK_TREE sets (a submodule's own
-// configuration names it with `..`), and aliases, which no builtin command starts.
-const NOT_OPENED = /^(?:core\.worktree|alias\..+)$/s;
+// configuration names it with `..`), aliases, which no builtin command starts, and the files
+// runner.js pins on git's command line (gitArgs), which take the place of the repository's.
+const NOT_OPENED = /^(?:core\.worktree|core\.hookspath|core\.attributesfile|core\.excludesfile|diff\.orderfile|alias\..+)$/s;
 // Security: a submodule git folder the configuration names (submodule.<name>.gitdir, which git
 // reads with extensions.submodulePathConfig) is one the app's checks do not look at.
 const MODULE_FOLDER_KEY = /^(?:submodule\..+\.gitdir|extensions\.submodulepathconfig)$/s;

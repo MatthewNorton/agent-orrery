@@ -208,9 +208,9 @@ function stagedRepo(t, keys) {
 }
 
 test('git opens no attributes or order file a repository names, even one spelled past the listing check', NEEDS_GIT, async (t) => {
-  // The listing check refuses a `%(prefix)/` value (config-list.js); git run here without it shows
-  // the pinned keys hold on their own. Read, either file is fatal: the attributes file requires a
-  // filter no program runs, the order file is missing.
+  // The listing check passes these keys, a `%(prefix)/` value too (NOT_OPENED, config-list.js):
+  // git run here shows the pinned keys hold on their own. Read, either file is fatal: the
+  // attributes file requires a filter no program runs, the order file is missing.
   const repo = stagedRepo(t, (dir) => {
     fs.writeFileSync(path.join(dir, 'attributes'), 'f.txt filter=probe\n');
     return {

@@ -127,8 +127,8 @@ especially welcome:
   submodule's, has an include of any form or a `refStorage` line that sets more than `files`
   or `reftable` (a refs store at a path, where status reads the refs from); whose listing holds
   a local or worktree value spelled as a share or a `\\.\` or `\??\`
-  device path (URL keys aside), starting with `%(prefix)`, or with a `..` part (aliases and
-  `core.worktree` aside), or a refs store at a path (`extensions.refStorage`), or that names a
+  device path (URL keys aside), starting with `%(prefix)`, or with a `..` part (aliases,
+  `core.worktree` and the four files the app pins on git's command line aside), or a refs store at a path (`extensions.refStorage`), or that names a
   submodule git folder (`submodule.<name>.gitdir`, or `extensions.submodulePathConfig`, with
   which git reads one), whatever the value; whose files name
   a path that is not a plain drive or relative path on Windows; whose `.git` folder is reached
