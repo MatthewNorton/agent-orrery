@@ -299,10 +299,11 @@ Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBu
 // too), that has a gitlink and a `.gitmodules` that is a link, or that has a configuration
 // include or a refs store at a path, more
 // than 32 gitlinks, 64 submodule git folders or 10,000 tracked folders, or git folders past the
-// walk's caps, gets no git status either (code PROJECT_UNAVAILABLE), and one git cannot read, or no git 2.38 or newer on
-// PATH, reads the same (vcs unavailable; src/main/vcs-status/, SECURITY.md). So does a gitlink
-// whose `.git` git might not take for a repository (HEAD, objects, refs), and, with a git older
-// than 2.54, one whose configuration sets a repository format past 1 or any extension. A folder with no
+// walk's caps, gets no git status either (vcs unavailable, code PROJECT_UNAVAILABLE; src/main/vcs-status/,
+// SECURITY.md). So does a gitlink whose `.git` git might not take for a repository (HEAD,
+// objects, refs), and, with a git older than 2.54, one whose configuration sets a repository
+// format past 1 or any extension. One git cannot read (GIT_FAILED), or no git 2.38 or newer on
+// PATH (GIT_UNAVAILABLE), reads vcs unavailable too. A folder with no
 // `.git` on the way up, a bare repository as the project folder among them, is NOT_REPOSITORY.
 // lastActivity: ms epoch;
 // totalBytes: transcript bytes (proxy for historical activity); seed: uint32;
