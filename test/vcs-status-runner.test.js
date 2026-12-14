@@ -226,9 +226,12 @@ test('the runner spawns the git it found, its version read once, ignores a bare 
   const { runs, spawnImpl } = startRecorder();
   const runner = createGitRunner({ gitCommand: 'git', env: { PATH: bin }, spawnImpl });
   await runner(path.resolve('project'), ['status']);
-  fs.rmSync(found);
   await runner(path.resolve('project'), ['status']);
   assert.deepEqual(runs, [[found, 'version'], [found, 'status'], [found, 'status']]);
+  // Gone from its path, the git kept is not started again, by a run given no git either.
+  fs.rmSync(found);
+  assert.deepEqual(await runner(path.resolve('project'), ['status']), { ok: false, code: 'GIT_UNAVAILABLE' });
+  assert.equal(runs.length, 3);
 
   const none = createGitRunner({ env: { PATH: bin }, spawnImpl });
   assert.deepEqual(await none(path.resolve('project'), ['status']), { ok: false, code: 'GIT_UNAVAILABLE' });
@@ -268,10 +271,19 @@ test('calls to ready while the version run is under way share it, and get the sa
   assert.deepEqual([first === second, first.ok, runs.length], [true, undefined, 1]);
 });
 
-test('a run given a git that is no longer kept starts nothing, and asks no version', async () => {
+test('a git whose stat failed when its version was asked is never started for a read', async () => {
+  const { runs, spawnImpl } = startRecorder();
+  const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
+  const token = await runner.ready();
+  assert.equal('stamp' in token && token.stamp, null);
+  assert.deepEqual(await runner(path.resolve('project'), ['status'], { token }), { ok: false, code: 'GIT_UNAVAILABLE' });
+  assert.deepEqual(runs.map(([, subcommand]) => subcommand), ['version']);
+});
+
+test('a run given a git that is no longer kept starts nothing, and asks no version', async (t) => {
   const project = path.resolve('project');
   const { runs, spawnImpl } = startRecorder({ fail: (command, subcommand) => subcommand === 'config' });
-  const runner = createGitRunner({ gitCommand: FAKE_GIT, env: {}, spawnImpl });
+  const runner = createGitRunner({ gitCommand: plantGit(tempDir(t, 'au-bin-')), env: {}, spawnImpl });
   const token = await runner.ready();
   // Another read's run cannot start the git kept, which is then looked for again.
   assert.equal((await runner(project, ['config'], { token })).code, 'GIT_UNAVAILABLE');

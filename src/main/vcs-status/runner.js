@@ -230,6 +230,11 @@ function stampOf(/** @type {string} */ command) {
   }
 }
 
+/** Whether a kept git was replaced at its path since its version was asked, or its stat failed then or fails now. */
+function stale(/** @type {KeptGit} */ kept) {
+  return kept.stamp === null || stampOf(kept.command) !== kept.stamp;
+}
+
 /** @param {GitRunnerOptions} [options] */
 function createGitRunner(options = {}) {
   /** @type {GitRunnerOptions} */
@@ -261,7 +266,7 @@ function createGitRunner(options = {}) {
   function ready() {
     // Security: a git replaced at its path since its version was asked is asked again, and one
     // whose stat fails is dropped; a read under way stops at its next run (runGit).
-    if (checked && (checked.stamp === null || stampOf(checked.command) !== checked.stamp)) checked = null;
+    if (checked && stale(checked)) checked = null;
     if (checked) return Promise.resolve(checked);
     if (!asking) asking = askVersion().finally(() => { asking = null; });
     return asking;
@@ -298,7 +303,7 @@ function createGitRunner(options = {}) {
     // one is no longer kept, or was replaced at its path since (its stat, looked at here). With a
     // git given or kept, nothing is awaited before the spawn, so a look taken just before the call
     // still holds when git starts.
-    if (token && token === checked && stampOf(token.command) !== token.stamp) checked = null;
+    if (checked && stale(checked)) checked = null;
     if (token && token !== checked) return UNAVAILABLE;
     const kept = checked || (await ready());
     if ('ok' in kept) return kept;
