@@ -177,7 +177,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
       return (route) => {
         const sun = route.view === 'system' && suns.get(route.projectId);
         if (sun) sun.parent.scaling.setAll(1);
-        return sun ? { mesh: sun, kind: 'sun' } : null;
+        return sun ? { mesh: sun } : null;
       };
     }),
     // A sun, and the planet src on its orbit, lit from the sun.
@@ -194,9 +194,9 @@ async function load({ stored, reduced = false, settings = false, compiled = true
         orbit();
       });
       return (route) => {
-        if (route.view === 'universe') return { mesh: sun, kind: 'sun', closeUp: true };
+        if (route.view === 'universe') return { mesh: sun, closeUp: true };
         const src = route.view === 'planet' && route.projectId === data.projectId && route.planetName === 'src';
-        return src ? { mesh: planet, light: sun.position, kind: 'world' } : null;
+        return src ? { mesh: planet, light: sun.position } : null;
       };
     }),
     planet: (eng, data, ctx) => {
@@ -237,6 +237,8 @@ async function load({ stored, reduced = false, settings = false, compiled = true
       for (const wait of waits.filter(({ due }) => due <= clock.now)) { waits.splice(waits.indexOf(wait), 1); wait.fn(); }
     },
     queued: () => waits.length, // the timers waiting, due or not
+    // The light the world `mesh` draws is given now, as a travel's pose moves it; null if no world draws it.
+    lightOf: (mesh) => (worlds.find((world) => world.globe === mesh) || {}).sun || null,
     // AUR.travelRig, or with `fn` given, replaced by it.
     rig: (fn) => (fn ? (window.AUR.travelRig = fn) : window.AUR.travelRig),
   };
@@ -258,9 +260,9 @@ const heading = (v) => Math.atan2(v.z, v.x);
 // Each frame of the travel under way, to its end: the scene drawn on top and, for the object flown
 // at there, its radius on screen in pixels, where its center is, and how far the camera is from it
 // in its radii, the turn in heading and pitch left to the view's own camera, and the travel's planned
-// length in seconds; for a world lit in both views (the `light` its anchor answer names), the way to
-// its light and the way its pole points, each a unit vector [x, y, z] in the camera's frame, and the
-// heading, in the world's own frame, of the face it shows the camera.
+// length in seconds; for a world lit in both views (its anchor answer names a `light`), the way to
+// the light it is given then and the way its pole points, each a unit vector [x, y, z] in the
+// camera's frame, and the heading, in the world's own frame, of the face it shows the camera.
 function flight(page) {
   const seen = [];
   const v = new BABYLON.Vector3();
@@ -280,7 +282,8 @@ function flight(page) {
       const world = leg.anchor.getWorldMatrix();
       const local = BABYLON.Vector3.TransformNormal(eye, world.clone().invert());
       const seen = (direction) => BABYLON.Vector3.TransformNormal(direction, camera.getViewMatrix()).normalize().asArray();
-      Object.assign(one, { light: seen(leg.light.subtract(at)), pole: seen(BABYLON.Vector3.TransformNormal(BABYLON.Axis.Y, world)), face: heading(local) });
+      const light = page.lightOf(leg.anchor) || leg.light;
+      Object.assign(one, { light: seen(light.subtract(at)), pole: seen(BABYLON.Vector3.TransformNormal(BABYLON.Axis.Y, world)), face: heading(local) });
     }
     seen.push(one);
   }
@@ -289,7 +292,7 @@ function flight(page) {
 
 // Where the view shown stands once nothing moves: its camera's pose, the scenes alive, its overlays and readiness, and what
 // a travel could have left behind (its effect, its observers on the scene).
-function settledState({ state, engine, views, document }) {
+function settledState({ state, engine, views, document, lightOf }) {
   const scene = state.activeScene;
   const camera = scene.activeCamera;
   const fades = views.find((record) => record.scene === scene).fades;
@@ -303,14 +306,14 @@ function settledState({ state, engine, views, document }) {
     fade: fades.length ? fades.at(-1)[0] : 0, card: !document.getElementById('planet-card').classList.contains('hidden'),
     pending: scene.getWaitingItemsCount(),
     // A planet's tilt and how high its light stands, which a travel's pose changes on the way.
-    planet: state.current.view === 'planet' ? planetPose(state) : null,
+    planet: state.current.view === 'planet' ? planetPose(state, lightOf) : null,
     observers: [scene.onDisposeObservable, scene.onBeforeRenderObservable, scene.onAfterRenderObservable].map((o) => o.observers.length),
   };
 }
 
-function planetPose({ activeView, activeScene, current }) {
-  const { mesh, light } = activeView.travelAnchor({ view: 'system', projectId: current.projectId, planetName: null });
-  const up = light.subtract(mesh.getAbsolutePosition()).normalize().y;
+function planetPose({ activeView, activeScene, current }, lightOf) {
+  const { mesh } = activeView.travelAnchor({ view: 'system', projectId: current.projectId, planetName: null });
+  const up = lightOf(mesh).subtract(mesh.getAbsolutePosition()).normalize().y;
   return [activeScene.getTransformNodeByName('planet-tilt').rotation.z, up].map((n) => Math.round(n * 1e6) / 1e6);
 }
 

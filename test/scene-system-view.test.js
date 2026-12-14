@@ -68,8 +68,8 @@ test('system view: a travel flies at the sun, the close-up, to and from the univ
   const { view, globes, light } = openSystem(['src', 'docs']);
   const ask = (route) => view.travelAnchor({ projectId: null, planetName: null, ...route });
   const [sun, docs] = [ask({ view: 'universe' }), ask({ view: 'planet', projectId: 'p', planetName: 'docs' })];
-  assert.deepEqual([Boolean(sun.mesh), sun.mesh === globes.src, Boolean(sun.light), sun.kind, sun.closeUp], [true, false, false, 'sun', true]);
-  assert.deepEqual([docs.mesh === globes.docs, docs.light === light, docs.kind, Boolean(docs.closeUp)], [true, true, 'world', false]);
+  assert.deepEqual([Boolean(sun.mesh), sun.mesh === globes.src, Object.keys(sun).sort(), sun.closeUp], [true, false, ['closeUp', 'mesh'], true]);
+  assert.deepEqual([docs.mesh === globes.docs, docs.light === light, Object.keys(docs).sort()], [true, true, ['light', 'mesh']]);
   assert.deepEqual([ask({ view: 'planet', projectId: 'p', planetName: 'lib' }), ask({ view: 'planet', projectId: 'q', planetName: 'src' }),
     ask({ view: 'system', projectId: 'p' }), ask({ view: 'system', projectId: 'q' })], [null, null, null, null]);
 });

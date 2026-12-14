@@ -11,7 +11,7 @@
   const S = A.state, C = A.const;
   const M = window.AUR_TRAVEL;
   /**
-   * @typedef {{ mesh: BABYLON.AbstractMesh, light?: BABYLON.Vector3, kind: 'sun' | 'world', closeUp?: boolean }} Anchor a travelAnchor answer
+   * @typedef {{ mesh: BABYLON.AbstractMesh, light?: BABYLON.Vector3, closeUp?: boolean }} Anchor a travelAnchor answer
    * @typedef {object} Leg a view under the travel's camera, from booking to the end
    * @property {any} view @property {BABYLON.Scene} scene @property {BABYLON.ArcRotateCamera} camera its own, kept at its pose
    * @property {BABYLON.AbstractMesh} anchor @property {BABYLON.Vector3 | null} light @property {boolean} closeUp
@@ -26,7 +26,8 @@
    * @property {number} [t] @property {boolean} [fresh] @property {number} [start] @property {number} [swapped]
    * @property {BABYLON.Vector3} [from] @property {number} [alpha0] @property {number} [beta0]
    * @property {{ swap: number, total: number }} [timing] @property {ReturnType<typeof AUR_TRAVEL.glide>} [course]
-   * @property {boolean} [lit] @property {number} [turn] @property {BABYLON.Vector3} [match]
+   * @property {boolean} [lit] @property {Leg | null} [posed] the close-up a lit travel poses (setTravelPose), if either is one
+   * @property {number} [turn] @property {BABYLON.Vector3} [match]
    * @property {{ alpha: number, beta: number } | null} [goal]
    * @property {{ w: number, rate: number, level: number, alpha: number, beta: number, target: BABYLON.Vector3 }} [pose]
    */
@@ -78,7 +79,8 @@
     const anchor = answer.mesh;
     /** @type {Leg} */
     const leg = { view, scene, camera, anchor, light: answer.light || null, closeUp: Boolean(answer.closeUp), radius: radiusOf(anchor),
-      input: Boolean(camera.inputs && camera.inputs.attachedToElement), gone: null, rig: AUR.travelRig(scene, camera, S.renderQuality.key, M.HALO[answer.kind]) };
+      input: Boolean(camera.inputs && camera.inputs.attachedToElement), gone: null,
+      rig: AUR.travelRig(scene, camera, S.renderQuality.key, M.HALO[answer.light ? 'world' : 'sun']) };
     made.push(leg);
     leg.rig.place(camera.alpha, camera.beta, camera.radius, camera.target);
     leg.gone = scene.onDisposeObservable.addOnce(() => {
@@ -139,6 +141,12 @@
     if (S.travel.streak) S.travel.streak.pass.dispose();
     S.travel.streak = { tier, pass: AUR.keepTravelStreak(S.engine, tier) };
   }
+  /** Disposes the streak kept, which no travel uses once the graphics tier changes or travel is turned off. */
+  A.dropTravelStreak = function dropTravelStreak() {
+    const kept = S.travel.streak;
+    S.travel.streak = null;
+    if (kept) kept.pass.dispose();
+  };
 
   // One step of putting a view back or ending a travel; a throw in it is logged, and the next step still runs.
   function undo(step) {
@@ -181,10 +189,11 @@
     const timing = next.closeUp ? M.TIMING.in : M.TIMING.out;
     const lit = Boolean(leg.light && next.light);
     const turn = lit ? sunward(next) - sunward(leg) : 0;
+    const posed = !lit ? null : next.closeUp ? next : leg.closeUp ? leg : null;
     Object.assign(trip, {
       phase: 'depart', t: 0, fresh: true, start: 0, swapped: 0, from: camera.target.clone(), alpha0: camera.alpha, beta0: camera.beta,
-      timing, course: M.glide(w, 0, M.wOf(next.radius, next.camera.radius), timing.total), lit, turn, match: new BABYLON.Vector3(),
-      goal: lit && next.closeUp ? { alpha: next.camera.alpha - turn, beta: next.camera.beta } : null,
+      timing, course: M.glide(w, 0, M.wOf(next.radius, next.camera.radius), timing.total), lit, posed, turn, match: new BABYLON.Vector3(),
+      goal: posed === next ? { alpha: next.camera.alpha - turn, beta: next.camera.beta } : null,
       pose: { w, rate: 0, level: 0, alpha: camera.alpha, beta: camera.beta, target: camera.target.clone() },
     });
   }
@@ -192,13 +201,13 @@
   const sunward = (leg) => M.sunward(leg.anchor.getAbsolutePosition(), leg.light);
 
   /**
-   * The light of `far`'s world as the close-up's scene sees it, `turn` added to its heading: the
-   * pose a close-up takes at the swap (setTravelPose), so its world is lit from the same direction.
-   * @param {Trip} trip @param {Leg} far @param {number} turn
+   * The light of `far`'s world as the close-up's scene sees it, `turn` added to its heading, written
+   * into `out`: the pose a close-up takes at the swap (setTravelPose), so its world is lit from the same direction.
+   * @param {BABYLON.Vector3} out @param {Leg} far @param {number} turn
    */
-  function matched(trip, far, turn) {
-    trip.match.copyFrom(far.light).subtractInPlace(far.anchor.getAbsolutePosition()).normalize();
-    return M.turn(trip.match, turn, trip.match);
+  function matched(out, far, turn) {
+    out.copyFrom(far.light).subtractInPlace(far.anchor.getAbsolutePosition()).normalize();
+    return M.turn(out, turn, out);
   }
 
   // This frame is the old scene's last.
@@ -212,7 +221,7 @@
       trip.start = t;
     }
     if (trip.lit) {
-      if (next.closeUp) next.view.setTravelPose(matched(trip, leg, turn), 1);
+      if (trip.posed === next) next.view.setTravelPose(matched(trip.match, leg, turn), 1);
       // The new globe shows the camera the face the old one showed: both are untilted at the swap,
       // and the camera's heading about them grows by `turn`.
       next.anchor.rotation.y = leg.anchor.rotation.y - turn;
@@ -276,12 +285,12 @@
       const s = M.smooth(t / trip.timing.swap);
       BABYLON.Vector3.LerpToRef(trip.from, point, s, pose.target);
       if (trip.goal) swing(trip, trip.goal.alpha, trip.goal.beta, s);
-      if (trip.lit && leg.closeUp) leg.view.setTravelPose(matched(trip, next, -trip.turn), s);
+      if (trip.posed === leg) leg.view.setTravelPose(matched(trip.match, next, -trip.turn), s);
     } else {
       const s = M.smooth((t - trip.swapped) / Math.max(1e-3, trip.start + trip.course.d - trip.swapped));
       BABYLON.Vector3.LerpToRef(point, camera.target, s, pose.target);
       swing(trip, camera.alpha, camera.beta, s);
-      if (trip.lit && leg.closeUp) leg.view.setTravelPose(trip.match, 1 - s);
+      if (trip.posed === leg) leg.view.setTravelPose(trip.match, 1 - s);
     }
     leg.rig.place(pose.alpha, pose.beta, leg.radius * Math.exp(pose.w), pose.target);
     leg.rig.streak(level, pose.rate < 0, point, M.sizeAt(M.wOf(leg.radius, BABYLON.Vector3.Distance(leg.rig.camera.position, point))),

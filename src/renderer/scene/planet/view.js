@@ -45,7 +45,8 @@
     // Where the shaders' sun stands, and the way the key light the ships use shines: from SUNWARD at
     // rest, and from a camera travel's pose for it while one flies to or from the system (setTravelPose).
     const SUNWARD = key.direction.scale(-1).normalize();
-    const sunPosition = SUNWARD.scale(1e5);
+    const restSun = SUNWARD.scale(1e5); // where it stands at rest, which a travel is told (travelAnchor)
+    const sunPosition = restSun.clone();
     const worldOpts = { segments: 64, clouds: true, glow, maps, epoch };
     const world = W.createWorld(scene, W.worldSpec(projectId, name, sunHex), { ...worldOpts, name: 'planet', radius: PDIA / 2 });
     const planet = world.globe;
@@ -195,7 +196,7 @@
       },
       setSkyLook: sky.setLook,
       travelAnchor: (route) => (route.view === 'system' && route.projectId === projectId
-        ? { mesh: planet, light: sunPosition, kind: 'world', closeUp: true } : null),
+        ? { mesh: planet, light: restSun, closeUp: true } : null),
       setTravelFade(level) { gui.rootContainer.alpha = 1 - level; },
       // `level` of the way from rest to the system's pose: no tilt, and lit from `light` (a direction).
       // The globe's shells, its rings and the moons share its sun, so they follow.

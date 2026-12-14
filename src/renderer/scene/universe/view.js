@@ -282,7 +282,7 @@
         if (!g || !g.sun.isEnabled()) return null;
         g.appear = 1;
         g.root.scaling.setAll(1);
-        return { mesh: g.sun, kind: 'sun' };
+        return { mesh: g.sun };
       },
       setTravelFade(level) { gui.rootContainer.alpha = 1 - level; },
       dispose() {

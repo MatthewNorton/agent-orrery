@@ -193,13 +193,13 @@
         if (route.view === 'universe') {
           if (anchored) view.sunFx.setGlare(1);
           anchored = null;
-          return { mesh: sun, kind: 'sun', closeUp: true };
+          return { mesh: sun, closeUp: true };
         }
         const planet = route.view === 'planet' && route.projectId === projectId && planets.get(route.planetName);
         if (!planet) return null;
         anchored = planet;
         planet.mesh.scaling.setAll(1); // at its full size as a travel books it and reads its radius
-        return { mesh: planet.mesh, light: view.worldLight, kind: 'world' };
+        return { mesh: planet.mesh, light: view.worldLight };
       },
       // Flying at a planet, the sun and its glare dim with the travel: the planet view draws neither.
       setTravelFade(level) {

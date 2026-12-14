@@ -20,13 +20,6 @@
     A.dropTravelStreak();
   };
 
-  /** Disposes the streak kept (keepStreak in app/travel.js), which no travel uses once the graphics tier changes or travel is turned off. */
-  A.dropTravelStreak = function dropTravelStreak() {
-    const kept = S.travel.streak;
-    S.travel.streak = null;
-    if (kept) kept.pass.dispose();
-  };
-
   /**
    * Whether Esc is for what is open over the view (Settings, the Go to palette, the panels menu, the
    * directory) or for a focused text field with text, which app/keys.js leaves Esc to as well.

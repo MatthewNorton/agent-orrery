@@ -47,7 +47,12 @@ test('planet view: a travel flies at the globe, a lit world and the close-up, to
   const { view, worlds } = loadPlanet();
   const ask = (route) => view.travelAnchor({ projectId: null, planetName: null, ...route });
   const anchor = ask({ view: 'system', projectId: 'p' });
-  assert.deepEqual([anchor.mesh === worlds[0].globe, anchor.light === worlds[0].sun, anchor.kind, anchor.closeUp], [true, true, 'world', true]);
+  const lit = round(worlds[0].sun);
+  assert.deepEqual([anchor.mesh === worlds[0].globe, round(anchor.light), Object.keys(anchor).sort(), anchor.closeUp],
+    [true, lit, ['closeUp', 'light', 'mesh'], true]);
+  // Its light is where the world's stands at rest, and stays there as a travel's pose moves the world's.
+  view.setTravelPose(new Vector3(1, 0, 0), 1);
+  assert.deepEqual([round(anchor.light), round(ask({ view: 'system', projectId: 'p' }).light), round(worlds[0].sun).join() === lit.join()], [lit, lit, false]);
   assert.deepEqual([ask({ view: 'system', projectId: 'q' }), ask({ view: 'universe' }), ask({ view: 'planet', projectId: 'p', planetName: 'docs' })],
     [null, null, null]);
 });

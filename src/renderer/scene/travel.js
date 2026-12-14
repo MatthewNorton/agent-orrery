@@ -69,7 +69,7 @@
    * @param {BABYLON.Scene} scene @param {BABYLON.Camera} from @param {string} tier @param {readonly number[]} halo
    */
   AUR.travelRig = function travelRig(scene, from, tier, halo) {
-    const fx = { strength: 0, reach: 0, x: 0.5, y: 0.5, clear: 0, veil: 0, near: halo[0], far: halo[1] };
+    const fx = { strength: 0, reach: 0, x: 0.5, y: 0.5, clear: 0, veil: 0 };
     const camera = new BABYLON.TargetCamera('travel-camera', from.position.clone(), scene);
     const engine = scene.getEngine();
     /** @type {BABYLON.PostProcess} */
@@ -96,7 +96,7 @@
       effect.setFloat('clear', fx.clear);
       effect.setFloat('aspect', pass.width / Math.max(1, pass.height));
       effect.setFloat('veil', fx.veil);
-      effect.setFloat2('halo', fx.near, fx.far);
+      effect.setFloat2('halo', halo[0], halo[1]);
     };
     const offset = new BABYLON.Vector3();
     const screen = new BABYLON.Vector3();

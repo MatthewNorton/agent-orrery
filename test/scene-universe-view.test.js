@@ -86,7 +86,7 @@ test('universe: the sun a travel flies at is at its full size, even while its gl
   p.root = { scaling: { setAll: (value) => scaled.push(value) } };
   p.appear = 0.3;
   const anchor = page.view.travelAnchor({ view: 'system', projectId: 'p' });
-  assert.deepEqual([anchor.mesh === p.sun, anchor.kind, Boolean(anchor.light), Boolean(anchor.closeUp), p.appear, scaled], [true, 'sun', false, false, 1, [1]]);
+  assert.deepEqual([anchor.mesh === p.sun, Object.keys(anchor), p.appear, scaled], [true, ['mesh'], 1, [1]]);
   assert.equal(page.view.travelAnchor({ view: 'system', projectId: 'z' }), null, 'no glyph');
   assert.equal(page.view.travelAnchor({ view: 'planet', projectId: 'p' }), null, 'not a system');
 });
