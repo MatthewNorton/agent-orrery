@@ -351,6 +351,21 @@ test('a git replaced at its path is asked its version again, by its size, time o
   assert.equal(runs.some(([, subcommand]) => subcommand === 'status'), false);
 });
 
+test('a run given a git replaced at its path since ready starts nothing, with no ready call in between', async (t) => {
+  const found = plantGit(tempDir(t, 'au-bin-'));
+  fs.utimesSync(found, 1_600_000_000, 1_600_000_000);
+  const { runs, spawnImpl } = startRecorder();
+  const runner = createGitRunner({ gitCommand: found, env: {}, spawnImpl });
+  const subcommands = () => runs.map(([, subcommand]) => subcommand);
+  const token = await runner.ready();
+  assert.equal((await runner(path.resolve('project'), ['config'], { token })).ok, true);
+  fs.utimesSync(found, 1_600_000_100, 1_600_000_100);
+  assert.deepEqual(await runner(path.resolve('project'), ['status'], { token }), { ok: false, code: 'GIT_UNAVAILABLE' });
+  assert.deepEqual(subcommands(), ['version', 'config']);
+  assert.notEqual(await runner.ready(), token);
+  assert.deepEqual(subcommands(), ['version', 'config', 'version']);
+});
+
 test('a git replaced while its version run is under way is asked again on the next call', async (t) => {
   const found = plantGit(tempDir(t, 'au-bin-'));
   const recorder = startRecorder();
