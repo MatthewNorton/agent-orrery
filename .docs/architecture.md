@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 96 | 14,644 lines JS (1,596 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 131 | 17,782 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/main/` + `src/preload.js` | 104 | 16,453 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/renderer/` | 131 | 17,793 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 182 | 29,198 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 201 | 34,147 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -249,9 +249,9 @@ in a closure, and anything shared is a field of `ctx`.
 | `root-tasks.js` | 364 | `class RootTaskStore` | IDEAS queue records and phase transitions → `root-tasks.json` | — |
 | `agent-launcher.js` | 398 | factory → `{launch}` | Finds the native `codex` binary on PATH, spawns `codex exec` detached | `path-safety`, `shared/ids` |
 | `vcs-status/github-metadata-provider.js` | 301 | factory | Open-PR counts via `gh api graphql` (batches of 25, 5 min cache) | — |
-| `vcs-status/collector.js` | 276 | factories | One read: the repository looked at and its git folders walked, `git config --list` (remotes, filters and hooks to switch off), `git ls-files --stage` when the index changed (gitlinks, tracked folders), those checked, `git status --porcelain=v2 --untracked-files=no --ignore-submodules=dirty`; parses porcelain v2 | `path-safety`, `shared/values`, `vcs-status/runner`, `config-list`, `repository`, `walk`, `tracked-folders`, `gitlinks` |
-| `vcs-status/runner.js` | 326 | factory | Runs git by the absolute path found on `PATH` (a quoted Windows entry too), once `git version`, asked in git's own folder, answers 2.38 or newer (and says whether it is 2.54 or newer; asked again when the program file changes), and a read runs that git or none, with no pager, hooks, file monitor, transport or lazy fetch, the attributes, excludes and order files pinned to the null device, the work tree and ceiling set, settings through `GIT_CONFIG_COUNT` (4 s timeout) | `path-rule`, `shared/values`, `shared/bounded-process` |
-| `vcs-status/repository.js` | 397 | functions | The look before each git run: `.git`, gitdir file, `commondir`, alternates, includes, refs stores, links at the top of the git folders, the bare-repository probe (`findRepository`), and each gitlink's `.git` (one git surely takes for a repository; before git 2.54, with no extensions) and submodule git folder below `modules` (`checkGitlinks`), every path held to the local-path rule | `path-safety`, `path-rule`, `shared/byte-names` |
+| `vcs-status/collector.js` | 279 | factories | One read: the repository looked at and its git folders walked, `git config --list` (remotes, filters and hooks to switch off), `git ls-files --stage` when the index changed (gitlinks, tracked folders), those checked, `git status --porcelain=v2 --untracked-files=no --ignore-submodules=dirty`; parses porcelain v2 | `path-safety`, `shared/values`, `vcs-status/runner`, `config-list`, `repository`, `walk`, `tracked-folders`, `gitlinks` |
+| `vcs-status/runner.js` | 328 | factory | Runs git by the absolute path found on `PATH` (a quoted Windows entry too), once `git version`, asked in git's own folder, answers 2.38 or newer (and says whether it is 2.54 or newer; asked again when the program file changes), and a read runs that git or none, with no pager, hooks, file monitor, transport or lazy fetch, the attributes, excludes and order files pinned to the null device, the work tree and ceiling set, settings through `GIT_CONFIG_COUNT` (4 s timeout) | `path-rule`, `shared/values`, `shared/bounded-process` |
+| `vcs-status/repository.js` | 400 | functions | The look before each git run: `.git`, gitdir file, `commondir`, alternates, includes, refs stores, links at the top of the git folders, the bare-repository probe (`findRepository`), and each gitlink's `.git` (one git surely takes for a repository; before git 2.54, with no extensions) and submodule git folder below `modules` (`checkGitlinks`), every path held to the local-path rule | `path-safety`, `path-rule`, `shared/byte-names` |
 | `vcs-status/walk.js` | 133 | factory | Every link below the git folders, the alternates and the gitlinks' and submodules' git folders, held to the local-path rule (a linked folder's real path too) once a read, through promises, within caps (4,096 folders, 100,000 entries, 64 links) | `path-safety`, `path-rule`, `shared/byte-names` |
 | `vcs-status/tracked-folders.js` | 61 | functions | Each folder the index tracks a path in, looked at through promises, parents first: a link must lead to a local path, one to a folder by its real path too (64 links at most) | `path-safety`, `path-rule`, `vcs-status/walk` |
 | `vcs-status/config-list.js` | 124 | functions | Parses `git config --list --null --show-scope`: remotes, the filter and hook overrides, local values spelled as a share, starting with `%(prefix)` or climbing with `..` (the files the runner pins aside), and a submodule git folder named in the configuration | `shared/values`, `path-safety`, `path-rule` |
@@ -500,7 +500,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `polish-math.js` | 67 | Pure: label overlap, sun pulse |
 | `travel-math.js` | 126 | Pure: a camera travel's timing, the eased distance that carries the size of what it flies at through the swap, the streak's strength, how near a sun or a world its veil closes, and the heading a lit world is seen at from its light |
 | `search-core.js` | 225 | Pure: ranks projects, agents and folders (prefix, substring, path or other text, then fuzzy) |
-| `components/project-vcs-status.js` | 277 | Pure presentation for git / GitHub markers and details |
+| `components/project-vcs-status.js` | 288 | Pure presentation for git / GitHub markers and details |
 | `scene/common.js` | 165 | Creates `AUR.sceneParts`; whether a travel's camera draws a scene (`AUR.travelDraws`); the shared camera, ship mesh, the box a hull fills in its ship's own frame, teardown and mesh disposal |
 | `scene/travel.js` | 139 | `AUR.travelRig`: what a camera travel adds to a scene for its length, a camera standing in for the view's own and on it a radial streak that rises with speed |
 | `scene/universe/view.js` | 296 | Galaxy map: builds the `view` object and merges its parts |
