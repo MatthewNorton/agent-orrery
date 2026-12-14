@@ -35,7 +35,7 @@ test('travel: the view left goes once the travel is over, not at its swap', asyn
   page.app.goSystem('p');
   await page.turns();
   const universe = page.views[0];
-  while (page.shown() === universe.scene) page.frame();
+  page.framesWhile(() => page.shown() === universe.scene);
   page.frame(3);
   await page.turns();
   const arriving = [Boolean(page.state.travel.trip), universe.scene.isDisposed];
@@ -159,7 +159,7 @@ test('travel: the camera stays still until the next view is built, drawn under t
   assert.equal(rig.position.equalsWithEpsilon(start, 1e-9), false, 'moving from the next frame');
   // Ready at once, so it is not drawn under again; the universe drawn until the swap.
   let both = 2;
-  while (page.shown() !== system.scene) { page.frame(); both++; }
+  page.framesWhile(() => page.shown() !== system.scene, () => { both++; });
   await page.turns();
   assert.equal(under, 1);
   assert.ok(both * FRAME <= 1000 * 0.55 + 3 * FRAME, `the universe drawn for ${both} frames`);
@@ -292,7 +292,7 @@ test('travel: a mesh added in the frame another goes, so the count stays, holds 
   BABYLON.MeshBuilder.CreateBox('ship', { size: 1 }, system).isReady = () => compiled;
   page.frame();
   const waiting = next.ready;
-  while (trip.t < M.TIMING.in.swap + 0.2) page.frame(); // past the swap's time, within TIMING.ready
+  page.framesWhile(() => trip.t < M.TIMING.in.swap + 0.2); // past the swap's time, within TIMING.ready
   const held = [trip.phase, next.ready];
   compiled = true;
   page.frame();
