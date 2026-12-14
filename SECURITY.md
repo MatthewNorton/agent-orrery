@@ -49,10 +49,11 @@ especially welcome:
 - Universe backups (Settings), a file that may come from anywhere. An import never moves a
   project that already has a folder. A folder it gives a project is shown and not used: the
   project stays missing, and the app neither looks at the folder on disk nor opens a terminal
-  there, starts an agent or git in it, reads its `GOALS.md` or shows it with Open Folder, until a
-  transcript on this machine names that folder for the project or the user picks it with Locate
-  (whose dialog does not start along it). Which folders are unconfirmed is kept in the state file
-  and never read from a backup.
+  there, starts an agent or git in it, reads its `GOALS.md` or shows it with Open Folder, until
+  something on this machine names that folder for the project: a transcript, the `projectPath`
+  of a Signal watch entry in `providers.json`, or Ollama's home folder; or the user picks it with
+  Locate (whose dialog does not start along it) or applies a scan match to it. Which folders are
+  unconfirmed is kept in the state file and never read from a backup.
 - The `window.AU` preload bridge and the IPC handlers behind it. Open Folder (`au:open`) hands
   the file manager a local folder to show (`shell.showItemInFolder`). The project folder itself
   is never opened, so one macOS takes as a package (`.app` and the like) is shown, not run. On

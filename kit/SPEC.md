@@ -225,9 +225,11 @@ AU.universeImport()                    -> Promise<{ok, canceled, added, merged, 
    // folder override) goes only to a project the import adds, or to one with no folder. An
    // entry is matched by the folder it would give (its override before its path): one whose
    // folder a project holds, an earlier entry's too, merges into that project, and no project is
-   // given a folder another one holds. A folder key the file ties to a project (`pathIds`), which
-   // decides the project a later session in that folder shows under, is taken only for a project
-   // the import adds and only when the key leads to no live project.
+   // given a folder another one holds by its spelling (its key); one spelled in another letter
+   // case on a case-insensitive volume (a macOS key keeps case), or through a link, is not
+   // caught, since an unconfirmed folder is not looked at. A folder key the file ties to a
+   // project (`pathIds`), which decides the project a later session in that folder shows under,
+   // is taken only for a project the import adds and only when the key leads to no live project.
    // Such a folder is shown and not used until it is confirmed: the project is missing
    // (`exists: false`, Locate offered), and no terminal, agent, GOALS.md read, git status, Open
    // Folder, planet listing or existence check looks at it, and the Locate and scan dialogs do
