@@ -20,6 +20,7 @@ const NO_HOOKS = path.join(__dirname, 'no-hooks');
 // Security: inherited variables that would send git to another repository than the folder's.
 const REPOSITORY_VARIABLES = Object.freeze([
   'GIT_DIR', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_WORK_TREE', 'GIT_CEILING_DIRECTORIES',
 ]);
 
 function windowsHost(platform) {
@@ -121,6 +122,17 @@ function configSettings(env, pairs, platform) {
 }
 
 /**
+ * Security: git takes `workTree` as the work tree, whatever core.worktree says, and looks for no
+ * repository above it (the ceiling is its parent), so it reads the repository the app checked.
+ * @param {string} workTree
+ * @returns {Record<string, string>}
+ */
+function workTreeSettings(workTree) {
+  const parent = path.dirname(workTree);
+  return parent === workTree ? { GIT_WORK_TREE: workTree } : { GIT_WORK_TREE: workTree, GIT_CEILING_DIRECTORIES: parent };
+}
+
+/**
  * @param {string} gitCommand
  * @param {string} dir
  * @param {string[]} commandArgs
@@ -188,16 +200,18 @@ function createGitRunner(options = {}) {
   });
 
   /**
-   * Runs git in `dir`; `config` pairs reach it through the environment (configSettings).
+   * Runs git in `dir`; `config` pairs reach it through the environment (configSettings), and
+   * `workTree` is the work tree git takes (workTreeSettings).
    * @param {string} dir
    * @param {string[]} commandArgs
-   * @param {{ config?: [string, string][] }} [runOptions]
+   * @param {{ config?: [string, string][], workTree?: string }} [runOptions]
    */
-  return async function runGit(dir, commandArgs, { config = [] } = {}) {
+  return async function runGit(dir, commandArgs, { config = [], workTree } = {}) {
     if (gitCommand === undefined) gitCommand = given || findGit(env);
     if (!gitCommand) return { ok: false, code: 'GIT_UNAVAILABLE' };
     const settings = configSettings(env, config, process.platform);
     if (!settings) return { ok: false, code: 'GIT_FAILED' };
+    if (workTree) Object.assign(settings, workTreeSettings(workTree));
     return runBoundedProcess(buildGitSpec(gitCommand, dir, commandArgs, env, { settings }), limits);
   };
 }

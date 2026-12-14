@@ -18,11 +18,18 @@ const listing = (rows) => rows.map(([scope, key, value]) => `${scope}\0${key}\n$
 // A path this host reads as local: C:\workspace\... on Windows, /workspace/... elsewhere.
 const hostPath = (...names) => path.join(path.parse(process.cwd()).root, 'workspace', ...names);
 
+// Whether `at` lies inside `root`; a repository fake holds nothing there but `.git`.
+const inside = (root, at) => at.startsWith(root + path.sep) && at !== path.join(root, '.git');
+
 function fakeFs(realPath = hostPath('project'), isDirectory = true) {
   return {
-    // The root walk (path-safety.js) asks these: no link anywhere, and every folder but a file project is one.
-    lstatSync: (at) => ({ isSymbolicLink: () => false, isDirectory: () => at !== realPath || isDirectory }),
+    // The root walk (path-safety.js) asks these: no link anywhere, every folder but a file project
+    // is one, and the project is a repository with an empty `.git` folder.
+    lstatSync: (at) => (inside(realPath, at) ? undefined
+      : { isSymbolicLink: () => false, isDirectory: () => at !== realPath || isDirectory }),
     readlinkSync() { throw new Error('no link here'); },
+    readdirSync: () => [],
+    statSync: () => undefined,
     promises: {
       async realpath() { return realPath; },
       async stat() { return { isDirectory: () => isDirectory }; },
@@ -121,9 +128,11 @@ test('collects branch, worktree, and sanitized GitHub remote in two bounded comm
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].args, ['config', '--list', '--null', '--show-scope']);
   assert.deepEqual(calls[1].args, [
-    'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal',
+    'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no', '--ignore-submodules=dirty',
   ]);
-  assert.deepEqual(calls[1].options, { config: [] });
+  assert.deepEqual(calls.map(({ realPath, options }) => [realPath, options]), [
+    [projectPath, { workTree: projectPath }], [projectPath, { workTree: projectPath, config: [] }],
+  ]);
 });
 
 test('treats missing remotes as a valid local-only repository', async () => {
@@ -214,6 +223,11 @@ test('a project folder whose realpath is a network path is unavailable, and git 
 // A read of a root with no link on a virtual disk: what git was asked to run, and what the disk was asked.
 async function readOnDisk(projectPath, { links = {}, real = {}, onGit = () => {}, onRealpath = () => {} } = {}) {
   const disk = virtualDisk(links, { real });
+  // Each root is a repository with an empty `.git` folder and nothing else.
+  const roots = [projectPath, ...Object.values(real)];
+  const lstat = disk.fsImpl.lstatSync;
+  disk.fsImpl.lstatSync = (at, options) => (roots.some((root) => inside(root, at)) ? undefined : lstat(at, options));
+  Object.assign(disk.fsImpl, { readdirSync: () => [], statSync: () => undefined });
   const realpath = disk.fsImpl.promises.realpath;
   disk.fsImpl.promises.realpath = async (p) => { const answer = await realpath(p); onRealpath(links); return answer; };
   const calls = [];

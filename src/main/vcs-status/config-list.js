@@ -7,6 +7,7 @@
 
 const { bufferValue } = require('../shared/values');
 const { exactName } = require('../path-safety');
+const { isLocalSpelling } = require('../path-rule');
 
 const CONFIG_LIST_ARGS = Object.freeze(['config', '--list', '--null', '--show-scope']);
 // Security: the overrides one status run may carry; a configuration naming more is refused.
@@ -87,4 +88,23 @@ function overridesFor(entries) {
   return pairs.length > MAX_OVERRIDES ? null : pairs;
 }
 
-module.exports = { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor };
+// The keys whose value is a URL: no run here fetches or pushes, so none is opened.
+const URL_KEY = /^(?:remote\..+\.(?:url|pushurl)|submodule\..+\.url|url\..+\.(?:insteadof|pushinsteadof))$/s;
+
+/**
+ * Security: whether the repository's own configuration (local or worktree scope) holds a value
+ * spelled as a share or device path, which status could open: core.worktree, core.excludesFile,
+ * core.attributesFile and diff.orderFile among others. Any key counts but a URL key: two slashes
+ * or backslashes first, `\??\` or `/??/`, or a POSIX path the local-path rule refuses (`/net`,
+ * `/Network`, `/proc`).
+ * @param {ConfigEntry[]} entries
+ */
+function namesShare(entries) {
+  return entries.some(({ scope, key, value }) => {
+    if ((scope !== 'local' && scope !== 'worktree') || value === null || URL_KEY.test(key)) return false;
+    const spelled = value.trim();
+    return /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(spelled) || (spelled.startsWith('/') && !isLocalSpelling(spelled));
+  });
+}
+
+module.exports = { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor, namesShare };

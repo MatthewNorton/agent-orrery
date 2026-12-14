@@ -1,0 +1,174 @@
+'use strict';
+
+// findRepository on a disk of its own (repoDisk), for spellings no real disk here can hold: a
+// POSIX path at `/??`, a Windows path rooted at no drive. `folders` are folders, `files` map a path
+// to its text, and every other path is absent. A FIFO is made on the real disk.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { findRepository } = require('../src/main/vcs-status/repository');
+const { tempDir } = require('./support/main-wiring');
+
+// `pipes` are files whose fstat says they are no regular file.
+function repoDisk({ folders = [], files = {}, pipes = [] }) {
+  const opened = [];
+  const absent = (p) => Object.assign(new Error(p), { code: 'ENOENT' });
+  const fsImpl = {
+    lstatSync(p, options) {
+      if (folders.includes(p) || Object.hasOwn(files, p)) {
+        return { isSymbolicLink: () => false, isDirectory: () => folders.includes(p), dev: 0 };
+      }
+      if (options && options.throwIfNoEntry === false) return undefined;
+      throw absent(p);
+    },
+    readlinkSync(p) { throw Object.assign(new Error(p), { code: 'EINVAL' }); },
+    realpathSync: { native: (p) => p },
+    readdirSync: () => [],
+    openSync(p) { if (!Object.hasOwn(files, p)) throw absent(p); opened.push(p); return opened.length - 1; },
+    fstatSync: (fd) => ({ isFile: () => !pipes.includes(opened[fd]), size: Buffer.byteLength(files[opened[fd]]) }),
+    readSync(fd, buffer, offset, length, position) {
+      return Buffer.from(files[opened[fd]]).copy(buffer, offset, position, position + length);
+    },
+    closeSync() {},
+  };
+  return { fsImpl, opened };
+}
+
+// Every folder from the root down to each of `paths`.
+function withParents(flavor, paths) {
+  const all = new Set();
+  for (const p of paths) for (let at = p; !all.has(at); at = flavor.dirname(at)) all.add(at);
+  return [...all];
+}
+
+test('a .git file naming a share, a device or a path with `..` after a name is refused before any walk', () => {
+  const project = '/srv/project';
+  for (const gitdir of ['/??/UNC/host/share/x', '//host/share/x', 'sub/link/../x', '../sub/../x']) {
+    // Every path the value could lead to exists here, so only the spelling refuses it.
+    const { fsImpl, opened } = repoDisk({
+      folders: withParents(path.posix, ['/??/UNC/host/share/x', '/host/share/x', '/srv/project/sub/link', '/srv/project/x', '/srv/x', '/srv/sub']),
+      files: { '/srv/project/.git': `gitdir: ${gitdir}\n` },
+    });
+    assert.deepEqual(findRepository(project, { platform: 'linux', fsImpl }), { ok: false, code: 'PROJECT_UNAVAILABLE' }, gitdir);
+    assert.deepEqual(opened, ['/srv/project/.git'], gitdir);
+  }
+  const { fsImpl } = repoDisk({
+    folders: withParents(path.posix, ['/srv/project', '/srv/x']),
+    files: { '/srv/project/.git': 'gitdir: ../x\n' },
+  });
+  assert.equal(findRepository(project, { platform: 'linux', fsImpl }).ok, true);
+});
+
+test('on Windows a .git file naming a path rooted at no drive or relative to a drive is refused', () => {
+  const project = 'C:\\work\\project';
+  for (const gitdir of ['/x', '\\x', 'C:x', '\\??\\C:\\x']) {
+    const { fsImpl } = repoDisk({
+      folders: withParents(path.win32, ['C:\\work\\project\\x', 'C:\\x', 'C:\\work\\project\\C:x']),
+      files: { 'C:\\work\\project\\.git': `gitdir: ${gitdir}\n` },
+    });
+    assert.deepEqual(findRepository(project, { platform: 'win32', fsImpl }), { ok: false, code: 'PROJECT_UNAVAILABLE' }, gitdir);
+  }
+  const { fsImpl } = repoDisk({
+    folders: withParents(path.win32, ['C:\\work\\project', 'C:\\git\\x']),
+    files: { 'C:\\work\\project\\.git': 'gitdir: C:/git/x\n' },
+  });
+  assert.deepEqual(findRepository(project, { platform: 'win32', fsImpl }), {
+    ok: true, root: project, gitDir: 'C:\\git\\x', commonDir: 'C:\\git\\x',
+  });
+});
+
+test('the gitdir is read as git reads it: a trailing space stays part of the path, line ends do not', () => {
+  const { fsImpl } = repoDisk({
+    folders: withParents(path.posix, ['/srv/project', '/srv/git']),
+    files: { '/srv/project/.git': 'gitdir: /srv/git \r\n' },
+  });
+  // Git opens `/srv/git ` (with the space), which does not exist here.
+  assert.equal(findRepository('/srv/project', { platform: 'linux', fsImpl }).ok, false);
+  const lineEnds = repoDisk({ folders: withParents(path.posix, ['/srv/project', '/srv/git']), files: { '/srv/project/.git': 'gitdir: /srv/git\r\n\n' } });
+  assert.equal(findRepository('/srv/project', { platform: 'linux', fsImpl: lineEnds.fsImpl }).gitDir, '/srv/git');
+});
+
+test('alternates: a share line, a quoted line, one past the cap, and each chained file are refused or followed as git does', () => {
+  const base = { folders: withParents(path.posix, ['/srv/project/.git/objects/info', '/srv/a/info', '/srv/b/info']) };
+  const read = (files) => findRepository('/srv/project', { platform: 'linux', fsImpl: repoDisk({ ...base, files }).fsImpl });
+  const alternates = '/srv/project/.git/objects/info/alternates';
+  assert.equal(read({ [alternates]: '# a comment\n/srv/a\n' }).ok, true);
+  for (const line of ['//host/share/objects', '"/srv/a"', '/??/UNC/host/x', '../../../a/../b']) {
+    assert.equal(read({ [alternates]: `${line}\n` }).ok, false, line);
+  }
+  // A share named two files down the chain.
+  assert.equal(read({ [alternates]: '/srv/a\n', '/srv/a/info/alternates': '/srv/b\n', '/srv/b/info/alternates': '//host/x\n' }).ok, false);
+  // Relative lines are read from the objects folder.
+  assert.equal(read({ [alternates]: '../../../a\n', '/srv/a/info/alternates': '//host/x\n' }).ok, false);
+  const many = Array.from({ length: 65 }, (_, index) => `/srv/a${index}`).join('\n');
+  assert.equal(read({ [alternates]: many }).ok, false);
+});
+
+test('alternates are followed as deep as git follows them: five files down, not six', () => {
+  // The repository's own file is depth 0; each names the next folder, /srv/o1 to /srv/o6.
+  const folders = withParents(path.posix, ['/srv/project/.git/objects/info', ...[1, 2, 3, 4, 5, 6].map((n) => `/srv/o${n}/info`)]);
+  const chain = (depth) => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((n) => [
+    n ? `/srv/o${n}/info/alternates` : '/srv/project/.git/objects/info/alternates',
+    `${n === depth ? '//host/share' : `/srv/o${n + 1}`}\n`,
+  ]));
+  const read = (depth) => findRepository('/srv/project', { platform: 'linux', fsImpl: repoDisk({ folders, files: chain(depth) }).fsImpl }).ok;
+  // Git reads the depth-6 file and follows none of its lines.
+  assert.deepEqual([0, 4, 5, 6].map(read), [false, false, false, true]);
+});
+
+test('a relative commondir or alternate is read from its folder\'s real path, as git reads it', (t) => {
+  // A linked worktree whose gitdir is spelled through a link: git takes the gitdir's real path.
+  const dir = tempDir(t, 'au-real-base-');
+  const common = path.join(dir, 'main', '.git');
+  fs.mkdirSync(path.join(common, 'worktrees', 'wt'), { recursive: true });
+  fs.writeFileSync(path.join(common, 'worktrees', 'wt', 'commondir'), '../..\n');
+  fs.symlinkSync(path.join(common, 'worktrees'), path.join(dir, 'gitdirs'), 'junction');
+  const worktree = path.join(dir, 'wt');
+  fs.mkdirSync(worktree);
+  fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${path.join(dir, 'gitdirs', 'wt')}\n`);
+  assert.deepEqual(findRepository(worktree), {
+    ok: true, root: worktree, gitDir: path.join(dir, 'gitdirs', 'wt'), commonDir: common,
+  });
+  // An alternate three folders up from the objects folder's real path names a share.
+  fs.mkdirSync(path.join(dir, 'a', 'b', 'repo.git', 'objects', 'info'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'a', 'x', 'info'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a', 'b', 'repo.git', 'objects', 'info', 'alternates'), '../../../x\n');
+  fs.writeFileSync(path.join(dir, 'a', 'x', 'info', 'alternates'), '//host/share/objects\n');
+  fs.symlinkSync(path.join(dir, 'a', 'b'), path.join(dir, 'l'), 'junction');
+  const project = path.join(dir, 'project');
+  fs.mkdirSync(project);
+  fs.writeFileSync(path.join(project, '.git'), `gitdir: ${path.join(dir, 'l', 'repo.git')}\n`);
+  assert.deepEqual(findRepository(project), { ok: false, code: 'PROJECT_UNAVAILABLE' });
+});
+
+test('a link in .git whose name no text gives back is refused', () => {
+  const disk = repoDisk({ folders: withParents(path.posix, ['/srv/project/.git']) });
+  disk.fsImpl.readdirSync = (folder) => (folder === '/srv/project/.git'
+    ? [{ name: Buffer.from([0x48, 0xff]), isSymbolicLink: () => true }] : []);
+  assert.equal(findRepository('/srv/project', { platform: 'linux', fsImpl: disk.fsImpl }).ok, false);
+});
+
+test('a FIFO where a path file belongs is refused without blocking on it', {
+  skip: process.platform === 'win32' && 'FIFOs are POSIX', timeout: 20_000,
+}, (t) => {
+  const project = path.join(tempDir(t, 'au-fifo-'), 'project');
+  fs.mkdirSync(path.join(project, '.git'), { recursive: true });
+  const made = spawnSync('mkfifo', [path.join(project, '.git', 'commondir')], { stdio: 'ignore' });
+  if (made.status !== 0) return t.skip('mkfifo is not on PATH');
+  // Opened to block, the read would wait for a writer that never comes.
+  assert.deepEqual(findRepository(project), { ok: false, code: 'PROJECT_UNAVAILABLE' });
+});
+
+test('a file the walk reads is refused whole when it is too long or no regular file, never cut short', () => {
+  const folders = withParents(path.posix, ['/srv/project', '/srv/git']);
+  const read = (text, pipes = []) => findRepository('/srv/project', {
+    platform: 'linux', fsImpl: repoDisk({ folders, files: { '/srv/project/.git': text }, pipes }).fsImpl,
+  }).ok;
+  assert.equal(read('gitdir: /srv/git\n'), true);
+  // Read up to a cap, the line would end at /srv/git; git reads all of it.
+  assert.equal(read(`gitdir: /srv/git${'/'.repeat(70_000)}x\n`), false);
+  assert.equal(read('gitdir: /srv/git\n', ['/srv/project/.git']), false);
+});

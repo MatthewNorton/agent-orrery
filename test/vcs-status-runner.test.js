@@ -101,6 +101,7 @@ test('git looks only in the folder it is given: inherited repository variables a
   const inherited = {
     GIT_DIR: 'a', GIT_COMMON_DIR: 'b', GIT_INDEX_FILE: 'c', GIT_OBJECT_DIRECTORY: 'd',
     GIT_ALTERNATE_OBJECT_DIRECTORIES: 'e', git_dir: 'f', Git_No_Lazy_Fetch: '0', KEEP: 'yes',
+    GIT_WORK_TREE: 'g', Git_Ceiling_Directories: 'h',
   };
   const windows = buildGitSpec(FAKE_GIT, path.resolve('project'), ['status'], inherited, { platform: 'win32' }).options.env;
   assert.deepEqual(Object.keys(windows).filter((name) => !/^(GIT_OPTIONAL_LOCKS|GIT_TERMINAL_PROMPT|GCM_INTERACTIVE)$/.test(name)).sort(),
@@ -146,6 +147,17 @@ test('configuration pairs reach git as GIT_CONFIG_KEY and VALUE, numbered after 
   assert.deepEqual(configOf(fresh.runs[1].env), {});
   // The settings ride in the environment, never in -c, which would split `x=y` at its `=`.
   assert.equal(fresh.runs[0].args.some((arg) => arg.startsWith('filter.')), false);
+});
+
+test('git takes the work tree it is given and looks for no repository above it; at a filesystem root, nowhere else either', async () => {
+  const { runs, runner } = recordingRunner({ GIT_CEILING_DIRECTORIES: path.resolve('elsewhere'), GIT_WORK_TREE: path.resolve('other') });
+  const project = path.resolve('parent', 'project');
+  const root = path.parse(project).root;
+  await runner(project, ['status'], { workTree: project });
+  await runner(root, ['status'], { workTree: root });
+  await runner(project, ['status']);
+  const of = (env) => [env.GIT_WORK_TREE, env.GIT_CEILING_DIRECTORIES];
+  assert.deepEqual(runs.map(({ env }) => of(env)), [[project, path.resolve('parent')], [root, undefined], [undefined, undefined]]);
 });
 
 test('a count the environment holds that is no number gets no git run', async () => {

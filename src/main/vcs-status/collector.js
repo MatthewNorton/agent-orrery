@@ -6,9 +6,11 @@ const path = require('node:path');
 const { bufferValue } = require('../shared/values');
 const { isRealLocalFolder, realLocalFolderAsync } = require('../path-safety');
 const { createGitRunner } = require('./runner');
-const { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor } = require('./config-list');
+const { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor, namesShare } = require('./config-list');
+const { findRepository } = require('./repository');
 
 /** @import { GitRunnerOptions } from './runner' */
+/** @import { Repository } from './repository' */
 
 const FAILURE_CODES = new Set([
   'INVALID_PATH',
@@ -22,6 +24,18 @@ const FAILURE_CODES = new Set([
 
 function failure(code) {
   return Object.freeze({ ok: false, code: FAILURE_CODES.has(code) ? code : 'GIT_FAILED' });
+}
+
+const UNAVAILABLE = Object.freeze({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('PROJECT_UNAVAILABLE') });
+// Security: untracked files are not listed, so git opens no `.git` file in an untracked folder, and
+// a submodule is not looked into: a moved commit is reported, changes inside it are not.
+const STATUS_ARGS = Object.freeze([
+  'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no', '--ignore-submodules=dirty',
+]);
+
+/** The listing was taken from the repository status reads: same root, git folder and common folder. */
+function sameRepository(/** @type {Repository} */ left, /** @type {Repository} */ right) {
+  return left.root === right.root && left.gitDir === right.gitDir && left.commonDir === right.commonDir;
 }
 
 function succeeded(result) {
@@ -134,34 +148,39 @@ function createLocalGitStatusCollector(options = {}) {
   const settings = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
   const fsImpl = settings.fsImpl && typeof settings.fsImpl === 'object' ? settings.fsImpl : fs;
   const runGit = typeof settings.runGit === 'function' ? settings.runGit : createGitRunner(settings);
-
   return Object.freeze({
     async read(inputPath) {
       const projectPath = normalizedProjectPath(inputPath);
       if (!projectPath) return failure('INVALID_PATH');
 
-      // Security: git starts only in the root's real path, and only in a local folder's
+      // Security: git starts only in a local folder whose real path has no link along it
       // (realLocalFolderAsync): realpath opens the root only once the walk ends at a folder, and
-      // the real path it answers is walked with no link allowed. Another process can swap a folder
-      // along that path for a link while git runs, so it is walked so again just before the second
-      // git starts. The last walk before each git has no await after it: the one inside
-      // realLocalFolderAsync is followed only by that promise's resolution, a microtask, so no I/O
-      // callback or timer runs between it and the first git. A swap after a walk is not seen. Each
-      // walk looks afresh: a folders map shared over an await would answer from a look taken before it.
+      // the real path it answers is walked with no link allowed. Git runs at the root of the
+      // repository that path is in, and only once every path git would open from the
+      // repository's files is local too (findRepository). Another process can change any of these
+      // while git runs, so all of it is looked at again just before each git starts, with no
+      // await between the look and the start (look). A change after a look is not seen. Each look
+      // starts afresh: a folders map shared over an await would answer from a look taken before it.
       const realPath = await realLocalFolderAsync(projectPath, { fsImpl });
       if (!realPath) return failure('PROJECT_UNAVAILABLE');
+      const look = () => (isRealLocalFolder(realPath, { fsImpl }) ? findRepository(realPath, { fsImpl }) : UNAVAILABLE);
+      const first = look();
+      if (first.ok === false) return failure(first.code);
+      const again = () => {
+        const repo = look();
+        return repo.ok && !sameRepository(repo, first) ? UNAVAILABLE : repo;
+      };
 
       // The configuration first: the remotes, and the filters and hooks status must not start.
-      const listing = await runGit(realPath, [...CONFIG_LIST_ARGS]);
+      const listing = await runGit(first.root, [...CONFIG_LIST_ARGS], { workTree: first.root });
       if (!succeeded(listing)) return failed(listing);
       const entries = parseConfigList(listing.stdout);
       const config = overridesFor(entries);
-      if (!config) return failure('PROJECT_UNAVAILABLE');
+      if (!config || namesShare(entries)) return failure('PROJECT_UNAVAILABLE');
 
-      if (!isRealLocalFolder(realPath, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
-      const statusResult = await runGit(realPath, [
-        'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal',
-      ], { config });
+      const repo = again();
+      if (repo.ok === false) return failure(repo.code);
+      const statusResult = await runGit(repo.root, [...STATUS_ARGS], { workTree: repo.root, config });
       if (!succeeded(statusResult)) return failed(statusResult);
 
       const git = parsePorcelainV2(statusResult.stdout);

@@ -9,6 +9,8 @@ const { spawnSync } = require('node:child_process');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
 const { createGitHubMetadataProvider } = require('../src/main/vcs-status/github-metadata-provider');
 const { createProjectVcsStatusService } = require('../src/main/vcs-status/service');
+const { tempDir } = require('./support/main-wiring');
+const { NEEDS_GIT, collectorEnv, git: fixtureGit, makeRepo } = require('./support/git-fixtures');
 
 function gitAvailable() {
   const result = spawnSync('git', ['--version'], {
@@ -107,7 +109,8 @@ test('integrates real Git fixtures with batched GitHub metadata states', {
   assert.equal(byId.get('clean').github.openPullRequests, 2);
   assert.equal(byId.get('clean').github.state, 'ready');
   assert.equal(byId.get('dirty').git.dirty, true);
-  assert.equal(byId.get('dirty').git.changedFiles, 2);
+  // The tracked change counts; the untracked file does not (status lists no untracked files).
+  assert.equal(byId.get('dirty').git.changedFiles, 1);
   assert.equal(byId.get('dirty').github.openPullRequests, 0);
   assert.equal(byId.get('detached').git.detached, true);
   assert.equal(byId.get('detached').git.branch, null);
@@ -176,4 +179,36 @@ test('collecting status does not modify the repository index', {
   assert.deepEqual(fs.readFileSync(indexPath), beforeBytes);
   assert.equal(afterStat.mtimeNs, beforeStat.mtimeNs);
   assert.equal(fs.existsSync(`${indexPath}.lock`), false);
+});
+
+test('ordinary repositories read as before; one with only new files reads clean', NEEDS_GIT, async (t) => {
+  const dir = tempDir(t, 'au-ordinary-');
+  const read = (at) => createLocalGitStatusCollector({ env: collectorEnv() }).read(at);
+  const summary = (result) => (result.ok
+    ? [result.git.branch, result.git.detached, result.git.changedFiles] : [result.code]);
+
+  const clean = makeRepo(path.join(dir, 'clean'), { 'a.txt': 'a\n', 'deep/b.txt': 'b\n' });
+  assert.deepEqual(summary(await read(clean)), ['main', false, 0]);
+  // A project in a subfolder reads its repository's status, and keeps its own path.
+  const deeper = await read(path.join(clean, 'deep'));
+  assert.deepEqual([summary(deeper), deeper.projectPath], [['main', false, 0], path.join(clean, 'deep')]);
+
+  const changed = makeRepo(path.join(dir, 'changed'), { 'a.txt': 'a\n', 'b.txt': 'b\n' });
+  fs.writeFileSync(path.join(changed, 'a.txt'), 'changed\n');
+  fixtureGit(changed, ['mv', 'b.txt', 'c.txt']);
+  fs.writeFileSync(path.join(changed, 'new.txt'), 'new\n');
+  assert.deepEqual(summary(await read(changed)), ['main', false, 2]);
+
+  const fresh = makeRepo(path.join(dir, 'fresh'));
+  fs.writeFileSync(path.join(fresh, 'new.txt'), 'new\n');
+  assert.deepEqual(summary(await read(fresh)), ['main', false, 0]);
+
+  const detached = makeRepo(path.join(dir, 'detached'));
+  fixtureGit(detached, ['checkout', '-q', '--detach']);
+  assert.deepEqual(summary(await read(detached)), [null, true, 0]);
+
+  // A linked worktree: a .git file and a commondir, both local.
+  fixtureGit(clean, ['worktree', 'add', '-q', '-b', 'side', path.join(dir, 'linked')]);
+  fs.writeFileSync(path.join(dir, 'linked', 'a.txt'), 'changed\n');
+  assert.deepEqual(summary(await read(path.join(dir, 'linked'))), ['side', false, 1]);
 });

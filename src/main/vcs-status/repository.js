@@ -1,0 +1,221 @@
+// @ts-check
+'use strict';
+
+// The app's own look at a repository before git runs in it. Git finds a repository by the first
+// `.git` entry above the project folder and then opens paths that files in the repository name: a
+// `.git` file's gitdir, `commondir`, object alternates, and the files a configuration include
+// names. Each path is read here as git reads it, held to the local-path rule and walked with
+// followRoot (each link along it read with readlink and its target held to the rule too), so a
+// repository that names a share or device path is refused before git could open it. The links in
+// the folders status reads are walked the same way.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { exactName, followRoot, realLocalFolder } = require('../path-safety');
+
+// Git's own limit on chained alternates: a file this deep is read, its lines are not followed.
+const MAX_ALTERNATE_DEPTH = 5;
+// Security: the alternate object folders one repository may name, all depths together.
+const MAX_ALTERNATES = 64;
+// A `.git` file, a commondir file or an alternates file; and a configuration file.
+const MAX_PATH_FILE_BYTES = 64 * 1024;
+const MAX_CONFIG_BYTES = 1024 * 1024;
+// The folders, in the git folder and in the common folder, whose entries status may open.
+const GIT_FOLDERS = Object.freeze(['', 'logs', 'rebase-merge', 'rebase-apply', 'sequencer']);
+const COMMON_FOLDERS = Object.freeze(['', 'info', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads']);
+
+const REFUSED = Object.freeze({ refused: true });
+const NOT_REPOSITORY = Object.freeze({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('NOT_REPOSITORY') });
+const UNAVAILABLE = Object.freeze({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('PROJECT_UNAVAILABLE') });
+
+/**
+ * @typedef {{ platform?: string, fsImpl?: typeof fs }} LookOptions
+ * @typedef {{ ok: true, root: string, gitDir: string, commonDir: string }} Repository
+ * @typedef {Repository | typeof NOT_REPOSITORY | typeof UNAVAILABLE} RepositoryLook
+ */
+
+/** One pass of looks, sharing what lstat and readlink answered, with no await inside it. */
+function lookFor(/** @type {LookOptions} */ { platform = process.platform, fsImpl = fs } = {}) {
+  const folders = new Map();
+  const windows = platform === 'win32';
+  return {
+    windows,
+    fsImpl,
+    flavor: windows ? path.win32 : path.posix,
+    /** What a path leads to: 'absent', 'folder' or 'other'; a refused or unreadable walk refuses. */
+    kind(/** @type {string} */ at) {
+      const kind = followRoot(at, { platform, fsImpl, folders });
+      if (kind === 'refused' || kind === 'unreadable') throw REFUSED;
+      return kind;
+    },
+    /** A folder's real path, with no link along it. */
+    real(/** @type {string} */ at) {
+      const real = realLocalFolder(at, { platform, fsImpl });
+      if (!real) throw REFUSED;
+      return real;
+    },
+  };
+}
+
+/** @typedef {ReturnType<typeof lookFor>} Look */
+
+/**
+ * A file's bytes; refused when it is no file or holds more than `cap` bytes.
+ * @param {Look} look
+ * @param {string} file
+ * @param {number} cap
+ */
+function readCapped(look, file, cap) {
+  const { fsImpl } = look;
+  // Security: a FIFO opened to block would hold the main thread; fstat then refuses all but a file.
+  const fd = fsImpl.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+  try {
+    const stats = fsImpl.fstatSync(fd);
+    if (!stats.isFile() || stats.size > cap) throw REFUSED;
+    const buffer = Buffer.alloc(stats.size);
+    let length = 0;
+    for (let read = 1; read > 0 && length < buffer.length; length += read) {
+      read = fsImpl.readSync(fd, buffer, length, buffer.length - length, length);
+    }
+    return buffer.subarray(0, length);
+  } finally {
+    fsImpl.closeSync(fd);
+  }
+}
+
+/** A file that names a path, as text; refused when its bytes are no UTF-8 text. */
+function pathFile(/** @type {Look} */ look, /** @type {string} */ file) {
+  const text = exactName(readCapped(look, file, MAX_PATH_FILE_BYTES));
+  if (text === null) throw REFUSED;
+  return text;
+}
+
+/**
+ * Security: the path a repository file names, as git reads it: an absolute one as written, a
+ * relative one from `realBase`, a real path with no link along it. Refused before any walk: two
+ * slashes or backslashes first (a share or device), `\??\` or `/??/`, a line break or NUL; on
+ * Windows a path rooted at no drive (`\x`, `/x`) or relative to a drive (`C:x`); and a `..` after
+ * another name, which would climb from wherever a link before it leads.
+ * @param {Look} look
+ * @param {string} realBase
+ * @param {string} raw
+ */
+function namedPath(look, realBase, raw) {
+  if (!raw || /[\0\r\n]/.test(raw) || /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(raw)) throw REFUSED;
+  const absolute = look.windows ? /^[A-Za-z]:[\\/]/.test(raw) : raw.startsWith('/');
+  if (look.windows && !absolute && /^[\\/]|^[A-Za-z]:/.test(raw)) throw REFUSED;
+  const names = raw.split(look.windows ? /[\\/]/ : '/');
+  const first = names.findIndex((name) => name !== '..');
+  if (first >= 0 && names.slice(first).includes('..')) throw REFUSED;
+  return absolute ? look.flavor.normalize(raw) : look.flavor.join(realBase, raw);
+}
+
+/** The git folder a `.git` file names: `gitdir: ` and the rest, less the line ends after it. */
+function gitDirOfFile(/** @type {Look} */ look, /** @type {string} */ realBase, /** @type {string} */ file) {
+  const text = pathFile(look, file);
+  if (!text.startsWith('gitdir: ')) throw REFUSED;
+  return namedPath(look, realBase, text.slice('gitdir: '.length).replace(/[\r\n]+$/, ''));
+}
+
+/** The common folder a git folder's `commondir` names, or the git folder itself without one. */
+function commonDirOf(/** @type {Look} */ look, /** @type {string} */ gitDir) {
+  const file = look.flavor.join(gitDir, 'commondir');
+  if (look.kind(file) === 'absent') return gitDir;
+  const common = namedPath(look, look.real(gitDir), pathFile(look, file).replace(/[\r\n]+$/, ''));
+  if (look.kind(common) !== 'folder') throw REFUSED;
+  return common;
+}
+
+/** Every link in the given folders under `dir` is walked: its target is held to the rule. */
+function checkLinks(/** @type {Look} */ look, /** @type {string} */ dir, /** @type {readonly string[]} */ folders) {
+  for (const name of folders) {
+    const folder = name ? look.flavor.join(dir, ...name.split('/')) : dir;
+    if (look.kind(folder) !== 'folder') continue;
+    for (const entry of look.fsImpl.readdirSync(folder, { withFileTypes: true, encoding: 'buffer' })) {
+      if (!entry.isSymbolicLink()) continue;
+      const entryName = exactName(entry.name);
+      if (entryName === null) throw REFUSED;
+      look.kind(look.flavor.join(folder, entryName));
+    }
+  }
+}
+
+function checkConfig(/** @type {Look} */ look, /** @type {string} */ file) {
+  if (look.kind(file) === 'absent') return;
+  // Security: git follows include.path and includeIf.<condition>.path in a repository's
+  // configuration on every run, `git config --no-includes` too, so one that has any is refused.
+  if (/\[\s*include/i.test(readCapped(look, file, MAX_CONFIG_BYTES).toString('latin1'))) throw REFUSED;
+}
+
+/**
+ * Each alternate object folder `objects/info/alternates` names, and theirs in turn, as git follows
+ * them: lines from the objects folder's real path, `#` lines skipped.
+ * @param {Look} look
+ * @param {string} objects
+ * @param {number} depth
+ * @param {Set<string>} seen
+ */
+function checkAlternates(look, objects, depth, seen) {
+  const file = look.flavor.join(objects, 'info', 'alternates');
+  if (look.kind(file) === 'absent' || depth > MAX_ALTERNATE_DEPTH) return;
+  const base = look.real(objects);
+  for (const line of pathFile(look, file).split('\n')) {
+    if (!line || line.startsWith('#')) continue;
+    // Security: git unquotes a C-quoted line; such a line is refused rather than unquoted here.
+    if (line.startsWith('"') || seen.size >= MAX_ALTERNATES) throw REFUSED;
+    const alternate = namedPath(look, base, line);
+    if (seen.has(alternate)) continue;
+    seen.add(alternate);
+    if (look.kind(alternate) === 'folder') checkAlternates(look, alternate, depth + 1, seen);
+  }
+}
+
+/**
+ * The git folder and common folder a `.git` entry leads to, each walked, with the links in them
+ * and their configuration files checked; null when there is no `.git`.
+ */
+function gitFolders(/** @type {Look} */ look, /** @type {string} */ realBase) {
+  const dotGit = look.flavor.join(realBase, '.git');
+  const kind = look.kind(dotGit);
+  if (kind === 'absent') return null;
+  const gitDir = kind === 'folder' ? dotGit : gitDirOfFile(look, realBase, dotGit);
+  if (look.kind(gitDir) !== 'folder') throw REFUSED;
+  const commonDir = commonDirOf(look, gitDir);
+  checkLinks(look, gitDir, GIT_FOLDERS);
+  checkLinks(look, commonDir, COMMON_FOLDERS);
+  checkConfig(look, look.flavor.join(commonDir, 'config'));
+  checkConfig(look, look.flavor.join(gitDir, 'config.worktree'));
+  return { gitDir, commonDir };
+}
+
+/**
+ * Where git will find the repository of a project's real path, and whether every path it would
+ * open from the repository's files is local; NOT_REPOSITORY when no `.git` lies on the way up.
+ * @param {string} realPath a real path with no link along it (realLocalFolder's answer)
+ * @param {LookOptions} [options]
+ * @returns {RepositoryLook}
+ */
+function findRepository(realPath, options = {}) {
+  try {
+    const look = lookFor(options);
+    const { flavor } = look;
+    let root = realPath;
+    while (look.kind(flavor.join(root, '.git')) === 'absent') {
+      const parent = flavor.dirname(root);
+      if (parent === root) return NOT_REPOSITORY;
+      root = parent;
+    }
+    // Security: git splits GIT_CEILING_DIRECTORIES at the path delimiter, so a parent so spelled sets none.
+    if (flavor.dirname(root).includes(look.windows ? ';' : ':')) throw REFUSED;
+    const { gitDir, commonDir } = /** @type {{ gitDir: string, commonDir: string }} */ (gitFolders(look, root));
+    // Where `.git` is no repository to git, it reads the root itself as a bare one.
+    for (const name of ['HEAD', 'objects', 'refs']) look.kind(flavor.join(root, name));
+    if (look.kind(flavor.join(root, 'commondir')) === 'other') commonDirOf(look, root);
+    checkAlternates(look, flavor.join(commonDir, 'objects'), 0, new Set());
+    return Object.freeze({ ok: /** @type {const} */ (true), root, gitDir, commonDir });
+  } catch {
+    return UNAVAILABLE;
+  }
+}
+
+module.exports = { findRepository };

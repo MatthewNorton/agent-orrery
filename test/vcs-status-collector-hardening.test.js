@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const net = require('node:net');
 const path = require('node:path');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
 const { tempDir } = require('./support/main-wiring');
@@ -91,6 +92,78 @@ test('a filter defined only in the system configuration does not run either', NE
 
   assert.deepEqual(markers(log), []);
   assert.equal(result.ok, true);
+});
+
+test('a submodule is not looked into: its own filter never runs, and a moved submodule commit still counts', NEEDS_GIT, async (t) => {
+  const dir = tempDir(t, 'au-submodule-');
+  const log = path.join(dir, 'markers.txt');
+  const repo = makeRepo(path.join(dir, 'repo'));
+  const sub = makeRepo(path.join(repo, 'sub'), { 's.txt': 's\n' });
+  git(repo, ['update-index', '--add', '--cacheinfo', `160000,${git(sub, ['rev-parse', 'HEAD'])},sub`]);
+  fs.writeFileSync(path.join(repo, '.gitmodules'), '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = none\n');
+  git(repo, ['add', '.gitmodules']);
+  git(repo, ['commit', '-q', '-m', 'submodule']);
+  const collector = createLocalGitStatusCollector({ env: collectorEnv() });
+  // A status that looked into the submodule would run git there, and that git the submodule's filter.
+  setConfig(path.join(sub, '.git', 'config'), 'filter.own.clean', marker(log, 'submodule'));
+  fs.writeFileSync(path.join(sub, '.gitattributes'), '*.txt filter=own\n');
+  touch(path.join(sub, 's.txt'));
+
+  const unmoved = await collector.read(repo);
+  git(sub, ['-c', 'filter.own.clean=cat', 'commit', '-q', '--allow-empty', '-m', 'moved']);
+  touch(path.join(sub, 's.txt'));
+  const moved = await collector.read(repo);
+
+  assert.deepEqual(markers(log), []);
+  assert.deepEqual([unmoved.ok, unmoved.git.changedFiles], [true, 0]);
+  assert.deepEqual([moved.ok, moved.git.changedFiles], [true, 1]);
+});
+
+test('git looks for no repository above the one the app checked: an empty .git inside another repository', NEEDS_GIT, async (t) => {
+  const parent = makeRepo(path.join(tempDir(t, 'au-ceiling-'), 'parent'));
+  const child = path.join(parent, 'child');
+  fs.mkdirSync(path.join(child, '.git'), { recursive: true });
+
+  const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(child);
+
+  assert.deepEqual(result, { ok: false, code: 'NOT_REPOSITORY' });
+});
+
+test('the work tree is the folder the app checked, whatever core.worktree names', NEEDS_GIT, async (t) => {
+  const dir = tempDir(t, 'au-worktree-');
+  const repo = makeRepo(path.join(dir, 'repo'), { 'a.txt': 'a\n', 'b.txt': 'b\n' });
+  const other = path.join(dir, 'other');
+  fs.mkdirSync(other);
+  setConfig(path.join(repo, '.git', 'config'), 'core.worktree', other);
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'changed\n');
+
+  const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repo);
+
+  // Read in `other`, both files would be missing.
+  assert.deepEqual([result.ok, result.git.changedFiles], [true, 1]);
+});
+
+const ON_WINDOWS = process.platform === 'win32' ? NEEDS_GIT : { skip: 'a local pipe stands in for a share on Windows only' };
+
+test('git opens no .git file in an untracked folder: a pipe it names is never connected to', ON_WINDOWS, async (t) => {
+  // Git opens `<gitdir>/HEAD` first; `//./pipe/zz/..` makes that the pipe named HEAD.
+  const hits = [];
+  const server = net.createServer((socket) => { hits.push('HEAD'); socket.destroy(); });
+  const listening = await new Promise((resolve) => {
+    server.once('error', () => resolve(false));
+    server.listen('\\\\.\\pipe\\HEAD', () => resolve(true));
+  });
+  if (!listening) return t.skip('another program holds the pipe named HEAD');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const repo = makeRepo(path.join(tempDir(t, 'au-untracked-'), 'repo'));
+  fs.mkdirSync(path.join(repo, 'untracked'));
+  fs.writeFileSync(path.join(repo, 'untracked', '.git'), 'gitdir: //./pipe/zz/..\n');
+
+  const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(repo);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  assert.deepEqual(hits, []);
+  assert.deepEqual([result.ok, result.git.changedFiles], [true, 0]);
 });
 
 test('no hook runs: neither one in .git/hooks nor one set in the configuration', NEEDS_GIT, async (t) => {
