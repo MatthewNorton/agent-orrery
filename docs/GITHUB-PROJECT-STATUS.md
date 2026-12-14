@@ -90,7 +90,7 @@ commit moved still does. The user's global attributes and excludes files do not
 apply to it. A repository the checks refuse (a configuration include, a share or
 device path named by a `.git` file, `commondir`, object alternate, gitlink or
 local configuration value, a link to one below the git folders or at a tracked
-folder, more than 32 gitlinks or 10,000 tracked folders, git folders holding more
+folder, more than 32 gitlinks, 10,000 tracked folders or 64 linked ones, git folders holding more
 than 4,096 folders, 100,000 entries or 64 links) reads as unavailable, as a
 repository git cannot read does (a broken configuration line, or a partial clone
 when status would need an object it lacks). A project folder with no `.git` on

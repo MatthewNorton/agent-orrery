@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 103 | 16,138 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 103 | 16,143 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 130 | 17,605 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 196 | 32,304 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 196 | 32,315 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -253,7 +253,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `vcs-status/runner.js` | 236 | factory | Runs git by the absolute path found once on `PATH`, with no pager, hooks, file monitor, transport or lazy fetch, the attributes, excludes and order files pinned to the null device, the work tree and ceiling set, settings through `GIT_CONFIG_COUNT` (4 s timeout) | `path-rule`, `shared/values`, `shared/bounded-process` |
 | `vcs-status/repository.js` | 277 | functions | The look before each git run: `.git`, gitdir file, `commondir`, alternates, includes, links at the top of the git folders, the bare-repository probe (`findRepository`), and each gitlink's `.git` (`checkGitlinks`), every path held to the local-path rule | `path-safety` |
 | `vcs-status/walk.js` | 122 | factory | Every link below the git folders, the alternates and the gitlinks' git folders, held to the local-path rule once a read, through promises, within caps (4,096 folders, 100,000 entries, 64 links) | `path-safety` |
-| `vcs-status/tracked-folders.js` | 53 | functions | Each folder the index tracks a path in, looked at through promises, parents first: a link must lead to a local path | `path-safety` |
+| `vcs-status/tracked-folders.js` | 58 | functions | Each folder the index tracks a path in, looked at through promises, parents first: a link must lead to a local path (64 links at most) | `path-safety`, `vcs-status/walk` |
 | `vcs-status/config-list.js` | 117 | functions | Parses `git config --list --null --show-scope`: remotes, the filter and hook overrides, local values spelled as a share, starting with `%(prefix)` or climbing with `..` | `shared/values`, `path-safety`, `path-rule` |
 | `vcs-status/gitlinks.js` | 104 | functions | Streams `ls-files --stage -z` down to the gitlink paths and the tracked folders (at most 10,000); the index file's stamp | `path-safety` |
 | `vcs-status/service.js` | 311 | factory | 15 s cache, ≤4 concurrent reads, merges GitHub data | `shared/values` |

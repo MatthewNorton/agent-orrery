@@ -124,7 +124,8 @@ especially welcome:
   through a link and names a relative `commondir`; whose git folders hold more than 4,096
   folders, 100,000 entries (1,024 at the top of one) or 64 links, or a folder the app may not
   list; or whose index holds more than 32 gitlinks, a gitlink that leaves the repository, lies
-  behind a link, or whose `.git` fails the same checks, more than 10,000 tracked folders, or a
+  behind a link, or whose `.git` fails the same checks, more than 10,000 tracked folders or 64
+  that are links, or a
   tracked folder whose name is no text or that the app may not look at. Git runs at the
   repository's root with `GIT_WORK_TREE` set to it and `GIT_CEILING_DIRECTORIES` at its parent,
   so it reads no other repository, and the repository is looked at again just before each run;

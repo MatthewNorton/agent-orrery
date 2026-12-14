@@ -11,6 +11,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { followRoot } = require('../path-safety');
+const { MAX_LINKS } = require('./walk');
 
 // The folders looked at together.
 const AT_ONCE = 32;
@@ -18,6 +19,8 @@ const AT_ONCE = 32;
 /**
  * Whether no folder in `folders` (`/`-separated, relative to `root`) is a link whose target the
  * local-path rule refuses; a folder that is gone is passed, since git finds nothing below it.
+ * Security: each link is followed on the main thread, so past as many links as the walk of the
+ * git folders takes (walk.js), the folders are refused.
  * @param {string} root
  * @param {readonly string[]} folders
  * @param {{ platform?: string, fsImpl?: typeof fs }} [options]
@@ -30,6 +33,7 @@ async function checkTrackedFolders(root, folders, { platform = process.platform,
     const depth = folder.split('/').length - 1;
     (byDepth[depth] ||= []).push(folder);
   }
+  let links = 0;
   const passes = async (/** @type {string} */ folder) => {
     const at = flavor.join(root, ...folder.split('/'));
     try {
@@ -37,6 +41,7 @@ async function checkTrackedFolders(root, folders, { platform = process.platform,
     } catch (error) {
       return error.code === 'ENOENT' || error.code === 'ENOTDIR';
     }
+    if (++links > MAX_LINKS) return false;
     // Security: a link is followed as one in the git folder is (repository.js).
     const kind = followRoot(at, { platform, fsImpl });
     return kind !== 'refused' && kind !== 'unreadable';

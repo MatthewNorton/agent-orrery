@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
 const { checkTrackedFolders } = require('../src/main/vcs-status/tracked-folders');
+const { MAX_LINKS } = require('../src/main/vcs-status/walk');
 const { SHARE, fakeLinks, virtualDisk, watchPaths } = require('./support/fake-links');
 const { NEEDS_GIT, collectorEnv, tempRepo, spawnSpy } = require('./support/git-fixtures');
 
@@ -69,6 +70,16 @@ test('a folder below a link is looked at only once the link passed', async () =>
   const folders = ['docs/deep/er', 'docs', 'docs/deep', 'src'];
   assert.equal(await checkTrackedFolders('/srv/project', folders, { platform: 'linux', fsImpl: disk.fsImpl }), false);
   assert.deepEqual(asked.filter((p) => p.startsWith('/srv/project/docs/')), []);
+});
+
+test('tracked folders that are links to a local folder pass up to the walk\'s link cap, and are refused past it', async () => {
+  const check = (count) => {
+    const links = Object.fromEntries(Array.from({ length: count }, (_, i) => [`/srv/project/d${i}`, '/srv/target']));
+    const folders = Object.keys(links).map((at) => path.posix.basename(at));
+    return checkTrackedFolders('/srv/project', folders, { platform: 'linux', fsImpl: virtualDisk(links).fsImpl });
+  };
+  assert.equal(await check(MAX_LINKS), true);
+  assert.equal(await check(MAX_LINKS + 1), false);
 });
 
 test('a folder gone is passed, one that cannot be looked at is refused', async () => {
