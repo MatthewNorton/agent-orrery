@@ -181,7 +181,7 @@ test('git is found by an absolute path on PATH: empty, relative, share and devic
 
 test('a Windows PATH entry in double quotes is the folder inside them, held to the same rule; elsewhere quotes are part of the name', () => {
   const windows = diskWith(['C:\\Program Files\\Git\\cmd\\git.exe']);
-  const list = '"";"cmd";"\\\\host\\share\\bin";""C:\\Program Files\\Git\\cmd"";"C:\\Program Files\\Git\\cmd"';
+  const list = '"";"cmd";"\\\\host\\share\\bin";""C:\\Git\\cmd"";"C:\\Program Files\\Git\\cmd"';
   assert.equal(findGit({ Path: list }, { platform: 'win32', fsImpl: windows }), 'C:\\Program Files\\Git\\cmd\\git.exe');
   assert.deepEqual(windows.asked, ['C:\\Program Files\\Git\\cmd\\git.exe']);
   const posix = diskWith(['/usr/bin/git', '"/usr/bin"/git']);
@@ -349,6 +349,19 @@ test('a git replaced at its path is asked its version again, by its size, time o
   const gone = await runner.ready();
   assert.deepEqual([gone === kept[3], await runner.ready() === gone, versions()], [false, false, 6]);
   assert.equal(runs.some(([, subcommand]) => subcommand === 'status'), false);
+});
+
+test('a git replaced while its version run is under way is asked again on the next call', async (t) => {
+  const found = plantGit(tempDir(t, 'au-bin-'));
+  const recorder = startRecorder();
+  const spawnImpl = (command, args, options) => {
+    if (recorder.runs.length === 0) fs.writeFileSync(found, 'replaced');
+    return recorder.spawnImpl(command, args, options);
+  };
+  const runner = createGitRunner({ gitCommand: found, env: {}, spawnImpl });
+  const first = await runner.ready();
+  const second = await runner.ready();
+  assert.deepEqual([second === first, await runner.ready() === second, recorder.runs.length], [false, true, 2]);
 });
 
 test('a git not found, too old, or that could not start is looked for again on the next run; one that passed is kept', async (t) => {
