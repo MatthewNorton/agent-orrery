@@ -105,7 +105,8 @@ view. To travel, a view needs:
 - an `ArcRotateCamera` as its scene's active camera, holding its rest framing. It never moves
   during a travel, and it is the scene's camera again, with the pointer, once the travel ends;
 - per-frame code that reads `scene.activeCamera`, not its own camera, for what is drawn (the
-  travel's camera has the scene meanwhile);
+  travel's camera has the scene meanwhile; `AUR.travelDraws(scene)` in `scene/common.js` says
+  whether it does, as `AUR.travelRig` marks its camera);
 - `travelAnchor(route)`: `null`, or `{ mesh, light, kind, closeUp }`. `mesh` is a sphere whose
   parents are each scaled the same on every axis; its radius is its bounding box's half size times
   its largest world scale, read at booking. `light` is, for a lit world, the position its light is
@@ -113,8 +114,9 @@ view. To travel, a view needs:
   `'sun'` or `'world'`, sets how close around the object the streak's veil closes (`HALO` in
   `travel-math.js`). `closeUp` is true from the view that is the object's close-up: the system for
   its sun, the planet view for its globe. An answer may settle the object: the universe sets a glyph
-  still growing in to its full size, and the system ends a planet's grow-in and pulse and keeps it at
-  that size while a travel's camera has the scene. A view relies neither on its object's
+  still growing in to its full size, and the system sets the planet to its full size, which it keeps,
+  without its pulse, only while a travel's camera has the scene: asked about a route that then cuts,
+  the planet goes on growing in and pulsing. A view relies neither on its object's
   `rotation.y` nor on its own camera's being the scene's while a travel is under way;
 - `setTravelFade(level)`, which fades what it draws over the scene: from 0 at rest to 1 at full
   speed, and back to 0 by the travel's last frame, as the streak is (after the swap both go over

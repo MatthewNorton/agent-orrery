@@ -37,10 +37,10 @@
     document.body.appendChild(vcsLayer);
     // The page's part of the view goes with its scene, also when the build fails (AUR.buildView).
     scene.onDisposeObservable.addOnce(() => vcsLayer.remove());
-    // The markers stand where the view's own camera puts their projects, so they hide while another
-    // camera (a travel's) draws the map, and fade back in (topbar.css) once it has the map again.
+    // The markers stand where the view's own camera puts their projects, so they hide while a
+    // travel's camera draws the map, and fade back in (topbar.css) once it has the map again.
     scene.onActiveCameraChanged.add(() => {
-      const own = scene.activeCamera === camera;
+      const own = !AUR.travelDraws(scene);
       Object.assign(vcsLayer.style, { visibility: own ? '' : 'hidden', opacity: own ? '' : '0' });
       if (own) view.markLabelLayoutDirty();
     });

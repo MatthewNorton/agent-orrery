@@ -8,7 +8,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { Vector3 } = require('babylonjs');
-const { loadView } = require('./support/scene-fakes');
+const { loadView, travelCamera } = require('./support/scene-fakes');
 
 // A planet view of planet src of project p, its detail map never made: each world it makes (the
 // globe first, then its moons), its tilt node and its key light.
@@ -80,7 +80,9 @@ test('planet view: once a travel\'s camera has its scene, its readiness waits fo
   assert.deepEqual(state(), [0, 1], 'a fade alone lifts nothing');
   scene.activeCamera = camera;
   assert.deepEqual(state(), [0, 1], 'its own camera again lifts nothing');
-  scene.activeCamera = { name: 'travel-camera' };
+  scene.activeCamera = { name: 'another camera' };
+  assert.deepEqual(state(), [0, 1], 'nor does a camera not a travel\'s');
+  scene.activeCamera = travelCamera();
   assert.deepEqual([...state(), timers.delays()], [0, 0, []], 'shown as a cut shows it, with the map at hand');
   view.setTravelFade(0.25);
   scene.activeCamera = camera;

@@ -6,7 +6,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { loadView } = require('./support/scene-fakes');
+const { loadView, travelCamera } = require('./support/scene-fakes');
 
 // A universe view of the projects `ids`. `glyphs` lists each glyph record as the view builds it;
 // `atRest()` lays the labels out as at rest, and `layout()` is the last label layout. A search
@@ -52,7 +52,7 @@ test('universe: while a travel\'s camera draws it the labels fade and the reposi
   const page = loadUniverse();
   page.atRest();
   const markers = () => [page.markers.style.visibility, page.markers.style.opacity];
-  page.scene.activeCamera = { name: 'travel-camera' };
+  page.scene.activeCamera = travelCamera();
   assert.deepEqual(markers(), ['hidden', '0'], 'hidden as the travel\'s camera takes the map');
   page.view.setTravelFade(0.6);
   assert.deepEqual([page.gui.rootContainer.alpha, ...markers()], [0.4, 'hidden', '0']);
@@ -67,7 +67,7 @@ test('universe: the labels are laid out at the view\'s own framing, also while a
   page.atRest();
   const first = page.layout();
   assert.ok(first, 'laid out once built');
-  page.scene.activeCamera = { name: 'travel-camera' };
+  page.scene.activeCamera = travelCamera();
   page.view.setTravelFade(0.5);
   const asked = page.camera.asked;
   page.view.setSearchMatches(new Set()); // a search typed mid-flight marks the layout dirty

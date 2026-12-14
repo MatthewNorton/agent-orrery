@@ -17,6 +17,9 @@ function anything() {
   });
 }
 
+// A camera as AUR.travelRig makes one, marked as a travel's (AUR.travelDraws).
+const travelCamera = () => ({ name: 'travel-camera', metadata: { travel: true } });
+
 // A scene as `new BABYLON.Scene(engine)` makes one: listed by `engine` until disposed, holding the
 // pending data it is given. It disposes as Babylon 9.36 does: once; its onDisposeObservable first,
 // where an observer that throws skips the ones after it and its error is not thrown (it is kept in
@@ -101,4 +104,4 @@ function assertNoDisposeErrors(engine) {
   assert.deepEqual(thrown, [], 'a dispose observer threw');
 }
 
-module.exports = { anything, assertNoDisposeErrors, fakeScene, fakeTimers, loadView };
+module.exports = { anything, assertNoDisposeErrors, fakeScene, fakeTimers, loadView, travelCamera };

@@ -75,7 +75,7 @@
     // Released with the scene too, also when the build fails after this (AUR.buildView). A travel's
     // camera shows the planet as a cut does, with the best map at hand, so readiness waits for no detail map.
     scene.onDisposeObservable.addOnce(release);
-    scene.onActiveCameraChanged.add(() => { if (scene.activeCamera !== camera) release(); });
+    scene.onActiveCameraChanged.add(() => { if (AUR.travelDraws(scene)) release(); });
     let latest = null;
     const showDetail = () => {
       const shown = latest = world.show(SIZES[tier.key].detail, 3, PLACEHOLDER.planet);

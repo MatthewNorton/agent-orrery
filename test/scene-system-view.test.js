@@ -7,7 +7,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { runRenderer } = require('./support/renderer-source');
-const { anything } = require('./support/scene-fakes');
+const { anything, travelCamera } = require('./support/scene-fakes');
 
 // Opens the system view on `planets`; a planet named in `failing` has no world. Its scene runs its
 // frame on `frame()`, and has its own camera until a test gives it another.
@@ -20,6 +20,9 @@ function openSystem(planets, failing = []) {
   const real = Object.assign(window.AUR, { views: {}, log: (...args) => logged.push(args.join(' ')) });
   const none = () => ({});
   const accepting = { get: (target, key) => (key in target ? target[key] : (target[key] = anything())) };
+  const common = { AUR: new Proxy({}, accepting) };
+  runRenderer('scene/common.js', { window: common, document: {}, BABYLON: anything() });
+  real.travelDraws = common.AUR.travelDraws;
   real.sceneParts = {
     system: {
       exhaust: none, focus: none, belt: () => ({ rotation: { y: 0 } }),
@@ -77,11 +80,16 @@ test('system view: flying at a planet, the sun and its glare dim as the travel s
   view.travelAnchor({ view: 'planet', projectId: 'p', planetName: 'src' });
   const atPlanet = [0.5, 0.75].map(fade);
   const atRest = fade(0);
+  fade(0.75);
+  // Asked about the sun, the glare is whole again at once, and a travel at the sun leaves it so.
   view.travelAnchor({ view: 'universe', projectId: null, planetName: null });
-  assert.deepEqual([atPlanet, atRest, fade(0.75)], [[0.5, 0.25], 1, 1]);
+  const [asked, set] = [glare.at(-1), glare.length];
+  [0.75, 0].forEach(fade);
+  view.travelAnchor({ view: 'universe', projectId: null, planetName: null });
+  assert.deepEqual([atPlanet, atRest, asked, glare.length - set], [[0.5, 0.25], 1, 1, 0]);
 });
 
-test('system view: a planet a travel flies at is at its full size from the ask, and keeps it while a travel\'s camera draws the system', () => {
+test('system view: a planet a travel flies at is at its full size from the ask, and keeps it, without its pulse, while a travel\'s camera draws the system', () => {
   // Asked as the system is left for the planet, or as it is booked on Back: either way the travel's
   // camera then has the scene, and a build or a ship's arrival may pulse the planet meanwhile.
   for (const start of ['pulsing', 'appearing']) {
@@ -91,9 +99,10 @@ test('system view: a planet a travel flies at is at its full size from the ask, 
     else src.appear = 0.01;
     frame();
     const before = globes.src.scale;
+    const fields = [src.appear, src.pulseUntil];
     view.travelAnchor({ view: 'planet', projectId: 'p', planetName: 'src' });
     const asked = [globes.src.scale, src.appear, src.pulseUntil];
-    scene.activeCamera = { name: 'travel-camera' };
+    scene.activeCamera = travelCamera();
     src.pulseUntil = docs.pulseUntil = performance.now() + 600;
     const held = [];
     for (let i = 0; i < 10; i++) {
@@ -103,7 +112,25 @@ test('system view: a planet a travel flies at is at its full size from the ask, 
     const others = globes.docs.scale;
     scene.activeCamera = camera;
     frame();
-    assert.deepEqual([before !== 1, asked, held.every((scale) => scale === 1), others > 1, globes.src.scale > 1],
-      [true, [1, 1, 0], true, true, true], start);
+    // Its own camera back, it grows in and pulses as it would have: past full size if it was whole,
+    // still short of it if it was growing in.
+    const after = start === 'pulsing' ? globes.src.scale > 1 : globes.src.scale > held.length * 1.6 / 60 && globes.src.scale < 1;
+    assert.deepEqual([before !== 1, asked, held.every((scale) => scale === 1), others > 1, after],
+      [true, [1, ...fields], true, true, true], start);
+  }
+});
+
+test('system view: a planet asked about for a travel that then cuts keeps its pulse and its growing in', () => {
+  for (const start of ['pulsing', 'appearing']) {
+    const { view, globes, frame, planets } = openSystem(['src']);
+    const src = planets.get('src');
+    if (start === 'pulsing') src.pulseUntil = performance.now() + 600;
+    else src.appear = 0.01;
+    frame();
+    const before = globes.src.scale;
+    view.travelAnchor({ view: 'planet', projectId: 'p', planetName: 'src' }); // its own camera keeps the scene
+    frame();
+    const drawn = globes.src.scale;
+    assert.deepEqual([before !== 1, start === 'pulsing' ? drawn > 1 : drawn > before && drawn < 1], [true, true], start);
   }
 });

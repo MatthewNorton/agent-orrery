@@ -35,6 +35,9 @@
     return 2 * Math.tan((camera.fov || 0.8) / 2) / Math.max(1, scene.getEngine().getRenderHeight());
   };
 
+  // Whether a camera travel's camera (AUR.travelRig, which marks it) draws `scene` instead of the view's own.
+  AUR.travelDraws = (scene) => Boolean(scene.activeCamera?.metadata?.travel);
+
   // What one animate loop needs to size its ships: the camera and the floor per unit of distance.
   AUR.shipFit = function (scene, minPx) {
     return { camera: scene.activeCamera, floorPerUnit: minPx * AUR.unitsPerPixel(scene) };

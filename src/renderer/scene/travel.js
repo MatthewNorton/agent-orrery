@@ -75,7 +75,8 @@
     /** @type {BABYLON.PostProcess} */
     let pass;
     try {
-      Object.assign(camera, { fov: from.fov, minZ: from.minZ, maxZ: from.maxZ, layerMask: from.layerMask });
+      // Marked, so the views tell it from their own (AUR.travelDraws).
+      Object.assign(camera, { fov: from.fov, minZ: from.minZ, maxZ: from.maxZ, layerMask: from.layerMask, metadata: { travel: true } });
       pass = streakPass(engine, tier);
       pass.samples = Math.min(4, engine.getCaps().maxMSAASamples || 1); // edges as smooth as the canvas's
     } catch (error) {

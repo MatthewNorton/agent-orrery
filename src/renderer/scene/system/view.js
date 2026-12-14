@@ -65,8 +65,8 @@
       result.set(emissive.r * level, emissive.g * level, emissive.b * level, material.alpha);
     };
     let lastPulseFactor = 1;
-    // The planet a camera travel last flew at, null once one flies at the sun: it keeps its size, and
-    // the sun and its glare dim, while a travel has the scene.
+    // The planet a camera travel was last asked about, null for the sun: while a travel's camera draws
+    // the scene (AUR.travelDraws) it keeps its full size, and the sun and its glare dim.
     let anchored = null;
 
     // State shared with the parts in scene/system/.
@@ -150,7 +150,7 @@
       const dt = engine.getDeltaTime() / 1000;
       const now = performance.now();
       const t = now / 1000;
-      const held = !view.shipFocus && scene.activeCamera !== camera; // a camera travel's camera draws the system
+      const flown = AUR.travelDraws(scene) ? anchored : null;
       lastPulseFactor = POLISH.applySunPulse(sunMat.emissiveColor, sunCol, t);
       sun.rotation.y += dt * 0.05;
       view.sunFx.update(dt);
@@ -160,8 +160,8 @@
         AUR.orbitPoint(p.a, p.r, 0, p.mesh.position);
         p.mesh.rotation.y += dt * p.axialSpeed;
         if (p.appear < 1) { p.appear = Math.min(1, p.appear + dt * 1.6); }
-        let sc = p.appear;
-        if (now < p.pulseUntil && !(held && p === anchored)) {
+        let sc = p === flown ? 1 : p.appear;
+        if (now < p.pulseUntil && p !== flown) {
           const f = (p.pulseUntil - now) / 600;
           sc *= 1 + 0.15 * Math.sin((1 - f) * Math.PI);
         }
@@ -191,19 +191,20 @@
       setOrbitRings(on) { ringRoot.setEnabled(on); },
       travelAnchor(route) {
         if (route.view === 'universe') {
+          if (anchored) view.sunFx.setGlare(1);
           anchored = null;
           return { mesh: sun, kind: 'sun', closeUp: true };
         }
         const planet = route.view === 'planet' && route.projectId === projectId && planets.get(route.planetName);
         if (!planet) return null;
-        anchored = Object.assign(planet, { appear: 1, pulseUntil: 0 });
-        planet.mesh.scaling.setAll(1);
+        anchored = planet;
+        planet.mesh.scaling.setAll(1); // at its full size as a travel books it and reads its radius
         return { mesh: planet.mesh, light: view.worldLight, kind: 'world' };
       },
       // Flying at a planet, the sun and its glare dim with the travel: the planet view draws neither.
       setTravelFade(level) {
         gui.rootContainer.alpha = 1 - level;
-        view.sunFx.setGlare(anchored ? 1 - level : 1);
+        if (anchored) view.sunFx.setGlare(1 - level);
       },
       dispose() {
         view.clearShipFocus();
