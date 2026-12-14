@@ -71,26 +71,30 @@ The local collector lives in `src/main/vcs-status/collector.js`. Its
 non-shell Git commands (three when the index changed since the last read) and
 returns the same `git` and `github` fields consumed by the renderer component:
 `git config --list` for the remotes and the filters and hooks to switch off,
-`git ls-files --stage` for the gitlinks when the index changed, then
+`git ls-files --stage` for the gitlinks and tracked folders when the index changed, then
 `git status --porcelain=v2 --branch -z --untracked-files=no --ignore-submodules=dirty`.
 It runs git by the absolute path found on `PATH` (`runner.js`), resolves the
-project to a real directory, checks the paths the repository's files name before any
-run (`repository.js`, `gitlinks.js`), disables optional locks, filesystem-monitor
-hooks, hooks, filters, transports and lazy fetch, limits runtime and output,
-treats a repository with no remotes as a valid local-only project, and returns
-explicit failure codes instead of guessing clean state. SECURITY.md lists what
-it refuses.
+project to a real directory, checks the paths the repository's files name and the
+links below its git folders before any run (`repository.js`, `walk.js`), and each
+gitlink and tracked folder before status (`gitlinks.js`, `tracked-folders.js`),
+disables optional locks, filesystem-monitor hooks, hooks, filters, transports and
+lazy fetch, pins the attributes, excludes and order files to the null device,
+limits runtime and output, treats a repository with no remotes as a valid
+local-only project, and returns explicit failure codes instead of guessing clean
+state. SECURITY.md lists what it refuses.
 
 The worktree state counts tracked changes only: an untracked file is not
 listed, so a project with nothing but new files reads clean, and a submodule is
 not looked into, so changes inside one do not count while a submodule whose
-commit moved still does. A repository the checks refuse (a configuration
-include, a share or device path named by a `.git` file, `commondir`, object
-alternate, gitlink or local configuration value, more than 32 gitlinks) reads
-as unavailable, as a repository git cannot read does (a broken configuration
-line, or a partial clone when status would need an object it lacks). A project
-folder with no `.git` on the way up, a bare repository among them, is no
-repository and gets no git run.
+commit moved still does. The user's global attributes and excludes files do not
+apply to it. A repository the checks refuse (a configuration include, a share or
+device path named by a `.git` file, `commondir`, object alternate, gitlink or
+local configuration value, a link to one below the git folders or at a tracked
+folder, more than 32 gitlinks or 10,000 tracked folders, git folders holding more
+than 4,096 folders, 100,000 entries or 64 links) reads as unavailable, as a
+repository git cannot read does (a broken configuration line, or a partial clone
+when status would need an object it lacks). A project folder with no `.git` on
+the way up, a bare repository among them, is no repository and gets no git run.
 
 `src/main/vcs-status/service.js` coordinates the collector across a
 project snapshot. It deduplicates IDs, caps the number of accepted projects,
@@ -144,10 +148,11 @@ clean and dirty GitHub projects, detached HEAD, a named local-only branch,
 private/unavailable GitHub metadata, a missing folder, and stale PR retention
 after a simulated rate limit, plus a staged rename, a subfolder project, a
 linked worktree and a project with only untracked files. The
-`vcs-status-collector-hardening`, `-refusals`, `vcs-status-repository` and
-`vcs-status-gitlinks` suites show, offline, that git starts none of the filters,
-hooks, file monitors or transports a repository names, and that a repository
-whose files name a share gets no further git run.
+`vcs-status-collector-hardening`, `-refusals`, `vcs-status-repository`,
+`vcs-status-gitlinks`, `vcs-status-walk` and `vcs-status-tracked-folders` suites
+show, offline, that git starts none of the filters, hooks, file monitors or
+transports a repository's configuration names as the listing read it, and that a
+repository whose files name a share, or that links to one, gets no further git run.
 
 ## Data-source decision
 

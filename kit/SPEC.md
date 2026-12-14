@@ -291,10 +291,12 @@ Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBu
 // a bind mount) is local by it. A folder whose path holds `;` gets no Windows Terminal. A drive-letter path is local by its spelling, a mapped network drive or a
 // `subst` drive included; one whose real path is a share gets no terminal, agent or git status
 // (vcs unavailable). vcs.git counts tracked changes only: no untracked file, nothing inside a
-// submodule (a submodule whose commit moved counts). A repository whose `.git` file, `commondir`,
-// alternates, gitlinks or local configuration name a share or device path, or that has a
-// configuration include or more than 32 gitlinks, gets no git status either, and one git cannot
-// read reads the same (vcs unavailable; src/main/vcs-status/, SECURITY.md). A folder with no
+// submodule (a submodule whose commit moved counts); the user's global attributes and excludes
+// files do not apply. A repository whose `.git` file, `commondir`, alternates, gitlinks, local
+// configuration, git folders or tracked folders name or link to a share or device path, or that
+// has a configuration include, more than 32 gitlinks or 10,000 tracked folders, or git folders
+// past the walk's caps, gets no git status either, and one git cannot read reads the same (vcs
+// unavailable; src/main/vcs-status/, SECURITY.md). A folder with no
 // `.git` on the way up, a bare repository as the project folder among them, is NOT_REPOSITORY.
 // lastActivity: ms epoch;
 // totalBytes: transcript bytes (proxy for historical activity); seed: uint32;

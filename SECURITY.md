@@ -95,30 +95,42 @@ especially welcome:
   processes, the observed agents among them.
 - Git status in a project folder (`src/main/vcs-status/`). The app runs git by the absolute
   path it finds once on `PATH` (folders spelled local only, never the working folder), with no
-  pager, hooks folder, file monitor, untracked cache, transport (`protocol.allow=never`) or lazy
-  fetch from a promisor remote, no optional locks, no implicit bare repository
-  (`safe.bareRepository=explicit`), and none of the inherited variables that point git at
-  another repository, index, object store, work tree or ceiling. A read is `git config --list`,
-  then `git ls-files --stage` when the index file changed, then `git status` with
-  `--untracked-files=no` (git opens no `.git` in an untracked folder) and
-  `--ignore-submodules=dirty` (no git runs inside a submodule). Every filter and hook the listing
-  names, in any scope, is switched off by name for the later runs, through `GIT_CONFIG_COUNT`, so
-  git starts none of the filters, hooks, file monitors or transports a repository names. Before
-  any run the app walks the repository git would find above the project's real path: the
-  `.git` entry, a `.git` file's `gitdir:`,
-  `commondir`, object alternates to git's own depth of five, the root git would read as a bare
-  repository, and the links in these folders: the git folder and its `logs`, `rebase-merge`,
-  `rebase-apply` and `sequencer`; the common folder and its `info`, `objects`, `objects/info`,
-  `objects/pack`, `refs` and `refs/heads`. Each path is read as git reads it and held to the
-  local-path rule. It refuses, as status unavailable, a repository whose `config` or
-  `config.worktree` has an include of any form, whose listing holds a local or worktree value
-  spelled as a share or device path (URL keys aside), whose files name a path that is not a plain
-  drive or relative path on Windows, or whose index holds more than 32 gitlinks or a gitlink
-  that leaves the repository, lies behind a link, or whose `.git` fails the same checks. Git runs
-  at the repository's root with `GIT_WORK_TREE` set to it and `GIT_CEILING_DIRECTORIES` at its
-  parent, so it reads no other repository, and the repository is looked at again just before
-  each run. The project card then reads `Status unavailable`, never `Clean`. As everywhere, a
-  mapped or mounted network drive is local by the rule, and a change between the last look and
+  pager, hooks folder (it points at a name below the runner's own file, which no folder can be),
+  file monitor, untracked cache, transport (`protocol.allow=never`) or lazy fetch from a promisor
+  remote, no optional locks, no implicit bare repository (`safe.bareRepository=explicit`), the
+  attributes, excludes and order files pinned to the null device (so the user's own global
+  attributes and excludes files do not apply here either), and none of the inherited variables
+  that point git at another repository, index, object store, work tree, ceiling, configuration
+  file (`GIT_CONFIG`), refs store, graft or shallow file, or, on Windows, redirect its standard
+  streams. A read is `git config --list`, then `git ls-files --stage` when the index file
+  changed, then `git status` with `--untracked-files=no` (git opens no `.git` in an untracked
+  folder) and `--ignore-submodules=dirty` (no git runs inside a submodule). Every filter and hook
+  the listing names, in any scope, is switched off by name for the later runs, through
+  `GIT_CONFIG_COUNT`, so git starts none of the filters, hooks, file monitors or transports the
+  repository's configuration names as the listing read it; a process that writes `.git/config`
+  between the listing and a later run can name one the listing did not see. Before any run the
+  app walks the repository git would find above the project's real path: the `.git` entry, a
+  `.git` file's `gitdir:`, `commondir`, object alternates to git's own depth of five, the root
+  git would read as a bare repository, and every link below the git folder, the common folder
+  and each alternate object folder (all but `modules`, `lfs` and `annex` at the top, which git
+  does not read there); before status, every link below each gitlink's git folders (but their
+  objects) and each folder the index tracks a path in. Each path is read as git reads it and
+  held to the local-path rule, and a link to a local folder is walked in turn. It refuses, as
+  status unavailable, a repository whose `config` or `config.worktree` has an include of any
+  form; whose listing holds a local or worktree value spelled as a share or a `\\.\` or `\??\`
+  device path (URL keys aside), starting with `%(prefix)`, or with a `..` part (aliases and
+  `core.worktree` aside), or a refs store at a path (`extensions.refStorage`); whose files name
+  a path that is not a plain drive or relative path on Windows; whose `.git` folder is reached
+  through a link and names a relative `commondir`; whose git folders hold more than 4,096
+  folders, 100,000 entries (1,024 at the top of one) or 64 links, or a folder the app may not
+  list; or whose index holds more than 32 gitlinks, a gitlink that leaves the repository, lies
+  behind a link, or whose `.git` fails the same checks, more than 10,000 tracked folders, or a
+  tracked folder whose name is no text or that the app may not look at. Git runs at the
+  repository's root with `GIT_WORK_TREE` set to it and `GIT_CEILING_DIRECTORIES` at its parent,
+  so it reads no other repository, and the repository is looked at again just before each run;
+  the links below the top of the git folders, and the tracked folders, are walked once a read.
+  The project card then reads `Status unavailable`, never `Clean`. As everywhere, a mapped or
+  mounted network drive is local by the rule, and a change between the last look or walk and
   git's own read is read, which takes a process that can write to the repository.
 
 ## Supported versions
