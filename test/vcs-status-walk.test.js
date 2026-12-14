@@ -12,18 +12,10 @@ const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collec
 const { createWalk, MAX_FOLDERS, MAX_ENTRIES, MAX_LINKS } = require('../src/main/vcs-status/walk');
 const { tempDir } = require('./support/main-wiring');
 const { SHARE, fakeLinks, listedAsLinks, virtualDisk } = require('./support/fake-links');
-const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, spawnSpy } = require('./support/git-fixtures');
+const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, readOutcome: readWith } = require('./support/git-fixtures');
 
 const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
 const ALL_RUNS = ['config', 'ls-files', 'status'];
-
-/** Reads `repo` with only the git subcommands in `allow` started for real. */
-async function readWith(repo, allow = []) {
-  const spy = spawnSpy(allow);
-  const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
-  const result = await collector.read(repo);
-  return [result.ok || result, spy.subcommands()];
-}
 
 /** A file at each of `names` under `dir`, each then faked as a link to a share. */
 function shareLinks(t, dir, names) {

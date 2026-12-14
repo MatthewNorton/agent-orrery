@@ -13,6 +13,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { spawn, spawnSync } = require('node:child_process');
 const { tempDir } = require('./main-wiring');
+const { createLocalGitStatusCollector } = require('../../src/main/vcs-status/collector');
 
 const NO_GIT = spawnSync('git', ['--version'], { shell: false, windowsHide: true, stdio: 'ignore', timeout: 10_000 }).status !== 0;
 const NEEDS_GIT = { skip: NO_GIT && 'git is not on PATH' };
@@ -165,7 +166,20 @@ function spawnSpy(allow, version) {
   return { runs, spawnImpl, subcommands };
 }
 
+/** Reads `repo` with only the git subcommands in `allow` started for real (spawnSpy). */
+async function readWith(repo, allow = []) {
+  const spy = spawnSpy(allow);
+  const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
+  return { result: await collector.read(repo), runs: spy.subcommands(), spy };
+}
+
+/** readWith's answer as a pair: true or the failure, and the runs. */
+async function readOutcome(repo, allow = []) {
+  const { result, runs } = await readWith(repo, allow);
+  return [result.ok || result, runs];
+}
+
 module.exports = {
   NO_GIT, NEEDS_GIT, NEEDS_SHELL, collectorEnv, git, setConfig, makeRepo, writeFiles, tempRepo, touch, marker, markers,
-  answeringVersion, spawnSpy,
+  answeringVersion, spawnSpy, readWith, readOutcome,
 };

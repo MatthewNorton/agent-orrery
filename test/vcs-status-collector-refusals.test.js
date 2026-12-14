@@ -12,17 +12,10 @@ const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collec
 const { createGitRunner } = require('../src/main/vcs-status/runner');
 const { tempDir } = require('./support/main-wiring');
 const { SHARE, fakeLinks, listedAsLinks, watchPaths } = require('./support/fake-links');
-const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, spawnSpy } = require('./support/git-fixtures');
+const { NEEDS_GIT, collectorEnv, git, makeRepo, tempRepo, spawnSpy, readWith } = require('./support/git-fixtures');
 
 const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
 const SHARES = ['//host.invalid/share/x', '\\\\host.invalid\\share\\x', '/??/UNC/host.invalid/share/x', '\\??\\UNC\\host.invalid\\share\\x'];
-
-/** Reads `repo` with only the git subcommands in `allow` started for real. */
-async function readWith(repo, allow = []) {
-  const spy = spawnSpy(allow);
-  const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
-  return { result: await collector.read(repo), runs: spy.subcommands(), spy };
-}
 
 test('a repository configuration with an include of any form gets no git run', NEEDS_GIT, async (t) => {
   for (const [file, text] of [

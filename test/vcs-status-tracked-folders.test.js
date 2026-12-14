@@ -13,19 +13,14 @@ const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collec
 const { checkTrackedFolders } = require('../src/main/vcs-status/tracked-folders');
 const { MAX_LINKS } = require('../src/main/vcs-status/walk');
 const { SHARE, fakeLinks, virtualDisk, watchPaths } = require('./support/fake-links');
-const { NEEDS_GIT, collectorEnv, tempRepo, spawnSpy } = require('./support/git-fixtures');
+const { NEEDS_GIT, collectorEnv, tempRepo, spawnSpy, readOutcome } = require('./support/git-fixtures');
 
 const UNAVAILABLE = { ok: false, code: 'PROJECT_UNAVAILABLE' };
 const ALL_RUNS = ['config', 'ls-files', 'status'];
 const FILES = { 'top.txt': 't\n', 'docs/a.md': 'a\n', 'docs/.gitattributes': '*.md text\n', 'docs/deep/b.md': 'b\n' };
 
 /** Reads `repo` with config and ls-files started for real, status too only when allowed. */
-async function readWith(repo, allow = ['config', 'ls-files']) {
-  const spy = spawnSpy(allow);
-  const collector = createLocalGitStatusCollector({ env: collectorEnv(), spawnImpl: spy.spawnImpl });
-  const result = await collector.read(repo);
-  return [result.ok || result, spy.subcommands()];
-}
+const readWith = (repo, allow = ['config', 'ls-files']) => readOutcome(repo, allow);
 
 test('a tracked folder that is a link to a share, at any depth, gets no status run', NEEDS_GIT, async (t) => {
   for (const name of ['docs', 'docs/deep']) {
