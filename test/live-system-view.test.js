@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { getSystem, getPlanet, planetFolders } = require('../src/main/live/system-view');
 const { linkTo, outsideFolder, projectOnDisk, refuseReads, spyReaddir } = require('./support/system-view');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
 const { SEC, SLUG, T0, claude, ofType } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
@@ -182,7 +183,7 @@ test('live system view: one definition of a planet folder; the system draws thos
   const entries = listed(fs.readdirSync(root, { withFileTypes: true }));
   const readdirSync = fs.readdirSync;
   t.mock.method(fs, 'readdirSync', (dir, options) => (dir === root ? listed(readdirSync(dir, options)) : readdirSync(dir, options)));
-  spyReaddir(t, { entries: (list, options) => (options && list.some((entry) => entry.name === 'README.md') ? listed(list) : list) });
+  spyReaddir(t, { entries: (list, options) => (options && list.some((entry) => String(entry.name) === 'README.md') ? listed(list) : list) });
 
   const folders = planetFolders(entries, root);
   assert.deepEqual(folders.all.map((entry) => entry.name).sort(), ['.github', 'node_modules', 'src']);
@@ -202,4 +203,30 @@ test('live system view: one definition of a planet folder; the system draws thos
   assert.deepEqual([await read('src'), await read('.github'), await read('node_modules')],
     [['src', 1, 0, 'full', false], ['.github', 2, 2, 'full', false], ['node_modules', 1, 1, 'full', false]]);
   assert.deepEqual([await read('linked'), await read('notes')], [['linked', 0, 1, 'none', false], ['notes', 0, 1, 'gone', false]]);
+});
+
+test('live system view: a root whose path holds a link to a share is never listed, whatever the last scan said', async (t) => {
+  const { root, project, model } = projectOnDisk(t, ['src/a.js']);
+  const shared = path.join(root, 'share-link');
+  fakeLinks(t, { [shared]: SHARE });
+  const listed = watchPaths(t, fs, 'readdirSync');
+  const read = spyReaddir(t);
+  for (const p of [shared, path.join(shared, 'proj')]) {
+    Object.assign(project, { path: p, exists: true });
+    model.systemCache.clear();
+    assert.equal(getSystem(model, 'p').planets.length > 0, true, p);
+    assert.equal((await getPlanet(model, 'p', 'src')).procedural, true, p);
+  }
+  assert.deepEqual(under([...listed, ...read], shared), []);
+});
+
+test('live system view: a root whose walk ends at no folder is never listed, though readdir would find one', async (t) => {
+  const { root, model } = projectOnDisk(t, ['src/a.js']);
+  // lstat calls the root a link to a missing folder; the kernel still reaches the folder.
+  fakeLinks(t, { [root]: `${root}-gone` });
+  const listed = watchPaths(t, fs, 'readdirSync');
+  const read = spyReaddir(t);
+  getSystem(model, 'p');
+  assert.equal((await getPlanet(model, 'p', 'src')).procedural, true);
+  assert.deepEqual(under([...listed, ...read], root), []);
 });

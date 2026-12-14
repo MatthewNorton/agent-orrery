@@ -7,7 +7,9 @@ const { spawn } = require('node:child_process');
 const {
   validPathString,
   isAbsolutePosixPath,
+  isRealLocalFolder,
 } = require('../path-safety');
+const { rootSpelling } = require('../path-rule');
 
 const ALIAS_SEGMENTS = Object.freeze(['Microsoft', 'WindowsApps', 'wt.exe']);
 // macOS: the fixed system launcher opens the stock Terminal app at a directory.
@@ -19,7 +21,8 @@ const VALID_FAILURES = new Set(['INVALID', 'UNAVAILABLE', 'FAILED']);
  * @typedef {object} TerminalLauncherOptions
  * @property {string} [platform]
  * @property {NodeJS.ProcessEnv} [env]
- * @property {{ accessSync(target: string, mode?: number): void, constants?: { F_OK: number } }} [fsImpl]
+ * @property {Pick<typeof fs, 'accessSync' | 'lstatSync' | 'readlinkSync' | 'realpathSync'> &
+ *   { constants?: { F_OK: number } }} [fsImpl]
  * @property {(command: string, args: string[], options: object) =>
  *   { unref(): void, once?(event: string, listener: () => void): unknown }} [spawnImpl]
  */
@@ -58,7 +61,7 @@ function createTerminalLauncher(options = {}) {
         return failure('INVALID');
       }
 
-      const launched = launchDetached(spawnImpl, spec);
+      const launched = startIn(cwd, 'win32', fsImpl, () => launchDetached(spawnImpl, spec));
       return launched.ok ? { ok: true, terminal: 'windows-terminal' } : launched;
     },
   });
@@ -77,8 +80,15 @@ async function openMacTerminal({ cwd, fsImpl, spawnImpl }) {
   } catch {
     return failure('INVALID');
   }
-  const launched = launchDetached(spawnImpl, spec);
+  const launched = startIn(cwd, 'darwin', fsImpl, () => launchDetached(spawnImpl, spec));
   return launched.ok ? { ok: true, terminal: 'macos-terminal' } : launched;
+}
+
+// Security: cwd is the real path the request's check answered (realLocalFolder). Another process
+// can swap a folder along it for a link after that check, so it is walked again, with no link
+// allowed, just before the terminal starts in it; a swap after this walk is not seen.
+function startIn(cwd, platform, fsImpl, launch) {
+  return isRealLocalFolder(cwd, { platform, fsImpl }) ? launch() : failure('INVALID');
 }
 
 function launchDetached(spawnImpl, spec) {
@@ -96,7 +106,9 @@ function launchDetached(spawnImpl, spec) {
 
 /** @param {{ terminalPath?: string, cwd?: string }} [target] */
 function buildTerminalSpec({ terminalPath, cwd } = {}) {
-  if (!isFixedAliasPath(terminalPath) || !isAbsoluteWindowsPath(cwd)) {
+  // Security: Windows Terminal splits its arguments at an unescaped `;` into another command, so a
+  // folder `C:\p\x;calc` would open a second tab running calc; a cwd holding one is refused.
+  if (!isFixedAliasPath(terminalPath) || !isAbsoluteWindowsPath(cwd) || String(cwd).includes(';')) {
     throw launchError('INVALID');
   }
 
@@ -141,7 +153,9 @@ function resolveWindowsTerminal({ platform, env, fsImpl = fs } = {}) {
 
   const descriptor = Object.getOwnPropertyDescriptor(env, 'LOCALAPPDATA');
   const localAppData = descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
-  if (!isAbsoluteWindowsPath(localAppData)) throw launchError('UNAVAILABLE');
+  // Security: a local drive path (rootSpelling), never a share or a `\??\` path the probe and the
+  // spawn would reach.
+  if (!rootSpelling(localAppData, 'win32') || !isAbsoluteWindowsPath(localAppData)) throw launchError('UNAVAILABLE');
 
   const terminalPath = path.win32.join(localAppData, ...ALIAS_SEGMENTS);
   accessOrUnavailable(terminalPath, fsImpl);

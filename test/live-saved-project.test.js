@@ -12,6 +12,7 @@ const { savedProject, validKey } = require('../src/main/live/saved-project');
 const { CASED_COUNTS, own, KEPT_APART } = require('./support/bucket-cases');
 const { SEC, SLUG, T0, claude, createWorld, ofType, writeState } = require('./support/transcripts');
 const { appendAndPoll, startClaude } = require('./support/live-session');
+const { realPathOf } = require('./support/main-wiring');
 
 const MAX = Number.MAX_SAFE_INTEGER;
 const LONG = 'n'.repeat(5000);
@@ -64,7 +65,7 @@ test('a state file and a backup holding the same odd entry give the same project
   const w = createWorld(t);
   const dir = (name) => {
     fs.mkdirSync(path.join(w.root, 'folders', name), { recursive: true });
-    return path.normalize(fs.realpathSync.native(path.join(w.root, 'folders', name)));
+    return realPathOf(path.join(w.root, 'folders', name));
   };
   const projects = {
     control: { name: 'bell\u0007name', totalBuilds: '12', buckets: { src: '3', lib: 2.9, 'tab\tname': 5 } },
@@ -81,11 +82,14 @@ test('a state file and a backup holding the same odd entry give the same project
   assert.deepEqual(imported.importBackup(parseBackup(JSON.stringify({ format: 'agent-orrery-backup', version: 1, universe: { projects } }))), { added: 5, merged: 0 });
 
   const shape = (tracker) => Object.fromEntries([...tracker.model.projects.values()].map((p) => [p.id, {
-    path: p.path, name: p.name, exists: p.exists, totalBuilds: p.totalBuilds, lastActivity: p.lastActivity, firstSeen: p.firstSeen, buckets: own(p.buckets),
+    path: p.path, name: p.name, totalBuilds: p.totalBuilds, lastActivity: p.lastActivity, firstSeen: p.firstSeen, buckets: own(p.buckets),
   }]));
   const got = shape(restored);
   assert.deepEqual(got, shape(imported));
   assert.deepEqual(Object.keys(got).sort(), ['control', 'long', 'named', 'pathed', 'unlisted']);
+  // The state file's folders are looked at; a backup's are not until confirmed (live/projects.js unconfirmedPath).
+  const exists = (tracker) => ['pathed', 'unlisted'].map((id) => tracker.model.projects.get(id).exists);
+  assert.deepEqual([exists(restored), exists(imported)], [[true, true], [false, false]]);
   // A name that is not plain text is not kept: the project goes by its id, or by its folder.
   assert.deepEqual([got.control.name, got.long.name, got.named.name, got.pathed.name], ['control', 'long', 'kept by name', 'pathed']);
   // The total read as none is raised to the largest bucket.

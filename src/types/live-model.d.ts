@@ -82,6 +82,7 @@ export interface PersistedState {
   projects: Record<string, PersistedProject>;
   pathIds?: Record<string, string>;
   pathOverrides?: Record<string, string>;
+  unconfirmedPaths?: Record<string, unknown>;
   forgotten?: Record<string, ForgottenProject>;
 }
 
@@ -200,6 +201,8 @@ export interface LiveModel {
   pathIds: Record<string, string>;
   /** Project id -> a path the user recovered by hand, saved across runs. */
   pathOverrides: Record<string, string>;
+  /** Project id -> the folder an imported backup gave it, until a transcript names that folder too or the user picks it (live/projects.js unconfirmedPath), saved across runs; a value that names no folder holds any. */
+  unconfirmedPaths: Record<string, unknown>;
   /** Project id -> when the user forgot it, saved across runs (live/forgotten.js). */
   forgotten: Record<string, ForgottenProject>;
   /** Claude project folder -> the forgotten project id its transcripts belong to. */

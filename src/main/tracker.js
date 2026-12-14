@@ -19,7 +19,7 @@ const { saveState } = require('./live/state-file');
 const { getSystem, getPlanet } = require('./live/system-view');
 const {
   refreshProjectExistence, preferredProjectPath, ensureProjectForPath,
-  restoreRememberedProjects,
+  restoreRememberedProjects, unconfirmedPath,
 } = require('./live/projects');
 const { remapProjectPath, forgetProject } = require('./live/project-edits');
 const { createBackup, importProjects } = require('./live/backup');
@@ -160,6 +160,12 @@ class Tracker extends EventEmitter {
 
   remapProjectPath(projectId, nextPath) {
     return remapProjectPath(this.model, projectId, nextPath);
+  }
+
+  /** Whether the project's folder is one a backup gave it that nothing has confirmed (live/projects.js). */
+  hasUnconfirmedPath(projectId) {
+    const project = this.projects.get(projectId);
+    return Boolean(project && unconfirmedPath(this.model, project));
   }
 
   // Events queued so far go out first, in the stream the forget then ends.

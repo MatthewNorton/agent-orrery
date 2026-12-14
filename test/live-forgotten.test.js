@@ -66,6 +66,24 @@ test('newer work brings a forgotten project back as a new system', (t) => {
   assert.deepEqual(readState(w.statePath).forgotten, {});
 });
 
+// The path it had is a folder, or one the rule refuses, which a save keeps for a project not forgotten.
+for (const [kind, had] of [['a folder', null], ['a path the rule refuses', '/net/host/proj']]) {
+  test(`a forgotten project that comes back with no path is saved with none, not the path it had: ${kind}`, (t) => {
+    const w = createWorld(t);
+    writeState(w.statePath, { version: 2, projects: { [SLUG]: { path: had || w.projectDir, totalBuilds: 5, firstSeen: T0 - 90 * MIN } } });
+    const { tracker } = w.live();
+    tracker.scan(true);
+    tracker.forgetProject(SLUG);
+    // Newer work in a transcript whose head names no folder brings it back by its folder's name.
+    w.clock.set(T0 + 2 * MIN);
+    appendJsonl(w.claudeFile(), [{ type: 'summary', summary: 'private', leafUuid: 'x' }], T0 + 2 * MIN);
+    tracker.scan(false);
+    assert.deepEqual(tracker.snapshot().projects.map((project) => [project.id, project.path]), [[SLUG, null]]);
+    assert.ok(tracker.saveState(true));
+    assert.equal(readState(w.statePath).projects[SLUG].path, null);
+  });
+}
+
 test('a Claude folder mapped to another id is read once, then skipped by name', (t) => {
   const w = createWorld(t);
   appendJsonl(w.codexFile(), [codex.meta(T0 - 60 * MIN, CODEX_SESSION, w.projectDir)], T0 - 60 * MIN);

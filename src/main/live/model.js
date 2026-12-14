@@ -3,12 +3,14 @@
 
 const { createHistogram } = require('../shared/build-histogram');
 const { bareCopy } = require('../shared/values');
+const { plainObject } = require('../transcripts/fields');
 
 // The live model: every map and counter the live modules share, with its time windows and read
 // limits. The Tracker creates one and passes it to each live function.
 
 const os = require('os');
 const path = require('path');
+const { normalizedSpelling } = require('../path-rule');
 const { loadState } = require('./state-file');
 const { loadForgotten } = require('./forgotten');
 
@@ -52,7 +54,8 @@ function createLiveModel(statePath, options, publish) {
   for (const [projectId, projectPath] of Object.entries(persisted.pathOverrides || {})) {
     if (typeof projectId === 'string' && projectId && typeof projectPath === 'string' &&
         path.isAbsolute(projectPath)) {
-      pathOverrides[projectId] = path.normalize(projectPath);
+      // Security: a share spelling stays as spelled, for the local-path rule to refuse (normalizedSpelling).
+      pathOverrides[projectId] = normalizedSpelling(projectPath);
     }
   }
   return {
@@ -67,6 +70,7 @@ function createLiveModel(statePath, options, publish) {
     persisted,
     pathIds: bareCopy(persisted.pathIds),
     pathOverrides,
+    unconfirmedPaths: bareCopy(plainObject(persisted.unconfirmedPaths) ? persisted.unconfirmedPaths : {}),
     forgotten: loadForgotten(persisted),
     forgottenSlugs: new Map(),
     projectPathIndex: new Map(),

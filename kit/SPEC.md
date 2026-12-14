@@ -192,7 +192,19 @@ AU.snapshot()  -> Promise<{ projects: Project[], ships: Ship[], feed: FeedEntry[
                             warnings?: string[] }>  // LIVE: provider problems this run (format drift, providers.json)
 AU.getSystem(projectId)          -> Promise<SystemData | null>
 AU.getPlanet(projectId, name)    -> Promise<PlanetData | null>
-AU.openProject(projectId)        -> Promise<void>   // opens folder in Explorer
+AU.openProject(projectId)        -> Promise<string> // shows the folder in the file manager
+                                   // (shell.showItemInFolder: Explorer, Finder, on Linux the desktop's
+                                   // file manager), selected in the folder that holds it where the file
+                                   // manager can; the project folder itself is never opened, so one
+                                   // macOS takes as a package (.app and the like) is shown, not run.
+                                   // On Linux, when neither a file manager nor the desktop portal
+                                   // answers, Electron falls back to xdg-open on a folder above it: in
+                                   // Electron 45 the folder two levels up (OpenParentFolderFallback in
+                                   // its platform_util_linux.cc). That fallback is taken from
+                                   // Electron's source, not its documentation. Resolves '',
+                                   // shown or refused. Main hands the shell only a path spelled local
+                                   // whose lstat walk (each link read and its target checked) ends at
+                                   // a folder at the time of the click: never a file
 AU.openExternal(url)             -> Promise          // only https://github.com/<owner>/<repo>
 AU.openTerminal(targetId)        -> Promise<{ok:Boolean, code?:String}>
                                    // LIVE-only project or ship ID (win32/darwin)
@@ -220,8 +232,19 @@ AU.onRootTasksChanged(cb)              // cb({taskId, phase})
 
 // Moved-project recovery (settings dialog), LIVE only
 AU.projectPathsScan()                  -> Promise<{ok, root, matches, truncated, …}>
-AU.projectPathLocate(projectId)        -> Promise<…>
-AU.projectPathApply(projectId, token)  -> Promise<…>   // token from scan/locate
+AU.projectPathLocate(projectId)        -> Promise<…>   // a folder main does not read (a refused
+                                                       // spelling or link target, or a real path that
+                                                       // is no local folder), or a file, answers
+                                                       // INVALID; a missing folder, one under a folder
+                                                       // it cannot read, or one realpath cannot read,
+                                                       // answers NOT_FOUND; one another project holds
+                                                       // answers IN_USE, one a backup gave and nothing
+                                                       // confirmed (Universe backup below) by its
+                                                       // spelling in any letter case, so such a holder
+                                                       // spelled through a link is not caught: its
+                                                       // folder is not looked at
+AU.projectPathApply(projectId, token)  -> Promise<…>   // token from scan/locate; its folder answers
+                                                       // INVALID or NOT_FOUND as for locate
 
 // Forgetting a project (settings dialog, system-view project card), LIVE only
 AU.projectForget(projectId)            -> Promise<{ok, canceled, playback, streamEpoch, snapshot}
@@ -238,6 +261,26 @@ AU.universeImport()                    -> Promise<{ok, canceled, added, merged, 
    // One JSON file: universe-state.json as the model stands plus the IDEAS queue's texts.
    // Import merges (larger build counts, earlier firstSeen, later lastActivity) and never
    // removes; new projects arrive as project-added events, imported ideas as new items.
+   // A project the model already has keeps its folder, missing or not: the file's folder (or
+   // folder override) goes only to a project the import adds, or to one with no folder. An
+   // entry is matched by the folder it would give (its override before its path): one whose
+   // folder a project holds, an earlier entry's too, merges into that project, and no project is
+   // given a folder another one holds by its spelling (its key); one spelled in another letter
+   // case on a case-insensitive volume (a macOS key keeps case), or through a link, is not
+   // caught, since an unconfirmed folder is not looked at. A folder key the file ties to a
+   // project (`pathIds`), which decides the project a later session in that folder shows under,
+   // is taken only for a project the import adds and only when the key leads to no live project.
+   // Such a folder is shown and not used until it is confirmed: the project is missing
+   // (`exists: false`, Locate offered), and no terminal, agent, GOALS.md read, git status, Open
+   // Folder, planet listing or existence check looks at it, and the Locate and scan dialogs do
+   // not start along it (they start in Documents). A transcript on this machine that names that
+   // folder for the project confirms it (the discovery that adopts a folder: a Claude project's
+   // newest transcript, read again when its transcripts grow, a Codex rollout, a Signal entry's
+   // folder and Ollama's home folder), and so does the owner's
+   // Locate or a scan match applied to it. The mark is kept in universe-state.json
+   // (`unconfirmedPaths`, the folder by project id), survives a restart, and is never read from a
+   // backup file; a folder the owner located before the import is not marked. A mark whose value
+   // names no usable folder holds whatever folder the project has.
    // A project is kept under its id when the id is plain text, not blank and 256 characters at
    // most (`validProjectId`), `__proto__` and `constructor` included. A folder keeps one
    // bucket, by the rule of the path the project ends with (its own, else the one the file gives
@@ -273,8 +316,37 @@ Shapes (all fields always present unless marked `?`):
 ```js
 Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBuilds,
             seed, galaxy: { key, label }, vcs? }   // vcs: LIVE snapshot/system only
-// id: slug string; path: absolute dir or null; exists: bool (false = deleted/temp
-// project -> render as dim "derelict" system); lastActivity: ms epoch;
+// id: slug string; path: absolute dir or null (a live Claude session whose working folder the
+// local-path rule refuses makes a project with no path; history drops its records instead);
+// exists: bool, true when path was a local folder, in LIVE as of the last scan, in history as of
+// the project's creation or the last checkpoint restored: fully qualified for the platform, with
+// every link along it read and its target held to the same rule (false = deleted/temp project, a
+// path that is no folder, or one main does not read: a share or a link to one,
+// `\\wsl.localhost\…` included, a POSIX path on Windows, a Windows symlink to `\\?\Volume{…}`
+// -> render as dim "derelict" system). The rule, by the spelling (path-rule.js): no UNC or device
+// path, no `.` or `..` name, no lone surrogate, no drive-path name ending in a dot or space, no
+// `:` past the drive,
+// no DOS device name, no POSIX path through `/net`, `/Network`, their `/System/Volumes/Data/…`
+// forms, `/proc` or a top-level dot folder. A network mount that is no link (`/Volumes`, `/mnt`,
+// a bind mount) is local by it. A folder whose path holds `;` gets no Windows Terminal. A drive-letter path is local by its spelling, a mapped network drive or a
+// `subst` drive included; one whose real path is a share gets no terminal, agent or git status
+// (vcs unavailable). vcs.git counts tracked changes only: no untracked file, nothing inside a
+// submodule (a submodule whose commit moved counts); the user's global attributes and excludes
+// files do not apply; filters are off, so a Git LFS or git-crypt file whose stat data changed
+// counts as changed. A repository whose `.git` file, `commondir`, alternates, gitlinks,
+// submodule git folders, local configuration, git folders or tracked folders name or link to a
+// share or device path (a link below the git folders or at a tracked folder by its real path
+// too), that has a gitlink and a `.gitmodules` that is a link, or that has a configuration
+// include, a refs store at a path or a submodule git folder named in its local configuration
+// (`submodule.<name>.gitdir`, `extensions.submodulePathConfig`), more
+// than 32 gitlinks, 64 submodule git folders or 10,000 tracked folders, or git folders past the
+// walk's caps, gets no git status either (vcs unavailable, code PROJECT_UNAVAILABLE; src/main/vcs-status/,
+// SECURITY.md). So does a gitlink whose `.git` git might not take for a repository (HEAD,
+// objects, refs), and, with a git older than 2.54, one whose configuration sets a repository
+// format past 1 or any extension. One git cannot read (GIT_FAILED), or no git 2.38 or newer on
+// PATH (GIT_UNAVAILABLE), reads vcs unavailable too. A folder with no
+// `.git` on the way up, a bare repository as the project folder among them, is NOT_REPOSITORY.
+// lastActivity: ms epoch;
 // totalBytes: transcript bytes (proxy for historical activity); seed: uint32;
 // galaxy is derived portably from cwd (workspace/home/container/path) and
 // deleted paths use key `graveyard` with label `Graveyard`.
@@ -969,7 +1041,12 @@ route logs that and shows the universe instead (`app/route.js`).
   and a dormant project opens a new shell. Unavailable session terminals report
   failure without opening a substitute shell. Drones use their known parent.
   (The mockup shows a fake progress %; we deliberately show honest metrics in
-  the same visual style.)
+  the same visual style.) In the system view the card also holds the repository
+  status (`components/project-vcs-status.js`): `BRANCH`, `WORKTREE` (`Clean` or
+  `<n> uncommitted`) and `PULL REQUESTS`; a vcs status that is `unavailable`
+  for any reason but `NOT_REPOSITORY` reads `Status unavailable` in `WORKTREE`,
+  with no count on the card or the project markers, no `GITHUB` / `LOCAL ONLY`
+  badge, and `Not fetched` in `PULL REQUESTS`.
 - TASKS panel (system view only, below the project card): reads the trusted
   project's root `GOALS.md`, shows open/total checklist progress, and supports
   adding, toggling, or removing manual goals. Removal is confirmed and uses an

@@ -7,13 +7,14 @@
 
 const { canonicalProjectPath } = require('../provider-adapters');
 const { localAbsolutePath } = require('../path-safety');
+const { keyedProjectPath } = require('../path-rule');
 const { mergeBuckets } = require('../build-buckets');
 const { validProjectId } = require('../shared/ids');
 const { ownString } = require('../shared/values');
 const { plainObject } = require('../transcripts/fields');
 const { liftForgotten } = require('./forgotten');
 const {
-  announceProjectUpdated, preferredProjectPath, projectIdAtPath, restoreProject, takeProjectPath,
+  announceProjectUpdated, indexProjectPath, preferredProjectPath, projectIdAtPath, restoreProject, takeProjectPath,
 } = require('./projects');
 const { savedProject, validKey } = require('./saved-project');
 const { serializeState } = require('./state-file');
@@ -81,32 +82,60 @@ function parseBackup(text) {
 
 /**
  * Adds the backup's projects the model lacks. One it already has, by id or by folder, keeps
- * the larger build count of each planet, the earlier first sight and the later activity.
- * An imported project is no longer forgotten.
+ * its folder, the larger build count of each planet, the earlier first sight and the later
+ * activity. An imported project is no longer forgotten.
  * @param {LiveModel} model
  * @param {ParsedBackup} backup
  * @returns {{ added: number, merged: number }}
  */
 function importProjects(model, backup) {
   const targets = new Map();
-  let added = 0;
+  const added = new Set();
+  // Security: the index can name a forgotten project at a folder a live one holds, so the live
+  // projects are also found by the key of their path's spelling (no disk), read once: the import
+  // moves none of them, and a folder it gives a project is indexed.
+  const spelledAt = new Map();
+  for (const project of model.projects.values()) {
+    if (project.path) spelledAt.set(canonicalProjectPath(project.path), project.id);
+  }
   for (const [id, saved] of backup.projects) {
-    const owner = projectIdAtPath(model, canonicalProjectPath(saved.path));
+    // Security: the project is looked for at the folder the entry would give, the override it
+    // would hold before the file's path (as restoreProject takes it), so an entry whose folder a
+    // project holds, one an earlier entry added too, merges into that project. A forgotten one
+    // the index names there is not brought back by it.
+    const folder = preferredProjectPath(model, id, (!model.pathOverrides[id] && keyedProjectPath(saved.override)) || saved.path);
+    const key = canonicalProjectPath(folder);
+    const indexed = projectIdAtPath(model, key);
+    const owner = (indexed && model.projects.has(indexed) ? indexed : key && spelledAt.get(key)) || null;
     liftForgotten(model, id);
-    if (owner) liftForgotten(model, owner);
     const existing = model.projects.get(id) || (owner && model.projects.get(owner)) || null;
+    if (existing && existing.id === owner) liftForgotten(model, owner);
     const target = existing ? existing.id : id;
     targets.set(id, target);
-    if (saved.override && !model.pathOverrides[target]) model.pathOverrides[target] = saved.override;
+    // Security: a file from anywhere never moves a project that has a folder, missing or not: an
+    // override is preferred to the transcripts' folder on every restore, and the terminal and the
+    // IDEAS queue follow it. A folder comes only to a project the import adds, or to one with none,
+    // and never one another project holds.
+    const held = Boolean(owner && owner !== target && model.projects.has(owner));
+    const ownOverride = preferredProjectPath(model, target, null);
+    if (!held && saved.override && !(existing && existing.path) && !model.pathOverrides[target]) {
+      model.pathOverrides[target] = saved.override;
+    }
+    // Security: a folder the file gives is shown, never used: it stays unconfirmed (no disk walk,
+    // no host action) until a transcript names it for the project too, or the owner picks it with
+    // Locate (projects.js unconfirmedPath). It is marked before the project takes it, so not even
+    // the take looks at it, and the file has no say: parseBackup reads no such mark from it.
+    const given = held || (existing && existing.path) ? null : preferredProjectPath(model, target, saved.path);
+    if (given && given !== ownOverride) model.unconfirmedPaths[target] = given;
     if (!existing) {
       restoreProject(model, id, saved);
-      added++;
+      added.add(id);
       continue;
     }
     // The project takes its folder first: both sides are then counted by that folder's rule
     // (mergeBuckets), and the larger count of each folder is kept.
-    const adopted = existing.path ? null : preferredProjectPath(model, target, saved.path);
-    if (adopted) takeProjectPath(model, existing, adopted);
+    if (given) takeProjectPath(model, existing, given);
+    else if (existing.id === owner && owner !== indexed) indexProjectPath(model, existing);
     mergeBuckets(existing, saved);
     existing.totalBuilds = Math.max(existing.totalBuilds, saved.totalBuilds);
     if (saved.firstSeen && saved.firstSeen < existing.firstSeen) existing.firstSeen = saved.firstSeen;
@@ -114,10 +143,11 @@ function importProjects(model, backup) {
     announceProjectUpdated(model, existing);
   }
   for (const [key, id] of backup.pathIds) {
-    // A key that leads to a forgotten project is free to take.
-    if (targets.has(id) && !model.projects.has(model.pathIds[key])) model.pathIds[key] = targets.get(id);
+    // Security: a key goes only to a project this import added, so the file ties no folder's
+    // sessions to a project the owner had. A key that leads to a forgotten project is free to take.
+    if (added.has(targets.get(id)) && !model.projects.has(model.pathIds[key])) model.pathIds[key] = targets.get(id);
   }
-  return { added, merged: targets.size - added };
+  return { added: added.size, merged: targets.size - added.size };
 }
 
 module.exports = { MAX_BACKUP_BYTES, createBackup, parseBackup, importProjects };

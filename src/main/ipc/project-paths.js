@@ -5,6 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { scanProjectCandidates, isPathInside } = require('../project-paths');
+const { isLocalDirectory, lookUpRealFolder } = require('../path-safety');
+const { normalizedSpelling } = require('../path-rule');
 const { projectHasShips } = require('../live/ships');
 const guards = require('./guards');
 const { validProjectId } = guards;
@@ -46,27 +48,28 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
 
   function nearestExistingDirectory(inputPath) {
     let candidate = typeof inputPath === 'string' && path.isAbsolute(inputPath)
-      ? path.normalize(inputPath) : null;
-    if (candidate) {
-      try {
-        if (!fs.statSync(candidate).isDirectory()) candidate = path.dirname(candidate);
-      } catch {
-        candidate = path.dirname(candidate);
-      }
-      while (candidate && path.isAbsolute(candidate)) {
-        try {
-          if (fs.statSync(candidate).isDirectory()) return candidate;
-        } catch { /* keep walking toward the filesystem root */ }
-        const parent = path.dirname(candidate);
-        if (parent === candidate) break;
-        candidate = parent;
-      }
+      ? normalizedSpelling(inputPath) : null;
+    // One walk's answers serve every ancestor: each folder is looked at once.
+    const folders = new Map();
+    while (candidate && path.isAbsolute(candidate)) {
+      // Security: a missing project's path comes from a transcript. Each folder tried is looked at
+      // by its links first (isLocalDirectory), so the walk passes over one that leads elsewhere.
+      if (isLocalDirectory(candidate, { folders })) return candidate;
+      const parent = path.dirname(candidate);
+      if (parent === candidate) break;
+      candidate = parent;
     }
     try {
       const documents = app.getPath('documents');
       if (documents && fs.statSync(documents).isDirectory()) return documents;
     } catch { /* dialog can choose its own default */ }
     return undefined;
+  }
+
+  // Security: a folder a backup gave and nothing has confirmed is not looked at, not even to start
+  // the dialog along it (live/projects.js unconfirmedPath).
+  function dialogStart(project) {
+    return nearestExistingDirectory(ctx.tracker.hasUnconfirmedPath(project.id) ? null : project.path);
   }
 
   function currentMissingProjects() {
@@ -114,7 +117,7 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
       const selection = await dialog.showOpenDialog(ctx.win, {
         title: 'Choose a folder to scan for moved projects',
         buttonLabel: 'Scan this folder',
-        defaultPath: nearestExistingDirectory(projects[0].path),
+        defaultPath: dialogStart(projects[0]),
         properties: ['openDirectory'],
       });
       if (selection.canceled || !selection.filePaths[0]) return { ok: true, canceled: true };
@@ -177,7 +180,7 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
       const selection = await dialog.showOpenDialog(ctx.win, {
         title: `Locate ${project.name || 'project'}`,
         buttonLabel: 'Use this folder',
-        defaultPath: nearestExistingDirectory(project.path),
+        defaultPath: dialogStart(project),
         properties: ['openDirectory'],
       });
       if (selection.canceled || !selection.filePaths[0]) return { ok: true, canceled: true };
@@ -209,11 +212,14 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
     if (!candidate || candidate.projectId !== projectId) return projectPathFailure('EXPIRED');
 
     try {
+      // Security: a candidate can become a link in the ten minutes its token lives, so realpath
+      // opens it, and the scan root above it, only once the links along it are read and their
+      // targets checked, and the folder it answers must be local too (realLocalFolder).
+      const { real: realCandidate, why } = lookUpRealFolder(candidate.path);
+      if (!realCandidate) return projectPathFailure(why === 'absent' || why === 'unreadable' ? 'NOT_FOUND' : 'INVALID');
       const realRoot = path.normalize(fs.realpathSync.native(candidate.root));
-      const realCandidate = path.normalize(fs.realpathSync.native(candidate.path));
       if (!sameFilesystemPath(realRoot, candidate.root) ||
-          !sameFilesystemPath(realCandidate, candidate.path) ||
-          !fs.statSync(realCandidate).isDirectory() || !isPathInside(realRoot, realCandidate)) {
+          !sameFilesystemPath(realCandidate, candidate.path) || !isPathInside(realRoot, realCandidate)) {
         return projectPathFailure('INVALID');
       }
       const project = ctx.tracker.remapProjectPath(projectId, realCandidate);

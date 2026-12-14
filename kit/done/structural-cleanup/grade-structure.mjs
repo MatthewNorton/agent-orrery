@@ -118,7 +118,7 @@ else {
   else {
     const ps = read('src/main/path-safety.js');
     for (const name of EXPORTS) if (!new RegExp(`\\b${name}\\b`).test(ps)) fail('T4', `path-safety.js does not mention export ${name}`);
-    if (!/require\(['"]\.\/provider-adapters['"]\)/.test(ps)) fail('T4', 'path-safety.js must re-export from ./provider-adapters');
+    if (!/require\(['"]\.\/path-rule['"]\)/.test(ps)) fail('T4', 'path-safety.js must re-export from ./path-rule');
     if (/^\s*import\s/m.test(ps)) fail('T4', 'path-safety.js must be CommonJS');
   }
   for (const rel of ['src/main/agent-launcher.js', 'src/main/terminal/launcher.js']) {

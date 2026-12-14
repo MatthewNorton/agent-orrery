@@ -14,11 +14,16 @@ const {
   adoptProjectPath, createProject, ensureProjectForPath, preferredProjectPath, refreshProjectExistence, restoreProject, takeProjectPath,
 } = require('../src/main/live/projects');
 const { canonicalProjectPath } = require('../src/main/provider-adapters');
+const { followRoot, isLocalDirectory } = require('../src/main/path-safety');
 const { savedProject } = require('../src/main/live/saved-project');
 const { casedCounts, KEPT_APART, KEPT_AS_ONE, KEPT_LARGER } = require('./support/bucket-cases');
 const { newModel, record } = require('./support/live-model');
 const { projectsById } = require('./support/live-session');
-const { createWorld, hex8, readState, writeState } = require('./support/transcripts');
+const { CODEX_SESSION, MIN, SLUG, T0, appendJsonl, claude, codex, createWorld, hex8, readState, writeState } = require('./support/transcripts');
+const { WINDOWS_ONLY, windowsRenamed } = require('./support/windows-names');
+const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
+const { realPathOf, tempDir } = require('./support/main-wiring');
+const { linkTo } = require('./support/system-view');
 
 test('live projects: a path keeps one id; a fallback id taken by another path gets a hash suffix', (t) => {
   const { model, take, dir } = newModel(t);
@@ -55,10 +60,46 @@ test('live projects: a pathless Claude project whose slug matches the path adopt
 
 test('live projects: a saved override wins over the discovered path; network paths never show', (t) => {
   const moved = path.join(os.tmpdir(), 'au-moved-project');
-  const { model } = newModel(t, { persisted: { projects: {}, pathOverrides: { p1: moved, p2: 'relative' } } });
+  const { model } = newModel(t, { persisted: { projects: {}, pathOverrides: { p1: moved, p2: 'relative', p4: '//host/share/x' } } });
   assert.equal(preferredProjectPath(model, 'p1', '/elsewhere'), path.normalize(moved));
   assert.equal(preferredProjectPath(model, 'p2', '/elsewhere'), '/elsewhere', 'a relative override is dropped on load');
   assert.equal(preferredProjectPath(model, 'p3', '\\\\host\\share\\x'), null);
+  assert.deepEqual([model.pathOverrides.p4, preferredProjectPath(model, 'p4', '/elsewhere')], ['//host/share/x', '/elsewhere'], 'kept as spelled, and refused');
+});
+
+test('live projects: a project takes the path its key names: a restored or a new one drops the whitespace around it', (t) => {
+  const { model } = newModel(t);
+  const restored = restoreProject(model, 'kept', savedProject({ path: '/srv/kept ' }));
+  const created = createProject(model, 'made', ' /srv/made\t', {});
+  assert.deepEqual([restored.path, created.path], ['/srv/kept', '/srv/made']);
+  assert.deepEqual([canonicalProjectPath(restored.path), model.pathIds['posix:/srv/kept']], ['posix:/srv/kept', 'kept']);
+  // A drive path ending in a space is the folder Win32 reads; a name the trim leaves ending in a
+  // dot, or a `.` or `..` name, still makes no path.
+  assert.deepEqual(['C:\\work\\proj ', 'C:\\work\\proj. ', '/srv/./p'].map((p) => createProject(model, p, p, {}).path), ['C:\\work\\proj', null, null]);
+  // What a project would adopt is held to the same rule, so it never adopts a path the take refuses.
+  const preferred = ['/srv/p ', '/net ', 'C:\\work\\proj ', '/srv/p\n', '/srv/../p'].map((p) => preferredProjectPath(model, 'none', p));
+  assert.deepEqual(preferred, ['/srv/p', null, 'C:\\work\\proj', '/srv/p', null]);
+});
+
+test('live projects: an override the take would refuse is none, and the discovered path is preferred', {
+  skip: process.platform === 'win32' && 'a Windows host keeps no POSIX override (localAbsolutePath)',
+}, (t) => {
+  const { model } = newModel(t);
+  model.pathOverrides.p1 = '/net ';
+  assert.equal(preferredProjectPath(model, 'p1', '/srv/found'), '/srv/found');
+});
+
+test('live projects: a transcript path spelled through a folder that mounts network shares makes no project and is never looked at', (t) => {
+  const { model, take } = newModel(t);
+  const asked = [];
+  for (const name of ['statSync', 'lstatSync', 'existsSync', 'readdirSync']) {
+    t.mock.method(fs, name, (p) => { asked.push([name, String(p)]); throw Object.assign(new Error('not here'), { code: 'ENOENT' }); });
+  }
+  for (const p of ['/net/host/proj', '/Network/Servers/host/Users/alice/proj', '/srv/../net/host/proj']) {
+    assert.equal(ensureProjectForPath(model, p, 'mounted', 1, 0), null, p);
+    assert.equal(isLocalDirectory(p), false, p);
+  }
+  assert.deepEqual([asked.length, take().length], [0, 0]);
 });
 
 test('live projects: refreshProjectExistence announces a folder that disappeared', (t) => {
@@ -157,7 +198,7 @@ test('live projects: a state file with entries that are not project records star
   for (const version of [undefined, 2]) {
     const statePath = path.join(world.root, 'state-' + version, 'universe-state.json');
     fs.mkdirSync(path.join(world.root, 'workspace', 'kept'), { recursive: true });
-    const kept = path.normalize(fs.realpathSync.native(path.join(world.root, 'workspace', 'kept')));
+    const kept = realPathOf(path.join(world.root, 'workspace', 'kept'));
     const keyOf = (...parts) => canonicalProjectPath(path.join(world.root, ...parts));
     const projects = JSON.parse(`{
       "a": null, "b": 5, "c": ["src"], "d": "demo", "e": true,
@@ -179,5 +220,64 @@ test('live projects: a state file with entries that are not project records star
     `version ${version}: every name the renderer gets is a string`);
     assert.deepEqual([shown.get('good').totalBuilds, shown.get('good').planets, shown.get('pathed').path], [3, ['src'], version ? null : kept]);
     assert.deepEqual(Object.keys(readState(statePath + '.bak').projects).length, version ? 11 : 10, 'the file it started from is kept as the backup');
+  }
+});
+
+test('live projects: a path Windows reads as another one makes no project, and a remembered one is missing', WINDOWS_ONLY, (t) => {
+  const { dotted } = windowsRenamed(t);
+  const { model } = newModel(t);
+  assert.deepEqual([ensureProjectForPath(model, dotted, null, 1, 0), ensureProjectForPath(model, path.join(dotted, 'src'), null, 1, 0)], [null, null]);
+  model.projects.set('kept', record('kept', dotted, true));
+  refreshProjectExistence(model);
+  assert.equal(model.projects.get('kept').exists, false);
+});
+
+test('live projects: a root that is, or sits under, a link to a share is missing and never stat\'d; a link to a local folder is found', (t) => {
+  const base = tempDir(t, 'au-live-links-');
+  const shared = path.join(base, 'share-link');
+  fakeLinks(t, { [shared]: SHARE });
+  fs.mkdirSync(path.join(base, 'real'));
+  linkTo(path.join(base, 'real'), path.join(base, 'local-link'));
+  const stat = watchPaths(t, fs, 'statSync');
+  const { model } = newModel(t);
+  const present = [shared, path.join(shared, 'proj'), path.join(base, 'local-link')]
+    .map((p) => ensureProjectForPath(model, p, null, 1, 0).exists);
+  refreshProjectExistence(model);
+  assert.deepEqual(present, [false, false, true]);
+  assert.deepEqual(under(stat, shared), [], 'nothing past the link is stat\'d');
+  assert.equal(followRoot(path.join(shared, 'proj')), 'refused', 'refused for the link, not found missing');
+});
+
+test('live projects: a scan looks at each folder along its project roots once', (t) => {
+  const w = createWorld(t);
+  const parent = path.join(w.root, 'workspace');
+  for (const name of ['a', 'b', 'c']) {
+    fs.mkdirSync(path.join(parent, name));
+    appendJsonl(w.claudeFile(`slug-${name}`), [claude.prompt(path.join(parent, name), T0)], T0);
+  }
+  const { tracker } = w.live();
+  tracker.scan(true);
+  const looked = watchPaths(t, fs, 'lstatSync');
+  tracker.scan(false);
+  assert.deepEqual([...projectsById(tracker).values()].filter((p) => p.exists).map((p) => path.basename(p.path)).sort(), ['a', 'b', 'c']);
+  assert.equal(looked.filter((p) => p === parent).length, 1);
+});
+
+test('live projects: a transcript that creates a project confirms the folder a kept mark holds for it, for Codex and Claude alike', async (t) => {
+  for (const named of [false, true]) {
+    await t.test(named ? 'a mark naming the folder' : 'a mark naming none', (st) => {
+      const w = createWorld(st);
+      const coded = path.join(w.root, 'coded');
+      fs.mkdirSync(coded);
+      // Marks for ids the state file keeps no project for, so none is restored to hold them.
+      writeState(w.statePath, { version: 2, projects: {}, pathIds: { [canonicalProjectPath(coded)]: 'coded' },
+        unconfirmedPaths: named ? { coded, [SLUG]: w.projectDir } : { coded: null, [SLUG]: null } });
+      appendJsonl(w.codexFile(), [codex.meta(T0 - MIN, CODEX_SESSION, coded)], T0 - MIN);
+      appendJsonl(w.claudeFile(), [claude.prompt(w.projectDir, T0 - MIN)], T0 - MIN);
+      const { tracker } = w.live();
+      tracker.scan(false);
+      const shown = ['coded', SLUG].map((id) => [tracker.model.projects.get(id).path, tracker.model.projects.get(id).exists]);
+      assert.deepEqual([shown, { ...tracker.model.unconfirmedPaths }], [[[coded, true], [w.projectDir, true]], {}]);
+    });
   }
 });

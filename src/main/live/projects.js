@@ -4,11 +4,11 @@
 // The live project registry: which id a project path maps to, which path a project shows, and
 // whether that folder still exists. What the owner does to a project by hand is project-edits.js.
 
-const fs = require('fs');
 const path = require('path');
 const { setProjectPath } = require('../build-buckets');
-const { canonicalProjectPath, isLocalProjectPath } = require('../provider-adapters');
-const { localAbsolutePath } = require('../path-safety');
+const { canonicalProjectPath } = require('../provider-adapters');
+const { isLocalDirectory, localAbsolutePath } = require('../path-safety');
+const { keyedProjectPath } = require('../path-rule');
 const { hex8 } = require('../shared/hash');
 const { liveProject } = require('../universe/public-shape');
 const { queue } = require('./events');
@@ -16,17 +16,7 @@ const { stillForgotten } = require('./forgotten');
 const { savedProject } = require('./saved-project');
 
 /** @import { LiveModel, LiveProject, SavedProject } from '../../types/live-model' */
-
-function isProjectDirectory(projectPath) {
-  // Security: transcript-derived paths reach the filesystem here on every scan.
-  // Never stat a UNC or device path (forced SMB authentication), see isLocalProjectPath.
-  if (!isLocalProjectPath(projectPath) || !path.isAbsolute(projectPath)) return false;
-  try {
-    return fs.statSync(projectPath).isDirectory();
-  } catch {
-    return false;
-  }
-}
+/** @import { RootFolders } from '../path-safety' */
 
 /**
  * A new project record, announced. Build counts and first sight come from `fields` when an
@@ -37,9 +27,10 @@ function isProjectDirectory(projectPath) {
  * @param {string} id
  * @param {string | null} projPath
  * @param {Partial<LiveProject>} fields
+ * @param {RootFolders} [folders] the folders this pass has looked at (path-safety.js followRoot)
  * @returns {LiveProject}
  */
-function createProject(model, id, projPath, fields) {
+function createProject(model, id, projPath, fields, folders) {
   /** @type {LiveProject} */
   const project = {
     id,
@@ -55,7 +46,7 @@ function createProject(model, id, projPath, fields) {
     totalBuilds: fields.totalBuilds || 0,
     firstSeen: fields.firstSeen || Date.now(),
   };
-  takeProjectPath(model, project, projPath);
+  takeProjectPath(model, project, projPath, folders);
   model.projects.set(id, project);
   queue(model, { type: 'project-added', project: liveProject(project) });
   return project;
@@ -79,9 +70,12 @@ function adoptProjectPath(model, project, projPath) {
  * @param {LiveModel} model
  * @param {LiveProject} project
  * @param {string | null} projPath
+ * @param {RootFolders} [folders] the folders this pass has looked at
  * @returns {() => void} gives the path back: each of those as it was before
  */
-function takeProjectPath(model, project, projPath) {
+function takeProjectPath(model, project, projPath, folders) {
+  // Security: a project's path is the one its key names (keyedProjectPath), whichever flow gives it.
+  projPath = keyedProjectPath(projPath);
   const key = canonicalProjectPath(projPath);
   const was = {
     path: project.path, buckets: project.buckets, bucketsCounted: project.bucketsCounted, name: project.name, exists: project.exists,
@@ -90,7 +84,9 @@ function takeProjectPath(model, project, projPath) {
   const pathId = key && { had: Object.hasOwn(model.pathIds, key), id: model.pathIds[key] };
   setProjectPath(project, projPath);
   project.name = (projPath && path.basename(projPath)) || project.name;
-  project.exists = isProjectDirectory(projPath);
+  // Security: transcript-derived paths reach the disk here; isLocalDirectory is the one check.
+  // A folder a backup gave and nothing has confirmed is not looked at (unconfirmedPath).
+  project.exists = !unconfirmedPath(model, project) && isLocalDirectory(projPath, { folders });
   indexProjectPath(model, project);
   return () => {
     setProjectPath(project, was.path);
@@ -121,10 +117,11 @@ function announceProjectUpdated(model, project) {
  * @param {LiveModel} model
  */
 function restoreRememberedProjects(model) {
+  const folders = new Map(); // each folder along the roots is looked at once in this pass
   for (const [id, entry] of Object.entries(model.persisted.projects)) {
     // A state file is read as it is: an entry that is not a project record is passed over.
     const saved = savedProject(entry);
-    if (saved && !model.projects.has(id)) restoreProject(model, id, saved);
+    if (saved && !model.projects.has(id)) restoreProject(model, id, saved, folders);
   }
 }
 
@@ -134,30 +131,66 @@ function restoreRememberedProjects(model) {
  * @param {LiveModel} model
  * @param {string} id
  * @param {SavedProject} saved
+ * @param {RootFolders} [folders] the folders this pass has looked at
  * @returns {LiveProject}
  */
-function restoreProject(model, id, saved) {
+function restoreProject(model, id, saved, folders) {
   return createProject(model, id, preferredProjectPath(model, id, saved.path), {
     name: saved.name, lastActivity: saved.lastActivity || saved.firstSeen,
     buckets: saved.buckets, bucketsCounted: saved.bucketsCounted, totalBuilds: saved.totalBuilds, firstSeen: saved.firstSeen,
-  });
+  }, folders);
 }
 
 /**
- * Re-checks the project folder and announces a change.
+ * Re-checks every project folder, once a scan, and announces each change. Roots share their
+ * parent folders, and each folder is looked at once in the pass (followRoot).
+ * @param {LiveModel} model
+ */
+function refreshProjectExistence(model) {
+  const folders = new Map();
+  for (const project of model.projects.values()) {
+    const exists = !unconfirmedPath(model, project) && isLocalDirectory(project.path, { folders });
+    if (exists === project.exists) continue;
+    project.exists = exists;
+    announceProjectUpdated(model, project);
+  }
+}
+
+/**
+ * Security: whether the project's folder is one an imported backup gave it that nothing has
+ * confirmed: no transcript has named that folder for the project, and the owner has not picked
+ * it with Locate. Such a folder is shown and never looked at, so the project stays missing, and
+ * no terminal, agent, git or Open Folder uses it, until a transcript or the owner confirms it.
+ * A mark that names no usable folder holds whatever folder the project has.
  * @param {LiveModel} model
  * @param {LiveProject} project
  */
-function updateProjectExists(model, project) {
-  const exists = isProjectDirectory(project.path);
-  if (exists === project.exists) return;
-  project.exists = exists;
-  announceProjectUpdated(model, project);
+function unconfirmedPath(model, project) {
+  if (!Object.hasOwn(model.unconfirmedPaths, project.id)) return false;
+  const marked = canonicalProjectPath(model.unconfirmedPaths[project.id]);
+  return marked === null || marked === canonicalProjectPath(project.path);
 }
 
-/** @param {LiveModel} model */
-function refreshProjectExistence(model) {
-  for (const project of model.projects.values()) updateProjectExists(model, project);
+/**
+ * A transcript names `discoveredPath` as the project's folder. When that is the unconfirmed
+ * folder a backup gave the project, it is confirmed in the transcript's spelling, looked at, and
+ * the change announced.
+ * @param {LiveModel} model
+ * @param {LiveProject} project
+ * @param {unknown} discoveredPath
+ */
+function confirmProjectPath(model, project, discoveredPath) {
+  const spelled = keyedProjectPath(discoveredPath);
+  // Security: a project with no folder has none to confirm; no path would equal its own.
+  if (!project.path || !unconfirmedPath(model, project) || canonicalProjectPath(spelled) !== canonicalProjectPath(project.path)) return;
+  // Security: a Windows key folds case, so the backup's spelling can name another folder than the
+  // transcript's (a case-sensitive one): the project takes the transcript's, and an override that
+  // names the marked folder, the backup's, goes too, as a restart would bring its spelling back.
+  const mark = canonicalProjectPath(model.unconfirmedPaths[project.id]);
+  delete model.unconfirmedPaths[project.id];
+  if (mark && canonicalProjectPath(model.pathOverrides[project.id]) === mark) delete model.pathOverrides[project.id];
+  takeProjectPath(model, project, spelled);
+  announceProjectUpdated(model, project);
 }
 
 /**
@@ -187,9 +220,9 @@ function projectIdAtPath(model, key) {
  * @param {string | null} discoveredPath
  */
 function preferredProjectPath(model, projectId, discoveredPath) {
-  const override = localAbsolutePath(model.pathOverrides[projectId]);
-  if (override) return override;
-  return isLocalProjectPath(discoveredPath) ? discoveredPath : null;
+  // Security: held to the rule the take holds a path to (keyedProjectPath): a path the take would
+  // refuse is none to adopt, so no project is adopted again and again and left with no path.
+  return keyedProjectPath(localAbsolutePath(model.pathOverrides[projectId])) || keyedProjectPath(discoveredPath);
 }
 
 /**
@@ -229,21 +262,24 @@ function ensureProjectForPath(model, projectPath, fallbackId, activity, totalByt
     // Security follow-up: only adopt a path that survived preferredProjectPath (never null).
     if (!project.path && preferredPath) adoptProjectPath(model, project, preferredPath);
   }
+  // Security: the transcript's own folder confirms the project's, one just created or adopted
+  // too; never preferredPath, which may be the backup's.
+  confirmProjectPath(model, project, projectPath);
   model.projectPathIndex.set(key, id);
   model.pathIds[key] = id;
   return project;
 }
 
 module.exports = {
-  isProjectDirectory,
   createProject,
   adoptProjectPath,
   takeProjectPath,
   announceProjectUpdated,
   restoreRememberedProjects,
   restoreProject,
-  updateProjectExists,
   refreshProjectExistence,
+  unconfirmedPath,
+  confirmProjectPath,
   indexProjectPath,
   projectIdAtPath,
   preferredProjectPath,

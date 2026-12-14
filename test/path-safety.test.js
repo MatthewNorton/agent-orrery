@@ -167,6 +167,7 @@ test('getPlanet ignores inherited property names and returns a cloneable result'
 
 // ---------- shared classifier: src/main/path-safety.js (kit 13, task C) ----------
 const pathSafety = require('../src/main/path-safety');
+const { WINDOWS_ONLY } = require('./support/windows-names');
 
 test('path-safety exports the shared classifier and re-exports the project-path helpers', () => {
   for (const name of [
@@ -181,10 +182,10 @@ test('path-safety exports the shared classifier and re-exports the project-path 
 
 test('localAbsolutePath normalizes a local absolute path and refuses UNC, device and relative ones', () => {
   const { localAbsolutePath } = pathSafety;
-  for (const bad of ['\\\\server\\share', '//server/share', '\\\\?\\C:\\x', 'C://?/x', 'rel/p', 'C:x', '', null, 7]) {
+  for (const bad of ['\\\\server\\share', '//server/share', '\\\\?\\C:\\x', 'C://?/x', 'rel/p', 'C:x', '', null, 7, 'C:/Work/a/../b', '/work/a/../b']) {
     assert.equal(localAbsolutePath(bad), null, String(bad));
   }
-  const local = process.platform === 'win32' ? 'C:/Work/a/../b' : '/work/a/../b';
+  const local = process.platform === 'win32' ? 'C:/Work/a//b/' : '/work/a//b/';
   assert.equal(localAbsolutePath(local), path.normalize(local));
 });
 
@@ -316,4 +317,16 @@ test('isInsidePath requires canonical paths of one flavor and a non-escaping rel
   // Non-canonical inputs fail closed.
   assert.equal(isInsidePath('C:\\Work\\proj\\', 'C:\\Work\\proj\\bin'), false);
   assert.equal(isInsidePath('\\\\host\\share', '\\\\host\\share\\x'), false);
+});
+
+test('tracker readCwd drops a cwd Windows reads as another one', WINDOWS_ONLY, () => {
+  withTempRoot((root) => {
+    const claudeDir = path.join(root, 'claude', 'projects', 'dotted-project');
+    fs.mkdirSync(claudeDir, { recursive: true });
+    const transcript = path.join(claudeDir, 'session.jsonl');
+    const cwd = path.join(root, 'run.cmd.');
+    fs.writeFileSync(transcript, JSON.stringify({ type: 'user', cwd, sessionId: 'abc', timestamp: new Date().toISOString() }) + '\n');
+    const tracker = new Tracker(path.join(root, 'state.json'), { claudeProjectsDir: path.join(root, 'claude', 'projects'), codexSessionDirs: [] });
+    assert.deepEqual([tracker.readCwd(transcript), tracker.preferredProjectPath('any', cwd)], [null, null]);
+  });
 });
