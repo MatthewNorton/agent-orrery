@@ -297,7 +297,8 @@ Project = { id, path, name, exists, firstSeen, lastActivity, totalBytes, totalBu
 // submodule git folders, local configuration, git folders or tracked folders name or link to a
 // share or device path (a link below the git folders or at a tracked folder by its real path
 // too), that has a gitlink and a `.gitmodules` that is a link, or that has a configuration
-// include or a refs store at a path, more
+// include, a refs store at a path or a submodule git folder named in its local configuration
+// (`submodule.<name>.gitdir`, `extensions.submodulePathConfig`), more
 // than 32 gitlinks, 64 submodule git folders or 10,000 tracked folders, or git folders past the
 // walk's caps, gets no git status either (vcs unavailable, code PROJECT_UNAVAILABLE; src/main/vcs-status/,
 // SECURITY.md). So does a gitlink whose `.git` git might not take for a repository (HEAD,

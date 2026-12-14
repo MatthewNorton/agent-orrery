@@ -93,7 +93,9 @@ commit moved still does. The user's global attributes and excludes files do not
 apply to it. Filters are switched off, so a Git LFS or git-crypt file whose stat
 data changed since the index was written (a touch, a copy, a sync tool) is hashed
 without its filter and counts as changed, where the user's own `git status` reads
-it clean, until git itself refreshes the index. A repository the checks refuse (a configuration include or refs store at a path, a share or
+it clean, until git itself refreshes the index. A repository the checks refuse (a configuration include or refs store at a path, a submodule
+git folder named in its local configuration (`submodule.<name>.gitdir` or
+`extensions.submodulePathConfig`), a share or
 device path named by a `.git` file, `commondir`, object alternate, gitlink,
 submodule git folder or local configuration value, a link to one below the git
 folders or at a tracked folder, a link below the git folders or at a tracked

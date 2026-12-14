@@ -93,6 +93,9 @@ const URL_KEY = /^(?:remote\..+\.(?:url|pushurl)|submodule\..+\.url|url\..+\.(?:
 // Keys no run here opens a path from: the work tree, which GIT_WORK_TREE sets (a submodule's own
 // configuration names it with `..`), and aliases, which no builtin command starts.
 const NOT_OPENED = /^(?:core\.worktree|alias\..+)$/s;
+// Security: a submodule git folder the configuration names (submodule.<name>.gitdir, which git
+// reads with extensions.submodulePathConfig) is one the app's checks do not look at.
+const MODULE_FOLDER_KEY = /^(?:submodule\..+\.gitdir|extensions\.submodulepathconfig)$/s;
 
 /**
  * Security: whether the repository's own configuration (local or worktree scope) holds a value
@@ -101,12 +104,15 @@ const NOT_OPENED = /^(?:core\.worktree|alias\..+)$/s;
  * local-path rule refuses (`/net`, `/Network`, `/proc`); and, past NOT_OPENED, `%(prefix)` first,
  * which git expands to its own folder or to the absolute path after it, or a `..` name. A device
  * name such as `CON` or `COM1` is not refused here. extensions.refStorage passes only as a format
- * name: a payload names the folder status reads refs from.
+ * name: a payload names the folder status reads refs from. A MODULE_FOLDER_KEY counts whatever its
+ * value, none included.
  * @param {ConfigEntry[]} entries
  */
 function namesShare(entries) {
   return entries.some(({ scope, key, value }) => {
-    if ((scope !== 'local' && scope !== 'worktree') || value === null || URL_KEY.test(key)) return false;
+    if (scope !== 'local' && scope !== 'worktree') return false;
+    if (MODULE_FOLDER_KEY.test(key)) return true;
+    if (value === null || URL_KEY.test(key)) return false;
     const spelled = value.trim();
     if (isShareSpelling(spelled) || (spelled.startsWith('/') && !isLocalSpelling(spelled))) return true;
     if (key === 'extensions.refstorage') return !/^(?:files|reftable)$/.test(spelled);

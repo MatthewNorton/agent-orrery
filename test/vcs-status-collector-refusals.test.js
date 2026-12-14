@@ -90,6 +90,8 @@ test('a share path in the repository configuration gets only the listing, a shar
     ['diff.orderfile', SHARES[3]], ['blame.ignorerevsfile', '  //host.invalid/share/revs'],
     ['core.hookspath', '/net/host.invalid/share'], ['core.attributesfile', '%(prefix)///host.invalid/share/x'],
     ['core.excludesfile', '../../../../net/host.invalid/x'], ['extensions.refstorage', 'files:////host.invalid/share/x'],
+    // Git reads the extension only at repository format 1, which a git that does not know it refuses.
+    ['extensions.submodulepathconfig', 'true'], ['submodule.sub.gitdir', 'modules/sub'],
   ]) {
     assert.deepEqual(await read('local', key, value), [UNAVAILABLE, ['config']], key);
     assert.deepEqual(await read('worktree', key, value), [UNAVAILABLE, ['config']], key);
@@ -99,6 +101,18 @@ test('a share path in the repository configuration gets only the listing, a shar
     assert.deepEqual(await read('local', key, SHARES[1]), [true, ['config', 'ls-files', 'status']], key);
   }
   assert.deepEqual(await read('local', 'core.worktree', '../../../sub'), [true, ['config', 'ls-files', 'status']]);
+});
+
+test('a repository configuration that names a submodule git folder gets only the listing, a local one too', NEEDS_GIT, async (t) => {
+  for (const text of [
+    '[submodule "sub"]\n\tgitdir = modules/sub\n',
+    `[submodule "sub"]\n\tgitdir = ${path.join(tempDir(t, 'au-module-folder-'), 'sub').split(path.sep).join('/')}\n`,
+  ]) {
+    const repo = tempRepo(t);
+    fs.appendFileSync(path.join(repo, '.git', 'config'), text);
+    const { result, runs } = await readWith(repo, ['config']);
+    assert.deepEqual([result, runs], [UNAVAILABLE, ['config']], text);
+  }
 });
 
 test('a submodule folder read as a project gets its status, though its configuration names the work tree with ..', NEEDS_GIT, async (t) => {

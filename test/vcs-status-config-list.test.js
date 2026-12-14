@@ -73,6 +73,19 @@ test('a repository value git could expand or climb to another path is refused; t
   assert.equal(refused('local', 'submodule.sub.url', '../sub.git'), false);
 });
 
+test('a submodule git folder the repository configuration names is refused whatever the value, none included', () => {
+  const refused = (scope, key, value) => namesShare(parseConfigList(listing([[scope, key, value]])));
+  for (const [key, value] of [
+    ['submodule.sub.gitdir', 'modules/sub'], ['submodule.a.b.gitdir', '/srv/elsewhere'], ['submodule.sub.gitdir', null],
+    ['extensions.submodulepathconfig', 'true'], ['extensions.submodulepathconfig', 'false'], ['extensions.submodulepathconfig', null],
+  ]) {
+    assert.deepEqual(['local', 'worktree', 'global'].map((scope) => refused(scope, key, value)), [true, true, false], `${key} ${value}`);
+  }
+  for (const key of ['submodule.sub.path', 'submodule.gitdir', 'submodule.sub.gitdirx', 'extensions.worktreeconfig']) {
+    assert.equal(refused('local', key, 'x'), false, key);
+  }
+});
+
 test('a refStorage extension passes only as a format name: a payload names where status reads refs', () => {
   const refused = (value) => namesShare([{ scope: 'local', key: 'extensions.refstorage', exact: true, value }]);
   assert.deepEqual(['files', 'reftable', ' reftable '].map(refused), [false, false, false]);
