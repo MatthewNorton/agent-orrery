@@ -156,14 +156,20 @@ test('a link in .git whose name no text gives back is refused', () => {
 });
 
 test('a FIFO where a path file belongs is refused without blocking on it', {
-  skip: process.platform === 'win32' && 'FIFOs are POSIX', timeout: 20_000,
+  skip: process.platform === 'win32' && 'FIFOs are POSIX',
 }, (t) => {
   const project = path.join(tempDir(t, 'au-fifo-'), 'project');
   fs.mkdirSync(path.join(project, '.git'), { recursive: true });
   const made = spawnSync('mkfifo', [path.join(project, '.git', 'commondir')], { stdio: 'ignore' });
   if (made.status !== 0) return t.skip('mkfifo is not on PATH');
-  // Opened to block, the read would wait for a writer that never comes.
-  assert.deepEqual(findRepository(project), { ok: false, code: 'PROJECT_UNAVAILABLE' });
+  // Opened to block, the read would wait for a writer that never comes, and a blocked read holds
+  // this file's thread, so no test timeout could end it: the read runs in a child that is killed.
+  const read = 'process.stdout.write(JSON.stringify(require(process.argv[1]).findRepository(process.argv[2])))';
+  const child = spawnSync(process.execPath, ['-e', read, require.resolve('../src/main/vcs-status/repository'), project], {
+    encoding: 'utf8', timeout: 15_000,
+  });
+  assert.equal(child.signal, null, 'the read blocked on the FIFO');
+  assert.deepEqual(JSON.parse(child.stdout), { ok: false, code: 'PROJECT_UNAVAILABLE' });
 });
 
 test('a file the walk reads is refused whole when it is too long or no regular file, never cut short', () => {
