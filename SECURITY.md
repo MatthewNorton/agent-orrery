@@ -95,7 +95,7 @@ especially welcome:
   processes, the observed agents among them.
 - Git status in a project folder (`src/main/vcs-status/`). The app runs git by the absolute
   path it finds on `PATH` (folders spelled local only, never the working folder), only once
-  `git version` there answers 2.38 or newer (the oldest git that reads `GIT_CONFIG_COUNT` and
+  `git version`, asked in git's own folder before the first run, answers 2.38 or newer (the oldest git that reads `GIT_CONFIG_COUNT` and
   `safe.bareRepository`; an older one, or an answer that does not read as a version, gets no
   run and the card reads `Status unavailable`), with no pager, hooks folder (it points at a
   name below the runner's own file, which no folder can be),

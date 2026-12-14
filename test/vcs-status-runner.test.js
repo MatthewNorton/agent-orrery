@@ -226,6 +226,32 @@ test('the runner spawns the git it found, its version read once, ignores a bare 
   assert.equal(runs.length, 3);
 });
 
+test('the runner asks the version in git\'s own folder, and with a git kept starts a run with nothing awaited first', async (t) => {
+  const bin = tempDir(t, 'au-bin-');
+  plantGit(bin);
+  const started = [];
+  const spawnImpl = (command, args) => {
+    const subcommand = args[args.indexOf('-C') + 2];
+    started.push([subcommand, args[args.indexOf('-C') + 1]]);
+    const child = fakeChild();
+    process.nextTick(() => {
+      if (subcommand === 'version') child.stdout.emit('data', Buffer.from('git version 2.54.0\n'));
+      child.emit('close', 0, null);
+    });
+    return child;
+  };
+  const runner = createGitRunner({ env: { PATH: bin }, spawnImpl });
+  const project = path.resolve('project');
+  assert.equal(await runner.ready(), null);
+  assert.deepEqual(started, [['version', bin]]);
+  // The spawn has happened by the time the call returns: nothing stands between a look and it.
+  const pending = runner(project, ['status']);
+  assert.deepEqual(started, [['version', bin], ['status', project]]);
+  await pending;
+  assert.equal(await runner.ready(), null);
+  assert.equal(started.length, 2);
+});
+
 test('a git older than 2.38, whose version line does not read as one, or whose version run fails, gets no run; Apple\'s and Windows\' lines read', async () => {
   const status = async (version) => {
     const { runs, spawnImpl } = startRecorder({ versions: [version] });

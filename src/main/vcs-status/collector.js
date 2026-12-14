@@ -209,6 +209,10 @@ function createLocalGitStatusCollector(options = {}) {
       };
       const walk = createWalk({ fsImpl });
       if (!(await walk.repository(first))) return failure('PROJECT_UNAVAILABLE');
+      // The git to run and its version are settled here, so no run of it stands between a look
+      // and the git that follows.
+      const unready = typeof runGit.ready === 'function' ? await runGit.ready() : null;
+      if (unready) return failed(unready);
       let repo = again();
       if (!repo.ok) return repo;
 

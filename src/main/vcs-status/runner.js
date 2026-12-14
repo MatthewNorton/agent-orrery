@@ -230,22 +230,21 @@ function createGitRunner(options = {}) {
   });
 
   /**
-   * git's path, once `git version` there answered MIN_GIT_VERSION or newer, run in `dir` as every
-   * run is; else the failure to answer. Only a git that passed is kept: one not found, or too old,
-   * is looked for again on the next run.
-   * @param {string} dir
-   * @returns {Promise<string | ProcessOutcome>}
+   * Null once `git version` answered MIN_GIT_VERSION or newer; else the failure to answer. Only a
+   * git that passed is kept: one not found, or too old, is looked for again on the next run.
+   * Security: the version is asked in git's own folder, never in a project's.
+   * @returns {Promise<ProcessOutcome | null>}
    */
-  async function checkedGit(dir) {
-    if (checked) return checked.command;
+  async function ready() {
+    if (checked) return null;
     const command = given || findGit(env);
     if (!command) return UNAVAILABLE;
-    const result = await runBoundedProcess(buildGitSpec(command, dir, ['version'], env), limits);
+    const result = await runBoundedProcess(buildGitSpec(command, path.dirname(command), ['version'], env), limits);
     if (!result.ok) return { ok: false, code: result.code };
     const version = versionOf(result.stdout);
     if (!version || !atLeast(version, MIN_GIT_VERSION)) return UNAVAILABLE;
     checked = { command, nestedModulesRefused: atLeast(version, NESTED_MODULES_REFUSED) };
-    return command;
+    return null;
   }
 
   /**
@@ -255,14 +254,21 @@ function createGitRunner(options = {}) {
    * @param {string} dir
    * @param {readonly string[]} commandArgs
    * @param {{ config?: [string, string][], workTree?: string, onStdout?: (chunk: Buffer) => boolean }} [runOptions]
+   * @returns {Promise<ProcessOutcome>}
    */
   async function runGit(dir, commandArgs, { config = [], workTree, onStdout } = {}) {
     const variables = configSettings(env, config, process.platform);
     if (!variables) return { ok: false, code: 'GIT_FAILED' };
-    const gitCommand = await checkedGit(dir);
-    if (typeof gitCommand !== 'string') return gitCommand;
+    // Security: with a git kept (ready), nothing is awaited before the spawn, so a look taken
+    // just before the call still holds when git starts.
+    if (!checked) {
+      const failure = await ready();
+      if (failure) return failure;
+    }
+    const kept = checked;
+    if (!kept) return UNAVAILABLE;
     if (workTree) Object.assign(variables, workTreeSettings(workTree));
-    const spec = buildGitSpec(gitCommand, dir, commandArgs, env, { settings: variables });
+    const spec = buildGitSpec(kept.command, dir, commandArgs, env, { settings: variables });
     const result = await runBoundedProcess(spec, onStdout ? { ...limits, onStdout } : limits);
     // A git that could not start is looked for again on the next run.
     if (result.code === 'GIT_UNAVAILABLE') checked = null;
@@ -270,6 +276,7 @@ function createGitRunner(options = {}) {
   }
 
   return Object.assign(runGit, {
+    ready,
     /** Whether the git kept refuses a submodule git folder inside another's; false while none is. */
     nestedModulesRefused: () => Boolean(checked && checked.nestedModulesRefused),
   });
