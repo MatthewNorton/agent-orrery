@@ -8,8 +8,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { classifyAttention } = require('../src/main/tracker');
+const { HEAD_BYTES } = require('../src/main/live/model');
 const {
-  SEC, MIN, T0, SLUG, SHIP_ID, appendJsonl, createWorld, ofType, pick, claude,
+  SEC, MIN, T0, SLUG, SHIP_ID, appendJsonl, createWorld, ofType, pick, claude, writeState,
 } = require('./support/transcripts');
 const { startClaude, appendAndPoll, pollAt, sweepAt, shipOf } = require('./support/live-session');
 
@@ -289,4 +290,18 @@ test('claude: a cwd the take would refuse is not adopted again on each record', 
       assert.deepEqual([told, live.tracker.snapshot().projects[0].path], [['project-added'], null]);
     });
   }
+});
+
+test('claude: a record that names a folder confirms it for a project with none whose mark names none, though the head names no folder', (t) => {
+  const world = createWorld(t);
+  writeState(world.statePath, { version: 2, projects: { [SLUG]: { totalBuilds: 1, lastActivity: T0 - 10 * MIN } }, unconfirmedPaths: { [SLUG]: null } });
+  const live = world.live();
+  live.tracker.scan(true);
+  // The scan reads the transcript's head, which names no folder; the record after it does.
+  appendJsonl(world.claudeFile(), [claude.prompt(undefined, T0 + SEC, 'x'.repeat(HEAD_BYTES)), claude.prompt(world.projectDir, T0 + 2 * SEC)], T0 + 2 * SEC);
+  world.clock.set(T0 + 2 * SEC);
+  live.tracker.scan(false);
+  live.tracker.pollFiles();
+  const project = live.tracker.model.projects.get(SLUG);
+  assert.deepEqual([project.path, project.exists, { ...live.tracker.model.unconfirmedPaths }], [world.projectDir, true, {}]);
 });

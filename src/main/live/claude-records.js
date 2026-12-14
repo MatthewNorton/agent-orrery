@@ -13,7 +13,7 @@ const { relativeInside } = require('../path-safety');
 const { liveShip } = require('../universe/public-shape');
 const { queue, pushFeed } = require('./events');
 const { READ_LIMIT_BYTES, LINE_LIMIT_BYTES } = require('./model');
-const { adoptProjectPath } = require('./projects');
+const { adoptProjectPath, confirmProjectPath } = require('./projects');
 const { ensureShip, spawnDrone, setModel, addPending, departShip } = require('./ships');
 const { addBuild } = require('./builds');
 const { noteRecord, noteHead, checkDrift } = require('./drift');
@@ -151,7 +151,11 @@ function applyClaudeSession(model, project, tail, session, ts) {
   // Security: a cwd by the rule the take holds it to (keyedProjectPath), so one it would refuse is
   // not adopted again on each record.
   const cwd = project.path ? null : keyedProjectPath(session.cwd);
-  if (cwd) adoptProjectPath(model, project, cwd);
+  if (cwd) {
+    adoptProjectPath(model, project, cwd);
+    // Security: the record's own folder confirms the one just adopted, as a scanned transcript's does.
+    confirmProjectPath(model, project, cwd);
+  }
   if (ts > project.lastActivity) project.lastActivity = ts;
   const ship = ensureShip(model, tail.project, tail.session, session.kind === 'drone', ts);
   ship.lastEvent = Math.max(ship.lastEvent, ts);
