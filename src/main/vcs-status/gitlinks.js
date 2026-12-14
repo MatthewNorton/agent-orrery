@@ -13,8 +13,9 @@ const { exactName } = require('../path-safety');
 
 const GITLINK_ARGS = Object.freeze(['ls-files', '--stage', '-z']);
 // Security: one index record, and the gitlinks one repository may track; past either, refused.
+// Each gitlink is walked on the main thread on every poll, about a millisecond apiece.
 const MAX_RECORD_BYTES = 64 * 1024;
-const MAX_GITLINKS = 1024;
+const MAX_GITLINKS = 32;
 const GITLINK_MODE = Buffer.from('160000 ', 'latin1');
 
 /**

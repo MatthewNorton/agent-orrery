@@ -38,8 +38,8 @@ test('the filter refuses a gitlink name no text gives back, a record too long, t
   };
   assert.deepEqual(refused(Buffer.concat([Buffer.from(`160000 ${OBJECT} 0\t`), Buffer.from([0xff, 0]), record('160000', 'x')])), [true, null]);
   assert.deepEqual(refused(Buffer.from(`100644 ${OBJECT} 0\t${'x'.repeat(70_000)}`)), [true, null]);
-  assert.deepEqual(refused(Buffer.concat(Array.from({ length: 1025 }, (_, i) => record('160000', `s${i}`)))), [true, null]);
-  assert.deepEqual(refused(Buffer.concat(Array.from({ length: 1024 }, (_, i) => record('160000', `s${i}`)))).map((v) => (Array.isArray(v) ? v.length : v)), [false, 1024]);
+  assert.deepEqual(refused(Buffer.concat(Array.from({ length: 33 }, (_, i) => record('160000', `s${i}`)))), [true, null]);
+  assert.deepEqual(refused(Buffer.concat(Array.from({ length: 32 }, (_, i) => record('160000', `s${i}`)))).map((v) => (Array.isArray(v) ? v.length : v)), [false, 32]);
   assert.deepEqual(refused(record('160000', 'sub').subarray(0, 50)), [false, null]);
 });
 
