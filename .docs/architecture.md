@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 97 | 15,248 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 130 | 17,595 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/main/` + `src/preload.js` | 101 | 15,866 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/renderer/` | 130 | 17,605 lines JS + 3,294 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 187 | 30,527 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 194 | 31,762 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -116,7 +116,7 @@ Start here when you want to change something. Paths under "Main process" are rel
 | **Per-project TASKS panel** (`GOALS.md`) | `ipc/tasks.js` → `goals.js` | `tasks-get`, `task-add`, `task-set-done`, `task-remove`, push `tasks-changed` | `app/project/tasks.js` | `<project>/GOALS.md` | `grade-tasks.mjs`, `task-runs.test.js` |
 | **IDEAS queue → start Codex** (LIVE only) | `ipc/root-tasks.js` → `root-task-coordinator.js`, `root-tasks.js`, `task-runs.js`, `agent-launcher.js`, `goals.js` | `root-tasks-get`, `root-task-create/remove/assign/retry`, push `root-tasks-changed` | `app/ideas.js`, `app/ideas-list.js` | `root-tasks.json`, `task-runs.json`, `GOALS.md` | 4 unit test files |
 | **Project search + ALL PROJECTS list** | — (renderer only) | — | `search-core.js`, `app/project/search.js`, `app/project/search-rows.js`, `app/project/directory.js` | — | `grade-search.mjs` |
-| **Git / GitHub status markers** | `vcs-status/`: `collector.js` (git), `github-metadata-provider.js` (`gh`), `service.js` (cache), `controller.js` (wiring) | push `project-vcs-status-changed` (from `replay-control.js`), `vcs` field in snapshot | `components/project-vcs-status.js` + `.css` | memory only | `vcs-status-*` tests |
+| **Git / GitHub status markers** | `vcs-status/`: `collector.js` (git, with `runner.js`, `config-list.js`, `repository.js`, `gitlinks.js`), `github-metadata-provider.js` (`gh`), `service.js` (cache), `controller.js` (wiring) | push `project-vcs-status-changed` (from `replay-control.js`), `vcs` field in snapshot | `components/project-vcs-status.js` + `.css` | memory only | `vcs-status-*` tests |
 | **Find a moved project** (settings dialog) | `ipc/project-paths.js` → `project-paths.js` | `project-paths-scan`, `project-path-locate`, `project-path-apply` | `app/project/settings.js` | `universe-state.json` `pathOverrides` | `project-paths.test.js`, `ipc-project-paths.test.js` |
 | **Forget a project** (settings dialog) | `ipc/project-paths.js` → `tracker.js` → `live/project-edits.js` (`live/forgotten.js` reads the record it saves) | `project-forget` | `app/project/forget.js` | `universe-state.json` (the project leaves it; a forgotten record keeps it away) | `live-forgotten.test.js`, `ipc-project-paths.test.js`, `app-project-forget.test.js` |
 | **Universe export / import** (settings dialog) | `ipc/backup.js` → `live/backup.js` (the format; the merge through `tracker.js`) | `universe-export`, `universe-import` | `app/project/backup.js` | a JSON file the owner picks; an import merges into `universe-state.json` and the IDEAS queue | `ipc-backup.test.js`, `live-backup.test.js` |
@@ -249,7 +249,11 @@ in a closure, and anything shared is a field of `ctx`.
 | `root-tasks.js` | 364 | `class RootTaskStore` | IDEAS queue records and phase transitions → `root-tasks.json` | — |
 | `agent-launcher.js` | 398 | factory → `{launch}` | Finds the native `codex` binary on PATH, spawns `codex exec` detached | `path-safety`, `shared/ids` |
 | `vcs-status/github-metadata-provider.js` | 301 | factory | Open-PR counts via `gh api graphql` (batches of 25, 5 min cache) | — |
-| `vcs-status/collector.js` | 288 | factories | Runs `git status --porcelain=v2` + remote lookup (4 s timeout) | `path-safety`, `shared/values`, `shared/bounded-process` |
+| `vcs-status/collector.js` | 246 | factories | One read: the repository looked at, `git config --list` (remotes, filters and hooks to switch off), `git ls-files --stage` when the index changed (gitlinks), `git status --porcelain=v2 --untracked-files=no --ignore-submodules=dirty`; parses porcelain v2 | `path-safety`, `shared/values`, `vcs-status/runner`, `config-list`, `repository`, `gitlinks` |
+| `vcs-status/runner.js` | 226 | factory | Runs git by the absolute path found once on `PATH`, with no pager, hooks, file monitor, transport or lazy fetch, the work tree and ceiling set, settings through `GIT_CONFIG_COUNT` (4 s timeout) | `path-rule`, `shared/values`, `shared/bounded-process` |
+| `vcs-status/repository.js` | 249 | functions | The walk before git runs: `.git`, gitdir file, `commondir`, alternates, includes, links in `.git`, the bare-repository probe (`findRepository`), and each gitlink's `.git` (`checkGitlinks`), every path held to the local-path rule | `path-safety` |
+| `vcs-status/config-list.js` | 110 | functions | Parses `git config --list --null --show-scope`: remotes, the filter and hook overrides, local values spelled as a share | `shared/values`, `path-safety`, `path-rule` |
+| `vcs-status/gitlinks.js` | 71 | functions | Streams `ls-files --stage -z` down to the gitlink paths; the index file's stamp | `path-safety` |
 | `vcs-status/service.js` | 311 | factory | 15 s cache, ≤4 concurrent reads, merges GitHub data | `shared/values` |
 | `terminal/launcher.js` | 220 | factory → `{open}` | dormant-project shell: `wt.exe -d <cwd>` or `open -a Terminal` | `path-safety` |
 | `terminal/target.js`, `focus.js` | <400 each | live target resolver; factory → `{focus}` | exact session (a Codex thread's newest rollout) → owning process → Windows console/tab/pane or macOS Terminal TTY; Linux unsupported | target: `provider-adapters`, `transcripts/codex`; focus: `provider-adapters`, `path-rule`, `terminal/process` (bounded runs of fixed native helpers), `terminal/macos` |
@@ -258,7 +262,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `path-safety.js` | 389 | functions | Shared "is this a canonical local path / inside that path" checks, `relativeInside` (a root and a file in one path syntax); the disk walk: a root's links read and their targets checked before the root is (`followRoot`, `isLocalDirectory`), and a root's real path through the same walk (`realLocalFolder`, `lookUpRealFolder`, `realLocalFolderAsync`), walked again with no link allowed before a process starts in it (`isRealLocalFolder`); a name read from disk is taken only as bytes that decode to the same text (`exactName`) | `path-rule` |
 | `path-rule.js` | 189 | pure functions | The local-path rule, by the spelling only: `isLocalProjectPath` (refuses UNC / device paths, a `.` or `..` name, a drive path Windows reads as another one or as a DOS device, a POSIX path through a network automount, `/proc` or a top-level dot folder), `isLocalSpelling` (the same, `.` and `..` names aside, for a link target), `canonicalProjectPath` (project path keys), `keyedProjectPath` (the path a project takes), `pathFromKey`, `rootSpelling` (a root spelled for this host's disk) | `transcripts/fields` |
 | `window-security.js` | 55 | functions | Navigation / pop-up / permission lockdown, trusted-frame check | — |
-| `shared/bounded-process.js` | 96 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
+| `shared/bounded-process.js` | 100 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
 | `shared/atomic-write.js` | 28 | function | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`) | — |
 | `shared/hash.js` | 47 | functions | `fnv1a`, `hex8`, `mulberry32` (the renderer keeps its own copies) | — |
 | `shared/values.js` | 49 | functions | `boundedInteger`, `ownString`, `bufferValue`, `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names) | — |
@@ -493,7 +497,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `polish-math.js` | 67 | Pure: label overlap, sun pulse |
 | `travel-math.js` | 94 | Pure: a camera travel's timing, the eased distance that carries the size of what it flies at through the swap, the streak's strength |
 | `search-core.js` | 225 | Pure: ranks projects, agents and folders (prefix, substring, path or other text, then fuzzy) |
-| `components/project-vcs-status.js` | 277 | Pure presentation for git / GitHub markers and details |
+| `components/project-vcs-status.js` | 287 | Pure presentation for git / GitHub markers and details |
 | `scene/common.js` | 162 | Creates `AUR.sceneParts`; the shared camera, ship mesh, the box a hull fills in its ship's own frame, teardown and mesh disposal |
 | `scene/travel.js` | 134 | `AUR.travelRig`: what a camera travel adds to a scene for its length, a camera standing in for the view's own and on it a radial streak that rises with speed |
 | `scene/universe/view.js` | 293 | Galaxy map: builds the `view` object and merges its parts |
