@@ -77,7 +77,7 @@ test('runner returns bounded stdout and stderr without exposing a shell', async 
   assert.equal(captured.args[captured.args.indexOf('-C') + 1], path.resolve('project & safe'));
 });
 
-test('every git run gets no pager, no fsmonitor, no discovered bare repository, no transport and no hooks folder', () => {
+test('every git run gets no pager, no fsmonitor, no discovered bare repository, no transport, no hooks folder and no configured file', () => {
   const dir = path.resolve('C:\\workspace\\project & name');
   const spec = buildGitSpec(FAKE_GIT, dir, ['status', '--porcelain=v2'], { PATH: 'fixed' });
   const settings = spec.args.slice(0, spec.args.indexOf('-C'));
@@ -89,6 +89,7 @@ test('every git run gets no pager, no fsmonitor, no discovered bare repository, 
   assert.deepEqual(settings, [
     '--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false',
     '-c', 'safe.bareRepository=explicit', '-c', 'protocol.allow=never', '-c', `core.hooksPath=${NO_HOOKS}`,
+    '-c', 'core.attributesFile=/dev/null', '-c', 'core.excludesFile=/dev/null', '-c', 'diff.orderFile=/dev/null',
   ]);
   assert.equal(fs.existsSync(NO_HOOKS), false);
   assert.deepEqual(

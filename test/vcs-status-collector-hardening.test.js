@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
+const { createGitRunner } = require('../src/main/vcs-status/runner');
 const { tempDir } = require('./support/main-wiring');
 const {
   NEEDS_GIT, NEEDS_SHELL, collectorEnv, git, setConfig, makeRepo, touch, marker, markers,
@@ -165,6 +166,56 @@ test('git opens no .git file in an untracked folder: a pipe it names is never co
 
   assert.deepEqual(hits, []);
   assert.deepEqual([result.ok, result.git.changedFiles], [true, 0]);
+});
+
+const STATUS = ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no', '--ignore-submodules=dirty'];
+
+/** A repository with a staged file and a stat-dirty one, whose configuration sets `keys`. */
+function stagedRepo(t, keys) {
+  const dir = tempDir(t, 'au-pins-');
+  const repo = makeRepo(path.join(dir, 'repo'), { 'f.txt': 'f\n' });
+  fs.writeFileSync(path.join(repo, 'g.txt'), 'g\n');
+  git(repo, ['add', 'g.txt']);
+  for (const [key, value] of Object.entries(keys(dir))) setConfig(path.join(repo, '.git', 'config'), key, value);
+  touch(path.join(repo, 'f.txt'));
+  return repo;
+}
+
+test('git opens no attributes or order file a repository names, even one spelled past the listing check', NEEDS_GIT, async (t) => {
+  // The listing check refuses a `%(prefix)/` value (config-list.js); git run here without it shows
+  // the pinned keys hold on their own. Read, either file is fatal: the attributes file requires a
+  // filter no program runs, the order file is missing.
+  const repo = stagedRepo(t, (dir) => {
+    fs.writeFileSync(path.join(dir, 'attributes'), 'f.txt filter=probe\n');
+    return {
+      'core.attributesFile': `%(prefix)/${path.join(dir, 'attributes').split(path.sep).join('/')}`,
+      'filter.probe.required': 'true',
+      'diff.orderFile': path.join(dir, 'missing-order-file'),
+    };
+  });
+
+  const result = await createGitRunner({ env: collectorEnv() })(repo, STATUS, { workTree: repo });
+
+  assert.equal(result.ok, true, String(result.stderr));
+  assert.match(String(result.stdout), /\x001 A\. [^\0]* g\.txt\0$/);
+});
+
+test('on Windows git opens no pipe a repository names as its attributes, excludes or order file', ON_WINDOWS, async (t) => {
+  const keys = ['core.attributesFile', 'core.excludesFile', 'diff.orderFile'];
+  const names = keys.map((key) => `au-pin-${process.pid}-${key}`);
+  const hits = [];
+  const servers = await Promise.all(names.map((name) => new Promise((resolve, reject) => {
+    const server = net.createServer((socket) => { hits.push(name); socket.destroy(); });
+    server.once('error', reject);
+    server.listen(`\\\\.\\pipe\\${name}`, () => resolve(server));
+  })));
+  t.after(() => Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve)))));
+  const repo = stagedRepo(t, () => Object.fromEntries(keys.map((key, index) => [key, `//./pipe/${names[index]}`])));
+
+  const result = await createGitRunner({ env: collectorEnv() })(repo, STATUS, { workTree: repo });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  assert.deepEqual([result.ok, hits], [true, []]);
 });
 
 test('no hook runs: neither one in .git/hooks nor one set in the configuration', NEEDS_SHELL, async (t) => {

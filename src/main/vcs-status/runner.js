@@ -75,6 +75,12 @@ function gitArgs(dir, commandArgs) {
     '-c', 'safe.bareRepository=explicit',
     '-c', 'protocol.allow=never',
     '-c', `core.hooksPath=${NO_HOOKS}`,
+    // Security: the files status opens by configuration, pinned to the null device (Git for
+    // Windows reads /dev/null as its own), so no configuration file can name one, and a change to
+    // one after the listing changes nothing.
+    '-c', 'core.attributesFile=/dev/null',
+    '-c', 'core.excludesFile=/dev/null',
+    '-c', 'diff.orderFile=/dev/null',
     '-C', dir,
     ...commandArgs,
   ];
