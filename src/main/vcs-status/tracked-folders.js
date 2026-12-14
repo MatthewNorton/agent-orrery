@@ -1,0 +1,53 @@
+// @ts-check
+'use strict';
+
+// The folders a repository tracks paths in, held to the local-path rule before status runs.
+// Status reads each tracked path through the folders on its way, and the `.gitattributes` in
+// them, so a folder that is a link takes git wherever the link leads. The folders come from the
+// ls-files run that lists the gitlinks (gitlinks.js) and are looked at on every read, through
+// promises, parents before children: a folder below a link is looked at only once the link
+// passed. Another process can change a folder after it was looked at; that is not seen.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { followRoot } = require('../path-safety');
+
+// The folders looked at together.
+const AT_ONCE = 32;
+
+/**
+ * Whether no folder in `folders` (`/`-separated, relative to `root`) is a link whose target the
+ * local-path rule refuses; a folder that is gone is passed, since git finds nothing below it.
+ * @param {string} root
+ * @param {readonly string[]} folders
+ * @param {{ platform?: string, fsImpl?: typeof fs }} [options]
+ */
+async function checkTrackedFolders(root, folders, { platform = process.platform, fsImpl = fs } = {}) {
+  const flavor = platform === 'win32' ? path.win32 : path.posix;
+  /** @type {string[][]} */
+  const byDepth = [];
+  for (const folder of folders) {
+    const depth = folder.split('/').length - 1;
+    (byDepth[depth] ||= []).push(folder);
+  }
+  const passes = async (/** @type {string} */ folder) => {
+    const at = flavor.join(root, ...folder.split('/'));
+    try {
+      if (!(await fsImpl.promises.lstat(at)).isSymbolicLink()) return true;
+    } catch (error) {
+      return error.code === 'ENOENT' || error.code === 'ENOTDIR';
+    }
+    // Security: a link is followed as one in the git folder is (repository.js).
+    const kind = followRoot(at, { platform, fsImpl });
+    return kind !== 'refused' && kind !== 'unreadable';
+  };
+  for (const level of byDepth) {
+    for (let start = 0; level && start < level.length; start += AT_ONCE) {
+      const answers = await Promise.all(level.slice(start, start + AT_ONCE).map(passes));
+      if (answers.includes(false)) return false;
+    }
+  }
+  return true;
+}
+
+module.exports = { checkTrackedFolders };

@@ -1,8 +1,8 @@
 'use strict';
 
 // Links the tests never make on disk: a link to a network path must never exist, and a file link
-// needs a privilege on Windows. fakeLinks makes fs.lstatSync report each given path as a link and
-// fs.readlinkSync answer its target; every other path reaches the real disk. A link is matched by
+// needs a privilege on Windows. fakeLinks makes fs.lstatSync and fs.promises.lstat report each given
+// path as a link and fs.readlinkSync answer its target; every other path reaches the real disk. A link is matched by
 // its spelling, so it goes under a folder with no real link above it (tempDir gives a realpath).
 // watchPaths records the paths a call was asked about, so a test can show it never reached one.
 // virtualDisk is a disk of its own, for code that takes an fs to walk a root with.
@@ -19,11 +19,15 @@ const SHARE = process.platform === 'win32' ? '\\\\host\\share' : '//host/share';
  */
 function fakeLinks(t, links) {
   const lstat = fs.lstatSync;
+  const lstatAsync = fs.promises.lstat;
   const readlink = fs.readlinkSync;
   const linked = (p) => Object.hasOwn(links, String(p));
+  const link = () => ({ isSymbolicLink: () => true, isDirectory: () => false, isFile: () => false });
   t.mock.method(fs, 'lstatSync', function (p, ...rest) {
-    if (!linked(p)) return lstat.call(this, p, ...rest);
-    return { isSymbolicLink: () => true, isDirectory: () => false, isFile: () => false };
+    return linked(p) ? link() : lstat.call(this, p, ...rest);
+  });
+  t.mock.method(fs.promises, 'lstat', async function (p, ...rest) {
+    return linked(p) ? link() : lstatAsync.call(this, p, ...rest);
   });
   t.mock.method(fs, 'readlinkSync', function (p, ...rest) {
     return linked(p) ? links[String(p)] : readlink.call(this, p, ...rest);
@@ -75,7 +79,8 @@ function watchPaths(t, owner, name) {
 // `links` maps a path to the target its link holds, `errors` paths fail lstat with that code,
 // `missing` and `files` are what they say, and every other path is a folder. realpath, native or
 // promised, answers a folder's path from `real`, or the path itself. `seen` lists the paths each
-// was asked about, in order (`realpath` the native one's, `promised` the promise's). lstat's `dev`
+// was asked about, in order (`realpath` the native one's, `promised` the promise's; `lstat` both
+// lstats'). lstat's `dev`
 // is the volume: the last of `volumes` (Windows mount folders) a path is or lies under, else none.
 function virtualDisk(links = {}, { errors = {}, missing = [], files = [], real = {}, volumes = [] } = {}) {
   const seen = { lstat: [], readlink: [], realpath: [], promised: [] };
@@ -102,6 +107,9 @@ function virtualDisk(links = {}, { errors = {}, missing = [], files = [], real =
       async realpath(p) {
         seen.promised.push(p);
         return Object.hasOwn(real, p) ? real[p] : p;
+      },
+      async lstat(p, options) {
+        return fsImpl.lstatSync(p, options);
       },
     },
   };

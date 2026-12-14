@@ -9,6 +9,7 @@ const { createGitRunner } = require('./runner');
 const { CONFIG_LIST_ARGS, parseConfigList, remotesOf, overridesFor, namesShare } = require('./config-list');
 const { findRepository, checkGitlinks } = require('./repository');
 const { createWalk } = require('./walk');
+const { checkTrackedFolders } = require('./tracked-folders');
 const { GITLINK_ARGS, createGitlinkFilter, indexStamp } = require('./gitlinks');
 
 /** @import { GitRunnerOptions } from './runner' */
@@ -29,7 +30,7 @@ function failure(code) {
 }
 
 const UNAVAILABLE = Object.freeze({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('PROJECT_UNAVAILABLE') });
-// The repositories whose gitlink lists one collector keeps.
+// The repositories whose lists of gitlinks and folders one collector keeps.
 const MAX_KEPT_LISTS = 256;
 // Security: untracked files are not listed, so git opens no `.git` file in an untracked folder, and
 // a submodule is not looked into: a moved commit is reported, changes inside it are not.
@@ -159,26 +160,27 @@ function createLocalGitStatusCollector(options = {}) {
   const settings = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
   const fsImpl = settings.fsImpl && typeof settings.fsImpl === 'object' ? settings.fsImpl : fs;
   const runGit = typeof settings.runGit === 'function' ? settings.runGit : createGitRunner(settings);
-  /** @type {Map<string, { stamp: string, gitlinks: string[] }>} the gitlinks by git folder, by index file */
+  /** @typedef {{ gitlinks: string[], folders: string[] }} Tracked */
+  /** @type {Map<string, { stamp: string, tracked: Tracked }>} what the index tracks, by git folder, by index file */
   const kept = new Map();
 
   /**
-   * The gitlinks ls-files lists in a repository's index, kept with the stamp the index file had
-   * just before it ran (gitlinks.js).
+   * The gitlinks and folders ls-files lists in a repository's index, kept with the stamp the index
+   * file had just before it ran (gitlinks.js).
    * @param {Repository} repo
    * @param {string} stamp
    * @param {[string, string][]} config
    */
-  async function listGitlinks(repo, stamp, config) {
+  async function listTracked(repo, stamp, config) {
     const filter = createGitlinkFilter();
     const result = await runGit(repo.root, [...GITLINK_ARGS], { workTree: repo.root, config, onStdout: filter.push });
     if (!succeeded(result)) return failed(result);
-    const gitlinks = filter.finish();
-    if (!gitlinks) return failure('PROJECT_UNAVAILABLE');
+    const tracked = filter.finish();
+    if (!tracked) return failure('PROJECT_UNAVAILABLE');
     kept.delete(repo.gitDir);
     if (kept.size >= MAX_KEPT_LISTS) kept.delete(/** @type {string} */ (kept.keys().next().value));
-    kept.set(repo.gitDir, { stamp, gitlinks });
-    return gitlinks;
+    kept.set(repo.gitDir, { stamp, tracked });
+    return tracked;
   }
 
   return Object.freeze({
@@ -194,8 +196,9 @@ function createLocalGitStatusCollector(options = {}) {
       // change any of these while git runs, so all of it is looked at again just before each git
       // starts, with no await between the look and the start (look). The links below the git
       // folders are walked once for the read, before the first git run (walk.js), the gitlinks'
-      // before status. A change after a look or a walk is not seen. Each look starts afresh: a
-      // folders map shared over an await would answer from a look taken before it.
+      // and the tracked folders before status. A change after a look or a walk is not seen. Each
+      // look starts afresh: a folders map shared over an await would answer from a look taken
+      // before it.
       const realPath = await realLocalFolderAsync(projectPath, { fsImpl });
       if (!realPath) return failure('PROJECT_UNAVAILABLE');
       const look = () => (isRealLocalFolder(realPath, { fsImpl }) ? findRepository(realPath, { fsImpl }) : UNAVAILABLE);
@@ -217,22 +220,25 @@ function createLocalGitStatusCollector(options = {}) {
       const config = overridesFor(entries);
       if (!config || namesShare(entries)) return failure('PROJECT_UNAVAILABLE');
 
-      // The gitlinks the index holds: those kept for the index file as it is now, or a list from
-      // ls-files. The index is stat'd only right after a look has walked it. Then the gitlinks'
-      // git folders are walked, and the repository and its gitlinks are looked at once more.
+      // The gitlinks and folders the index holds: those kept for the index file as it is now, or a
+      // list from ls-files. The index is stat'd only right after a look has walked it. Then the
+      // gitlinks' git folders are walked and the folders looked at (tracked-folders.js), and the
+      // repository and its gitlinks are looked at once more.
       repo = again();
       if (repo.ok === false) return failure(repo.code);
       const stamp = indexStamp(repo.gitDir, { fsImpl });
       if (stamp === null) return failure('PROJECT_UNAVAILABLE');
       const list = kept.get(repo.gitDir);
-      let gitlinks = stamp === 'none' ? [] : list && list.stamp === stamp ? list.gitlinks : null;
-      if (!gitlinks) {
-        const listed = await listGitlinks(repo, stamp, config);
-        if (!Array.isArray(listed)) return listed;
-        gitlinks = listed;
+      let tracked = stamp === 'none' ? { gitlinks: [], folders: [] } : list && list.stamp === stamp ? list.tracked : null;
+      if (!tracked) {
+        const listed = await listTracked(repo, stamp, config);
+        if ('ok' in listed) return listed;
+        tracked = listed;
       }
+      const { gitlinks, folders } = tracked;
       const gitlinkFolders = checkGitlinks(repo.root, gitlinks, { fsImpl });
-      if (!gitlinkFolders || !(await walk.gitlinks(gitlinkFolders))) return failure('PROJECT_UNAVAILABLE');
+      if (!gitlinkFolders || !(await walk.gitlinks(gitlinkFolders))
+        || !(await checkTrackedFolders(repo.root, folders, { fsImpl }))) return failure('PROJECT_UNAVAILABLE');
       repo = again();
       if (repo.ok === false) return failure(repo.code);
       if (!checkGitlinks(repo.root, gitlinks, { fsImpl })) return failure('PROJECT_UNAVAILABLE');

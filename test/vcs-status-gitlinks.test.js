@@ -10,7 +10,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { createLocalGitStatusCollector } = require('../src/main/vcs-status/collector');
 const { createGitRunner } = require('../src/main/vcs-status/runner');
-const { GITLINK_ARGS, createGitlinkFilter } = require('../src/main/vcs-status/gitlinks');
+const { GITLINK_ARGS, MAX_TRACKED_FOLDERS, createGitlinkFilter } = require('../src/main/vcs-status/gitlinks');
 const { tempDir } = require('./support/main-wiring');
 const { NEEDS_GIT, collectorEnv, git, makeRepo, spawnSpy } = require('./support/git-fixtures');
 
@@ -26,8 +26,37 @@ test('the filter keeps the gitlink paths of records split anywhere, once each', 
   for (let size = 1; size <= output.length; size += 7) {
     const filter = createGitlinkFilter();
     for (let at = 0; at < output.length; at += size) assert.equal(filter.push(output.subarray(at, at + size)), true);
-    assert.deepEqual(filter.finish(), ['sub', 'deep/er sub'], `chunks of ${size}`);
+    assert.deepEqual(filter.finish(), { gitlinks: ['sub', 'deep/er sub'], folders: ['deep'] }, `chunks of ${size}`);
   }
+});
+
+test('the filter keeps every folder a tracked path is in, once each, and refuses past 10,000', () => {
+  const filter = createGitlinkFilter();
+  filter.push(Buffer.concat([
+    record('100644', 'a/b/c.txt'), record('100644', 'a/b/d.txt'), record('100644', 'a/e.txt'),
+    record('120000', 'f/g/h'), record('100644', 'top.txt'),
+    // A file name no text gives back is git's to stat, in a folder that is text.
+    Buffer.from(`100644 ${OBJECT} 0\ti/`), Buffer.from([0xff, 0]),
+  ]));
+  assert.deepEqual(filter.finish().folders.sort(), ['a', 'a/b', 'f', 'f/g', 'i']);
+  const folders = (count) => {
+    const many = createGitlinkFilter();
+    many.push(Buffer.concat(Array.from({ length: count }, (_, i) => record('100644', `d${i}/x.txt`))));
+    return many.finish();
+  };
+  assert.equal(folders(MAX_TRACKED_FOLDERS).folders.length, MAX_TRACKED_FOLDERS);
+  assert.equal(folders(MAX_TRACKED_FOLDERS + 1), null);
+});
+
+test('the filter refuses a folder name no text gives back, or one git would not track, and a record with no path', () => {
+  for (const name of [Buffer.from([0x61, 0xff, 0x2f, 0x78]), 'a/../b/x', 'a/./x', 'a//x', '../x', '/x']) {
+    const filter = createGitlinkFilter();
+    const bytes = Buffer.isBuffer(name) ? name : Buffer.from(name);
+    assert.equal(filter.push(Buffer.concat([Buffer.from(`100644 ${OBJECT} 0\t`), bytes, Buffer.from([0])])), false, String(name));
+    assert.equal(filter.finish(), null, String(name));
+  }
+  const filter = createGitlinkFilter();
+  assert.equal(filter.push(Buffer.from(`100644 ${OBJECT} 0 a/x\0`)), false);
 });
 
 test('the filter refuses a gitlink name no text gives back, a record too long, too many gitlinks, a cut record', () => {
@@ -39,7 +68,7 @@ test('the filter refuses a gitlink name no text gives back, a record too long, t
   assert.deepEqual(refused(Buffer.concat([Buffer.from(`160000 ${OBJECT} 0\t`), Buffer.from([0xff, 0]), record('160000', 'x')])), [true, null]);
   assert.deepEqual(refused(Buffer.from(`100644 ${OBJECT} 0\t${'x'.repeat(70_000)}`)), [true, null]);
   assert.deepEqual(refused(Buffer.concat(Array.from({ length: 33 }, (_, i) => record('160000', `s${i}`)))), [true, null]);
-  assert.deepEqual(refused(Buffer.concat(Array.from({ length: 32 }, (_, i) => record('160000', `s${i}`)))).map((v) => (Array.isArray(v) ? v.length : v)), [false, 32]);
+  assert.deepEqual(refused(Buffer.concat(Array.from({ length: 32 }, (_, i) => record('160000', `s${i}`)))).map((v) => (v && v.gitlinks ? v.gitlinks.length : v)), [false, 32]);
   assert.deepEqual(refused(record('160000', 'sub').subarray(0, 50)), [false, null]);
 });
 
@@ -59,7 +88,7 @@ test('the listing streams through the filter, past the cap a collected output ha
   const filter = createGitlinkFilter();
   const streamed = await runGit(path.resolve('repo'), [...GITLINK_ARGS], { onStdout: filter.push });
   assert.equal(streamed.ok, true);
-  assert.deepEqual(filter.finish(), ['sub']);
+  assert.deepEqual(filter.finish(), { gitlinks: ['sub'], folders: [] });
   assert.deepEqual(await runGit(path.resolve('repo'), [...GITLINK_ARGS]), { ok: false, code: 'OUTPUT_LIMIT' });
 });
 
@@ -135,7 +164,9 @@ test('ls-files runs only when the index changed, and every gitlink is checked ag
 test('a gitlink path that leaves the repository is refused, even to a local repository', NEEDS_GIT, async (t) => {
   const repo = makeRepo(path.join(tempDir(t, 'au-gitlink-escape-'), 'repo'));
   makeRepo(path.join(path.dirname(repo), 'outside'));
+  // The filter refuses a `..` folder; a gitlink that is `..` itself is the gitlink check's.
   assert.deepEqual(await readListing(repo, ['../outside']), [UNAVAILABLE, ['config']]);
+  assert.deepEqual(await readListing(repo, ['..']), [UNAVAILABLE, ['config']]);
 });
 
 test('a gitlink whose folder is reached through a link is refused', NEEDS_GIT, async (t) => {
