@@ -262,7 +262,6 @@ test('live projects: a scan looks at each folder along its project roots once', 
   assert.equal(looked.filter((p) => p === parent).length, 1);
 });
 
-
 test('live projects: a transcript that creates a project confirms the folder a kept mark holds for it, for Codex and Claude alike', async (t) => {
   for (const named of [false, true]) {
     await t.test(named ? 'a mark naming the folder' : 'a mark naming none', (st) => {
