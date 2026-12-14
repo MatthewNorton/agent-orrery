@@ -289,6 +289,7 @@ function createProjectVcsStatusService(options = {}) {
       if (typeof projectId !== 'string' || !projectId) return false;
       nextGeneration(projectId);
       inFlight.delete(projectId);
+      readFor.delete(projectId);
       return cache.delete(projectId);
     },
     clear() {
@@ -296,6 +297,7 @@ function createProjectVcsStatusService(options = {}) {
         nextGeneration(projectId);
       }
       cache.clear();
+      readFor.clear();
       inFlight.clear();
     },
   });

@@ -226,6 +226,31 @@ test('sanitizes collector failures and supports explicit invalidation', async ()
   assert.equal(Object.hasOwn(timedOut, 'private'), false);
 });
 
+test('a project invalidated, or every one cleared, keeps no path the service read it for', async () => {
+  // The service's own maps, recorded as it builds them; the one keyed by id holding the path read.
+  const maps = [];
+  const OriginalMap = globalThis.Map;
+  globalThis.Map = class extends OriginalMap {
+    constructor(...entries) { super(...entries); maps.push(this); }
+  };
+  let service;
+  try {
+    service = createProjectVcsStatusService({
+      collector: { async read(projectPath) { return collected(projectPath); } },
+      clock: () => 100,
+    });
+  } finally {
+    globalThis.Map = OriginalMap;
+  }
+  await service.refresh([project('one'), project('two')]);
+  const holding = (id) => maps.filter((map) => map.get(id) === project(id).path).length;
+  assert.deepEqual([holding('one'), holding('two')], [1, 1]);
+  service.invalidate('one');
+  assert.deepEqual([holding('one'), holding('two')], [0, 1]);
+  service.clear();
+  assert.equal(holding('two'), 0);
+});
+
 test('observer failures cannot break collection or cache updates', async () => {
   const service = createProjectVcsStatusService({
     collector: { async read(projectPath) { return collected(projectPath); } },
