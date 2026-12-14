@@ -330,7 +330,10 @@ function findRepository(realPath, options = {}) {
     // Security: a real path has no link along it, so one along it now was put there after realpath answered.
     if (look.kind(realPath, false) !== 'folder') throw REFUSED;
     let root = realPath;
-    while (look.kind(flavor.join(root, '.git')) === 'absent') {
+    // Security: the local-path rule takes no dot folder of the POSIX root (path-rule.js), so `/.git` is
+    // asked of lstat alone, which follows no link: with none no repository lies above; one is refused.
+    const top = () => { if (look.fsImpl.lstatSync('/.git', { throwIfNoEntry: false })) throw REFUSED; return 'absent'; };
+    while ((root === '/' ? top() : look.kind(flavor.join(root, '.git'))) === 'absent') {
       const parent = flavor.dirname(root);
       if (parent === root) return NOT_REPOSITORY;
       root = parent;
