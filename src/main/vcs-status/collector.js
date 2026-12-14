@@ -202,7 +202,7 @@ function createLocalGitStatusCollector(options = {}) {
       if (!realPath) return failure('PROJECT_UNAVAILABLE');
       const look = () => findRepository(realPath, { fsImpl });
       const first = look();
-      if (first.ok === false) return failure(first.code);
+      if (!first.ok) return first;
       const again = () => {
         const repo = look();
         return repo.ok && !sameRepository(repo, first) ? UNAVAILABLE : repo;
@@ -210,7 +210,7 @@ function createLocalGitStatusCollector(options = {}) {
       const walk = createWalk({ fsImpl });
       if (!(await walk.repository(first))) return failure('PROJECT_UNAVAILABLE');
       let repo = again();
-      if (repo.ok === false) return failure(repo.code);
+      if (!repo.ok) return repo;
 
       // The configuration first: the remotes, and the filters and hooks status must not start.
       const listing = await runGit(repo.root, [...CONFIG_LIST_ARGS], { workTree: repo.root });
@@ -224,7 +224,7 @@ function createLocalGitStatusCollector(options = {}) {
       // gitlinks' git folders are walked and the folders looked at (tracked-folders.js), and the
       // repository and its gitlinks are looked at once more.
       repo = again();
-      if (repo.ok === false) return failure(repo.code);
+      if (!repo.ok) return repo;
       const stamp = indexStamp(repo.gitDir, { fsImpl });
       if (stamp === null) return failure('PROJECT_UNAVAILABLE');
       const list = kept.get(repo.gitDir);
@@ -239,7 +239,7 @@ function createLocalGitStatusCollector(options = {}) {
       if (!gitlinkFolders || !(await walk.gitlinks(gitlinkFolders))
         || !(await checkTrackedFolders(repo.root, folders, { fsImpl }))) return failure('PROJECT_UNAVAILABLE');
       repo = again();
-      if (repo.ok === false) return failure(repo.code);
+      if (!repo.ok) return repo;
       if (!checkGitlinks(repo.root, gitlinks, { fsImpl })) return failure('PROJECT_UNAVAILABLE');
       const statusResult = await runGit(repo.root, [...STATUS_ARGS], { workTree: repo.root, config });
       if (!succeeded(statusResult)) return failed(statusResult);
