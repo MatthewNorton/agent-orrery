@@ -95,7 +95,7 @@ const URL_KEY = /^(?:remote\..+\.(?:url|pushurl)|submodule\..+\.url|url\..+\.(?:
 // runner.js pins on git's command line (gitArgs), which take the place of the repository's.
 const NOT_OPENED = /^(?:core\.worktree|core\.hookspath|core\.attributesfile|core\.excludesfile|diff\.orderfile|alias\..+)$/s;
 // Security: a submodule git folder the configuration names (submodule.<name>.gitdir, which git
-// reads with extensions.submodulePathConfig) is one the app's checks do not look at.
+// reads with extensions.submodulePathConfig) can lie outside `modules`, where no check here looks.
 const MODULE_FOLDER_KEY = /^(?:submodule\..+\.gitdir|extensions\.submodulepathconfig)$/s;
 
 /**
