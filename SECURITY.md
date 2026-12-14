@@ -54,8 +54,12 @@ especially welcome:
   (whose dialog does not start along it). Which folders are unconfirmed is kept in the state file
   and never read from a backup.
 - The `window.AU` preload bridge and the IPC handlers behind it. Open Folder (`au:open`) hands
-  the file manager a local folder to show (`shell.showItemInFolder`), never to open, so a folder
-  macOS takes as a package (`.app` and the like) is shown, not run.
+  the file manager a local folder to show (`shell.showItemInFolder`). The project folder itself
+  is never opened, so one macOS takes as a package (`.app` and the like) is shown, not run. On
+  Linux, when neither a file manager nor the desktop portal answers, Electron falls back to
+  xdg-open on a folder above the project folder: in Electron 45 the folder two levels up
+  (`OpenParentFolderFallback` in its `platform_util_linux.cc`). That fallback is taken from
+  Electron's source, not its documentation.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
 - Electron web-contents hardening (CSP, navigation, permissions).

@@ -155,8 +155,13 @@ AU.getPlanet(projectId, name)    -> Promise<PlanetData | null>
 AU.openProject(projectId)        -> Promise<string> // shows the folder in the file manager
                                    // (shell.showItemInFolder: Explorer, Finder, on Linux the desktop's
                                    // file manager), selected in the folder that holds it where the file
-                                   // manager can; it never opens the folder, so a folder macOS takes as
-                                   // a package (.app and the like) is shown, not run. Resolves '',
+                                   // manager can; the project folder itself is never opened, so one
+                                   // macOS takes as a package (.app and the like) is shown, not run.
+                                   // On Linux, when neither a file manager nor the desktop portal
+                                   // answers, Electron falls back to xdg-open on a folder above it: in
+                                   // Electron 45 the folder two levels up (OpenParentFolderFallback in
+                                   // its platform_util_linux.cc). That fallback is taken from
+                                   // Electron's source, not its documentation. Resolves '',
                                    // shown or refused. Main hands the shell only a path spelled local
                                    // whose lstat walk (each link read and its target checked) ends at
                                    // a folder at the time of the click: never a file

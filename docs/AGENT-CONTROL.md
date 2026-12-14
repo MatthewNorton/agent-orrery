@@ -26,8 +26,6 @@ toast shows then. None exposes paths or operating-system details.
 
 On Windows, a fixed PowerShell helper uses the local Claude session registry or
 the OS's open-file ownership for a Codex rollout to identify the running process.
-A registry entry counts when it names the session and the project's folder, by
-its real path or as the project spells it (through a junction or a `subst` drive).
 It validates the process name and start time before attaching to its console.
 Classic console windows are focused directly. For Windows Terminal, a temporary,
 unique console title identifies the exact tab and pane through accessibility;
@@ -39,6 +37,10 @@ A fixed AppleScript selects the existing Terminal.app tab with that TTY. macOS
 may require Automation permission for this action. Other macOS terminal hosts
 and Linux are unsupported. Closed, inaccessible, or headless agent sessions
 report that their terminal cannot be found; they never fall back to a new shell.
+
+On both platforms, a Claude session registry entry counts when it names the
+session and the project's folder, by its real path or as the project spells it
+(a project reached through a junction, a `subst` drive or a symbolic link).
 
 For a Codex thread with more than one rollout in flight, both platforms ask about
 the newest: the rollout whose own id (a UUIDv7) holds the latest UTC time, rather

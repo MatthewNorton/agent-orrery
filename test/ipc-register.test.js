@@ -66,6 +66,7 @@ function fakeElectron(documents) {
         handlers.set(channel, handler);
       },
     },
+    // Every call lands in one log, so each exact check of `shell` below also says au:open never calls openPath.
     shell: {
       async openExternal(url) { recorded.shell.push(['openExternal', url]); },
       async openPath(target) { recorded.shell.push(['openPath', target]); return ''; },
