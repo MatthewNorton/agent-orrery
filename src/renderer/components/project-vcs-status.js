@@ -46,17 +46,18 @@
 
   function normalize(input) {
     const source = input && typeof input === 'object' ? input : {};
-    const vcs = source.vcs && typeof source.vcs === 'object' ? source.vcs : {};
+    const nested = Boolean(source.vcs) && typeof source.vcs === 'object';
+    const vcs = nested ? source.vcs : {};
     // A status git could not be read for holds no worktree or remote facts: no count, never "Clean",
     // and no claim about a GitHub remote. A folder that is no repository reads as before.
-    const held = source.vcs && typeof source.vcs === 'object' ? vcs : source;
+    const held = nested ? vcs : source;
     const unavailable = held.state === 'unavailable' && held.errorCode !== 'NOT_REPOSITORY';
-    const git = unavailable ? {}
-      : source.git && typeof source.git === 'object' ? source.git
-        : vcs.git && typeof vcs.git === 'object' ? vcs.git : {};
-    const github = unavailable ? {}
-      : source.github && typeof source.github === 'object' ? source.github
-        : vcs.github && typeof vcs.github === 'object' ? vcs.github : {};
+    // The `git` or `github` facts, given at the top or under `vcs`.
+    const pick = (key) => (unavailable ? {}
+      : source[key] && typeof source[key] === 'object' ? source[key]
+        : vcs[key] && typeof vcs[key] === 'object' ? vcs[key] : {});
+    const git = pick('git');
+    const github = pick('github');
     const remote = githubIdentity(github.url || github.remoteUrl || '');
     const explicitName = text(github.nameWithOwner);
     const nameWithOwner = explicitName || (remote && remote.nameWithOwner) || null;
