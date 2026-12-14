@@ -98,6 +98,11 @@ function pathFile(/** @type {Look} */ look, /** @type {string} */ file) {
   return text;
 }
 
+/** A file that names one path, less the line ends after it. */
+function pathLine(/** @type {Look} */ look, /** @type {string} */ file) {
+  return pathFile(look, file).replace(/[\r\n]+$/, '');
+}
+
 /**
  * Security: the path a repository file names, as git reads it: an absolute one as written, a
  * relative one from `realBase`, a real path with no link along it. Refused before any walk: two
@@ -120,9 +125,9 @@ function namedPath(look, realBase, raw) {
 
 /** The git folder a `.git` file names: `gitdir: ` and the rest, less the line ends after it. */
 function gitDirOfFile(/** @type {Look} */ look, /** @type {string} */ realBase, /** @type {string} */ file) {
-  const text = pathFile(look, file);
+  const text = pathLine(look, file);
   if (!text.startsWith('gitdir: ')) throw REFUSED;
-  return namedPath(look, realBase, text.slice('gitdir: '.length).replace(/[\r\n]+$/, ''));
+  return namedPath(look, realBase, text.slice('gitdir: '.length));
 }
 
 /**
@@ -137,7 +142,7 @@ function gitDirOfFile(/** @type {Look} */ look, /** @type {string} */ realBase, 
 function commonDirOf(look, gitDir, spelled = false) {
   const file = look.flavor.join(gitDir, 'commondir');
   if (look.kind(file) === 'absent') return gitDir;
-  const raw = pathFile(look, file).replace(/[\r\n]+$/, '');
+  const raw = pathLine(look, file);
   if (spelled && !look.absolute(raw) && !look.linkless(gitDir)) throw REFUSED;
   const common = namedPath(look, look.real(gitDir), raw);
   if (look.kind(common) !== 'folder') throw REFUSED;
