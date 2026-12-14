@@ -211,4 +211,12 @@ test('ordinary repositories read as before; one with only new files reads clean'
   fixtureGit(clean, ['worktree', 'add', '-q', '-b', 'side', path.join(dir, 'linked')]);
   fs.writeFileSync(path.join(dir, 'linked', 'a.txt'), 'changed\n');
   assert.deepEqual(summary(await read(path.join(dir, 'linked'))), ['side', false, 1]);
+
+  // A repository git cannot read is a failed read, not a folder with no repository.
+  const broken = makeRepo(path.join(dir, 'broken'));
+  fs.appendFileSync(path.join(broken, '.git', 'config'), '[core\n');
+  assert.deepEqual(summary(await read(broken)), ['GIT_FAILED']);
+  const headless = makeRepo(path.join(dir, 'headless'));
+  fs.writeFileSync(path.join(headless, '.git', 'HEAD'), 'no ref\n');
+  assert.deepEqual(summary(await read(headless)), ['GIT_FAILED']);
 });

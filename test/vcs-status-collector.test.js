@@ -167,7 +167,8 @@ test('fails closed for invalid, unavailable, non-repository, timed-out, and over
   assert.equal(runs, 0);
 
   for (const [source, expected] of [
-    [{ ok: false, code: 'GIT_FAILED', exitCode: 128 }, 'NOT_REPOSITORY'],
+    // Git runs only where the walk found a .git, so its fatal exit is a failed read there.
+    [{ ok: false, code: 'GIT_FAILED', exitCode: 128 }, 'GIT_FAILED'],
     [{ ok: false, code: 'TIMEOUT' }, 'TIMEOUT'],
     [{ ok: false, code: 'OUTPUT_LIMIT' }, 'OUTPUT_LIMIT'],
   ]) {

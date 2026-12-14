@@ -45,11 +45,14 @@ function succeeded(result) {
   return Boolean(result && result.ok === true);
 }
 
-/** The failure a git run that did not succeed reports. */
+/**
+ * The failure a git run that did not succeed reports. Git runs only where the walk found a `.git`
+ * (NOT_REPOSITORY is the walk's answer), so a fatal exit is a read that failed there.
+ */
 function failed(result) {
   const code = result && result.code;
   if (code === 'TIMEOUT' || code === 'OUTPUT_LIMIT' || code === 'GIT_UNAVAILABLE') return failure(code);
-  return failure(result && result.exitCode === 128 ? 'NOT_REPOSITORY' : 'GIT_FAILED');
+  return failure('GIT_FAILED');
 }
 
 function stringValue(value) {

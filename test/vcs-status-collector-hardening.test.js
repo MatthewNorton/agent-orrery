@@ -126,7 +126,8 @@ test('git looks for no repository above the one the app checked: an empty .git i
 
   const result = await createLocalGitStatusCollector({ env: collectorEnv() }).read(child);
 
-  assert.deepEqual(result, { ok: false, code: 'NOT_REPOSITORY' });
+  // Not the parent's status: the empty .git is a repository git cannot read.
+  assert.deepEqual(result, { ok: false, code: 'GIT_FAILED' });
 });
 
 test('the work tree is the folder the app checked, whatever core.worktree names', NEEDS_GIT, async (t) => {
