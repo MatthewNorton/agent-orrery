@@ -68,15 +68,18 @@ main application.
 
 The local collector lives in `src/main/vcs-status/collector.js`. Its
 `createLocalGitStatusCollector().read(projectPath)` method executes two bounded,
-non-shell Git commands (three when the index changed since the last read) and
+non-shell Git commands (three when the index changed since the last read, and
+`git version` before the first until it passes) and
 returns the same `git` and `github` fields consumed by the renderer component:
 `git config --list` for the remotes and the filters and hooks to switch off,
 `git ls-files --stage` for the gitlinks and tracked folders when the index changed, then
 `git status --porcelain=v2 --branch -z --untracked-files=no --ignore-submodules=dirty`.
-It runs git by the absolute path found on `PATH` (`runner.js`), resolves the
+It runs git by the absolute path found on `PATH`, once `git version` there
+answers 2.38 or newer (`runner.js`), resolves the
 project to a real directory, checks the paths the repository's files name and the
 links below its git folders before any run (`repository.js`, `walk.js`), and each
-gitlink and tracked folder before status (`gitlinks.js`, `tracked-folders.js`),
+gitlink, submodule git folder below `modules` and tracked folder before status
+(`gitlinks.js`, `repository.js`, `tracked-folders.js`),
 disables optional locks, filesystem-monitor hooks, hooks, filters, transports and
 lazy fetch, pins the attributes, excludes and order files to the null device,
 limits runtime and output, treats a repository with no remotes as a valid
@@ -87,10 +90,15 @@ The worktree state counts tracked changes only: an untracked file is not
 listed, so a project with nothing but new files reads clean, and a submodule is
 not looked into, so changes inside one do not count while a submodule whose
 commit moved still does. The user's global attributes and excludes files do not
-apply to it. A repository the checks refuse (a configuration include, a share or
-device path named by a `.git` file, `commondir`, object alternate, gitlink or
-local configuration value, a link to one below the git folders or at a tracked
-folder, more than 32 gitlinks, 10,000 tracked folders or 64 linked ones, git folders holding more
+apply to it. Filters are switched off, so a Git LFS or git-crypt file whose stat
+data changed since the index was written (a touch, a copy, a sync tool) is hashed
+without its filter and counts as changed, where the user's own `git status` reads
+it clean, until git itself refreshes the index. A repository the checks refuse (a configuration include or refs store at a path, a share or
+device path named by a `.git` file, `commondir`, object alternate, gitlink,
+submodule git folder or local configuration value, a link to one below the git
+folders or at a tracked folder, a link below the git folders whose real path is a
+share, more than 32 gitlinks, 64 submodule git folders, 10,000 tracked folders
+or 64 linked ones, git folders holding more
 than 4,096 folders, 100,000 entries or 64 links) reads as unavailable, as a
 repository git cannot read does (a broken configuration line, or a partial clone
 when status would need an object it lacks). A project folder with no `.git` on
@@ -206,5 +214,5 @@ Official references:
   and avoid retry loops.
 - Missing or moved project path: report local status as unavailable; never turn
   that into a false clean state.
-- Repository the checks refuse, a failed read, or no git on `PATH`: report
+- Repository the checks refuse, a failed read, or no git 2.38 or newer on `PATH`: report
   local status as unavailable, which the card shows as `Status unavailable`.
