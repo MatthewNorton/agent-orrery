@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bareCopy, boundedInteger, ownString, bufferValue, plainLine, wholeCount } = require('../src/main/shared/values');
+const { bareCopy, boundedInteger, errorText, ownString, bufferValue, plainLine, wholeCount } = require('../src/main/shared/values');
 
 test('wholeCount is a whole number from 0 to the largest safe one, and 0 for anything that is no count', () => {
   const MAX = Number.MAX_SAFE_INTEGER;
@@ -64,4 +64,9 @@ test('plainLine keeps one plain line: no control or bidi characters, trimmed, ca
   assert.equal(plainLine('x'.repeat(80), 80), 'x'.repeat(80));
   assert.equal(plainLine('x'.repeat(81), 80), 'x'.repeat(79) + '…');
   assert.equal(plainLine('\u{1F680}'.repeat(81), 80), '\u{1F680}'.repeat(79) + '…', 'counted in characters, no pair split');
+});
+
+test('errorText names an error by its message, and anything else thrown by itself', () => {
+  assert.deepEqual([new Error('no session'), 'plain', null, undefined, 7, { message: '' }].map(errorText),
+    ['no session', 'plain', 'null', 'undefined', '7', '[object Object]']);
 });

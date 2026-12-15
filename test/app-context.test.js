@@ -278,11 +278,17 @@ test('no test mode raises a desktop notification: the gates launch the app many 
   }
 });
 
-test('outside a test mode, live raises one; its click brings the window forward and tells the page at once', (t) => {
+/** A started context outside every test mode, its live stream from fixtures, with fake notifications and window. */
+function liveNotifying(t) {
   t.mock.method(console, 'warn', () => {}); // no Agent Universe Lite folder to adopt here
   const { Notification, made } = fakeNotifications();
   const { ctx } = started(t, { historyTest: true, testMode: false }, { ...NO_USER_DATA, Notification });
   ctx.win = focusableWindow();
+  return { ctx, made };
+}
+
+test('outside a test mode, live raises one; its click brings the window forward and tells the page at once', (t) => {
+  const { ctx, made } = liveNotifying(t);
   ctx.win.minimized = true;
   ctx.tracker.emit('events', comesToNeedYou());
   assert.deepEqual(made.map((n) => n.options.title), ['Claude-3 needs you']);
@@ -297,10 +303,7 @@ test('outside a test mode, live raises one; its click brings the window forward 
 });
 
 test('while history shows, no notification is raised and a click on an older one tells the page nothing', (t) => {
-  t.mock.method(console, 'warn', () => {});
-  const { Notification, made } = fakeNotifications();
-  const { ctx } = started(t, { historyTest: true, testMode: false }, { ...NO_USER_DATA, Notification });
-  ctx.win = focusableWindow();
+  const { ctx, made } = liveNotifying(t);
   ctx.tracker.emit('events', comesToNeedYou('Claude-3'));
   ctx.activeSource = ctx.replaySource;
   ctx.tracker.emit('events', comesToNeedYou('Codex-1'));
@@ -311,16 +314,8 @@ test('while history shows, no notification is raised and a click on an older one
 });
 
 test('quitting closes the notifications still shown', (t) => {
-  t.mock.method(console, 'warn', () => {});
-  const { Notification, made } = fakeNotifications();
-  const { ctx } = started(t, { historyTest: true, testMode: false }, { ...NO_USER_DATA, Notification });
+  const { ctx, made } = liveNotifying(t);
   ctx.tracker.emit('events', comesToNeedYou());
   ctx.cleanup();
   assert.deepEqual(made.map((n) => n.closed), [true]);
-});
-
-test('with no Notification in Electron\'s module, nothing is raised and nothing throws', (t) => {
-  t.mock.method(console, 'warn', () => {});
-  const { ctx } = started(t, { historyTest: true, testMode: false });
-  assert.doesNotThrow(() => ctx.tracker.emit('events', comesToNeedYou()));
 });

@@ -1,9 +1,9 @@
 // @ts-check
 'use strict';
 
-// The attention states that need you, and the words a notification gives each. The renderer's
-// util.js keeps its own copy (AUR.needsYou, AUR.ATTENTION's labels); test/shared-needs-you.test.js
-// checks that they agree.
+// The attention states that need you, and the words a notification gives each: main's one copy
+// (live/ships.js, attention-notifier.js). The renderer cannot load it and keeps its own in util.js
+// (AUR.needsYou, AUR.ATTENTION's labels); test/shared-needs-you.test.js checks that they agree.
 
 /** @import { Attention } from '../../types/contract' */
 

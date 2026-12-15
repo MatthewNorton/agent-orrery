@@ -51,6 +51,11 @@ function plainLine(value, limit) {
   return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
 }
 
+/** An error as a log line names it: its message, or the thrown value itself. */
+function errorText(error) {
+  return String(error && error.message ? error.message : error);
+}
+
 function bufferValue(value) {
   if (Buffer.isBuffer(value)) return value;
   if (typeof value === 'string') return Buffer.from(value, 'utf8');
@@ -58,4 +63,4 @@ function bufferValue(value) {
   return Buffer.from(String(value), 'utf8');
 }
 
-module.exports = { bareCopy, boundedInteger, ownString, bufferValue, plainLine, wholeCount };
+module.exports = { bareCopy, boundedInteger, errorText, ownString, bufferValue, plainLine, wholeCount };

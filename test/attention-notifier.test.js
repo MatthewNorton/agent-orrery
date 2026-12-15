@@ -14,20 +14,22 @@ const { focusableWindow, fakeNotifications } = require('./support/main-wiring');
 const ship = (id, attention = 'permission', project = 'p') => ({ id, name: id, project, attention });
 const updated = (id, attention, project) => ({ type: 'ship-updated', ship: ship(id, attention, project) });
 
-/** A notifier over fakes; `state` says whether it is live, which window there is and what time it is. */
-function setup({ enabled = true, Notification, supported, showThrows, live = true, win = focusableWindow(), names = {} } = {}) {
+/**
+ * A notifier over fakes; `state` says whether it is live, which window there is and what time it is.
+ * Given the test `t`, what it warns is in `warned`.
+ */
+function setup({ t, Notification, supported, showThrows, live = true, win = focusableWindow(), names = {} } = {}) {
   const fakes = fakeNotifications({ supported, showThrows });
   const state = { live, win, now: 1_000_000 };
   const answered = [], warned = [];
+  if (t) t.mock.method(console, 'warn', (message) => warned.push(message));
   const notifier = createAttentionNotifier({
     Notification: Notification === undefined ? fakes.Notification : Notification,
-    enabled,
     isLive: () => state.live,
     getWindow: () => state.win,
     projectName: (id) => names[id] ?? (id === 'p' ? 'Orrery' : id),
     answer: (shown) => answered.push(shown),
     now: () => state.now,
-    warn: (message) => warned.push(message),
   });
   /** `id` comes to need you: its attention goes from none to `attention`. */
   const needs = (id, attention = 'permission') => notifier.observe([updated(id, null), updated(id, attention)]);
@@ -63,22 +65,16 @@ test('only a change from no attention to one that needs you raises one, in the r
   assert.equal(made.length, 1, 'a ship-updated that keeps the attention raises none');
 });
 
-test('nothing is raised when notifications are unsupported, missing, or their check throws', () => {
+test('nothing is raised when notifications are unsupported, missing (as in every test mode), or their check throws', (t) => {
   for (const options of [{ supported: false }, { Notification: null }]) {
     const { made, needs } = setup(options);
     needs('Claude-3');
     assert.equal(made.length, 0, JSON.stringify(options));
   }
   const broken = { isSupported() { throw new Error('no session'); } };
-  const { needs, warned } = setup({ Notification: broken });
+  const { needs, warned } = setup({ t, Notification: broken });
   needs('Claude-3');
   assert.deepEqual(warned, []);
-});
-
-test('nothing is raised when the notifier is off, as in every test mode', () => {
-  const { made, needs } = setup({ enabled: false });
-  needs('Claude-3');
-  assert.equal(made.length, 0);
 });
 
 test('nothing is raised while history shows; an agent already waiting when live comes back raises none', () => {
@@ -115,8 +111,8 @@ test('an agent that departed and came back is not held by its own earlier notifi
   assert.equal(titles().length, 2);
 });
 
-test('a notification whose show() throws is logged, not kept, and holds no throttle', () => {
-  const { notifier, needs, warned, made } = setup({ showThrows: true });
+test('a notification whose show() throws is logged, not kept, and holds no throttle', (t) => {
+  const { notifier, needs, warned, made } = setup({ t, showThrows: true });
   needs('Claude-3');
   needs('Codex-1');
   assert.deepEqual([made.length, notifier.keptCount, warned.length], [2, 0, 2]);
@@ -132,9 +128,11 @@ test('a click restores a minimized window, shows and focuses it, then answers fo
     [['restore', 'show', 'focus'], [{ id: 'Claude-3', name: 'Claude-3' }], 0]);
 });
 
-test('a click with the window destroyed or gone does nothing more', () => {
+test('a click with the window destroyed or gone does nothing more', (t) => {
+  const warned = [];
+  t.mock.method(console, 'warn', (message) => warned.push(message));
   for (const gone of ['destroyed', 'missing']) {
-    const { needs, made, state, answered, warned } = setup();
+    const { needs, made, state, answered } = setup();
     const win = state.win;
     if (gone === 'destroyed') win.destroyed = true; else state.win = null;
     needs('Claude-3');
@@ -159,8 +157,8 @@ test('a second click on the same notification brings the window forward again bu
   assert.deepEqual([state.win.calls, answered.length], [['show', 'focus', 'show', 'focus'], 1]);
 });
 
-test('a click whose window throws is logged, not thrown into Electron', () => {
-  const { needs, made, state, answered, warned } = setup();
+test('a click whose window throws is logged, not thrown into Electron', (t) => {
+  const { needs, made, state, answered, warned } = setup({ t });
   state.win.show = () => { throw new Error('Object has been destroyed'); };
   needs('Claude-3');
   assert.doesNotThrow(() => made[0].emit('click'));
@@ -214,6 +212,16 @@ test('an agent\'s second notification shows with its first already closed', () =
   state.now += SHIP_THROTTLE_MS;
   needs('Claude-3');
   assert.deepEqual([made.map((n) => [n.shown, n.closed]), notifier.keptCount], [[[true, true], [true, false]], 1]);
+});
+
+test('a late close event from an agent\'s earlier notification does not release its newer one', () => {
+  const { needs, made, state, notifier } = setup();
+  needs('Claude-3');
+  made[0].close = function closeLater() { this.closed = true; }; // Electron says 'close' later
+  state.now += SHIP_THROTTLE_MS;
+  needs('Claude-3');
+  made[0].emit('close');
+  assert.deepEqual([made[0].closed, notifier.keptCount], [true, 1]);
 });
 
 test('a close() that throws does not keep the other agents\' notifications up', () => {
