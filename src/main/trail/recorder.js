@@ -160,8 +160,12 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
     }
   }
 
-  /** @param {LiveEvent[]} batch */
-  function observe(batch) {
+  /**
+   * @param {LiveEvent[]} batch
+   * @param {(error: unknown) => void} [failed] hears an event that threw: that event is skipped and
+   *   the rest go on. With none, the error is thrown.
+   */
+  function observe(batch, failed = (error) => { throw error; }) {
     /** @type {Map<string, number>} */
     const firstWork = new Map();
     for (const event of batch) {
@@ -170,21 +174,30 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
       }
     }
     for (const event of batch) {
-      if (event.type === 'ship-spawned') spawned(event.ship, firstWork.get(event.ship.id));
-      else if (event.type === 'ship-updated') updated(event.ship, event.catchup === true);
-      else if (event.type === 'ship-departed') departed(event.shipId, event.ts);
-      else if (event.type === 'build' || event.type === 'activity') {
-        const entry = followed.get(event.shipId);
-        const trail = entry ? trailIn(entry, event.project, event.ts, entry.record) : null;
-        if (!trail) continue;
-        if (event.type === 'activity') {
-          store.work(trail, event.ts, event.status);
-        } else if (keepsNoFiles(event.project)) {
-          // Security: the home-folder rule (src/types/trail.d.ts): nothing of where the edit is.
-          store.build(trail, { ts: event.ts, file: null, bucket: '.', key: null, isNew: event.isNew });
-        } else {
-          store.build(trail, { ts: event.ts, file: event.file, bucket: event.bucket, key: event.key, isNew: event.isNew });
-        }
+      try {
+        take(event, firstWork);
+      } catch (error) {
+        failed(error);
+      }
+    }
+  }
+
+  /** @param {LiveEvent} event @param {Map<string, number>} firstWork */
+  function take(event, firstWork) {
+    if (event.type === 'ship-spawned') spawned(event.ship, firstWork.get(event.ship.id));
+    else if (event.type === 'ship-updated') updated(event.ship, event.catchup === true);
+    else if (event.type === 'ship-departed') departed(event.shipId, event.ts);
+    else if (event.type === 'build' || event.type === 'activity') {
+      const entry = followed.get(event.shipId);
+      const trail = entry ? trailIn(entry, event.project, event.ts, entry.record) : null;
+      if (!trail) return;
+      if (event.type === 'activity') {
+        store.work(trail, event.ts, event.status);
+      } else if (keepsNoFiles(event.project)) {
+        // Security: the home-folder rule (src/types/trail.d.ts): nothing of where the edit is.
+        store.build(trail, { ts: event.ts, file: null, bucket: '.', key: null, isNew: event.isNew });
+      } else {
+        store.build(trail, { ts: event.ts, file: event.file, bucket: event.bucket, key: event.key, isNew: event.isNew });
       }
     }
   }

@@ -2,7 +2,7 @@
 'use strict';
 
 const { createHistogram } = require('../shared/build-histogram');
-const { bareCopy } = require('../shared/values');
+const { ACTIVE_WINDOW_MS, bareCopy } = require('../shared/values');
 const { plainObject } = require('../transcripts/fields');
 
 // The live model: every map and counter the live modules share, with its time windows and read
@@ -18,7 +18,7 @@ const { loadForgotten } = require('./forgotten');
  * @import { LiveEvent, LiveModel, LiveModelOptions } from '../../types/live-model'
  */
 
-const ACTIVE_WINDOW_MS = 5 * 60 * 1000;   // ship visible this long after last write
+// ACTIVE_WINDOW_MS comes from shared/values.js and is passed on below.
 const HOT_WINDOW_MS = 15 * 60 * 1000;     // only files this fresh get tailed
 const HEAD_BYTES = 32 * 1024;             // a transcript's head: its cwd and first message
 const READ_LIMIT_BYTES = 8 * 1024 * 1024; // most read from one file per poll

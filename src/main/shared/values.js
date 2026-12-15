@@ -4,6 +4,8 @@
 // A time the app takes from a transcript or a file: from 2000 on, and at most a day past the clock.
 const MIN_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
 const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+// A ship stays in view this long after its last write (live/model.js passes it on).
+const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
 
 function boundedInteger(value, fallback, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum ? value : fallback;
@@ -50,4 +52,4 @@ function bufferValue(value) {
   return Buffer.from(String(value), 'utf8');
 }
 
-module.exports = { MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS, bareCopy, boundedInteger, ownString, bufferValue, wholeCount };
+module.exports = { MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS, ACTIVE_WINDOW_MS, bareCopy, boundedInteger, ownString, bufferValue, wholeCount };

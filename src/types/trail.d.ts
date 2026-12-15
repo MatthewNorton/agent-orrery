@@ -7,8 +7,10 @@
 // project, which spells the project's path. The home-folder rule: a project whose folder is the
 // home folder or one above it, or is not known in canonical form, keeps nothing of where its edits
 // are, since a path relative to it would spell the home folder's name; so does every project while
-// the home folder itself is not in canonical form (normalized in its own path syntax). Its build
-// crumbs keep no file, bucket '.' and no key, so they all merge (trail/log.js, `keepsNoFiles`).
+// the home folder itself is not in canonical form (normalized in its own path syntax). The home
+// folder counts both as spelled and at its real path (one reached through a link); the project's
+// folder is compared as the transcript spells it. Its build crumbs keep no file, bucket '.' and no
+// key, so they all merge (trail/log.js, `keepsNoFiles`).
 
 import type { Attention, ShipKind, ShipStatus } from './contract';
 

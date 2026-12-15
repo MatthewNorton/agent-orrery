@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 108 | 17,245 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 108 | 17,283 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 131 | 17,793 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 204 | 34,994 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 204 | 35,057 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -200,7 +200,7 @@ in a closure, and anything shared is a field of `ctx`.
 | File | Lines | Shape | Job | Requires |
 |---|---|---|---|---|
 | `tracker.js` | 239 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs its timers (five, and the Ollama poll), exposes `snapshot` / `getSystem` / `getPlanet`. `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself; `tracker.trail` is the ship's log, fed every event batch before it goes out | `live/*`, `trail/log`, `universe/galaxy`, `universe/public-shape` |
-| `live/model.js` | 110 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
+| `live/model.js` | 110 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits; passes on `ACTIVE_WINDOW_MS` from `shared/values`) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
 | `live/events.js` | 53 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep | — |
 | `live/attention.js` | 81 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
 | `live/state-file.js` | 142 | functions | Load / save `universe-state.json` | `provider-adapters`, `shared/atomic-write`, `shared/values`, `transcripts/fields`, `path-safety`, `path-rule`, `live/saved-project` |
@@ -219,10 +219,10 @@ in a closure, and anything shared is a field of `ctx`.
 | `live/provider-records.js` | 209 | functions | Codex / Signal bytes → `adaptLine` signals → ships, pending calls, builds | `provider-adapters`, `shared/hash`, `universe/public-shape`, `universe/builds`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift` |
 | `live/drift.js` | 108 | functions | Format canary: lines read vs records the adapter recognises (`claudeRecordFacts`, `codexRecordFacts`) per tail, a tail begun at a file's end counting its head first; one `warning` feed entry per provider, kept in `snapshot.warnings` | `live/events` |
 | `live/ollama-source.js` | 315 | functions | Local model ships, Ollama adapter: one `GET /api/ps` on the loopback server every 5 s (body read under a byte cap); a red ship per loaded model in the `Ollama` system, activity when `expires_at` changes, kept alive while listed past its expiry, "unloaded" and server offline/online in the feed | `provider-adapters`, `path-safety`, `shared/hash`, `transcripts/fields`, `transcripts/model`, `universe/public-shape`, `live/events`, `live/projects`, `live/ships`, `live/drift` |
-| `trail/store.js` | 328 | factory | `createTrailStore`: each Claude Code and Codex session's crumbs in time order; repeated edits of one file merge, tool calls count per status; `retain` keeps the newest 180 days that have crumbs and at most 40,000 crumbs (the oldest day goes whole; the newest only loses its oldest crumbs, down to 39,900) and 2,000 a session | `live/model`, `transcripts/model`, `shared/values`, `trail/crumbs` |
-| `trail/recorder.js` | 195 | factory | `createTrailRecorder`: the live event batches as crumbs (enter, build, work, drone, wait, end), each in the trail of the project its event names (a ship that moves ends its visit in the old one); reads no tool name, ship detail or event detail | — |
-| `trail/crumbs.js` | 132 | functions | Security: the one gate for a crumb and a session header (whole times within bounds, known kinds, short plain-text fields, a project-relative file of 512 characters at most) | `shared/ids`, `shared/values`, `transcripts/fields`, `transcripts/model` |
-| `trail/log.js` | 81 | factory | `createTrailLog`: the store and recorder as the Tracker holds them; each hook catches and logs its own failure once; a project at or above the home folder keeps nothing of where its edits are | `path-safety`, `trail/store`, `trail/recorder` |
+| `trail/store.js` | 328 | factory | `createTrailStore`: each Claude Code and Codex session's crumbs in time order; repeated edits of one file merge, tool calls count per status; `retain` keeps the newest 180 days that have crumbs and at most 40,000 crumbs (the oldest day goes whole; the newest only loses its oldest crumbs, down to 39,900) and 2,000 a session | `transcripts/model`, `shared/values`, `trail/crumbs` |
+| `trail/recorder.js` | 208 | factory | `createTrailRecorder`: the live event batches as crumbs (enter, build, work, drone, wait, end), each in the trail of the project its event names (a ship that moves ends its visit in the old one); reads no tool name, ship detail or event detail | — |
+| `trail/crumbs.js` | 131 | functions | Security: the one gate for a crumb and a session header (whole times within bounds, known kinds, short plain-text fields, a project-relative file of 512 characters at most) | `shared/ids`, `shared/values`, `transcripts/fields`, `transcripts/model` |
+| `trail/log.js` | 105 | factory | `createTrailLog`: the store and recorder as the Tracker holds them; each hook, and each event of a batch, catches and logs its own failure once; a project at or above the home folder (as spelled or at its real path) keeps nothing of where its edits are | `path-safety`, `trail/store`, `trail/recorder` |
 | `replay-source.js` | 359 | `class ReplaySource extends EventEmitter` | Façade over `history/`: indexes all history once at startup; rebuilds the universe at any timestamp, from the nearest seek checkpoint | `history/*` |
 | `history/options.js` | 107 | functions | Source roots and limits | — |
 | `history/index-builder.js` | 295 | functions | Finds every transcript and records its time range from bounded head / tail reads | `provider-adapters`, `transcripts/*`, `shared/hash`, `history/jsonl`, `history/order` |
@@ -272,7 +272,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `shared/bounded-process.js` | 100 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
 | `shared/atomic-write.js` | 28 | function | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`) | — |
 | `shared/hash.js` | 47 | functions | `fnv1a`, `hex8`, `mulberry32` (the renderer keeps its own copies) | — |
-| `shared/values.js` | 53 | functions | `MIN_TIMESTAMP_MS` and `MAX_CLOCK_SKEW_MS` (the bounds of a time taken from a transcript or a file), `boundedInteger`, `ownString`, `bufferValue`, `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names) | — |
+| `shared/values.js` | 55 | functions | `MIN_TIMESTAMP_MS` and `MAX_CLOCK_SKEW_MS` (the bounds of a time taken from a transcript or a file), `ACTIVE_WINDOW_MS` (how long a ship stays in view after its last write), `boundedInteger`, `ownString`, `bufferValue`, `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names) | — |
 | `shared/ids.js` | 23 | functions | `validProjectId`, `validGoalId`, control-character check | — |
 | `shared/byte-names.js` | 39 | functions | `opendirBytes`, `opendirBytesSync`: a folder opened with its entries named in bytes, typed `fs.Dirent<Buffer>` (the walks of the git folders, the moved-project search) | — |
 

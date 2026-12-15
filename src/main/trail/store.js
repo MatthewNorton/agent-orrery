@@ -3,11 +3,11 @@
 
 // The ship's log in memory: each Claude Code and Codex session's crumbs in time order
 // (src/types/trail.d.ts). Every crumb passes trail/crumbs.js first. The limits are applied by
-// `retain`, which the log runs on its save tick, never by comparing a crumb to the clock.
+// `retain`, which the log runs on the Tracker's 30-second tick, never by comparing a crumb to
+// the clock.
 
-const { ACTIVE_WINDOW_MS } = require('../live/model');
 const { modelName } = require('../transcripts/model');
-const { MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS } = require('../shared/values');
+const { ACTIVE_WINDOW_MS, MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS } = require('../shared/values');
 const { time, dayOf, dayStart, kindOf, parentOf, aliasOf, readCrumb, readHeader } = require('./crumbs');
 
 /**

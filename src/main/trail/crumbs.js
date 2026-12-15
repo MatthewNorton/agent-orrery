@@ -1,9 +1,9 @@
 // @ts-check
 'use strict';
 
-// Security: the one gate for what the log keeps. The recorder's crumbs and a day file's both pass
-// it, so the log never keeps what its reader would refuse. Times come from transcripts and file
-// times: rounded, and kept only as safe integers within the bounds the caller gives.
+// Security: the one gate for what the log keeps in its store: every crumb and session header passes
+// it before the store takes it. Times come from transcripts and file times: rounded, and kept only
+// as safe integers within the bounds the caller gives.
 
 const { hasControlChars, validProjectId } = require('../shared/ids');
 const { boundedInteger, wholeCount } = require('../shared/values');
@@ -15,12 +15,11 @@ const { modelName } = require('../transcripts/model');
  * @import { Crumb, TrailSession } from '../../types/trail'
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const STATUSES = new Set(['Building', 'Exploring', 'Gathering Resources', 'Scanning', 'Delegating', 'Planning', 'Working']);
 const REASONS = new Set(['question', 'permission', 'stalled']);
 const OUTCOMES = new Set(['done', 'aborted', 'quiet']);
 const DRONE_STATES = new Set(['launched', 'returned', 'timed-out']);
-// A longer path is not recorded: one session's edits cannot push a day file past its size cap.
+// A longer path is not recorded: it bounds what one build crumb holds.
 const FILE_LIMIT = 512;
 const NAME_LIMIT = 64;
 const KEY_LIMIT = 256;
@@ -44,7 +43,7 @@ function dayStart(day) {
 /** @param {unknown} value @param {number} max @returns {value is string} */
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && !hasControlChars(value);
 
-// A session header's fields, as the store's `describe` and a day file's header take them.
+// A session header's fields, as the store's `describe` and `readHeader` take them.
 /** @param {unknown} value @returns {ShipKind | null} */
 const kindOf = (value) => (value === 'main' || value === 'drone' ? value : null);
 /** @param {unknown} value @returns {string | null} a Codex subagent's parent session */
@@ -129,4 +128,4 @@ function readHeader(value) {
   };
 }
 
-module.exports = { DAY_MS, time, dayOf, dayStart, kindOf, parentOf, aliasOf, readCrumb, readHeader };
+module.exports = { time, dayOf, dayStart, kindOf, parentOf, aliasOf, readCrumb, readHeader };

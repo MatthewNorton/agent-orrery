@@ -486,3 +486,70 @@ test('trail recorder: a drone that never returns times out on its parent\'s trai
     ['end', 6 * MIN, 'quiet'], ['drone', 16 * MIN, 'timed-out'], ['enter', 17 * MIN, true],
   ]);
 });
+
+test('trail log: an event that throws skips only itself; a departure later in the batch still ends the visit', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const ship = codexShip();
+  const log = createTrailLog({ shipRecord: () => ship, projectPath: () => '/srv/code/orion', now: () => T0 });
+  log.observe([spawn(ship)]);
+  t.mock.method(log.store, 'work', () => { throw new Error('boom'); });
+  // Its last record, as the Tracker keeps it when the ship warps out.
+  ship.lastEvent = T0 + 3 * SEC;
+  const departure = { type: 'ship-departed', shipId: ship.id, ts: T0 + 3 * SEC };
+  log.observe([work(ship, T0 + 1 * SEC), edit(ship, T0 + 2 * SEC), departure]);
+  // The ship is no longer followed: a later event of its id leaves nothing.
+  log.observe([work(ship, T0 + 4 * SEC), edit(ship, T0 + 5 * SEC)]);
+  assert.deepEqual(shown(log.store.list()[0]), ['orion-api', 'main', null, 'enter@0', 'build:src/a.js@2000', 'end:quiet@3000']);
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), ['[trail] boom']);
+});
+
+test('trail recorder: a Claude Task drone launched and returned in one batch leaves no drone crumb', (t) => {
+  const session = startClaude(t);
+  const { dir, tracker } = session;
+  const events = appendAndPoll(session, [
+    claude.tool(dir, T0 + 1 * SEC, 'toolu_t1', 'Task', { description: 'Survey' }),
+    claude.result(dir, T0 + 2 * SEC, 'toolu_t1'),
+  ], T0 + 2 * SEC);
+  // The drone came and went in the batch: by the time the log reads it, its record is gone.
+  assert.deepEqual(['ship-spawned', 'ship-departed'].map((type) => ofType(events, type).length), [1, 1]);
+  assert.deepEqual(trailOf(tracker, CLAUDE_SESSION).crumbs.map((crumb) => crumb.kind), ['enter', 'work']);
+});
+
+test('trail log: a started Tracker applies the log\'s limits every 30 seconds', (t) => {
+  const world = createWorld(t);
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: T0 });
+  const { tracker } = world.live();
+  tracker.start();
+  // A crumb on each of 181 days: one more day than the log keeps.
+  const trail = tracker.trail.store.session({ provider: 'claude', project: 'orion-api', session: 's-1', kind: 'main', parent: null });
+  for (let day = 180; day >= 0; day -= 1) tracker.trail.store.enter(trail, T0 - day * DAY);
+  assert.equal(tracker.trail.store.size, 181);
+  t.mock.timers.tick(29_999);
+  assert.equal(tracker.trail.store.size, 181);
+  t.mock.timers.tick(1);
+  assert.deepEqual([tracker.trail.store.size, trail.crumbs[0].ts], [180, T0 - 179 * DAY]);
+});
+
+test('trail log: a home folder reached through a link counts at its real path too; one that does not resolve, as spelled', (t) => {
+  t.mock.method(os, 'homedir', () => '/home/alice');
+  const ship = codexShip();
+  const resolved = [];
+  // The file an edit under alice/ keeps in a project at `folder`, or null.
+  const kept = (realPath, folder) => {
+    const log = createTrailLog({ shipRecord: () => ship, projectPath: () => folder, now: () => T0, realPath });
+    log.observe([spawn(ship), { ...edit(ship, T0 + 1 * SEC, 'alice'), file: 'alice/notes.md' }]);
+    return log.store.list()[0].crumbs.find((crumb) => crumb.kind === 'build').file;
+  };
+  const linked = (at) => {
+    resolved.push(at);
+    return at === '/home/alice' ? '/usr/home/alice' : at;
+  };
+  const folders = ['/usr/home', '/usr/home/alice', '/usr', '/home', '/usr/home/alice/code', '/usr/local', '/home/alice/code'];
+  assert.deepEqual(folders.map((folder) => kept(linked, folder)), [null, null, null, null, 'alice/notes.md', 'alice/notes.md', 'alice/notes.md']);
+  // Resolved once per log, never per project.
+  assert.deepEqual(resolved, folders.map(() => '/home/alice'));
+  const broken = () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); };
+  assert.deepEqual(['/usr/home', '/home'].map((folder) => kept(broken, folder)), ['alice/notes.md', null]);
+  assert.deepEqual(['/usr/home', '/home'].map((folder) => kept(() => 'home/alice', folder)), ['alice/notes.md', null]);
+});
