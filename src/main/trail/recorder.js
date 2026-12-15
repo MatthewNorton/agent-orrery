@@ -1,0 +1,195 @@
+// @ts-check
+'use strict';
+
+// The live Tracker's event batches as crumbs (trail/store.js). It reads only the events and the
+// ship records the Tracker keeps. A crumb goes to the trail of the project its event names (a
+// build's or a tool call's project, the ship's as an update shows it; a departure, the visit's),
+// so a ship that moves ends its visit in the old project's trail and enters the new project's at
+// the first event that names it, however many moves one batch holds. A ship's session, kind and
+// parent come from its record. A ship's `detail` is never read.
+
+/**
+ * @import { Attention, Ship } from '../../types/contract'
+ * @import { LiveEvent, LiveShip } from '../../types/live-model'
+ * @import { TrailSession } from '../../types/trail'
+ * @import { SessionRef, TrailStore } from './store'
+ * @typedef {{ record: LiveShip, parent: LiveShip | null, attention: Attention | null, outcome: string | null,
+ *   project: string, since: number, trail: TrailSession | null, ref: SessionRef | null }} Followed
+ *   `project` and `since`: the project this visit is in and when it entered; no end of it is dated
+ *   before. `trail`: that project's trail as last looked up, and `ref` what it was looked up by.
+ */
+
+/** @param {Attention | null} attention @returns {attention is 'question' | 'permission' | 'stalled'} */
+const isWait = (attention) => attention !== null && attention !== 'done';
+
+/**
+ * @param {TrailStore} store
+ * @param {(shipId: string) => LiveShip | undefined} shipRecord
+ * @param {(projectId: string) => boolean} keepsNoFiles a project under the home-folder rule (src/types/trail.d.ts)
+ */
+function createTrailRecorder(store, shipRecord, keepsNoFiles) {
+  /** @type {Map<string, Followed>} by ship id */
+  const followed = new Map();
+
+  /**
+   * The trail of the visit's project for the ship's own session; a Claude Task drone's is its
+   * parent's. It is looked up again only when what it was found by changes, or when it has no
+   * crumb: such a trail may have left the store (dropped, forgotten) or not joined it yet.
+   * @param {Followed} entry
+   * @returns {TrailSession | null}
+   */
+  function resolve(entry) {
+    const owner = entry.record.session ? entry.record : entry.parent;
+    if (!owner || !owner.session) return null;
+    const { trail, ref } = entry;
+    if (trail && trail.crumbs.length && ref && ref.project === entry.project && ref.session === owner.session &&
+      ref.kind === owner.kind && ref.parent === owner.parentSession) return trail;
+    entry.ref = { provider: owner.provider, project: entry.project, session: owner.session, kind: owner.kind, parent: owner.parentSession };
+    entry.trail = store.session(entry.ref);
+    if (entry.trail) store.describe(entry.trail, { kind: owner.kind, parent: owner.parentSession });
+    return entry.trail;
+  }
+
+  /**
+   * The ship comes into view in the trail: named, then entered.
+   * @param {TrailSession} trail @param {{ model: string | null, name: string }} ship @param {number} at
+   */
+  function arrive(trail, ship, at) {
+    store.describe(trail, { model: ship.model, alias: ship.name });
+    store.enter(trail, at);
+  }
+
+  /**
+   * The trail of the project an event names. A ship (not a Claude Task drone) whose event names
+   * another project ends its visit in the old project's trail, open wait and all, and enters the
+   * new one; a wait goes on there only through the update that shows it.
+   * @param {Followed} entry @param {string} project @param {number} at the event's time
+   * @param {{ model: string | null, name: string }} ship
+   */
+  function trailIn(entry, project, at, ship) {
+    if (entry.parent || project === entry.project) return resolve(entry);
+    const when = Math.max(at, entry.since);
+    const left = resolve(entry);
+    // One forgotten meanwhile is not made again.
+    if (left && left.crumbs.length) {
+      if (isWait(entry.attention)) store.closeWait(left, when);
+      store.end(left, when, 'quiet');
+    }
+    Object.assign(entry, { project, since: when, attention: null });
+    const trail = resolve(entry);
+    if (trail) arrive(trail, ship, when);
+    return trail;
+  }
+
+  /**
+   * @param {Ship} ship
+   * @param {number | undefined} firstWork its earliest build or tool call in the same batch
+   */
+  function spawned(ship, firstWork) {
+    // A drone that returned in the batch that launched it has no record left: no crumb.
+    const record = shipRecord(ship.id);
+    if (!record) return;
+    let parent = null;
+    if (!record.session) {
+      for (const entry of followed.values()) {
+        if (entry.record.provider === record.provider && entry.record.session === record.parentSession) {
+          parent = entry.record;
+          break;
+        }
+      }
+      if (!parent) return;
+    }
+    // A transcript read from its start enters when the app saw it, not at the records it copied; a
+    // ship made at a rollout's change time enters no later than the records the batch applied.
+    const since = record.seenAt ?? Math.min(ship.lastEvent, firstWork ?? Infinity);
+    /** @type {Followed} */
+    const entry = {
+      record, parent, attention: ship.attention, outcome: ship.turnOutcome || null, project: ship.project, since, trail: null, ref: null,
+    };
+    const trail = resolve(entry);
+    if (!trail) return;
+    followed.set(ship.id, entry);
+    if (parent) store.drone(trail, ship.lastEvent, 'launched', ship.name);
+    else arrive(trail, ship, since);
+  }
+
+  /** @param {Ship} ship @param {boolean} catchup */
+  function updated(ship, catchup) {
+    const entry = followed.get(ship.id);
+    if (!entry || entry.parent) return;
+    const trail = trailIn(entry, ship.project, ship.lastEvent, ship);
+    if (!trail) return;
+    store.describe(trail, { model: ship.model });
+    const outcome = ship.turnOutcome || null;
+    if (catchup) {
+      // A rollout read from its start replays turns that ended before the app saw it: a stopped
+      // turn leaves no end. A finished one ends once, through the attention the app gives it after,
+      // dated no earlier than the visit's enter.
+      entry.outcome = outcome;
+      return;
+    }
+    const at = Math.max(ship.lastEvent, entry.since);
+    if (ship.attention !== entry.attention) {
+      if (isWait(ship.attention)) {
+        store.openWait(trail, Math.max(ship.attentionSince ?? ship.lastEvent, entry.since), ship.attention);
+      } else {
+        if (isWait(entry.attention)) store.closeWait(trail, ship.lastEvent);
+        if (ship.attention === 'done') store.end(trail, at, 'done');
+      }
+      entry.attention = ship.attention;
+    }
+    if (outcome === 'aborted' && entry.outcome !== 'aborted') store.end(trail, at, 'aborted');
+    entry.outcome = outcome;
+  }
+
+  /** @param {string} shipId @param {number} ts */
+  function departed(shipId, ts) {
+    const entry = followed.get(shipId);
+    if (!entry) return;
+    followed.delete(shipId);
+    const trail = resolve(entry);
+    if (!trail) return;
+    if (entry.parent) {
+      store.drone(trail, ts, entry.record.returned ? 'returned' : 'timed-out', entry.record.name);
+    } else if (isWait(entry.attention)) {
+      // It waited until the app stopped watching it.
+      store.closeWait(trail, ts);
+      store.end(trail, Math.max(ts, entry.since), 'quiet');
+    } else {
+      store.end(trail, Math.max(entry.record.lastEvent, entry.since), 'quiet');
+    }
+  }
+
+  /** @param {LiveEvent[]} batch */
+  function observe(batch) {
+    /** @type {Map<string, number>} */
+    const firstWork = new Map();
+    for (const event of batch) {
+      if ((event.type === 'build' || event.type === 'activity') && !(firstWork.get(event.shipId) <= event.ts)) {
+        firstWork.set(event.shipId, event.ts);
+      }
+    }
+    for (const event of batch) {
+      if (event.type === 'ship-spawned') spawned(event.ship, firstWork.get(event.ship.id));
+      else if (event.type === 'ship-updated') updated(event.ship, event.catchup === true);
+      else if (event.type === 'ship-departed') departed(event.shipId, event.ts);
+      else if (event.type === 'build' || event.type === 'activity') {
+        const entry = followed.get(event.shipId);
+        const trail = entry ? trailIn(entry, event.project, event.ts, entry.record) : null;
+        if (!trail) continue;
+        if (event.type === 'activity') {
+          store.work(trail, event.ts, event.status);
+        } else if (keepsNoFiles(event.project)) {
+          // Security: the home-folder rule (src/types/trail.d.ts): nothing of where the edit is.
+          store.build(trail, { ts: event.ts, file: null, bucket: '.', key: null, isNew: event.isNew });
+        } else {
+          store.build(trail, { ts: event.ts, file: event.file, bucket: event.bucket, key: event.key, isNew: event.isNew });
+        }
+      }
+    }
+  }
+
+  return { observe };
+}
+
+module.exports = { createTrailRecorder };

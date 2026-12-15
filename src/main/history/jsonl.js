@@ -5,13 +5,12 @@
 // head reads.
 
 const fs = require('fs');
+const { MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS } = require('../shared/values');
 
 const MAX_LINE_BYTES = 1024 * 1024;
 // The start of a transcript the history index reads to learn what it is, and the start of a Codex
 // rollout that both models search for its own session_meta.
 const HEAD_BLOCK_BYTES = 256 * 1024;
-const MIN_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
-const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 
 /** @typedef {(value: unknown) => number | null} TimestampGuard */
 

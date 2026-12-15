@@ -1,6 +1,10 @@
 // @ts-check
 'use strict';
 
+// A time the app takes from a transcript or a file: from 2000 on, and at most a day past the clock.
+const MIN_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
 function boundedInteger(value, fallback, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum ? value : fallback;
 }
@@ -46,4 +50,4 @@ function bufferValue(value) {
   return Buffer.from(String(value), 'utf8');
 }
 
-module.exports = { bareCopy, boundedInteger, ownString, bufferValue, wholeCount };
+module.exports = { MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS, bareCopy, boundedInteger, ownString, bufferValue, wholeCount };

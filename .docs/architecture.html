@@ -287,8 +287,8 @@ const NODES = {
   'ext.codexcli': { label: 'codex', sub: 'codex exec · IDEAS only', layer: 'ext',
     job: 'Started detached with --sandbox workspace-write for an IDEAS item. The only place the app starts an agent.' },
 
-  tracker: { label: 'tracker.js + live/', lines: 226, note: 'façade · 20 live modules', layer: 'main', path: 'src/main/tracker.js',
-    job: 'class Tracker is a façade over src/main/live/: it creates one LiveModel (live/model.js) that every live module takes as its first argument, and runs the timers (scan 3 s, poll 1 s, sweep 5 s, save 60 s). The live modules discover sources (claude-source, codex-source with codex-startup, which keeps what the Codex startup scan could not see, signal-source), apply records (claude-records, provider-records), keep projects (project-edits holds the two edits the owner makes by hand, saved-project reads a saved one), ships and builds, classify attention, build the system and planet views, queue events and save universe-state.json. Galaxies, planets, ship records and public shapes come from the shared src/main/universe/.',
+  tracker: { label: 'tracker.js + live/', lines: 239, note: 'façade · 20 live modules', layer: 'main', path: 'src/main/tracker.js',
+    job: 'class Tracker is a façade over src/main/live/: it creates one LiveModel (live/model.js) that every live module takes as its first argument, and runs the timers (scan 3 s, poll 1 s, sweep 5 s, save 60 s, the ship\'s log 30 s). The live modules discover sources (claude-source, codex-source with codex-startup, which keeps what the Codex startup scan could not see, signal-source), apply records (claude-records, provider-records), keep projects (project-edits holds the two edits the owner makes by hand, saved-project reads a saved one), ships and builds, classify attention, build the system and planet views, queue events and save universe-state.json. The ship\'s log (trail/, tracker.trail) turns every event batch into crumbs per Claude Code and Codex session before it goes out. Galaxies, planets, ship records and public shapes come from the shared src/main/universe/.',
     issues: ['A session already running at launch is read from the end of its transcript, so its ship restarts at 0 builds (the smallest hull)',
       'Every 3 s it stats every transcript and lists all Codex history'] },
   adapters: { label: 'provider-adapters.js', lines: 331, note: 'pure functions', layer: 'main', path: 'src/main/provider-adapters.js',
@@ -1098,14 +1098,15 @@ for (const st of STRIPES) {
 
 // ---------- size charts ----------
 const SIZES_MAIN = [
-  ['tracker.js', 226], ['replay-source.js', 359],
-  ['live/projects.js', 287], ['live/project-edits.js', 136], ['live/codex-source.js', 283], ['live/codex-startup.js', 135], ['live/provider-records.js', 198], ['live/claude-records.js', 216],
-  ['live/ships.js', 205], ['live/claude-source.js', 152], ['live/system-view.js', 296], ['live/model.js', 111], ['live/attention.js', 81],
+  ['tracker.js', 239], ['replay-source.js', 359],
+  ['live/projects.js', 287], ['live/project-edits.js', 136], ['live/codex-source.js', 283], ['live/codex-startup.js', 135], ['live/provider-records.js', 209], ['live/claude-records.js', 218],
+  ['live/ships.js', 212], ['live/claude-source.js', 152], ['live/system-view.js', 296], ['live/model.js', 110], ['live/attention.js', 81],
   ['live/signal-source.js', 66], ['live/builds.js', 54], ['live/events.js', 53], ['live/state-file.js', 142], ['live/saved-project.js', 73], ['live/backup.js', 153],
   ['live/ollama-source.js', 315], ['live/drift.js', 108], ['live/forgotten.js', 54],
+  ['trail/store.js', 328], ['trail/recorder.js', 195], ['trail/crumbs.js', 132], ['trail/log.js', 81],
   ['history/model.js', 317], ['history/index-builder.js', 295], ['history/checkpoints.js', 292], ['history/record-reader.js', 265], ['history/apply-record.js', 167],
-  ['history/historical-line.js', 138], ['history/options.js', 107], ['history/checkpoint-plan.js', 82], ['history/merge.js', 78], ['history/order.js', 74], ['history/jsonl.js', 98],
-  ['universe/galaxy.js', 157], ['universe/public-shape.js', 83], ['universe/ships.js', 52], ['universe/planets.js', 49], ['universe/builds.js', 106],
+  ['history/historical-line.js', 138], ['history/options.js', 107], ['history/checkpoint-plan.js', 82], ['history/merge.js', 78], ['history/order.js', 74], ['history/jsonl.js', 97],
+  ['universe/galaxy.js', 157], ['universe/public-shape.js', 83], ['universe/ships.js', 55], ['universe/planets.js', 49], ['universe/builds.js', 106],
   ['build-buckets.js', 318], ['signal-sources.js', 83], ['provider-adapters.js', 331], ['path-rule.js', 213], ['transcripts/codex.js', 378], ['transcripts/codex-fork.js', 52],
   ['transcripts/claude.js', 181], ['transcripts/fields.js', 74], ['transcripts/model.js', 45], ['shared/hash.js', 47], ['task-runs.js', 397],
   ['root-task-coordinator.js', 398], ['goals.js', 371], ['root-tasks.js', 364], ['agent-launcher.js', 398],
@@ -1120,7 +1121,7 @@ const SIZES_MAIN = [
   ['vcs-status/controller.js', 127], ['ipc/root-tasks.js', 110], ['harness/modes/provider.js', 106, 0, 'harness'],
   ['path-safety.js', 395], ['ipc/terminal.js', 79], ['ipc/register.js', 87], ['window-security.js', 55], ['window.js', 70],
   ['main.js', 59], ['flags.js', 45], ['menu.js', 53], ['preload.js', 44], ['ipc/guards.js', 17],
-  ['shared/atomic-write.js', 28], ['shared/values.js', 49], ['shared/ids.js', 23], ['shared/build-histogram.js', 55], ['shared/byte-names.js', 39], ['user-data.js', 43],
+  ['shared/atomic-write.js', 28], ['shared/values.js', 53], ['shared/ids.js', 23], ['shared/build-histogram.js', 55], ['shared/byte-names.js', 39], ['user-data.js', 43],
 ];
 const SIZES_REN = [
   ['styles/*.css', 2092, 0, 'shell'], ['scene/universe/view.js', 296, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],

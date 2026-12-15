@@ -15,8 +15,7 @@ const { loadState } = require('./state-file');
 const { loadForgotten } = require('./forgotten');
 
 /**
- * @import { AUEvent } from '../../types/contract'
- * @import { LiveModel, LiveModelOptions } from '../../types/live-model'
+ * @import { LiveEvent, LiveModel, LiveModelOptions } from '../../types/live-model'
  */
 
 const ACTIVE_WINDOW_MS = 5 * 60 * 1000;   // ship visible this long after last write
@@ -35,7 +34,7 @@ const DEFAULT_OLLAMA_HOME = path.join(os.homedir(), '.ollama');
 /**
  * @param {string} statePath universe-state.json, read once here
  * @param {LiveModelOptions} options
- * @param {(batch: AUEvent[]) => void} publish
+ * @param {(batch: LiveEvent[]) => void} publish
  * @returns {LiveModel}
  */
 function createLiveModel(statePath, options, publish) {

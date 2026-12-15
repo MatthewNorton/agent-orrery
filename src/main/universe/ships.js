@@ -8,11 +8,12 @@
  * Live and history keep the same internal record; the public shapes are built from it.
  * @param {{ id: string, name: string, provider: string, project: string, kind: 'main' | 'drone',
  *   parentName?: string | null, lastEvent: number, local?: boolean, model?: string | null,
- *   detail?: string | null }} fields
+ *   detail?: string | null, session?: string | null, parentSession?: string | null }} fields
  * @returns {LiveShip}
  */
 function createShipRecord({
   id, name, provider, project, kind, parentName = null, lastEvent, local = false, model = null, detail = null,
+  session = null, parentSession = null,
 }) {
   return {
     id,
@@ -31,6 +32,8 @@ function createShipRecord({
     builds: 0,
     local,
     model,
+    session,
+    parentSession,
   };
 }
 

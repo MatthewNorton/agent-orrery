@@ -184,6 +184,12 @@ system as it stands, and hands it to a planet it opens.
 `src/types/contract.d.ts` (with `calls.d.ts`, which it exports again) is the type-checked version of
 this section; where they differ, it wins.
 
+The ship's log (`src/main/trail/`, `src/types/trail.d.ts`) is main-process only: no call here
+reads it yet. It holds signals only (times, kinds, project-relative file names, counts per
+status, ship names and models, session and project ids) and only what the live Tracker saw,
+never history playback. What a project id spells, and what a project at or above the home folder
+keeps of its edits: the top of `src/types/trail.d.ts`.
+
 ```js
 AU.snapshot()  -> Promise<{ projects: Project[], ships: Ship[], feed: FeedEntry[],
                             eventSequence: number, streamEpoch: number,

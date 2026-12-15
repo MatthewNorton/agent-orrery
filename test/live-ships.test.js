@@ -45,6 +45,9 @@ test('live ships: Claude ships and drones share one name counter; each provider 
   assert.equal(ensureShip(model, 'p', 's1', false, 9), claude);
   assert.equal(ensureProviderShip(model, 'codex', 'p', 'c1', 'drone', 9, null), codex);
   assert.equal(codex.kind, 'drone', 'a later drone signal reclassifies the ship');
+  ensureProviderShip(model, 'codex', 'p', 'c1', 'drone', 9, 'c0');
+  ensureProviderShip(model, 'codex', 'p', 'c1', 'drone', 9, null);
+  assert.deepEqual([codex.session, codex.parentSession], ['c1', 'c0'], 'it takes the parent it is given, and keeps it');
   spawnDrone(model, project, claude, 'toolu_1', 9);
   spawnDrone(model, project, claude, null, 9);
   assert.equal(ensureProviderShip(model, 'codex', 'unknown', 'c3', 'main', 9, null), null);

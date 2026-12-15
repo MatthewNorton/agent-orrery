@@ -1,7 +1,19 @@
 // The live Tracker's own records (src/main/tracker.js, src/main/live/); contract.d.ts has the
 // public shapes.
 
-import type { AUEvent, Attention, FeedEntry, SystemData } from './contract';
+import type { AUEvent, Attention, FeedEntry, ShipUpdatedEvent, SystemData } from './contract';
+
+/**
+ * A `ship-updated` a Codex rollout read from its start (catch-up) queued says so: state the
+ * rollout already held, no change the app saw happen. The ship's log reads the mark; the Tracker
+ * takes it off before the batch goes out, so the page never sees it.
+ */
+export interface LiveShipUpdatedEvent extends ShipUpdatedEvent {
+  catchup?: true;
+}
+
+/** An event as the live model queues it. */
+export type LiveEvent = Exclude<AUEvent, ShipUpdatedEvent> | LiveShipUpdatedEvent;
 
 export interface LiveProject {
   id: string;
@@ -42,6 +54,18 @@ export interface LiveShip {
   local: boolean;
   /** The model name the transcript last reported; null until known. */
   model: string | null;
+  /** Live: its session (a Claude transcript's file name, a provider's session id); null for a Claude Task drone and in history. */
+  session: string | null;
+  /** Live: the parent's session of a provider subagent or a Claude Task drone; null otherwise. */
+  parentSession: string | null;
+  /** Live: a Claude Task drone whose call's result came back (it departs at once). */
+  returned?: boolean;
+  /**
+   * Live: a Claude ship made from a transcript found while the app runs and read from its start
+   * (catch-up): the app's clock when it came into view. Its records, `lastEvent` among them, can
+   * be far older (a resumed or forked session opens with the records it copied).
+   */
+  seenAt?: number;
   taskId?: string;
   turnOutcome?: string;
 }
@@ -237,12 +261,12 @@ export interface LiveModel {
   /** Open tool call id -> id of the ship that issued it. */
   pendingIndex: Map<any, string>;
   /** Events queued since the last flush. */
-  pending: AUEvent[];
+  pending: LiveEvent[];
   feed: FeedEntry[];
   /** Builds per half hour of the current local day (src/main/shared/build-histogram.js). */
   buildHistogram: { day: number; bins: number[] };
   /** seq of the last queued event. */
   eventSequence: number;
   /** Hands a flushed batch to the Tracker's 'events' listeners. */
-  publish: (batch: AUEvent[]) => void;
+  publish: (batch: LiveEvent[]) => void;
 }

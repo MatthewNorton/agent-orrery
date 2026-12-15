@@ -30,6 +30,7 @@ const { scanClaude, readCwd } = require('./live/claude-source');
 const { scanCodex } = require('./live/codex-source');
 const { scanSignals } = require('./live/signal-source');
 const { pollOllama, stopOllama } = require('./live/ollama-source');
+const { createTrailLog } = require('./trail/log');
 
 /**
  * @import { BuildHistogram, FeedEntry, PlanetData, Project, RootTaskItem, Ship, SystemData } from '../types/contract'
@@ -41,6 +42,7 @@ const SCAN_INTERVAL_MS = 3000;   // discover new projects / session files
 const POLL_INTERVAL_MS = 1000;   // tail active session files
 const TICK_INTERVAL_MS = 5000;   // ship departure sweep
 const SAVE_INTERVAL_MS = 60000;  // write universe-state.json
+const TRAIL_SAVE_INTERVAL_MS = 30000;  // settle the ship's log
 const OLLAMA_POLL_MS = 5000;    // ask the local model server which models are loaded
 
 class Tracker extends EventEmitter {
@@ -51,8 +53,17 @@ class Tracker extends EventEmitter {
   constructor(statePath, options = {}) {
     super();
     this.statePath = statePath;
+    this.trail = createTrailLog({
+      shipRecord: (shipId) => this.model.ships.get(shipId),
+      projectPath: (projectId) => this.model.projects.get(projectId)?.path,
+    });
     /** @type {LiveModel} */
-    this.model = createLiveModel(statePath, options, (batch) => this.emit('events', batch));
+    this.model = createLiveModel(statePath, options, (batch) => {
+      this.trail.observe(batch);
+      // The catch-up mark is the log's alone: the page never sees it.
+      for (const event of batch) if (event.type === 'ship-updated') delete event.catchup;
+      this.emit('events', batch);
+    });
     // Other main-process modules read these: the model's own Maps, never replaced.
     this.projects = this.model.projects;
     this.ships = this.model.ships;
@@ -70,6 +81,7 @@ class Tracker extends EventEmitter {
     this.timers.push(setInterval(() => this.pollFiles(), POLL_INTERVAL_MS));
     this.timers.push(setInterval(() => this.sweepShips(), TICK_INTERVAL_MS));
     this.timers.push(setInterval(() => this.saveState(), SAVE_INTERVAL_MS));
+    this.timers.push(setInterval(() => this.trail.save(), TRAIL_SAVE_INTERVAL_MS));
     if (this.model.ollama) {
       this.pollOllama();
       this.timers.push(setInterval(() => this.pollOllama(), OLLAMA_POLL_MS));
@@ -172,6 +184,7 @@ class Tracker extends EventEmitter {
   forgetProject(projectId) {
     flush(this.model);
     forgetProject(this.model, projectId);
+    this.trail.forgetProject(projectId);
   }
 
   /** @param {RootTaskItem[]} ideas */

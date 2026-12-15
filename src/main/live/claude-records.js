@@ -142,7 +142,7 @@ function parseLine(model, line, tail) {
 /**
  * @param {LiveModel} model
  * @param {LiveProject} project
- * @param {{ project: string, session: string }} tail
+ * @param {{ project: string, session: string, catchup?: boolean }} tail
  * @param {ClaudeSession} session
  * @param {number} ts
  * @returns {LiveShip}
@@ -157,7 +157,7 @@ function applyClaudeSession(model, project, tail, session, ts) {
     confirmProjectPath(model, project, cwd);
   }
   if (ts > project.lastActivity) project.lastActivity = ts;
-  const ship = ensureShip(model, tail.project, tail.session, session.kind === 'drone', ts);
+  const ship = ensureShip(model, tail.project, tail.session, session.kind === 'drone', ts, tail.catchup === true);
   ship.lastEvent = Math.max(ship.lastEvent, ts);
   return ship;
 }
@@ -210,7 +210,9 @@ function onToolResult(model, toolUseId, ts) {
   }
 
   const drone = model.ships.get(`drone:${toolUseId}`);
-  if (drone) departShip(model, drone, ts, `returned to ${drone.parentName}`);
+  if (!drone) return;
+  drone.returned = true;
+  departShip(model, drone, ts, `returned to ${drone.parentName}`);
 }
 
 module.exports = { pollClaudeFile, parseLine };
