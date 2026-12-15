@@ -53,17 +53,20 @@ test('trail watched: a run killed across midnight leaves a span on each day; a w
     [['wait', 1 * MIN, 5 * MIN + 30 * SEC], ['end', 1 * MIN + 1, null]]);
 });
 
-test('trail watched: many waits left open under a long run of whole-day spans are closed without walking the days again for each', () => {
+test('trail watched: many waits left open under a long run of whole-day spans are closed without walking the days again for each', (t) => {
   const watched = createWatched();
   const first = Date.UTC(2015, 0, 1);
-  const days = 2000;
+  const days = 200;
   for (let n = 0; n < days; n++) watched.add(dayOfTs(first + n * DAY), [[first + n * DAY, first + (n + 1) * DAY - 1]]);
-  const began = process.hrtime.bigint();
+  // The work is counted, not timed: every look into a Map while the waits are closed.
+  const lookups = t.mock.method(Map.prototype, 'get');
   const ends = new Set();
-  for (let n = 0; n < 20_000; n++) ends.add(watched.closeAt(first + n * SEC));
-  // Every wait ends where the last day does. Walking 2,000 days for each of 20,000 waits takes a minute; once, no time.
+  for (let n = 0; n < 200; n++) ends.add(watched.closeAt(first + n * SEC));
+  const looked = lookups.mock.callCount();
+  lookups.mock.restore();
+  // Every wait ends where the last day does. Walking 200 days for each of 200 waits is 80,000 lookups; once, about a thousand.
   assert.deepEqual([...ends], [first + days * DAY - 1]);
-  assert.ok(Number(process.hrtime.bigint() - began) / 1e9 < 5, 'the days were walked for every wait');
+  assert.ok(looked < 5000, `${looked} lookups: the days were walked for every wait`);
   // A span added later is followed too.
   watched.add(dayOfTs(first + days * DAY), [[first + days * DAY, first + days * DAY + MIN]]);
   assert.equal(watched.closeAt(first), first + days * DAY + MIN);

@@ -42,8 +42,8 @@ const BOOT_MARGIN_MS = 60 * 1000;
 const OWNER = /^([1-9]\d{0,9}) ([0-9a-f]{32}) (\d{1,16})$/;
 
 // What the viewer is told when the lock is not this run's, by what `take` answered (trail/disk.js passes it on).
-const NOT_SAVED = 'The ship\'s log is not saved in this run: another running copy of the app holds its lock, or something ' +
-  'else is in the lock\'s place. This run\'s log stays in memory until the app closes.';
+const NOT_SAVED = 'The ship\'s log is not saved in this run: another copy of the app used its lock while this one ran, or ' +
+  'something else is in the lock\'s place. This run\'s log stays in memory until the app closes.';
 const LOCK_NOTICES = {
   waiting: 'The ship\'s log found its lock held: another copy of the app is running, or one left the lock behind. This run\'s ' +
     'log is not saved while that is unknown; a lock left behind is taken over within 15 minutes, and the log is saved from then.',
@@ -98,7 +98,8 @@ function createTrailLock(dir, { folder, fsImpl = fs, pid = process.pid, alive = 
       throw error;
     }
     try {
-      fsImpl.writeSync(fd, `${pid} ${token} ${start}`);
+      // All of it or a throw: one write call may stop short on a full disk with no error.
+      fsImpl.writeFileSync(fd, `${pid} ${token} ${start}`, 'utf8');
     } catch (error) {
       fsImpl.closeSync(fd);
       folder.unlinkPlain(LOCK_FILE);

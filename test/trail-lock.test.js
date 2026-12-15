@@ -18,8 +18,8 @@ const { SEC, MIN, DAY, T0, TODAY, ref, sessionOf, end, dayFile, cutoffsFile, ope
 // What a run says when it finds the lock held, and when the lock is a running copy's or not a lock.
 const WAITING = 'The ship\'s log found its lock held: another copy of the app is running, or one left the lock behind. This run\'s ' +
   'log is not saved while that is unknown; a lock left behind is taken over within 15 minutes, and the log is saved from then.';
-const OFF = 'The ship\'s log is not saved in this run: another running copy of the app holds its lock, or something ' +
-  'else is in the lock\'s place. This run\'s log stays in memory until the app closes.';
+const OFF = 'The ship\'s log is not saved in this run: another copy of the app used its lock while this one ran, or ' +
+  'something else is in the lock\'s place. This run\'s log stays in memory until the app closes.';
 // The first run's process, and the only one running: the tests' logs are processes of their own.
 const FIRST = 101;
 const running = (pid) => pid === FIRST;
@@ -226,12 +226,13 @@ test('trail lock: a folder deleted mid-run is made again with the lock; one anot
 test('trail lock: a lock whose text could not be written is deleted, and taken at a later save', (t) => {
   const dir = tempDir(t, 'au-trail-');
   let full = true;
-  const fsImpl = { ...fs, writeSync: (...args) => {
-    if (full) {
+  // A full disk: the lock's text does not all fit. One write call would stop short with no error.
+  const fsImpl = { ...fs, writeSync: () => 1, writeFileSync: (file, ...rest) => {
+    if (typeof file === 'number' && full) {
       full = false;
       fail('ENOSPC');
     }
-    return fs.writeSync(...args);
+    return fs.writeFileSync(file, ...rest);
   } };
   const log = open(dir, { fsImpl });
   assert.deepEqual([fs.readdirSync(dir), log.warnings], [[], ['the log\'s lock could not be taken (ENOSPC); the log is not read or saved until it can']]);

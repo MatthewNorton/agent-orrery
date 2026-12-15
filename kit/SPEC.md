@@ -585,8 +585,9 @@ Design tokens (put in `:root`):
     (`snapshot.warnings`, plus every `warning` entry since) stay pinned above the list in both modes:
     a transcript format this version does not recognise, a `providers.json` error, or the ship's
     log: an unreadable forget record set aside and a new log started; its lock found held (a lock
-    left behind is taken over within 15 minutes); or the log not saved in this run (a running copy
-    holds its lock, or a forget record it could not set aside).
+    left behind is taken over within 15 minutes); or the log not saved in this run (another copy
+    used its lock while this one ran, something else is in the lock's place, or a forget record it
+    could not set aside).
   - **Expanded feed** (`app/panels/feed.js`). The feed header's expand button, or *Expand the event feed* in the panels menu, widens the right rail to 46% of the window, up to 640 px and never narrower than the rail was. A width dragged while expanded is kept apart (`rightExpanded`). The feed takes the rail's height and lists every event it keeps (60):
     - each event's time of day and its whole sentence
     - a search by agent, project or file, and filter chips with counts: All, Builds, Ships, Attention, Systems (`AUR.feedGroup`: build and form are Builds, attention, done and warning Attention, discover Systems, the rest Ships)

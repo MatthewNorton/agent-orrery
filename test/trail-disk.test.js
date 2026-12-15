@@ -172,7 +172,8 @@ test('trail disk: a write that fails halfway leaves the day file as it was, and 
   fs.writeFileSync(file, original);
   let fail = true;
   const fsImpl = { ...fs, writeFileSync: (target, text, ...rest) => {
-    if (!fail || path.basename(target) === LOCK_FILE) return fs.writeFileSync(target, text, ...rest);
+    // The lock is written through its descriptor; a day file's temp file, by name.
+    if (!fail || typeof target === 'number') return fs.writeFileSync(target, text, ...rest);
     fs.writeFileSync(target, String(text).slice(0, 40), ...rest);
     throw busy('ENOSPC');
   } };
