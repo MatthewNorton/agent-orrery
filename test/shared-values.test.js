@@ -58,9 +58,9 @@ test('bufferValue turns chunks into buffers without copying existing ones', () =
   assert.equal(bufferValue(42).toString(), '42');
 });
 
-test('plainLine keeps one plain line: no control or bidi characters, trimmed, capped with an ellipsis', () => {
+test('plainLine keeps one plain line: no control, bidi or line-separator characters, trimmed, capped with an ellipsis', () => {
   const bidi = ['\u200e', '\u200f', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069'];
-  assert.equal(plainLine(' a\nb\r\tc\u0000\u007f\u0085' + bidi.join('') + 'd ', 80), 'abcd');
+  assert.equal(plainLine(' a\nb\r\tc\u0000\u007f\u0085\u2028\u2029' + bidi.join('') + 'd ', 80), 'abcd');
   assert.equal(plainLine('x'.repeat(80), 80), 'x'.repeat(80));
   assert.equal(plainLine('x'.repeat(81), 80), 'x'.repeat(79) + '…');
   assert.equal(plainLine('\u{1F680}'.repeat(81), 80), '\u{1F680}'.repeat(79) + '…', 'counted in characters, no pair split');

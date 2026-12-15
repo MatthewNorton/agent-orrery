@@ -1,7 +1,7 @@
 'use strict';
 
-// src/renderer/app/store.js: what a build event changes for the open planet, and a click on the desktop
-// notification main raised, which the page no longer raises itself.
+// src/renderer/app/store.js: what a build event changes for the open planet, and that an agent which
+// comes to need you raises no notification in the page (main raises them).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -82,8 +82,8 @@
   function adoptReplayResult(result, forceReset) {
     if (!result || typeof result !== 'object') return;
     const snap = result.snapshot && typeof result.snapshot === 'object' ? result.snapshot : null;
-    // Set replay mode before any historical ship update can consider desktop
-    // notifications. Historical attention stays visible but never pages.
+    // The playback mode first: what the seeded snapshot and the events held back for it render,
+    // and whether a project counts as new, depend on it.
     A.applyPlayback(result.playback, false);
 
     const nextEpoch = result.streamEpoch != null

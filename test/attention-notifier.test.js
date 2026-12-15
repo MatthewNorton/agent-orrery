@@ -72,9 +72,11 @@ test('nothing is raised when notifications are unsupported, missing (as in every
     assert.equal(made.length, 0, JSON.stringify(options));
   }
   const broken = { isSupported() { throw new Error('no session'); } };
-  const { needs, warned } = setup({ t, Notification: broken });
+  const { made, needs, warned } = setup({ t, Notification: broken });
   needs('Claude-3');
-  assert.deepEqual(warned, []);
+  needs('Codex-1');
+  assert.equal(made.length, 0);
+  assert.deepEqual(warned, ['[notify] notification support check failed: no session'], 'said once');
 });
 
 test('nothing is raised while history shows; an agent already waiting when live comes back raises none', () => {

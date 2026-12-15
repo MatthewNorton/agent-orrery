@@ -41,13 +41,14 @@ function ownString(value, key) {
 
 /**
  * Security: text from outside (a folder's name) as one plain line to show: no control or format
- * characters (`\p{C}`: line breaks and the bidi overrides among them), trimmed, at most `limit`
+ * characters (`\p{C}`: line breaks and the bidi overrides among them) and no line or paragraph
+ * separator (U+2028, U+2029, which `\p{C}` leaves out), trimmed, at most `limit`
  * characters with an ellipsis past it.
  * @param {string} value
  * @param {number} limit
  */
 function plainLine(value, limit) {
-  const chars = Array.from(String(value).replace(/\p{C}/gu, '').trim());
+  const chars = Array.from(String(value).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim());
   return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
 }
 

@@ -45,8 +45,17 @@ function createAttentionNotifier({ Notification, isLive, getWindow, projectName,
   const kept = new Map();
   const failed = (what, error) => console.warn(`[notify] ${what} failed: ${errorText(error)}`);
 
+  let supportFailed = false;
+
   function supported() {
-    try { return Boolean(Notification && Notification.isSupported()); } catch { return false; }
+    try {
+      return Boolean(Notification && Notification.isSupported());
+    } catch (error) {
+      // Said once: the check runs for every agent that comes to need you.
+      if (!supportFailed) failed('notification support check', error);
+      supportFailed = true;
+      return false;
+    }
   }
 
   /** Closes the agent's notification: one left up would answer for an agent that no longer waits. */
@@ -88,6 +97,8 @@ function createAttentionNotifier({ Notification, isLive, getWindow, projectName,
     if (!needsYou(ship.attention) || !isLive() || !supported()) return;
     const label = NEEDS_YOU_LABELS[ship.attention];
     const at = now();
+    // An agent's own throttle outlasts its notification: one that flickers in and out of needing you
+    // (a slow tool call taken for a permission wait) raises one, not one each time.
     if (at - known.raisedAt < SHIP_THROTTLE_MS || at - lastAt < GLOBAL_THROTTLE_MS) return;
     let release = () => {};
     try {

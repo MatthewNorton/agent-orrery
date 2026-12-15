@@ -239,7 +239,8 @@
 
   /**
    * A click on the desktop notification main raised for an agent (src/main/attention-notifier.js,
-   * which brought the window forward; app/store.js passes it on): the app follows the agent and asks
+   * which brought the window forward; app/boot.js passes it on once its batch is applied): the app
+   * follows the agent and asks
    * for its terminal. Main sends it in live only; history refuses it all the same.
    * @param {{ id: string, name: string }} shown
    */

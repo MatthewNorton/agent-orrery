@@ -1,7 +1,7 @@
 'use strict';
 
 // src/renderer/app/chrome-hud.js: a click on the desktop notification main raised for an agent that
-// needs you (src/main/attention-notifier.js brings the window forward; app/store.js passes the click
+// needs you (src/main/attention-notifier.js brings the window forward; app/boot.js passes the click
 // on). The page follows that agent and asks for its terminal the way a Needs you row and Shift N do
 // (A.openShipTerminal).
 
