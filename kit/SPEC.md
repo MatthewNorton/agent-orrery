@@ -463,6 +463,8 @@ Event batch entries (from `AU.onEvents`):
    // live and in history alike; its tool shows all the same.
 { type: 'activity', project, shipId, tool, status, detail, ts }
 { type: 'feed', entry: FeedEntry }
+{ type: 'attention-answer', shipId, name }  // LIVE only: the viewer clicked that agent's desktop
+   // notification; sent at once (Tracker.answerAttention). `name` is the agent's when it was raised.
 ```
 
 Every event entry also carries additive `seq: number`, monotonically increasing
@@ -631,12 +633,20 @@ Design tokens (put in `:root`):
   with a screen reader. The toast is seen and heard in one element, so a toast told behind a dialog
   shows as it closes, its time starting then; only the latest one waits, the viewer's dismissal
   drops it, and the toast on screen running out does not.
-- **Desktop notifications** (`app/store.js`, in live): an
-  agent that comes to need you raises `<agent> needs you`. A click on it (`app/chrome-hud.js`) asks
-  for the app's window to come forward, follows that agent unless it is already followed, then asks
-  for that agent's terminal as Shift N does, also when the follow fails. A refusal (the agent left,
-  history, a request pending) is a toast that names the agent; a failure is told in the cockpit's
-  own status when the cockpit follows that agent, otherwise in a toast that names it.
+- **Desktop notifications** are raised by the main process (`src/main/attention-notifier.js`), never
+  by the page, and never in a test mode. While live shows, an agent whose attention goes from none
+  to a question or a permission raises `<agent> needs you` / `<Question | Needs permission> ·
+  <project>`, at most one per agent per 30 s and one for any agent per 10 s. It has no timeout
+  (`timeoutType: 'never'`, the owner's call: a banner that times out can no longer be clicked), so
+  it stays until clicked or dismissed; main keeps the latest 20 referenced and closes older ones,
+  and closes those still shown when the app quits. A click restores the window if it is minimized,
+  shows and focuses it, and, in live only, sends `attention-answer` at once. The page
+  (`app/store.js`, then `app/chrome-hud.js` once the batch is applied) follows that agent unless it
+  is already followed, a modal dialog is open, or a follow is opening (one of another agent makes the
+  click do nothing), then asks for that agent's terminal as Shift N does, also when the follow
+  fails. A refusal (the agent left, a request pending) is a toast that names the agent; a failure
+  is told in the cockpit's own status when the cockpit follows that agent, otherwise in a toast
+  that names it. In history a click only brings the window forward.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.

@@ -109,7 +109,7 @@ Start here when you want to change something. Paths under "Main process" are rel
 | **Universe / system / planet views** | `tracker.js` façade over `live/` (`live/system-view.js` `getSystem`, `getPlanet`); `ipc/register.js` | `snapshot`, `system`, `planet`, push `events` | `app/route.js` (routes), `app/boot.js` (event routing), `app/store.js` (`applyEvent`), `scene/universe/*.js`, `scene/system/*.js`, `scene/planet/view.js`, `scene/common.js` | `universe-state.json` (build counts) | `kit/grade.mjs`, polish + galaxy gates |
 | **Galaxy grouping** | `universe/galaxy.js`: `deriveGalaxy` (live), `historyGalaxy` (history) | in project payload | `galaxy-layout.js`, `scene/universe/galaxies.js` | — | `grade-galaxies.mjs` |
 | **Claude / Codex / Signal / local providers** | `provider-adapters.js`, `live/claude-source.js`, `live/codex-source.js`, `live/codex-startup.js` (what the Codex startup scan could not see), `live/signal-source.js`, `live/ollama-source.js` (models loaded in the loopback Ollama server), `live/claude-records.js`, `live/provider-records.js`, `live/drift.js` (format canary) | push `events`, `snapshot.warnings` | `util.js` (`PROVIDERS`, colours), `app/panels/feed.js` (pinned warnings), `ship-assets*.js` (hulls) | `providers.json` (Signal config, read-only) | `grade-providers.mjs` |
-| **Needs-attention + desktop notifications** | `live/attention.js` `classifyAttention` | `ship-updated` events | `app/store.js` `maybeNotifyAttention`, `app/chrome.js` agent list, `app/chrome-hud.js` Needs you panel, halos in scenes | — | `grade-attention.mjs` |
+| **Needs-attention + desktop notifications** | `live/attention.js` `classifyAttention`; `attention-notifier.js` raises the notification and answers its click (`tracker.js` `answerAttention`) | `ship-updated` events, `attention-answer` | `app/store.js` (passes `attention-answer` on), `app/chrome.js` agent list, `app/chrome-hud.js` Needs you panel and `answerNeedsYouNotification`, halos in scenes | — | `grade-attention.mjs`, `attention-notifier.test.js` |
 | **History playback (scrubber)** | `replay-source.js` façade over `history/`, `replay-control.js` | `replay`, push `replay-state` | `app/playback.js` (history bar), `app/replay.js` (epochs, `issueReplay`), `app/history-metrics.js` (test metrics) | nothing (index in memory) | `grade-history.mjs`, `replay-source.test.js` |
 | **Open Terminal** (LIVE only) | `ipc/terminal.js` → `terminal/` (target, focus, launcher), `path-safety.js` | `open-terminal` | `app/project/control.js`, `app/agent-focus.js`, `app/chrome-hud.js` (Needs you rows, Shift N, notification clicks) | — | `grade-control.mjs`, `terminal-*.test.js`, `ipc-terminal.test.js` |
 | **Open folder / GitHub link** | `ipc/register.js` (inline handlers) | `open`, `open-external` | `app/project/control.js` | — | `ipc-register.test.js` |
@@ -136,8 +136,8 @@ Start here when you want to change something. Paths under "Main process" are rel
 ```
 
 - Window (`window.js`): `contextIsolation`, no Node integration, `sandbox: true`.
-- `window-security.js` blocks navigation and pop-ups and allows only the `notifications`
-  permission, only for the main frame at the exact `file://` URL.
+- `window-security.js` blocks navigation and pop-ups and denies every web permission,
+  `notifications` included: main raises the desktop notifications (`attention-notifier.js`).
 - Every `ipcMain.handle` (all registered in `ipc/register.js`) checks `trustedMainFrame` from
   `ipc/guards.js` first. Exception: `au:debug-ready` (renderer → main `send`, used only by
   `harness/modes/shots.js`) has no frame check.
@@ -198,10 +198,10 @@ in a closure, and anything shared is a field of `ctx`.
 
 | File | Lines | Shape | Job | Requires |
 |---|---|---|---|---|
-| `tracker.js` | 226 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs the four timers, exposes `snapshot` / `getSystem` / `getPlanet`. `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself | `live/*`, `universe/galaxy`, `universe/public-shape` |
+| `tracker.js` | 236 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs the four timers, exposes `snapshot` / `getSystem` / `getPlanet`, and sends a notification's click at once (`answerAttention`). `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself | `live/*`, `universe/galaxy`, `universe/public-shape` |
 | `live/model.js` | 111 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
 | `live/events.js` | 53 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep | — |
-| `live/attention.js` | 81 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
+| `live/attention.js` | 82 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
 | `live/state-file.js` | 142 | functions | Load / save `universe-state.json` | `provider-adapters`, `shared/atomic-write`, `shared/values`, `transcripts/fields`, `path-safety`, `path-rule`, `live/saved-project` |
 | `live/saved-project.js` | 73 | functions | `savedProject`, the one reader of a saved project (an entry of `universe-state.json` or of a backup): each field checked once, a plain-text name, whole counts (a total at least the largest bucket), buckets a build could start (`isBucketName`) and whether they were counted under a path (`bucketsCounted`); `validKey` for a key or name from a file | `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields` |
 | `live/backup.js` | 153 | functions | Universe backups: `createBackup` (`universe-state.json` as the model stands, plus the IDEAS queue's ideas), `parseBackup` (the parts the import uses, a project's fields read as the state file's are), `importProjects` (adds the projects the model lacks; one it has keeps its folder and the larger count of each folder through `mergeBuckets`; a folder it gives a project is marked unconfirmed; removes nothing) | `provider-adapters`, `path-safety`, `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields`, `live/forgotten`, `live/projects`, `live/saved-project`, `live/state-file` |
@@ -263,10 +263,12 @@ in a closure, and anything shared is a field of `ctx`.
 | `vcs-status/controller.js` | 127 | factory | Tracker events → debounced (400 ms) per-project git refresh | — |
 | `path-safety.js` | 395 | functions | Shared "is this a canonical local path / inside that path" checks, `relativeInside` (a root and a file in one path syntax); the disk walk: a root's links read and their targets checked before the root is (`followRoot`, `isRefused`, `isLocalDirectory`), and a root's real path through the same walk (`realLocalFolder`, `lookUpRealFolder`, `realLocalFolderAsync`), walked again with no link allowed before a process starts in it (`isRealLocalFolder`); a name read from disk is taken only as bytes that decode to the same text (`exactName`) | `path-rule` |
 | `path-rule.js` | 213 | pure functions | The local-path rule, by the spelling only: `isLocalProjectPath` (refuses UNC / device paths, a `.` or `..` name, a drive path Windows reads as another one or as a DOS device, a POSIX path through a network automount, `/proc` or a top-level dot folder), `isLocalSpelling` (the same, `.` and `..` names aside, for a link target), `canonicalProjectPath` (project path keys), `keyedProjectPath` (the path a project takes), `pathFromKey`, `rootSpelling` (a root spelled for this host's disk), `isShareSpelling` (a share or device prefix), `platformPath` (the platform's path syntax) | `transcripts/fields` |
-| `window-security.js` | 55 | functions | Navigation / pop-up / permission lockdown, trusted-frame check | — |
+| `attention-notifier.js` | 139 | factory | Desktop notifications from the live batches: an agent whose attention goes from none to one that needs you, at most one per agent per 30 s and one per 10 s, live only, never in a test mode, no timeout; the latest 20 kept referenced; a click restores, shows and focuses the window and, in live, sends `attention-answer` | `shared/needs-you` |
+| `window-security.js` | 46 | functions | Navigation / pop-up / permission lockdown (every web permission denied), trusted-frame check | — |
 | `shared/bounded-process.js` | 100 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
 | `shared/atomic-write.js` | 28 | function | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`) | — |
 | `shared/hash.js` | 47 | functions | `fnv1a`, `hex8`, `mulberry32` (the renderer keeps its own copies) | — |
+| `shared/needs-you.js` | 19 | functions | `needsYou` and the notification's words for what an agent waits on (the renderer keeps its own copy in `util.js`) | — |
 | `shared/values.js` | 49 | functions | `boundedInteger`, `ownString`, `bufferValue`, `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names) | — |
 | `shared/ids.js` | 23 | functions | `validProjectId`, `validGoalId`, control-character check | — |
 | `shared/byte-names.js` | 39 | functions | `opendirBytes`, `opendirBytesSync`: a folder opened with its entries named in bytes, typed `fs.Dirent<Buffer>` (the walks of the git folders, the moved-project search) | — |
@@ -277,7 +279,7 @@ in a closure, and anything shared is a field of `ctx`.
 |---|---|---|
 | `main.js` | 59 | Bootstrap (§5.1) |
 | `flags.js` | 45 | Parses `argv` into a frozen flags object |
-| `app-context.js` | 255 | Creates `ctx`; `start()` builds and wires every service; `cleanup()` tears down on quit |
+| `app-context.js` | 273 | Creates `ctx`; `start()` builds and wires every service, the attention notifier among them; `cleanup()` tears down on quit |
 | `user-data.js` | 43 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
 | `replay-control.js` | 237 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
 | `window.js` | 70 | Creates and hardens the `BrowserWindow`, loads `index.html` |
@@ -378,7 +380,7 @@ The renderer also injects one type of its own, `project-vcs-status`, which is no
 
 **Attention** (`live/attention.js` `classifyAttention`): `question` (pending `AskUserQuestion` /
 `ExitPlanMode` > 2 s), `permission` (any other pending tool > 10 s), `stalled` (> 180 s),
-`done` (turn finished, quiet 10 s). Notifications are raised by the **renderer**.
+`done` (turn finished, quiet 10 s). Desktop notifications are raised by the **main process** (`attention-notifier.js`), not the page.
 
 ### 5.5 Live versus replay
 
@@ -517,11 +519,11 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/system/ships.js` | 218 | Ships: build / remove, patrols, fly-to-planet builds, `refetchPlanets`, the view's `update` |
 | `scene/system/worlds.js` | 100 | The planets' generated worlds, lit from the sun: maps placeholder, then system size, and the hovered planet's detail map fetched ahead for the planet view; the sun's photosphere and billboards |
 | `scene/planet/view.js` | 213 | Planet close-up |
-| `app/state.js` | 261 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
-| `app/store.js` | 134 | `seedStore`, `applyEvent`, `maybeNotifyAttention` (a click asks for the agent's terminal), `refreshShipHulls`, `workedShipIds` |
+| `app/state.js` | 257 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
+| `app/store.js` | 113 | `seedStore`, `applyEvent` (an `attention-answer` goes to `answerNeedsYouNotification` once its batch is applied), `refreshShipHulls`, `workedShipIds` |
 | `app/chrome-queue.js` | 78 | `chromeMaskFor`, `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
 | `app/playback.js` | 237 | History bar |
-| `app/replay.js` | 176 | Stream epochs, playback state, `issueReplay` |
+| `app/replay.js` | 174 | Stream epochs, playback state, `issueReplay` |
 | `app/history-metrics.js` | 94 | `AUR.historyTestMetrics` for the history harness |
 | `app/project/search.js` | 229 | Go to palette (search button, `/` or Ctrl K), GitHub filter, universe match highlighting |
 | `app/project/search-rows.js` | 161 | A Go to row: the name's matched characters, the path's telling tail, the kind; a project's line in the IDEAS picker |

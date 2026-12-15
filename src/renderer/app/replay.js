@@ -96,8 +96,6 @@
       if (nextEpoch != null) S.streamEpoch = nextEpoch;
       A.seedStore(snap);
       S.lastEventSequence = Number.isFinite(snap.eventSequence) ? snap.eventSequence : -Infinity;
-      S.notificationByShip.clear();
-      S.lastNotificationAt = -Infinity;
       S.historyPreviewTs = null;
       // A complete route rebuild is the safe reconciliation point: it removes
       // projects, galaxies, and ships that do not exist at the new cursor

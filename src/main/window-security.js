@@ -30,25 +30,16 @@ function hardenWebContents(webContents, expectedUrl) {
     }
   });
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  // The renderer is fully offline and uses no device or web-platform permissions
-  // except desktop notifications for attention alerts. Deny everything else instead
-  // of relying on Electron's permissive default.
-  // Security follow-up: allow `notifications` only for the trusted renderer page in
-  // its own main frame. Every local file shares the `file:///` origin, so the full
-  // requesting URL (not the origin) is what identifies the app.
-  const trustedNotification = (contents, permission, details) => Boolean(
-    permission === 'notifications' && contents && contents === webContents &&
-    details && details.isMainFrame === true && details.requestingUrl === expectedUrl &&
-    contents.mainFrame && contents.mainFrame.url === expectedUrl
-  );
+  // Security: the renderer is fully offline and uses no device or web-platform
+  // permission. Desktop notifications are raised by the main process
+  // (attention-notifier.js), so the page is denied `notifications` too, like
+  // everything else, instead of relying on Electron's permissive default.
   const session = webContents.session;
   if (session && typeof session.setPermissionRequestHandler === 'function') {
-    session.setPermissionRequestHandler((contents, permission, callback, details) =>
-      callback(trustedNotification(contents, permission, details)));
+    session.setPermissionRequestHandler((contents, permission, callback) => callback(false));
   }
   if (session && typeof session.setPermissionCheckHandler === 'function') {
-    session.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
-      trustedNotification(contents, permission, details));
+    session.setPermissionCheckHandler(() => false);
   }
 }
 

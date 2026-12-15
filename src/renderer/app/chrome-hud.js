@@ -237,15 +237,22 @@
   };
 
   /**
-   * A click on an agent's desktop notification (app/store.js): the window is asked to come forward
-   * while the click is still being handled, then the app follows the agent and asks for its terminal.
+   * A click on the desktop notification main raised for an agent (src/main/attention-notifier.js,
+   * which brought the window forward; app/store.js passes it on): the app follows the agent and asks
+   * for its terminal. Main sends it in live only; history refuses it all the same.
    * @param {{ id: string, name: string }} shown
    */
   A.answerNeedsYouNotification = async function answerNeedsYouNotification(shown) {
-    window.focus();
+    // The replayed store does not say whether a live agent is still there.
+    if (S.playback.mode !== 'live') return void A.showToast(shown.name + ' · ' + A.terminalFailureText('REPLAY'));
+    // A follow still opening is an earlier choice, the viewer's or an earlier click's: it stands.
+    const opening = S.agentFocus.pendingShipId;
+    if (opening && opening !== shown.id) return;
+    // Agent focus toggles: a second follow would leave the cockpit. None opens under a modal dialog.
+    const follow = !opening && S.store.ships.has(shown.id) && S.agentFocus.shipId !== shown.id &&
+      !document.querySelector('dialog:modal');
     try {
-      // Agent focus toggles: a second follow would leave the cockpit.
-      if (S.store.ships.has(shown.id) && S.agentFocus.shipId !== shown.id) await A.enterAgentFocus(shown.id);
+      if (follow) await A.enterAgentFocus(shown.id);
     } finally {
       await A.openShipTerminal(shown, 'toast');
     }

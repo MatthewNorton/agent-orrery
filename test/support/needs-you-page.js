@@ -3,11 +3,11 @@
 // A page with the Needs you panel (app/chrome-hud.js), the terminal action and the project card
 // (app/project/control.js), the real chrome queue (app/chrome-queue.js) and the replay commands
 // (app/replay.js), for the tests of the ways to an agent's terminal: a row's Open Terminal, Shift N and
-// a desktop notification's click. Main holds each terminal request in `asked` until the test answers it;
-// each notification raised goes in `notifications`.
+// a click on the desktop notification main raised. Main holds each terminal request in `asked` until the
+// test answers it.
 
 const { appLayer, runApp, runRenderer } = require('./renderer-source');
-const { fakeDocument, fakeElement, fakeTimers, withClass } = require('./fake-dom');
+const { fakeDocument, fakeTimers, withClass } = require('./fake-dom');
 const { deferred } = require('./main-wiring');
 
 const { CHROME, TOAST_MS } = appLayer().const;
@@ -57,7 +57,7 @@ function page() {
  */
 function needsYouPage({ ships = [], view = 'universe', projectId = null, files = [], more = {}, globals = {} } = {}) {
   const document = page();
-  const asked = [], toasts = [], followed = [], logged = [], keyTitled = [], notifications = [], drawn = { agents: 0 };
+  const asked = [], toasts = [], followed = [], logged = [], keyTitled = [], drawn = { agents: 0 };
   const project = (id) => ({ id, name: id, exists: true, totalBuilds: 0, lastActivity: 0 });
   const state = {
     current: { view, projectId },
@@ -66,15 +66,13 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     playback: { mode: 'live' }, replayTransitionPending: false, replayBusy: false, replayRequest: 0,
     historyPreviewTs: null, transitionEventQueue: [], streamEpoch: 1,
     needsYouNote: { shipId: null, text: '' }, needsYouFocusBack: null, windowFocusReturn: null, unheard: new Map(),
-    agentFocus: { shipId: null },
-    notificationByShip: new Map(), lastNotificationAt: -Infinity,
+    agentFocus: { shipId: null, pendingShipId: null },
     ...more.state,
   };
   const none = () => {};
   const app = {
     state,
-    // No throttle on notifications (app/store.js): a test raises its own at once.
-    const: { CHROME, TOAST_MS, NOTIFICATION_SHIP_THROTTLE_MS: 0, NOTIFICATION_GLOBAL_THROTTLE_MS: 0 },
+    const: { CHROME, TOAST_MS },
     shipsSorted: fleetOrder(state),
     shipsInProject: (id) => [...state.store.ships.values()].filter((s) => s.project === id),
     projectName: (id) => id,
@@ -106,15 +104,8 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     },
     ...more.app,
   };
-  class Notification {
-    constructor(title, options) {
-      Object.assign(this, fakeElement('notification'), { title, body: options.body });
-      notifications.push(this);
-    }
-  }
   const window = Object.assign(document.defaultView, {
     AU: { openTerminal(id) { const held = deferred(); asked.push({ id, held }); return held.promise; } },
-    Notification,
     ...more.window,
   });
   const AUR = runApp(['app/chrome-queue.js', 'app/project/control.js', 'app/replay.js', ...files], app, {
@@ -152,7 +143,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
   };
   /** What the cockpit's own status says. */
   const cockpit = () => document.getElementById('agent-focus-action-status').textContent;
-  return { app, state, document, window, AU: window.AU, asked, toasts, followed, logged, keyTitled, notifications, drawn,
+  return { app, state, document, window, AU: window.AU, asked, toasts, followed, logged, keyTitled, drawn,
     rows, draw, terminalOf, followOf, card, cockpit };
 }
 

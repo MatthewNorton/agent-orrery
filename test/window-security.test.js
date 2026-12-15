@@ -61,36 +61,12 @@ function hardenedSession(expectedUrl) {
   return { win, session, request };
 }
 
-test('allows only desktop notifications, and only for the trusted renderer main frame', () => {
+test('denies every web permission, notifications included, even for the trusted renderer', () => {
   const expectedUrl = rendererUrl(path.resolve('src/renderer/index.html'));
   const { win, session, request } = hardenedSession(expectedUrl);
-  // Shapes observed from Electron for a file:// page: every local file shares the
-  // `file:///` origin, so the full requesting URL is what identifies the app.
+  // The shape Electron gives for the app's own file:// page in its main frame.
   const trusted = { isMainFrame: true, requestingUrl: expectedUrl, embeddingOrigin: 'file:///' };
-
-  assert.equal(session.checkHandler(win.webContents, 'notifications', 'file:///', trusted), true);
-  assert.equal(request(win.webContents, 'notifications', trusted), true);
-
-  const otherFile = rendererUrl(path.resolve('other.html'));
-  const untrusted = [
-    [win.webContents, 'file:///', { ...trusted, requestingUrl: otherFile }],
-    [win.webContents, 'https://evil.example', { ...trusted, requestingUrl: 'https://evil.example/' }],
-    [win.webContents, 'file:///', { ...trusted, isMainFrame: false }],
-    [win.webContents, 'file:///', undefined],
-    [new EventEmitter(), 'file:///', trusted],
-    [null, 'file:///', trusted],
-  ];
-  for (const [contents, origin, details] of untrusted) {
-    assert.equal(session.checkHandler(contents, 'notifications', origin, details), false);
-    assert.equal(request(contents, 'notifications', details), false);
-  }
-});
-
-test('denies every other web permission even for the trusted renderer', () => {
-  const expectedUrl = rendererUrl(path.resolve('src/renderer/index.html'));
-  const { win, session, request } = hardenedSession(expectedUrl);
-  const trusted = { isMainFrame: true, requestingUrl: expectedUrl, embeddingOrigin: 'file:///' };
-  for (const permission of ['geolocation', 'media', 'clipboard-read', 'midi', 'openExternal']) {
+  for (const permission of ['notifications', 'geolocation', 'media', 'clipboard-read', 'midi', 'openExternal']) {
     assert.equal(session.checkHandler(win.webContents, permission, 'file:///', trusted), false, permission);
     assert.equal(request(win.webContents, permission, trusted), false, permission);
   }

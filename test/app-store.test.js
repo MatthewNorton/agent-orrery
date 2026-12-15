@@ -1,7 +1,7 @@
 'use strict';
 
-// src/renderer/app/store.js: what a build event changes for the open planet, and the desktop
-// notification of an agent that comes to need you.
+// src/renderer/app/store.js: what a build event changes for the open planet, and a click on the desktop
+// notification main raised, which main sends as an attention-answer event.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -66,30 +66,36 @@ test('store: a build adds nothing to a count that is already the largest main ke
   assert.equal(state.store.ships.get('s').builds, 1, 'a ship with no count yet has its first');
 });
 
-// ---------- the desktop notification of an agent that needs you ----------
+// ---------- a click on the desktop notification main raised ----------
 
-const notifyingPage = () => needsYouPage({ files: ['app/store.js'] });
-/** `id` comes to need you: a ship-updated whose attention is newly set. */
-const needs = (page, id) => page.app.applyEvent({ type: 'ship-updated', ship: agent(id, 'p') });
+const answerPage = () => needsYouPage({ files: ['app/store.js'] });
+const answer = (id) => ({ type: 'attention-answer', seq: 1, shipId: id, name: id });
 
-test('store: an agent that comes to need you raises a notification whose click answers for that agent', () => {
+test('store: an attention-answer is answered for its agent once the batch it came in has been applied', async () => {
+  const page = answerPage();
   const answered = [];
-  const page = notifyingPage();
-  page.app.answerNeedsYouNotification = (shown) => answered.push(shown);
-  needs(page, 'Claude-1');
-  needs(page, 'Claude-2');
-  assert.deepEqual(page.notifications.map((n) => [n.title, n.body]),
-    [['Claude-1 needs you', 'Needs permission · p'], ['Claude-2 needs you', 'Needs permission · p']]);
-  for (const notification of page.notifications) notification.fire('click');
-  assert.deepEqual(answered, [{ id: 'Claude-1', name: 'Claude-1' }, { id: 'Claude-2', name: 'Claude-2' }],
-    'the earlier notification still answers for its own agent');
+  page.app.answerNeedsYouNotification = async (shown) => {
+    answered.push([shown.id, shown.name, page.state.store.ships.has(shown.id)]);
+  };
+  page.app.applyEvent(answer('Claude-3'));
+  page.app.applyEvent({ type: 'ship-spawned', ship: agent('Claude-3', 'p') });
+  assert.deepEqual(answered, [], 'not inside the batch');
+  await turns();
+  assert.deepEqual(answered, [['Claude-3', 'Claude-3', true]], 'with the rest of its batch applied');
 });
 
-test('store: a notification\'s click whose answer fails is logged, not left uncaught', async () => {
-  const page = notifyingPage();
+test('store: an attention-answer whose answer fails is logged, not left uncaught', async () => {
+  const page = answerPage();
   page.app.answerNeedsYouNotification = async () => { throw new Error('no scene'); };
-  needs(page, 'Claude-3');
-  page.notifications[0].fire('click');
+  page.app.applyEvent(answer('Claude-3'));
   await turns();
-  assert.deepEqual(page.logged, ['click handler failed: Error: no scene']);
+  assert.deepEqual(page.logged, ['attention-answer handler failed: Error: no scene']);
+});
+
+test('store: a ship-updated that comes to need you raises no notification in the page any more', () => {
+  const page = answerPage();
+  let made = 0;
+  page.window.Notification = class { constructor() { made++; } };
+  page.app.applyEvent({ type: 'ship-updated', ship: agent('Claude-3', 'p') });
+  assert.deepEqual([made, page.state.store.ships.get('Claude-3').attention], [0, 'permission']);
 });
