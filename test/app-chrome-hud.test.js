@@ -7,7 +7,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
+const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND, TERMINAL_FAILED } = require('./support/needs-you-page');
 const { turns } = require('./support/renderer-source');
 const { withClass } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
@@ -107,7 +107,7 @@ test('needs you: a row\'s note goes when its agent stops needing you, and with t
   assert.equal(page.rows()[0].note, '', 'a new request clears it');
   page.asked[1].held.resolve({ ok: false, code: 'FAILED' });
   await turns();
-  assert.equal(page.rows()[0].note, 'Could not open the terminal. Try again.');
+  assert.equal(page.rows()[0].note, TERMINAL_FAILED);
   page.state.store.ships.set('Claude-3', agent('Claude-3', 'p', null));
   page.draw();
   page.state.store.ships.set('Claude-3', agent('Claude-3', 'p'));

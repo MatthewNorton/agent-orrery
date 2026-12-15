@@ -19,6 +19,7 @@ function fleetOrder(state) {
 }
 
 const TERMINAL_NOT_FOUND = 'The agent’s existing terminal could not be found. It may be closed or running without a terminal.';
+const TERMINAL_FAILED = 'Could not open the terminal. Try again.';
 
 /** A live agent in project `project`, waiting on a permission unless `attention` says otherwise. */
 const agent = (id, project, attention = 'permission') =>
@@ -149,8 +150,10 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     const button = withClass(document.getElementById('project-card'), 'project-terminal')[0];
     return [button.textContent, button.disabled];
   };
+  /** What the cockpit's own status says. */
+  const cockpit = () => document.getElementById('agent-focus-action-status').textContent;
   return { app, state, document, window, AU: window.AU, asked, toasts, followed, logged, keyTitled, notifications, drawn,
-    rows, draw, terminalOf, followOf, card };
+    rows, draw, terminalOf, followOf, card, cockpit };
 }
 
-module.exports = { agent, needsYouPage, TERMINAL_NOT_FOUND };
+module.exports = { agent, needsYouPage, TERMINAL_NOT_FOUND, TERMINAL_FAILED };

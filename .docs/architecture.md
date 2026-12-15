@@ -518,7 +518,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/system/worlds.js` | 100 | The planets' generated worlds, lit from the sun: maps placeholder, then system size, and the hovered planet's detail map fetched ahead for the planet view; the sun's photosphere and billboards |
 | `scene/planet/view.js` | 213 | Planet close-up |
 | `app/state.js` | 261 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
-| `app/store.js` | 135 | `seedStore`, `applyEvent`, `maybeNotifyAttention` (a click asks for the agent's terminal), `refreshShipHulls`, `workedShipIds` |
+| `app/store.js` | 134 | `seedStore`, `applyEvent`, `maybeNotifyAttention` (a click asks for the agent's terminal), `refreshShipHulls`, `workedShipIds` |
 | `app/chrome-queue.js` | 78 | `chromeMaskFor`, `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
 | `app/playback.js` | 237 | History bar |
 | `app/replay.js` | 176 | Stream epochs, playback state, `issueReplay` |

@@ -244,9 +244,8 @@
   A.answerNeedsYouNotification = async function answerNeedsYouNotification(shown) {
     window.focus();
     try {
-      const ship = S.store.ships.get(shown.id);
       // Agent focus toggles: a second follow would leave the cockpit.
-      if (ship && S.agentFocus.shipId !== ship.id) await A.enterAgentFocus(ship.id);
+      if (S.store.ships.has(shown.id) && S.agentFocus.shipId !== shown.id) await A.enterAgentFocus(shown.id);
     } finally {
       await A.openShipTerminal(shown, 'toast');
     }

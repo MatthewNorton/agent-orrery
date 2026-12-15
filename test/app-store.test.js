@@ -72,15 +72,17 @@ const notifyingPage = () => needsYouPage({ files: ['app/store.js'] });
 /** `id` comes to need you: a ship-updated whose attention is newly set. */
 const needs = (page, id) => page.app.applyEvent({ type: 'ship-updated', ship: agent(id, 'p') });
 
-test('store: an agent that comes to need you raises a notification whose click is wired to that agent', () => {
+test('store: an agent that comes to need you raises a notification whose click answers for that agent', () => {
   const answered = [];
   const page = notifyingPage();
   page.app.answerNeedsYouNotification = (shown) => answered.push(shown);
-  needs(page, 'Claude-3');
-  const [notification] = page.notifications;
-  assert.deepEqual([notification.title, notification.body], ['Claude-3 needs you', 'Needs permission · p']);
-  notification.fire('click');
-  assert.deepEqual(answered, [{ id: 'Claude-3', name: 'Claude-3' }]);
+  needs(page, 'Claude-1');
+  needs(page, 'Claude-2');
+  assert.deepEqual(page.notifications.map((n) => [n.title, n.body]),
+    [['Claude-1 needs you', 'Needs permission · p'], ['Claude-2 needs you', 'Needs permission · p']]);
+  for (const notification of page.notifications) notification.fire('click');
+  assert.deepEqual(answered, [{ id: 'Claude-1', name: 'Claude-1' }, { id: 'Claude-2', name: 'Claude-2' }],
+    'the earlier notification still answers for its own agent');
 });
 
 test('store: a notification\'s click whose answer fails is logged, not left uncaught', async () => {
@@ -90,15 +92,4 @@ test('store: a notification\'s click whose answer fails is logged, not left unca
   page.notifications[0].fire('click');
   await turns();
   assert.deepEqual(page.logged, ['click handler failed: Error: no scene']);
-});
-
-test('store: each agent\'s notification answers for its own agent, also after a later one is raised', () => {
-  const answered = [];
-  const page = notifyingPage();
-  page.app.answerNeedsYouNotification = (shown) => answered.push(shown.id);
-  needs(page, 'Claude-1');
-  needs(page, 'Claude-2');
-  page.notifications[0].fire('click');
-  page.notifications[1].fire('click');
-  assert.deepEqual(answered, ['Claude-1', 'Claude-2']);
 });

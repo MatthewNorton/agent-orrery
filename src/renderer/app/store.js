@@ -124,8 +124,7 @@
       const notification = new window.Notification(ship.name + ' needs you', {
         body: meta.label + ' · ' + A.projectName(ship.project),
       });
-      // A click asks for the window and for that agent's terminal (app/chrome-hud.js). The browser
-      // keeps a shown notification and its listener until it closes, so no reference is held here.
+      // A click asks for the window and for that agent's terminal (app/chrome-hud.js).
       const shown = { id: ship.id, name: ship.name };
       AUR.listen(notification, 'click', () => A.answerNeedsYouNotification(shown));
       S.notificationByShip.set(ship.id, now);
