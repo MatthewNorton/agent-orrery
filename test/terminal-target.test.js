@@ -27,13 +27,7 @@ const rollout = (time, thread, own) => path.join(DIR, `rollout-${time}-${thread}
 
 // The transcript Open Terminal asks about for a ship whose session has these tails, in this order.
 function chosen(provider, session, files) {
-  const shipId = provider === 'claude' ? `ship:alpha:${session}` : codexShipId(session);
-  const tracker = {
-    ships: new Map([[shipId, { id: shipId, project: 'alpha', kind: 'main', provider, name: 'Ship-1' }]]),
-    projects: new Map([['alpha', {}]]),
-    files: new Map(files.map((file) => [file, { provider, project: 'alpha', session }])),
-  };
-  return resolveTerminalTarget(tracker, shipId).session.transcriptPath;
+  return lookUp(provider, session, { polled: files });
 }
 
 // `winner` is chosen over `loser`, whichever was tailed first.
@@ -237,17 +231,15 @@ test('a waiting agent that has warped out gets no terminal of its own, though it
 // held to the rule.
 function lookUp(provider, session, { polled = [], cold = [] }) {
   const shipId = provider === 'claude' ? `ship:alpha:${session}` : codexShipId(session);
-  const tail = (file) => ({ provider, project: 'alpha', session, ...(provider === 'codex' ? { path: file } : {}) });
-  const kept = (forProvider, key) => new Map(provider !== forProvider ? []
-    : [...polled, ...cold].map((file, i) => [key(file, i), tail(file)]));
+  const tail = (file) => ({ provider, project: 'alpha', session, path: file });
+  const kept = [...polled, ...cold];
   return asked({
     ships: new Map([[shipId, { id: shipId, project: 'alpha', kind: 'main', provider, name: 'Ship-1' }]]),
     projects: new Map([['alpha', {}]]),
     files: new Map(polled.map((file) => [file, tail(file)])),
-    model: {
-      claudeTails: kept('claude', (file) => file),
-      codexTailsByRollout: kept('codex', (file, i) => path.join(DIR, `key-${i}.jsonl`)),
-    },
+    model: provider === 'claude'
+      ? { claudeTails: new Map(kept.map((file) => [file, tail(file)])) }
+      : { codexTailsByRollout: new Map(kept.map((file, i) => [path.join(DIR, `key-${i}.jsonl`), tail(file)])) },
   }, shipId);
 }
 
@@ -276,4 +268,5 @@ test('a kept tail whose path is not local and absolute is refused, as a polled o
     assert.equal(lookUp(provider, id, { cold: refused }), 'TERMINAL_NOT_FOUND', provider);
     assert.equal(lookUp(provider, id, { cold: [...refused, local] }), local, provider);
   }
+  assert.equal(lookUp('codex', thread, { cold: [undefined] }), 'TERMINAL_NOT_FOUND', 'a kept rollout with no path');
 });

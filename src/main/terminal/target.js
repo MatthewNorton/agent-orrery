@@ -5,6 +5,8 @@ const path = require('node:path');
 const { isLocalProjectPath } = require('../provider-adapters');
 const { codexRolloutV7Id, codexSessionIdFromFilename } = require('../transcripts/codex');
 
+/** @import { LiveModel, LiveTail } from '../../types/live-model' */
+
 // How far past this machine's clock a rollout id may be dated and still rank by its time.
 const FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
 
@@ -69,12 +71,12 @@ function resolveTerminalTarget(tracker, targetId) {
 /**
  * Each tail the live model keeps for the run, cold ones too, with its transcript's path: a Claude
  * tail is kept by that path, a Codex tail by its rollout key and holds the path it was last found at.
- * @param {any} model
- * @returns {Generator<[string, any]>}
+ * @param {Partial<Pick<LiveModel, 'claudeTails' | 'codexTailsByRollout'>> | undefined} model
+ * @returns {Generator<[string, LiveTail]>}
  */
 function* keptTails(model) {
   yield* model?.claudeTails || [];
-  for (const tail of model?.codexTailsByRollout?.values() || []) yield [tail.path, tail];
+  for (const tail of model?.codexTailsByRollout?.values() || []) if (tail.path) yield [tail.path, tail];
 }
 
 /**
