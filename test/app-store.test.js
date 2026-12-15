@@ -71,10 +71,6 @@ test('store: a build adds nothing to a count that is already the largest main ke
 const notifyingPage = () => needsYouPage({ files: ['app/store.js'] });
 /** `id` comes to need you: a ship-updated whose attention is newly set. */
 const needs = (page, id) => page.app.applyEvent({ type: 'ship-updated', ship: agent(id, 'p') });
-const calm = (page, id) => page.app.applyEvent({ type: 'ship-updated', ship: agent(id, 'p', null) });
-/** The ship ids whose notifications are kept, oldest first, and whether each is the one raised last for it. */
-const kept = (page) => [...page.state.notificationShown].map(([id, notification]) =>
-  [id, notification === page.notifications.findLast((n) => n.title === id + ' needs you')]);
 
 test('store: an agent that comes to need you raises a notification whose click is wired to that agent', () => {
   const answered = [];
@@ -85,7 +81,6 @@ test('store: an agent that comes to need you raises a notification whose click i
   assert.deepEqual([notification.title, notification.body], ['Claude-3 needs you', 'Needs permission · p']);
   notification.fire('click');
   assert.deepEqual(answered, [{ id: 'Claude-3', name: 'Claude-3' }]);
-  assert.deepEqual(kept(page), [['Claude-3', true]], 'kept referenced for its click');
 });
 
 test('store: a notification\'s click whose answer fails is logged, not left uncaught', async () => {
@@ -97,29 +92,13 @@ test('store: a notification\'s click whose answer fails is logged, not left unca
   assert.deepEqual(page.logged, ['click handler failed: Error: no scene']);
 });
 
-test('store: the latest 20 notifications are kept for their clicks; the oldest is released first', () => {
+test('store: each agent\'s notification answers for its own agent, also after a later one is raised', () => {
+  const answered = [];
   const page = notifyingPage();
-  for (let i = 0; i < 22; i++) needs(page, 'Claude-' + i);
-  assert.deepEqual([page.notifications.length, page.state.notificationShown.size], [22, 20]);
-  assert.deepEqual(kept(page).slice(0, 2), [['Claude-2', true], ['Claude-3', true]], 'Claude-0 and Claude-1 released');
-  assert.deepEqual(kept(page).at(-1), ['Claude-21', true]);
+  page.app.answerNeedsYouNotification = (shown) => answered.push(shown.id);
+  needs(page, 'Claude-1');
+  needs(page, 'Claude-2');
+  page.notifications[0].fire('click');
+  page.notifications[1].fire('click');
+  assert.deepEqual(answered, ['Claude-1', 'Claude-2']);
 });
-
-test('store: an agent notified again keeps only its newest notification, now the latest kept', () => {
-  const page = notifyingPage();
-  for (let i = 0; i < 20; i++) needs(page, 'Claude-' + i);
-  calm(page, 'Claude-0');
-  needs(page, 'Claude-0');
-  needs(page, 'Claude-20');
-  assert.deepEqual([page.notifications.length, kept(page).slice(0, 1), kept(page).slice(-2)],
-    [22, [['Claude-2', true]], [['Claude-0', true], ['Claude-20', true]]], 'Claude-1 went, not Claude-0');
-});
-
-for (const permission of ['denied', 'default']) {
-  test(`store: with notification permission ${permission}, no notification is raised or kept`, () => {
-    const page = notifyingPage();
-    page.window.Notification.permission = permission;
-    needs(page, 'Claude-3');
-    assert.deepEqual([page.notifications.length, page.state.notificationShown.size, page.state.notificationByShip.size], [0, 0, 0]);
-  });
-}

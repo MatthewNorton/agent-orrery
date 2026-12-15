@@ -10,7 +10,7 @@ const { appLayer, runApp, runRenderer } = require('./renderer-source');
 const { fakeDocument, fakeElement, fakeTimers, withClass } = require('./fake-dom');
 const { deferred } = require('./main-wiring');
 
-const { CHROME, TOAST_MS, NOTIFICATIONS_KEPT } = appLayer().const;
+const { CHROME, TOAST_MS } = appLayer().const;
 
 /** The Fleet's order (app/chrome.js `shipsSorted`: attention rank, then the store's), over `state`. */
 function fleetOrder(state) {
@@ -66,14 +66,14 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     historyPreviewTs: null, transitionEventQueue: [], streamEpoch: 1,
     needsYouNote: { shipId: null, text: '' }, needsYouFocusBack: null, windowFocusReturn: null, unheard: new Map(),
     agentFocus: { shipId: null },
-    notificationByShip: new Map(), notificationShown: new Map(), lastNotificationAt: -Infinity,
+    notificationByShip: new Map(), lastNotificationAt: -Infinity,
     ...more.state,
   };
   const none = () => {};
   const app = {
     state,
     // No throttle on notifications (app/store.js): a test raises its own at once.
-    const: { CHROME, TOAST_MS, NOTIFICATIONS_KEPT, NOTIFICATION_SHIP_THROTTLE_MS: 0, NOTIFICATION_GLOBAL_THROTTLE_MS: 0 },
+    const: { CHROME, TOAST_MS, NOTIFICATION_SHIP_THROTTLE_MS: 0, NOTIFICATION_GLOBAL_THROTTLE_MS: 0 },
     shipsSorted: fleetOrder(state),
     shipsInProject: (id) => [...state.store.ships.values()].filter((s) => s.project === id),
     projectName: (id) => id,
@@ -105,9 +105,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     },
     ...more.app,
   };
-  // The page may notify unless a test takes `permission` away.
   class Notification {
-    static permission = 'granted';
     constructor(title, options) {
       Object.assign(this, fakeElement('notification'), { title, body: options.body });
       notifications.push(this);

@@ -11,7 +11,6 @@
     FEED_SHOW: 30,
     NOTIFICATION_SHIP_THROTTLE_MS: 30_000,
     NOTIFICATION_GLOBAL_THROTTLE_MS: 10_000,
-    NOTIFICATIONS_KEPT: 20,
     REPLAY_SPEEDS: [1, 10, 100, 1000],
     HISTORY_SLIDER_MAX: 10_000,
     HISTORY_MARKER_LIMIT: 24,
@@ -106,9 +105,6 @@
     },
 
     notificationByShip: new Map(),
-    // Ship id -> its latest desktop notification (app/store.js), kept referenced so it and its click
-    // listener are not collected while it can still be clicked.
-    notificationShown: new Map(),
     // A failure told in an agent's Needs you row (app/chrome-hud.js), until it leaves the panel or any
     // control's next terminal request (app/project/control.js), or history.
     needsYouNote: { shipId: null, text: '' },
