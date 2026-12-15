@@ -49,7 +49,7 @@ function ownString(value, key) {
  */
 function plainLine(value, limit) {
   const chars = Array.from(oneLine(value));
-  return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
+  return chars.length > limit ? chars.slice(0, limit - 1).join('').trimEnd() + '…' : chars.join('');
 }
 
 /** An error as a log line names it: its message, or the thrown value itself. */

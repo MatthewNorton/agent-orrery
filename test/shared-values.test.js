@@ -63,6 +63,7 @@ test('plainLine keeps one plain line: line breaks become a space, no control or 
   assert.equal(plainLine(' a\nb\r\tc\u0000\u007f\u0085\u2028\u2029' + bidi.join('') + 'd ', 80), 'a b c d');
   assert.equal(plainLine('x'.repeat(80), 80), 'x'.repeat(80));
   assert.equal(plainLine('x'.repeat(81), 80), 'x'.repeat(79) + '…');
+  assert.equal(plainLine('x'.repeat(78) + ' tail', 80), 'x'.repeat(78) + '…', 'no space left before the ellipsis');
   assert.equal(plainLine('\u{1F680}'.repeat(81), 80), '\u{1F680}'.repeat(79) + '…', 'counted in characters, no pair split');
 });
 
