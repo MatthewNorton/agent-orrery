@@ -1,6 +1,7 @@
 // @ts-check
 'use strict';
 
+const { plainCut } = require('../shared/ids');
 const { plainObject, safePath } = require('./fields');
 const { claudeModel } = require('./model');
 
@@ -13,6 +14,8 @@ const TOOL_STATUS = Object.freeze({
   TodoWrite: 'Planning', TaskCreate: 'Planning', EnterPlanMode: 'Planning', ExitPlanMode: 'Planning',
 });
 const BUILD_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
+// A tool call's detail on a ship: this many characters of its pattern or description.
+const DETAIL_LIMIT = 60;
 const SPAWN_TOOLS = new Set(['Agent', 'Task']);
 // Records Claude Code writes beside a session's messages, which the format canary counts as
 // recognised. Seen in Claude Code 2.1 transcripts (November 2026), where about half of the records
@@ -162,9 +165,10 @@ function toolStart(block) {
   // so no build and no ship detail is made of it.
   const named = typeof input.file_path === 'string';
   const filePath = named ? safePath(input.file_path) : null;
+  // Security: what a tool call says it looks for or does is a transcript's text, shown as one line.
   let detail = null;
-  if (!named && typeof input.pattern === 'string') detail = input.pattern.slice(0, 60);
-  else if (!named && typeof input.description === 'string') detail = input.description.slice(0, 60);
+  if (!named && typeof input.pattern === 'string') detail = plainCut(input.pattern, DETAIL_LIMIT);
+  else if (!named && typeof input.description === 'string') detail = plainCut(input.description, DETAIL_LIMIT);
   return { type: 'tool-start', callId: callId(block.id), tool: block.name, filePath, detail };
 }
 

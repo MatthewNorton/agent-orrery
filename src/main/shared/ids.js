@@ -22,6 +22,15 @@ function plainText(value) {
   return String(value).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '');
 }
 
+/**
+ * plainText, trimmed and cut to `limit` characters, counted so that no surrogate pair is split.
+ * @param {string} value
+ * @param {number} limit
+ */
+function plainCut(value, limit) {
+  return Array.from(plainText(value).trim()).slice(0, limit).join('');
+}
+
 function validProjectId(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 256 &&
     value.trim().length > 0 && !hasControlChars(value);
@@ -31,4 +40,4 @@ function validGoalId(value) {
   return typeof value === 'string' && GOAL_ID.test(value);
 }
 
-module.exports = { hasControlChars, plainText, validProjectId, validGoalId };
+module.exports = { hasControlChars, plainCut, plainText, validProjectId, validGoalId };
