@@ -16,11 +16,12 @@ them opens a new shell.
 
 The main process raises that notification (`<agent> needs you`) when an agent
 starts waiting on a question or a permission in LIVE. It stays on screen until
-you click or dismiss it, or until that agent no longer needs you or leaves. Its click restores, shows and focuses the window, then
-tells the page which agent it was for. With a dialog (Settings, Go to) open the
-page asks for the terminal without opening the cockpit under the dialog, and a
-click while the cockpit is still opening on another agent does nothing. During
-history playback a click only brings the window forward.
+you click or dismiss it, or until that agent no longer needs you or leaves. Its
+click restores, shows and focuses the window, then tells the page which agent it
+was for. With a dialog (Settings, Go to) open the page asks for the terminal
+without opening the cockpit under the dialog, and a click while the cockpit is
+still opening on another agent does nothing. During history playback a click
+only brings the window forward.
 
 The action is available only in **LIVE** mode for a project that still exists.
 During history replay it stays visible but disabled; return to LIVE before

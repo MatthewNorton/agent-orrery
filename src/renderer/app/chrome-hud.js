@@ -194,7 +194,8 @@
    */
   A.openShipTerminal = async function openShipTerminal(shown, via) {
     const ship = S.store.ships.get(shown.id);
-    if (!ship || !hasFolder(ship)) return tell(shown, via, A.terminalFailureText('NOT_FOUND'));
+    // An ID can come back for another agent (a drone's is its tool call's); names are never reused.
+    if (!ship || ship.name !== shown.name || !hasFolder(ship)) return tell(shown, via, A.terminalFailureText('NOT_FOUND'));
     const presentation = A.terminalPresentation(ship.project, ship.id);
     // A row's control shows itself disabled; the key says why.
     if (presentation.disabled) return via === 'row' ? undefined : tell(shown, via, presentation.note);
@@ -248,17 +249,14 @@
     // A follow still opening is an earlier choice, the viewer's or an earlier click's: it stands.
     const opening = S.agentFocus.pendingShipId;
     if (opening && opening !== shown.id) return;
-    // An ID can come back for another agent (a drone's is its tool call's); names are never reused.
-    const gone = () => S.store.ships.get(shown.id)?.name !== shown.name;
-    const unavailable = () => A.showToast(shown.name + ' · ' + A.terminalFailureText('NOT_FOUND'));
-    if (gone()) return void unavailable();
-    // Agent focus toggles: a second follow would leave the cockpit. None opens under a modal dialog.
-    const follow = !opening && S.agentFocus.shipId !== shown.id && !document.querySelector('dialog:modal');
+    // Agent focus toggles: a second follow would leave the cockpit. None opens under a modal dialog,
+    // and none for an agent gone or whose ID now names another (openShipTerminal then says so).
+    const follow = !opening && S.store.ships.get(shown.id)?.name === shown.name &&
+      S.agentFocus.shipId !== shown.id && !document.querySelector('dialog:modal');
     try {
       if (follow) await A.enterAgentFocus(shown.id);
     } finally {
-      if (gone()) unavailable();
-      else await A.openShipTerminal(shown, 'toast');
+      await A.openShipTerminal(shown, 'toast');
     }
   };
 

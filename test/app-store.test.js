@@ -1,11 +1,11 @@
 'use strict';
 
 // src/renderer/app/store.js: what a build event changes for the open planet, and a click on the desktop
-// notification main raised, which main sends as an attention-answer event.
+// notification main raised, which the page no longer raises itself.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { runApp, turns } = require('./support/renderer-source');
+const { runApp } = require('./support/renderer-source');
 const { agent, needsYouPage } = require('./support/needs-you-page');
 
 // The open planet is `key`; build(key) sends a build that main gave that key.
@@ -66,31 +66,9 @@ test('store: a build adds nothing to a count that is already the largest main ke
   assert.equal(state.store.ships.get('s').builds, 1, 'a ship with no count yet has its first');
 });
 
-// ---------- a click on the desktop notification main raised ----------
+// ---------- desktop notifications: main raises them (src/main/attention-notifier.js) ----------
 
 const answerPage = () => needsYouPage({ files: ['app/store.js'] });
-const answer = (id) => ({ type: 'attention-answer', seq: 1, shipId: id, name: id });
-
-test('store: an attention-answer is answered for its agent once the batch it came in has been applied', async () => {
-  const page = answerPage();
-  const answered = [];
-  page.app.answerNeedsYouNotification = async (shown) => {
-    answered.push([shown.id, shown.name, page.state.store.ships.has(shown.id)]);
-  };
-  page.app.applyEvent(answer('Claude-3'));
-  page.app.applyEvent({ type: 'ship-spawned', ship: agent('Claude-3', 'p') });
-  assert.deepEqual(answered, [], 'not inside the batch');
-  await turns();
-  assert.deepEqual(answered, [['Claude-3', 'Claude-3', true]], 'with the rest of its batch applied');
-});
-
-test('store: an attention-answer whose answer fails is logged, not left uncaught', async () => {
-  const page = answerPage();
-  page.app.answerNeedsYouNotification = async () => { throw new Error('no scene'); };
-  page.app.applyEvent(answer('Claude-3'));
-  await turns();
-  assert.deepEqual(page.logged, ['attention-answer handler failed: Error: no scene']);
-});
 
 test('store: a ship-updated that comes to need you raises no notification in the page any more', () => {
   const page = answerPage();

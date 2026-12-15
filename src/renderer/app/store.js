@@ -50,13 +50,6 @@
       case 'ship-departed':
         S.store.ships.delete(ev.shipId);
         break;
-      case 'attention-answer': {
-        // Answered once the whole batch is applied (app/boot.js), so the agent is as the batch left it.
-        const shown = { id: ev.shipId, name: ev.name };
-        queueMicrotask(() => A.answerNeedsYouNotification(shown).then(undefined,
-          (error) => AUR.log('attention-answer handler failed:', AUR.errorText(error))));
-        break;
-      }
       case 'feed':
         S.store.feed.push(ev.entry);
         if (S.store.feed.length > C.FEED_CAP) S.store.feed = S.store.feed.slice(-C.FEED_CAP);

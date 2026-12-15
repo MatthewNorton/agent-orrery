@@ -68,6 +68,12 @@ test('notification: an ID that passes to another agent while the follow opens as
   assert.deepEqual([page.order, page.toasts], [['follow'], ['Claude-3 · This project or agent is unavailable.']]);
 });
 
+test('openShipTerminal: an agent whose ID now names another agent is not found, and no terminal is asked for', async () => {
+  const page = needsYouPage({ ships: [{ ...agent('Claude-3', 'p'), name: 'Claude-7' }], view: 'system', projectId: 'q' });
+  await page.app.openShipTerminal({ id: 'Claude-3', name: 'Claude-3' }, 'toast');
+  assert.deepEqual([page.asked, page.toasts], [[], ['Claude-3 · This project or agent is unavailable.']]);
+});
+
 test('notification: a click in history follows nothing and asks nothing; a toast says why, also for an agent history lacks', async () => {
   for (const ships of [[agent('Claude-3', 'p')], []]) {
     const page = clicked({ ships });
