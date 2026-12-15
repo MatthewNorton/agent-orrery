@@ -636,15 +636,18 @@ Design tokens (put in `:root`):
 - **Desktop notifications** are raised by the main process (`src/main/attention-notifier.js`), never
   by the page, and never in a test mode. While live shows, an agent whose attention goes from none
   to a question or a permission raises `<agent> needs you` / `<Question | Needs permission> ·
-  <project>`, at most one per agent per 30 s and one for any agent per 10 s. It has no timeout
+  <project>`, at most one per agent per 30 s and one for any agent per 10 s; the project's name is
+  shown as one line of at most 80 characters, with no control or bidi characters. It has no timeout
   (`timeoutType: 'never'`, the owner's call: a banner that times out can no longer be clicked), so
-  it stays until clicked or dismissed; main keeps the latest 20 referenced and closes older ones,
-  and closes those still shown when the app quits. A click restores the window if it is minimized,
+  it stays until clicked or dismissed, or until main closes it: when that agent no longer needs you
+  or departs (also while history shows), when it is the oldest past the latest 20 main keeps
+  referenced, and when the app quits. A click restores the window if it is minimized,
   shows and focuses it, and, in live only, sends `attention-answer` at once. The page
   (`app/store.js`, then `app/chrome-hud.js` once the batch is applied) follows that agent unless it
   is already followed, a modal dialog is open, or a follow is opening (one of another agent makes the
   click do nothing), then asks for that agent's terminal as Shift N does, also when the follow
-  fails. A refusal (the agent left, a request pending) is a toast that names the agent; a failure
+  fails. A refusal (the agent left, its ID now names another agent, a request pending) is a toast
+  that names the agent; a failure
   is told in the cockpit's own status when the cockpit follows that agent, otherwise in a toast
   that names it. In history a click only brings the window forward.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
