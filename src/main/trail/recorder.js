@@ -147,7 +147,8 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
     if (!entry) return;
     followed.delete(shipId);
     const trail = resolve(entry);
-    if (!trail) return;
+    // One forgotten or emptied meanwhile is not made again.
+    if (!trail || !trail.crumbs.length) return;
     if (entry.parent) {
       store.drone(trail, ts, entry.record.returned ? 'returned' : 'timed-out', entry.record.name);
     } else if (isWait(entry.attention)) {

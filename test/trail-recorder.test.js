@@ -419,6 +419,25 @@ test('trail log: a project at or above the home folder, or with no known folder,
   assert.deepEqual(log.store.list()[0].crumbs.filter((crumb) => crumb.kind === 'build').map((crumb) => crumb.file), ['src/a.js', null]);
 });
 
+test('trail recorder: a ship or a drone that leaves after its trail was forgotten does not make the trail again', () => {
+  const records = new Map();
+  const { store, observe } = recorderOver(records);
+  const parent = createShipRecord({
+    id: 'ship:orion-api:s-1', name: 'Claude-1', provider: 'claude', project: 'orion-api', kind: 'main', lastEvent: T0, session: 's-1',
+  });
+  const drone = createShipRecord({
+    id: 'drone:toolu_1', name: 'Claude-2', provider: 'claude', project: 'orion-api', kind: 'drone', lastEvent: T0 + 1 * SEC, parentSession: 's-1',
+  });
+  records.set(parent.id, parent);
+  records.set(drone.id, drone);
+  observe(spawn(parent), spawn(drone));
+  // The project is forgotten while the recorder still follows both there (the live model moved the
+  // ship with no event that names the new project); then the drone returns and the ship warps out.
+  store.forgetProject('orion-api');
+  observe({ type: 'ship-departed', shipId: drone.id, ts: T0 + 2 * SEC }, { type: 'ship-departed', shipId: parent.id, ts: T0 + 3 * SEC });
+  assert.deepEqual([store.list(), store.size], [[], 0]);
+});
+
 test('trail recorder: a trail emptied while its ships are followed is looked up again, so a session keeps one trail', () => {
   const records = new Map();
   const { store, observe } = recorderOver(records);
