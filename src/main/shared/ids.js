@@ -27,12 +27,13 @@ function oneLine(value) {
 }
 
 /**
- * oneLine, cut to `limit` characters, counted so that no surrogate pair is split.
+ * oneLine, cut to `limit` characters, counted so that no surrogate pair is split, with no space
+ * left at the cut.
  * @param {string} value
  * @param {number} limit
  */
 function plainCut(value, limit) {
-  return Array.from(oneLine(value)).slice(0, limit).join('');
+  return Array.from(oneLine(value)).slice(0, limit).join('').trimEnd();
 }
 
 function validProjectId(value) {

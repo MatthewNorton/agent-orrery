@@ -270,7 +270,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `shared/hash.js` | 47 | functions | `fnv1a`, `hex8`, `mulberry32` (the renderer keeps its own copies) | — |
 | `shared/needs-you.js` | 19 | functions | `needsYou` (also `live/ships.js`) and the notification's words for what an agent waits on (the renderer keeps its own copy in `util.js`) | — |
 | `shared/values.js` | 67 | functions | `boundedInteger`, `ownString`, `bufferValue`, `errorText` (an error as a log line names it), `plainLine` (outside text as one plain, capped line: a notification's names), `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names) | `shared/ids` |
-| `shared/ids.js` | 47 | functions | `validProjectId`, `validGoalId`, control-character check, `oneLine` (outside text as one plain line: tabs and line breaks become a space, no control, format or separator characters), `plainCut` (that, cut in characters) | — |
+| `shared/ids.js` | 48 | functions | `validProjectId`, `validGoalId`, control-character check, `oneLine` (outside text as one plain line: tabs and line breaks become a space, no control, format or separator characters), `plainCut` (that, cut in characters) | — |
 | `shared/byte-names.js` | 39 | functions | `opendirBytes`, `opendirBytesSync`: a folder opened with its entries named in bytes, typed `fs.Dirent<Buffer>` (the walks of the git folders, the moved-project search) | — |
 
 **Wiring** — connects the services to the window:
