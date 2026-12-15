@@ -178,7 +178,7 @@ function onToolUse(model, project, ship, signal, ts, catchup) {
   const { filePath } = signal;
   const rel = filePath && relativeInside(project.path, filePath);
   // Security: a file's name is a transcript's text too; the detail is shown as one plain line.
-  ship.detail = filePath === null ? signal.detail : oneLine(rel || path.basename(filePath));
+  ship.detail = filePath === null ? signal.detail : oneLine(rel || path.basename(filePath)) || null;
   queue(model, { type: 'ship-updated', ship: liveShip(ship) });
 
   if (build && rel) {

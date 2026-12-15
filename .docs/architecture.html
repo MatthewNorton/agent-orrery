@@ -333,7 +333,7 @@ const NODES = {
     issues: ['Tested by test/vcs-status-collector.test.js; test/project-vcs-status.test.js tests the renderer component instead'] },
   ghmeta: { label: 'vcs-status/github-metadata-provider.js', lines: 301, note: 'factory', layer: 'main', path: 'src/main/vcs-status/github-metadata-provider.js',
     job: 'Open-PR counts through gh api graphql; maps AGENT_UNIVERSE_GITHUB_TOKEN to GH_TOKEN and scrubs other tokens.' },
-  shared: { label: 'shared/*.js', lines: 401, note: '8 small modules', layer: 'main', path: 'src/main/shared/',
+  shared: { label: 'shared/*.js', lines: 402, note: '8 small modules', layer: 'main', path: 'src/main/shared/',
     job: 'bounded-process (git and gh runner with timeout and output cap), atomic-write (temp file + rename), values (boundedInteger, ownString, bufferValue), ids (project and goal id checks), build-histogram (builds per half hour of the local day), hash (fnv1a / mulberry32 seeds), needs-you (which attention needs you and its words in a notification) and byte-names (opendir with the entries named in bytes).' },
   winsec: { label: 'window-security.js', lines: 46, note: 'functions', layer: 'main', path: 'src/main/window-security.js',
     job: 'Blocks navigation and pop-ups, denies every web permission (notifications too: main raises them), and checks that IPC comes from the trusted main frame.' },
@@ -1120,7 +1120,7 @@ const SIZES_MAIN = [
   ['vcs-status/controller.js', 127], ['ipc/root-tasks.js', 110], ['harness/modes/provider.js', 106, 0, 'harness'],
   ['path-safety.js', 395], ['ipc/terminal.js', 79], ['ipc/register.js', 87], ['window-security.js', 46], ['attention-notifier.js', 163], ['window.js', 70],
   ['main.js', 59], ['flags.js', 45], ['menu.js', 53], ['preload.js', 44], ['ipc/guards.js', 17],
-  ['shared/atomic-write.js', 28], ['shared/values.js', 67], ['shared/ids.js', 46], ['shared/build-histogram.js', 55], ['shared/byte-names.js', 39], ['user-data.js', 43],
+  ['shared/atomic-write.js', 28], ['shared/values.js', 67], ['shared/ids.js', 47], ['shared/build-histogram.js', 55], ['shared/byte-names.js', 39], ['user-data.js', 43],
 ];
 const SIZES_REN = [
   ['styles/*.css', 2092, 0, 'shell'], ['scene/universe/view.js', 296, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],

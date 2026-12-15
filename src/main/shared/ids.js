@@ -7,8 +7,9 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 // change which stored records load and how unknown ids fail.
 const GOAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-// What ends a line: the ASCII breaks, NEL, and the line and paragraph separators.
-const LINE_BREAKS = /[\n\v\f\r\u0085\u2028\u2029]+/g;
+// What keeps words apart without being a space: a tab, the ASCII line breaks, NEL, and the line
+// and paragraph separators.
+const WORD_BREAKS = /[\t\n\v\f\r\u0085\u2028\u2029]+/g;
 
 function hasControlChars(value) {
   return CONTROL_CHARS.test(value);
@@ -16,13 +17,13 @@ function hasControlChars(value) {
 
 /**
  * Security: text from outside (a folder's or a model's name, a tool call's words) as one plain line
- * to show. Each run of line breaks becomes a space, so words stay apart; control and format
+ * to show. Each run of tabs and line breaks becomes a space, so words stay apart; control and format
  * characters go (`\p{C}`, the bidi overrides among them, and the separators it leaves out); runs of
  * spaces become one; trimmed.
  * @param {string} value
  */
 function oneLine(value) {
-  return String(value).replace(LINE_BREAKS, ' ').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/ {2,}/g, ' ').trim();
+  return String(value).replace(WORD_BREAKS, ' ').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/ {2,}/g, ' ').trim();
 }
 
 /**
