@@ -248,13 +248,17 @@
     // A follow still opening is an earlier choice, the viewer's or an earlier click's: it stands.
     const opening = S.agentFocus.pendingShipId;
     if (opening && opening !== shown.id) return;
+    // An ID can come back for another agent (a drone's is its tool call's); names are never reused.
+    const gone = () => S.store.ships.get(shown.id)?.name !== shown.name;
+    const unavailable = () => A.showToast(shown.name + ' · ' + A.terminalFailureText('NOT_FOUND'));
+    if (gone()) return void unavailable();
     // Agent focus toggles: a second follow would leave the cockpit. None opens under a modal dialog.
-    const follow = !opening && S.store.ships.has(shown.id) && S.agentFocus.shipId !== shown.id &&
-      !document.querySelector('dialog:modal');
+    const follow = !opening && S.agentFocus.shipId !== shown.id && !document.querySelector('dialog:modal');
     try {
       if (follow) await A.enterAgentFocus(shown.id);
     } finally {
-      await A.openShipTerminal(shown, 'toast');
+      if (gone()) unavailable();
+      else await A.openShipTerminal(shown, 'toast');
     }
   };
 

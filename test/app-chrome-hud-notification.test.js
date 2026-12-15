@@ -52,6 +52,22 @@ test('notification: a click after its agent left follows nothing, asks nothing, 
   assert.deepEqual([page.order, page.toasts], [[], ['Claude-3 · This project or agent is unavailable.']]);
 });
 
+test('notification: a click whose agent\'s ID now names another agent follows nothing, asks nothing, and a toast names it', async () => {
+  const page = clicked({ ships: [{ ...agent('Claude-3', 'p'), name: 'Claude-7' }] });
+  const requested = [];
+  page.app.requestProjectTerminal = (...args) => { requested.push(args); return Promise.resolve({ ok: true }); };
+  await page.click();
+  assert.deepEqual([page.order, requested, page.toasts], [[], [], ['Claude-3 · This project or agent is unavailable.']]);
+});
+
+test('notification: an ID that passes to another agent while the follow opens asks for no terminal', async () => {
+  const page = clicked({ more: { app: { async enterAgentFocus(id) {
+    page.state.store.ships.set(id, { ...agent(id, 'p'), name: 'Claude-7' });
+  } } } });
+  await page.click();
+  assert.deepEqual([page.order, page.toasts], [['follow'], ['Claude-3 · This project or agent is unavailable.']]);
+});
+
 test('notification: a click in history follows nothing and asks nothing; a toast says why, also for an agent history lacks', async () => {
   for (const ships of [[agent('Claude-3', 'p')], []]) {
     const page = clicked({ ships });
