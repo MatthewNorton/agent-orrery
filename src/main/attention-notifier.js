@@ -42,8 +42,8 @@ function createAttentionNotifier({ Notification, enabled, isLive, getWindow, pro
   /** @type {Map<string, number>} */
   const lastForShip = new Map();
   let lastAt = -Infinity;
-  /** @type {Set<import('electron').Notification>} the shown ones, oldest first */
-  const kept = new Set();
+  /** @type {Map<import('electron').Notification, string>} the shown ones, oldest first -> ship id */
+  const kept = new Map();
   const failed = (what, error) => warn(`[notify] ${what} failed: ${error && error.message ? error.message : error}`);
 
   function supported() {
@@ -54,6 +54,11 @@ function createAttentionNotifier({ Notification, enabled, isLive, getWindow, pro
   function close(notification) {
     kept.delete(notification);
     try { notification.close(); } catch { /* already gone */ }
+  }
+
+  /** Closes the agent's notification: one left up would answer for an agent that no longer waits. */
+  function closeFor(shipId) {
+    for (const [notification, id] of [...kept]) if (id === shipId) close(notification);
   }
 
   /** @param {import('electron').Notification} notification @param {Shown} shown */
@@ -76,7 +81,7 @@ function createAttentionNotifier({ Notification, enabled, isLive, getWindow, pro
         failed('notification click', error);
       }
     });
-    kept.add(notification);
+    kept.set(notification, shown.id);
   }
 
   /** @param {Ship} ship */
@@ -100,8 +105,9 @@ function createAttentionNotifier({ Notification, enabled, isLive, getWindow, pro
       failed('notification', error);
       return;
     }
-    // Only one that showed takes an older one's place.
-    for (const oldest of kept) {
+    // Only one that showed takes an older one's place. The agent's own earlier one is closed by now:
+    // to come to need you again, it stopped needing you or departed first (observe).
+    for (const oldest of kept.keys()) {
       if (kept.size <= NOTIFICATIONS_KEPT) break;
       close(oldest);
     }
@@ -112,7 +118,8 @@ function createAttentionNotifier({ Notification, enabled, isLive, getWindow, pro
   return {
     /**
      * Sees every live batch, also while history shows, and raises a notification for an agent
-     * whose attention goes from none to one that needs you (as the page did before).
+     * whose attention goes from none to one that needs you (as the page did before), and closes
+     * it once that agent no longer needs you or departs.
      * @param {AUEvent[]} batch
      */
     observe(batch) {
@@ -121,16 +128,18 @@ function createAttentionNotifier({ Notification, enabled, isLive, getWindow, pro
         if (event.type === 'ship-departed') {
           attentionOf.delete(event.shipId);
           lastForShip.delete(event.shipId);
+          closeFor(event.shipId);
         } else if ((event.type === 'ship-spawned' || event.type === 'ship-updated') && event.ship) {
           const previous = attentionOf.get(event.ship.id) ?? null;
           attentionOf.set(event.ship.id, event.ship.attention ?? null);
-          if (event.type === 'ship-updated' && previous == null) raise(event.ship);
+          if (!needsYou(event.ship.attention)) closeFor(event.ship.id);
+          else if (event.type === 'ship-updated' && previous == null) raise(event.ship);
         }
       }
     },
     /** Closes the notifications still shown: once the app has quit, nothing would answer a click. */
     clear() {
-      for (const notification of [...kept]) close(notification);
+      for (const notification of [...kept.keys()]) close(notification);
     },
     /** How many shown notifications are referenced, for the tests. */
     get keptCount() { return kept.size; },

@@ -183,6 +183,43 @@ test('a notification that fails to show closes no older one to make room', () =>
   assert.deepEqual([made.length, notifier.keptCount, made[0].closed], [NOTIFICATIONS_KEPT + 1, NOTIFICATIONS_KEPT, false]);
 });
 
+test('an agent\'s notification closes once it no longer needs you, in live or in history', () => {
+  for (const [after, live] of [[null, true], ['stalled', true], ['done', true], [null, false]]) {
+    const { needs, made, state, notifier } = setup();
+    needs('Claude-3');
+    state.now += GLOBAL_THROTTLE_MS;
+    needs('Codex-1');
+    state.live = live;
+    notifier.observe([updated('Claude-3', after)]);
+    assert.deepEqual([made.map((n) => n.closed), notifier.keptCount], [[true, false], 1], `${after}, live ${live}`);
+  }
+});
+
+test('an agent\'s notification closes when it departs', () => {
+  const { needs, made, notifier } = setup();
+  needs('Claude-3');
+  notifier.observe([{ type: 'ship-departed', shipId: 'Claude-3', ts: 0 }]);
+  assert.deepEqual([made[0].closed, notifier.keptCount], [true, 0]);
+});
+
+test('an agent\'s second notification shows with its first already closed', () => {
+  const { needs, made, state, notifier } = setup();
+  needs('Claude-3');
+  state.now += SHIP_THROTTLE_MS;
+  needs('Claude-3');
+  assert.deepEqual([made.map((n) => [n.shown, n.closed]), notifier.keptCount], [[[true, true], [true, false]], 1]);
+});
+
+test('a close() that throws does not keep the other agents\' notifications up', () => {
+  const { needs, made, state, notifier } = setup();
+  needs('Claude-3');
+  state.now += GLOBAL_THROTTLE_MS;
+  needs('Codex-1');
+  made[0].close = () => { throw new Error('already gone'); };
+  notifier.observe([updated('Claude-3', null), updated('Codex-1', null)]);
+  assert.deepEqual([made[1].closed, notifier.keptCount], [true, 0]);
+});
+
 test('a notification is released when it closes, and clear() closes every one still shown', () => {
   const { needs, made, state, notifier } = setup();
   needs('Claude-1');
