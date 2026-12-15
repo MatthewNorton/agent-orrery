@@ -12,6 +12,7 @@
 const { readGenericWatchConfig } = require('../provider-adapters');
 const { localAbsolutePath } = require('../path-safety');
 const { hex8 } = require('../shared/hash');
+const { plainText } = require('../shared/ids');
 const { plainObject, firstTrimmed } = require('../transcripts/fields');
 const { modelName } = require('../transcripts/model');
 const { liveShip } = require('../universe/public-shape');
@@ -57,7 +58,7 @@ function ollamaEndpoint({ config, option, env } = {}) {
   const host = match && match[1] !== 'https' ? LOOPBACK.get(match[2].toLowerCase()) : undefined;
   const port = match && match[3] ? Number(match[3]) : DEFAULT_PORT;
   if (!host || port < 1 || port > 65535) {
-    const shown = value.replace(/\p{C}/gu, '').slice(0, 64);
+    const shown = plainText(value).slice(0, 64);
     return { warning: `Ollama host "${shown}" is not a loopback http address; local model ships are off until ollama.host in providers.json or OLLAMA_HOST is one` };
   }
   return { origin: `http://${host}:${port}`, home: localAbsolutePath(entry.home) };

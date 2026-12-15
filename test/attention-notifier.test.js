@@ -66,13 +66,15 @@ test('only a change from no attention to one that needs you raises one, in the r
 });
 
 test('nothing is raised when notifications are unsupported, missing (as in every test mode), or their check throws', (t) => {
-  for (const options of [{ supported: false }, { Notification: null }]) {
-    const { made, needs } = setup(options);
-    needs('Claude-3');
-    assert.equal(made.length, 0, JSON.stringify(options));
-  }
-  const broken = { isSupported() { throw new Error('no session'); } };
-  const { made, needs, warned } = setup({ t, Notification: broken });
+  const { made: unsupported, needs: needsUnsupported } = setup({ supported: false });
+  needsUnsupported('Claude-3');
+  assert.equal(unsupported.length, 0);
+  // With no Notification class there is none to count: a try at one would throw and be warned.
+  const missing = setup({ t, Notification: null });
+  missing.needs('Claude-3');
+  assert.deepEqual(missing.warned, []);
+  t.mock.restoreAll();
+  const { made, needs, warned } = setup({ t, supported: () => { throw new Error('no session'); } });
   needs('Claude-3');
   needs('Codex-1');
   assert.equal(made.length, 0);

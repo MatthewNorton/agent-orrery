@@ -11,6 +11,17 @@ function hasControlChars(value) {
   return CONTROL_CHARS.test(value);
 }
 
+/**
+ * Security: text from outside (a folder's or a model's name) with what could break or reorder the
+ * line it is shown on dropped: control and format characters (`\p{C}`: line breaks and the bidi
+ * overrides among them) and the line and paragraph separators (U+2028, U+2029, which `\p{C}`
+ * leaves out).
+ * @param {string} value
+ */
+function plainText(value) {
+  return String(value).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '');
+}
+
 function validProjectId(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 256 &&
     value.trim().length > 0 && !hasControlChars(value);
@@ -20,4 +31,4 @@ function validGoalId(value) {
   return typeof value === 'string' && GOAL_ID.test(value);
 }
 
-module.exports = { hasControlChars, validProjectId, validGoalId };
+module.exports = { hasControlChars, plainText, validProjectId, validGoalId };

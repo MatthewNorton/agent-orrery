@@ -1,6 +1,8 @@
 // @ts-check
 'use strict';
 
+const { plainText } = require('./ids');
+
 function boundedInteger(value, fallback, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum ? value : fallback;
 }
@@ -40,15 +42,13 @@ function ownString(value, key) {
 }
 
 /**
- * Security: text from outside (a folder's name) as one plain line to show: no control or format
- * characters (`\p{C}`: line breaks and the bidi overrides among them) and no line or paragraph
- * separator (U+2028, U+2029, which `\p{C}` leaves out), trimmed, at most `limit`
+ * Text from outside as one plain line to show: plainText (ids.js), trimmed, at most `limit`
  * characters with an ellipsis past it.
  * @param {string} value
  * @param {number} limit
  */
 function plainLine(value, limit) {
-  const chars = Array.from(String(value).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim());
+  const chars = Array.from(plainText(value).trim());
   return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
 }
 
