@@ -8,7 +8,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { tempDir } = require('./support/main-wiring');
-const { SEC, MIN, DAY, T0, TODAY, ref, read, at, spansOf, open, listed } = require('./support/trail');
+const { createWatched } = require('../src/main/trail/watched');
+const { SEC, MIN, DAY, T0, TODAY, ref, read, at, spansOf, open, listed, dayOfTs } = require('./support/trail');
 
 test('trail watched: saves with no crumb changed write no day file; the next run ends a killed run\'s span where its lock last moved on', (t) => {
   const dir = tempDir(t, 'au-trail-');
@@ -50,6 +51,22 @@ test('trail watched: a run killed across midnight leaves a span on each day; a w
   assert.equal(read(path.join(dir, `${TODAY}.json`)).sessions[0].crumbs[0].until - start, 5 * MIN + 30 * SEC);
   assert.deepEqual(open(dir, { now: start + 32 * MIN }).store.list()[0].crumbs.map((crumb) => [crumb.kind, crumb.ts - start, 'until' in crumb ? crumb.until - start : null]),
     [['wait', 1 * MIN, 5 * MIN + 30 * SEC], ['end', 1 * MIN + 1, null]]);
+});
+
+test('trail watched: many waits left open under a long run of whole-day spans are closed without walking the days again for each', () => {
+  const watched = createWatched();
+  const first = Date.UTC(2015, 0, 1);
+  const days = 2000;
+  for (let n = 0; n < days; n++) watched.add(dayOfTs(first + n * DAY), [[first + n * DAY, first + (n + 1) * DAY - 1]]);
+  const began = process.hrtime.bigint();
+  const ends = new Set();
+  for (let n = 0; n < 20_000; n++) ends.add(watched.closeAt(first + n * SEC));
+  // Every wait ends where the last day does. Walking 2,000 days for each of 20,000 waits takes a minute; once, no time.
+  assert.deepEqual([...ends], [first + days * DAY - 1]);
+  assert.ok(Number(process.hrtime.bigint() - began) / 1e9 < 5, 'the days were walked for every wait');
+  // A span added later is followed too.
+  watched.add(dayOfTs(first + days * DAY), [[first + days * DAY, first + days * DAY + MIN]]);
+  assert.equal(watched.closeAt(first), first + days * DAY + MIN);
 });
 
 test('trail watched: a save long after the last starts a new span; no span covers the computer asleep', (t) => {

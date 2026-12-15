@@ -27,7 +27,8 @@ function writeFileAtomic(targetPath, text, { fsImpl = fs, beforeRename = null, s
     if (sync) {
       const fd = fsImpl.openSync(tempPath, 'wx');
       try {
-        fsImpl.writeSync(fd, text);
+        // All of it or a throw: one write call may stop short on a full disk with no error.
+        fsImpl.writeFileSync(fd, text, 'utf8');
         fsImpl.fsyncSync(fd);
       } finally {
         fsImpl.closeSync(fd);

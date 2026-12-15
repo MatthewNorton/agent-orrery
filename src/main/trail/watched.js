@@ -38,6 +38,8 @@ function createWatched() {
   const written = new Map();
   /** @type {{ start: number, last: number } | null} */
   let open = null;
+  /** @type {Map<string, number>} for a day entered at its midnight, where the spans that follow on end */
+  const onward = new Map();
 
   /**
    * Spans of one start are one: a run's span read back as far as it was written, and as far as it went.
@@ -49,6 +51,7 @@ function createWatched() {
     for (const [from, to] of [...(closed.get(day) || []), ...spans]) ends.set(from, Math.max(ends.get(from) ?? to, to));
     closed.set(day, [...ends].sort((a, b) => a[0] - b[0]));
     reach.delete(day);
+    onward.clear();
   }
 
   /**
@@ -130,18 +133,28 @@ function createWatched() {
     /**
      * Where a wait a run left open ended at the latest: the end of the span that watched it begin,
      * followed across midnight while that run went on.
+     * Security: each day is followed across its midnight once, however many waits ask (`onward`), so
+     * a long chain of whole-day spans under many open waits cannot stall the load.
      * @param {number} ts
      */
     closeAt(ts) {
       let day = dayOf(ts);
       let end = Math.max(ts, reachAt(day, ts));
+      const walked = [];
       while (end === dayStart(day) + DAY_MS - 1) {
         day = dayOf(end + 1);
+        const known = onward.get(day);
+        if (known !== undefined) {
+          end = known;
+          break;
+        }
         // A day's spans start no earlier than its midnight, and the first is sorted first.
         const next = (closed.get(day) || [])[0];
         if (!next || next[0] !== end + 1) break;
+        walked.push(day);
         end = next[1];
       }
+      for (const each of walked) onward.set(each, end);
       return end;
     },
   };

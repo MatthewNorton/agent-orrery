@@ -75,6 +75,25 @@ test('beforeRename can abandon the write; the target and directory stay unchange
   });
 });
 
+test('a synced write that cannot write all of its text leaves the target as it was', () => {
+  withTempDir((directory) => {
+    const target = path.join(directory, 'forgotten.json');
+    fs.writeFileSync(target, 'old');
+    // A full disk: the text does not all fit. Only a write that checks for that may go on to the rename.
+    const full = Object.assign(new Error('no space'), { code: 'ENOSPC' });
+    const fsImpl = {
+      ...fs,
+      writeSync: () => 1,
+      writeFileSync: (file, ...rest) => {
+        if (typeof file === 'number') throw full;
+        return fs.writeFileSync(file, ...rest);
+      },
+    };
+    assert.throws(() => writeFileAtomic(target, 'new text', { fsImpl, sync: true }), full);
+    assert.deepEqual([fs.readFileSync(target, 'utf8'), fs.readdirSync(directory)], ['old', ['forgotten.json']]);
+  });
+});
+
 test('a failed rename removes the temp file and rethrows', () => {
   withTempDir((directory) => {
     const target = path.join(directory, 'state.json');

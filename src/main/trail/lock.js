@@ -41,6 +41,16 @@ const BOOT_MARGIN_MS = 60 * 1000;
 // The process id, the run's own token, and when its watched span began.
 const OWNER = /^([1-9]\d{0,9}) ([0-9a-f]{32}) (\d{1,16})$/;
 
+// What the viewer is told when the lock is not this run's, by what `take` answered (trail/disk.js passes it on).
+const NOT_SAVED = 'The ship\'s log is not saved in this run: another running copy of the app holds its lock, or something ' +
+  'else is in the lock\'s place. This run\'s log stays in memory until the app closes.';
+const LOCK_NOTICES = {
+  waiting: 'The ship\'s log found its lock held: another copy of the app is running, or one left the lock behind. This run\'s ' +
+    'log is not saved while that is unknown; a lock left behind is taken over within 15 minutes, and the log is saved from then.',
+  busy: NOT_SAVED,
+  other: NOT_SAVED,
+};
+
 /** Whether a process runs: signal 0 tests for it, and EPERM is a process of another user. @param {number} pid */
 function processAlive(pid) {
   try {
@@ -59,7 +69,6 @@ function processAlive(pid) {
 function createTrailLock(dir, { folder, fsImpl = fs, pid = process.pid, alive = processAlive, uptime = os.uptime }) {
   const file = path.join(dir, LOCK_FILE);
   const token = crypto.randomBytes(16).toString('hex');
-  let held = false;
   let everHeld = false;
   /** @type {{ text: string | null, changed: number } | null} the lock found held before this run ever held one */
   let met = null;
@@ -99,12 +108,6 @@ function createTrailLock(dir, { folder, fsImpl = fs, pid = process.pid, alive = 
     return true;
   }
 
-  /** @template {'busy' | 'waiting' | 'other' | { code: string }} T @param {T} answer @returns {T} */
-  const lost = (answer) => {
-    held = false;
-    return answer;
-  };
-
   /**
    * Holds the lock for this run at `now`, for its span from `start`: 'busy' when a running copy
    * holds it, or this run held it and another's token is there now; 'waiting' when it was found held
@@ -117,11 +120,11 @@ function createTrailLock(dir, { folder, fsImpl = fs, pid = process.pid, alive = 
     try {
       for (let attempt = 0; attempt < 4; attempt++) {
         const found = readPlainFile(file, MAX_BYTES, fsImpl);
-        if ('code' in found) return lost({ code: found.code });
-        if (!('text' in found) && found.reason === 'not-file') return lost('other');
+        if ('code' in found) return { code: found.code };
+        if (!('text' in found) && found.reason === 'not-file') return 'other';
         if (!('text' in found) && found.reason === 'absent') {
           // The lock this run waited on was given up: a running copy held it.
-          if (met) return lost('busy');
+          if (met) return 'busy';
           make(start);
           continue;
         }
@@ -131,7 +134,7 @@ function createTrailLock(dir, { folder, fsImpl = fs, pid = process.pid, alive = 
           if (Number(owner[3]) === start) {
             // Its change time is when this run last went to its folder.
             fsImpl.lutimesSync(file, now / 1000, now / 1000);
-            held = everHeld = true;
+            everHeld = true;
             return 'held';
           }
           // A new span: made again with its start.
@@ -139,24 +142,23 @@ function createTrailLock(dir, { folder, fsImpl = fs, pid = process.pid, alive = 
           continue;
         }
         const changed = Math.round(fsImpl.lstatSync(file).mtimeMs);
-        if (everHeld || (met && (met.text !== text || met.changed !== changed))) return lost('busy');
+        if (everHeld || (met && (met.text !== text || met.changed !== changed))) return 'busy';
         if (!abandoned(owner, changed, now)) {
           met = { text, changed };
-          return lost('waiting');
+          return 'waiting';
         }
         met = null;
         left = owner ? [Number(owner[3]), changed] : null;
         folder.unlinkPlain(LOCK_FILE);
       }
-      return lost('busy');
+      return 'busy';
     } catch (error) {
-      return lost({ code: codeOf(error) });
+      return { code: codeOf(error) };
     }
   }
 
   /** Gives the lock up when it still holds this run's token. */
   function release() {
-    held = false;
     const found = readPlainFile(file, MAX_BYTES, fsImpl);
     if (!('text' in found) || OWNER.exec(found.text)?.[2] !== token) return;
     try {
@@ -176,4 +178,4 @@ function createTrailLock(dir, { folder, fsImpl = fs, pid = process.pid, alive = 
   };
 }
 
-module.exports = { LOCK_FILE, REFRESH_MS, createTrailLock };
+module.exports = { LOCK_FILE, LOCK_NOTICES, REFRESH_MS, createTrailLock };

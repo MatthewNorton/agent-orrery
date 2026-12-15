@@ -22,7 +22,7 @@ const { MAX_FILE_BYTES, megabytes, readVersionedJson } = require('./versioned');
 const { createWatched } = require('./watched');
 const { CUTOFFS_FILE, createCutoffs } = require('./cutoffs');
 const { createTrailFolder, dayName } = require('./folder');
-const { REFRESH_MS, createTrailLock } = require('./lock');
+const { LOCK_NOTICES, REFRESH_MS, createTrailLock } = require('./lock');
 
 /**
  * @import { TrailSession, WaitCrumb } from '../../types/trail'
@@ -33,9 +33,6 @@ const { REFRESH_MS, createTrailLock } = require('./lock');
 // What the load reads at most, newest day first; older day files are left as they are. The log's
 // 40,000 crumbs take about a quarter of it.
 const LOAD_BYTES = 16 * 1024 * 1024;
-const LOCK_NOTICE = 'The ship\'s log could not take its lock: another copy of the app holds it, or something was left in its place. ' +
-  'This run\'s log is not saved, unless the lock proves to be left behind by a copy that is gone: then it is taken over ' +
-  'within 15 minutes.';
 const KEPT = {
   'too-big': `a day file over ${megabytes(MAX_FILE_BYTES)} is kept as it is`,
   'not-file': 'something other than a file in a day file\'s place is left as it is',
@@ -72,7 +69,8 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
   let sweepThrough = '';
   // When this run last read its token in the lock.
   let touched = -Infinity;
-  let told = false;
+  /** @type {string} what the lock last answered that the viewer was told */
+  let told = '';
 
   /** @param {string} day YYYY-MM-DD, from dayOf or a name DAY_FILE matched; never an id */
   const fileOf = (day) => path.join(dir, `${day}.json`);
@@ -109,7 +107,7 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     const taken = lock.take(now, start);
     if (taken === 'busy' || taken === 'other') state = 'off';
     if (typeof taken === 'object') log(`the log's lock could not be taken (${taken.code}); the log is not read or saved until it can`);
-    else if (taken !== 'held' && !told) told = (notice(LOCK_NOTICE), true);
+    else if (taken !== 'held' && told !== taken) notice(LOCK_NOTICES[(told = taken)]);
     if (taken !== 'held') return false;
     touched = now;
     const span = lock.left();

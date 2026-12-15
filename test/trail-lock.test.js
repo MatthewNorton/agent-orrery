@@ -15,9 +15,11 @@ const { fail } = require('./support/fake-links');
 const { createWorld } = require('./support/transcripts');
 const { SEC, MIN, DAY, T0, TODAY, ref, sessionOf, end, dayFile, cutoffsFile, open, listed } = require('./support/trail');
 
-const BUSY = 'The ship\'s log could not take its lock: another copy of the app holds it, or something was left in its place. ' +
-  'This run\'s log is not saved, unless the lock proves to be left behind by a copy that is gone: then it is taken over ' +
-  'within 15 minutes.';
+// What a run says when it finds the lock held, and when the lock is a running copy's or not a lock.
+const WAITING = 'The ship\'s log found its lock held: another copy of the app is running, or one left the lock behind. This run\'s ' +
+  'log is not saved while that is unknown; a lock left behind is taken over within 15 minutes, and the log is saved from then.';
+const OFF = 'The ship\'s log is not saved in this run: another running copy of the app holds its lock, or something ' +
+  'else is in the lock\'s place. This run\'s log stays in memory until the app closes.';
 // The first run's process, and the only one running: the tests' logs are processes of their own.
 const FIRST = 101;
 const running = (pid) => pid === FIRST;
@@ -46,7 +48,7 @@ test('trail lock: a second log on the folder reads, writes and deletes nothing, 
   second.store.end(second.store.session(ref('s-2')), T0 + 1 * SEC, 'done');
   second.forget('orion-api');
   second.save(T0 + 1 * MIN, true);
-  assert.deepEqual([filesOf(dir), second.warnings, second.notices], [before, [], [BUSY]]);
+  assert.deepEqual([filesOf(dir), second.warnings, second.notices], [before, [], [WAITING]]);
 
   first.store.end(first.store.session(ref('s-3')), T0 + 1 * SEC, 'done');
   first.save(T0 + 1 * MIN, true);
@@ -62,7 +64,7 @@ test('trail lock: a log that finds no folder makes it and takes the lock at the 
   second.store.end(second.store.session(ref('s-2')), T0 + 2 * SEC, 'done');
   second.forget('vega-ui');
   second.save(T0 + 1 * MIN, true);
-  assert.deepEqual([fs.readdirSync(dir), second.notices], [[LOCK_FILE], [BUSY]]);
+  assert.deepEqual([fs.readdirSync(dir), second.notices], [[LOCK_FILE], [WAITING]]);
   first.store.end(first.store.session(ref()), T0 + 1 * SEC, 'done');
   first.save(T0 + 2 * MIN, true);
   assert.deepEqual(fs.readdirSync(dir), [`${TODAY}.json`]);
@@ -83,7 +85,7 @@ test('trail lock: a log that could not make the folder at the load loads at its 
   first.store.end(first.store.session(ref()), T0 + 1 * SEC, 'done');
   first.save(T0 + 1 * MIN, true);
   assert.deepEqual([fs.readdirSync(dir), first.warnings, first.notices],
-    [[LOCK_FILE], ['the trail folder could not be made (EACCES); the log is not read or saved until it can be'], [BUSY]]);
+    [[LOCK_FILE], ['the trail folder could not be made (EACCES); the log is not read or saved until it can be'], [WAITING]]);
 });
 
 test('trail lock: a lock is taken over when its process is gone or is this one, it last changed before the system started or over 15 minutes ago, or it holds no owner a minute on', (t) => {
@@ -107,7 +109,7 @@ test('trail lock: a lock is taken over when its process is gone or is this one, 
     fs.writeFileSync(path.join(dir, '2026-07-20.json'), day);
     const lock = writeLock(dir, text, changed);
     const log = open(dir, { pid: 77, alive: () => alive, uptime: () => up / 1000 });
-    assert.deepEqual([log.store.size, log.notices], taken ? [1, []] : [0, [BUSY]], name);
+    assert.deepEqual([log.store.size, log.notices], taken ? [1, []] : [0, [WAITING]], name);
     assert.equal(fs.readFileSync(lock, 'utf8').startsWith('77 '), taken, name);
   }
 });
@@ -130,7 +132,7 @@ test('trail lock: a lock found held is asked again at each save, and taken over 
   };
   // Still as found 15 minutes after it last moved on: left behind. The log is read, and saved from then.
   const left = start(() => {});
-  assert.deepEqual([left.log.store.size, listed(left.dir), left.log.notices], [2, ['2026-07-20.json', `${TODAY}.json`], [BUSY]]);
+  assert.deepEqual([left.log.store.size, listed(left.dir), left.log.notices], [2, ['2026-07-20.json', `${TODAY}.json`], [WAITING]]);
   assert.match(fs.readFileSync(left.file, 'utf8'), /^77 /);
   // Moved on, given up or replaced meanwhile: a running copy's. Never taken, however long it then stays still.
   const cases = {
@@ -140,7 +142,7 @@ test('trail lock: a lock found held is asked again at each save, and taken over 
   };
   for (const [name, meanwhile] of Object.entries(cases)) {
     const run = start(meanwhile);
-    assert.deepEqual([run.log.store.size, listed(run.dir), run.log.notices], [1, ['2026-07-20.json'], [BUSY]], name);
+    assert.deepEqual([run.log.store.size, listed(run.dir), run.log.notices], [1, ['2026-07-20.json'], [WAITING, OFF]], name);
     assert.equal(fs.existsSync(run.file) && !fs.readFileSync(run.file, 'utf8').startsWith('424242 '), false, name);
   }
 });
@@ -185,7 +187,7 @@ test('trail lock: something but a file in the lock\'s place keeps the log in mem
   log.store.end(log.store.session(ref('s-2')), T0 + 1 * SEC, 'done');
   log.save(T0 + 1 * MIN, true);
   assert.deepEqual([log.store.size, listed(dir), fs.lstatSync(path.join(dir, LOCK_FILE)).isSymbolicLink()], [1, ['2026-07-20.json'], true]);
-  assert.deepEqual([log.warnings, log.notices], [[], [BUSY]]);
+  assert.deepEqual([log.warnings, log.notices], [[], [OFF]]);
 });
 
 test('trail lock: two runs that take over one abandoned lock at once: one holds it at its next save, the other writes nothing', (t) => {
@@ -203,7 +205,7 @@ test('trail lock: two runs that take over one abandoned lock at once: one holds 
     run.store.end(run.store.session(ref()), T0 + 1 * SEC, 'done');
     run.save(T0 + 30 * SEC);
   }
-  assert.deepEqual([second.notices, first.notices, listed(dir)], [[BUSY], [], [`${TODAY}.json`]]);
+  assert.deepEqual([second.notices, first.notices, listed(dir)], [[OFF], [], [`${TODAY}.json`]]);
 });
 
 test('trail lock: a folder deleted mid-run is made again with the lock; one another run made meanwhile is left to it', (t) => {
@@ -218,7 +220,7 @@ test('trail lock: a folder deleted mid-run is made again with the lock; one anot
   const other = open(dir, { pid: 2002, alive: running });
   first.store.end(first.store.session(ref('s-2')), T0 + 40 * SEC, 'done');
   first.save(T0 + 1 * MIN);
-  assert.deepEqual([listed(dir), first.notices, other.notices], [[], [BUSY], []]);
+  assert.deepEqual([listed(dir), first.notices, other.notices], [[], [OFF], []]);
 });
 
 test('trail lock: a lock whose text could not be written is deleted, and taken at a later save', (t) => {
@@ -255,8 +257,8 @@ test('trail lock: a Tracker whose lock another running process holds says so onc
   busy.stop();
   assert.deepEqual(filesOf(trailDir), before);
   const { warnings, feed } = busy.snapshot();
-  assert.deepEqual([warnings, feed.filter((entry) => entry.kind === 'warning').map((entry) => entry.text)], [[BUSY], [BUSY]]);
-  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), [`[trail] ${BUSY}`]);
+  assert.deepEqual([warnings, feed.filter((entry) => entry.kind === 'warning').map((entry) => entry.text)], [[WAITING], [WAITING]]);
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), [`[trail] ${WAITING}`]);
 
   fs.rmSync(lock);
   const own = world.live({ trail: true }).tracker;
