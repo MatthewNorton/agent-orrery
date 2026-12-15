@@ -188,14 +188,16 @@ The ship's log (`src/main/trail/`, `src/types/trail.d.ts`) is main-process only:
 reads it yet. It holds signals only (times, kinds, project-relative file names, counts per
 status, ship names and models, session and project ids) and only what the live Tracker saw,
 never history playback. What a project id spells, and what a project at or above the home folder
-keeps of its edits: the top of `src/types/trail.d.ts`.
+keeps of its edits: the top of `src/types/trail.d.ts`. The app keeps it in a file
+per UTC day in userData `trail/` (test modes keep it in memory): the newest 180 days with crumbs,
+40,000 crumbs at most.
 
 ```js
 AU.snapshot()  -> Promise<{ projects: Project[], ships: Ship[], feed: FeedEntry[],
                             eventSequence: number, streamEpoch: number,
                             playback: PlaybackStatus,
                             buildHistogram?: { day: number, bins: number[] },  // LIVE: builds per half hour today
-                            warnings?: string[] }>  // LIVE: provider problems this run (format drift, providers.json)
+                            warnings?: string[] }>  // LIVE: problems this run (format drift, providers.json, the ship's log)
 AU.getSystem(projectId)          -> Promise<SystemData | null>
 AU.getPlanet(projectId, name)    -> Promise<PlanetData | null>
 AU.openProject(projectId)        -> Promise<string> // shows the folder in the file manager
@@ -579,9 +581,11 @@ Design tokens (put in `:root`):
     is visible. Rows: colored dot, text
     (wrap 2 lines max), right-aligned relative time (`12s ago`). Newest on top,
     cap 30 rows. Kind colors: build `#4da3ff`, form `#ffb454`, spawn `#34d399`,
-    depart/info `#8b93a8`, discover `#a78bfa`, warning `#ff5d5d`. The run's provider warnings
+    depart/info `#8b93a8`, discover `#a78bfa`, warning `#ff5d5d`. The run's warnings
     (`snapshot.warnings`, plus every `warning` entry since) stay pinned above the list in both modes:
-    a transcript format this version does not recognise, or a `providers.json` error.
+    a transcript format this version does not recognise, a `providers.json` error, or the ship's
+    log: an unreadable forget record set aside and a new log started, or the log not saved in this
+    run (another copy holds its lock, which is taken over within 15 minutes if that copy is gone; or a forget record it could not set aside).
   - **Expanded feed** (`app/panels/feed.js`). The feed header's expand button, or *Expand the event feed* in the panels menu, widens the right rail to 46% of the window, up to 640 px and never narrower than the rail was. A width dragged while expanded is kept apart (`rightExpanded`). The feed takes the rail's height and lists every event it keeps (60):
     - each event's time of day and its whole sentence
     - a search by agent, project or file, and filter chips with counts: All, Builds, Ships, Attention, Systems (`AUR.feedGroup`: build and form are Builds, attention, done and warning Attention, discover Systems, the rest Ships)

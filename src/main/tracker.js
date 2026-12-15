@@ -9,6 +9,7 @@
 const { snapshotHistogram } = require('./shared/build-histogram');
 
 const fs = require('fs');
+const path = require('path');
 const { EventEmitter } = require('events');
 const { deriveGalaxy } = require('./universe/galaxy');
 const { liveProject, liveShip } = require('./universe/public-shape');
@@ -30,6 +31,7 @@ const { scanClaude, readCwd } = require('./live/claude-source');
 const { scanCodex } = require('./live/codex-source');
 const { scanSignals } = require('./live/signal-source');
 const { pollOllama, stopOllama } = require('./live/ollama-source');
+const { warnOnce } = require('./live/events');
 const { createTrailLog } = require('./trail/log');
 
 /**
@@ -42,7 +44,7 @@ const SCAN_INTERVAL_MS = 3000;   // discover new projects / session files
 const POLL_INTERVAL_MS = 1000;   // tail active session files
 const TICK_INTERVAL_MS = 5000;   // ship departure sweep
 const SAVE_INTERVAL_MS = 60000;  // write universe-state.json
-const TRAIL_SAVE_INTERVAL_MS = 30000;  // settle the ship's log
+const TRAIL_SAVE_INTERVAL_MS = 30000;  // write the ship's log days that changed
 const OLLAMA_POLL_MS = 5000;    // ask the local model server which models are loaded
 
 class Tracker extends EventEmitter {
@@ -53,10 +55,15 @@ class Tracker extends EventEmitter {
   constructor(statePath, options = {}) {
     super();
     this.statePath = statePath;
+    // The ship's log is saved in day files beside the state file (trail/disk.js) only when asked:
+    // test runs and other Trackers keep it in memory.
     this.trail = createTrailLog({
+      dir: options.trail ? path.join(path.dirname(statePath), 'trail') : null,
       // A ship that came and went inside one batch is read from the records that left in it.
       shipRecord: (shipId) => this.model.ships.get(shipId) ?? this.model.departed.get(shipId),
       projectPath: (projectId) => this.model.projects.get(projectId)?.path,
+      forgotten: () => this.model.forgotten,
+      notice: (text) => warnOnce(this.model, text, 'trail'),
     });
     /** @type {LiveModel} */
     this.model = createLiveModel(statePath, options, (batch) => {
@@ -77,6 +84,8 @@ class Tracker extends EventEmitter {
   // ---------- lifecycle ----------
 
   start() {
+    // The ship's log is read before the first scan, so the sessions it finds add to their trails.
+    this.trail.load();
     this.scan(true);
     this.timers.push(setInterval(() => this.scan(false), SCAN_INTERVAL_MS));
     this.timers.push(setInterval(() => this.pollFiles(), POLL_INTERVAL_MS));
@@ -93,6 +102,7 @@ class Tracker extends EventEmitter {
     this.timers.forEach(clearInterval);
     stopOllama(this.model);
     this.saveState();
+    this.trail.stop();
   }
 
   saveState(throwOnError = false) {

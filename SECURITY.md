@@ -157,6 +157,67 @@ especially welcome:
   one is; and a change between the
   last look or walk and git's own read is read, which takes a process that can write to the
   repository.
+- The ship's log on disk (`src/main/trail/`), written by the app only (`npm start`; a test mode,
+  shots or polish run keeps it in memory): one JSON file per UTC day, `trail/YYYY-MM-DD.json` in
+  the app's userData folder beside `universe-state.json`, and `trail/forgotten.json`, the
+  projects forgotten and when. It holds times, provider, model and ship names, session and project
+  ids, the files a session edited as paths relative to the project, with their top-level folders
+  and planet keys (a root, a drive or share, or a `..` name is not kept; a project whose folder is
+  the home folder or one above it, or is not known in canonical form, keeps none of the three,
+  which would spell the home folder's name, and no project keeps them while the home folder itself
+  is not in canonical form), counts of tool calls by kind (`Exploring`,
+  `Building` and the like), waits and how a session ended; never prompt or reply text, a shell
+  command or its output, file contents, a full path of a file or a tool's detail. A project id is
+  the one `universe-state.json` already keeps: for Claude Code, Claude's own folder name for the
+  project, which spells its path. Every crumb, recorded or read back, passes one gate
+  (`trail/crumbs.js`). File names are days the app makes; no id or path names a file. The folder is
+  checked before the load and before each save that reads or writes it: lstat must find a plain
+  folder, and its real path must be the state folder's own `trail` (on Windows lstat takes a
+  junction spelled by volume id for a folder); anything else in its place keeps the log in memory
+  for the run. One run uses the folder at a time: `trail/trail.lock`, made exclusively (never
+  through a link) at the load, before anything in the folder is read (the load makes the folder when
+  there is none), holds its process id and a token of its own, and is removed at its stop. Each load
+  and save reads the token back before it reads, writes or deletes anything in the folder; a run
+  that held the lock and finds another's token in it keeps its log in memory for the rest of the
+  run. A run that finds the lock held before it ever held one reads, writes and deletes nothing
+  there, temp files included, says so above its feed, and looks again at each save: a lock that
+  moved on, was given up or was replaced meanwhile is a running copy's, and the run's log stays in
+  memory; one still exactly as first found once it counts as left behind is taken over, and the
+  log is read and saved from then. A lock is taken over when its process is gone, when its process id is this
+  process's own (an id the system gave again), when it last changed before the system started or
+  over 15 minutes ago (a running copy moves it on every 5), or when it has no owner in it a minute
+  after it was made. Whoever can write in the userData folder
+  can so keep a run's log in memory, by a lock or anything else in its place. A day file and
+  `forgotten.json` are read through `shared/plain-file.js` (a plain file under 4 MB, opened without
+  following a link where the platform can, read through the descriptor it checked) and written by
+  temp file and rename, the forget record synced to the disk before its rename. A day file it cannot
+  parse is renamed `.unreadable`; a link, a file over 4 MB or one from a later version is left as it
+  is, the link for good and the others until the log's retention passes their day; one dated after
+  tomorrow at the load is not written over before its day, when it is read and merged. A
+  `forgotten.json` it cannot parse, or one holding a value it refuses, can no longer say which
+  crumbs a forget took: every day file beside it is set aside as `.unreadable`, where the copies
+  stay until the log's retention passes their day, then the record, as `forgotten.json.unreadable`
+  over the copy set aside before; a new one starts, and the app says so above its feed. When one
+  cannot be set aside, the record and the day files not yet set aside stay as they are, the log
+  stays in memory for the run, and the app says how many it set aside. A `forgotten.json` that is a
+  link, over 4 MB or from a later version is left as it is and keeps the log in memory for the run;
+  one it cannot read yet holds the log back until it can. The log keeps the newest 180 days with
+  crumbs and 40,000 crumbs at most; a day it drops goes from disk at the next save, with every older
+  day file, and so does a day with only the app's watched times once it is older than 180 days; a
+  delete that fails is tried again at the next save, and the forget record keeps what it holds for a
+  dropped day until the day's files are gone. Only plain files under names the app makes are
+  deleted. Forgetting a project records it in `forgotten.json` before its days are rewritten, so no
+  crumb of it from before the forget is read back, even once the project returns; when that record
+  cannot be written, the stop deletes each day file the forget changed but could not write and each
+  day the log could not read; a forget whose record was never written (`forgotten.json` could not be
+  read, the app was killed first, or the forget was made in a run that does not hold the lock) holds
+  only while `universe-state.json` keeps its own record of it. A forget does not reach the files the
+  app refuses to read: `.unreadable` copies, a file from a later version, one over 4 MB, a link in a
+  day's place, and, until they are read, one dated after tomorrow and days past the 16 MB the load
+  reads; and nothing is written while the folder is not used (anything but the log's own plain
+  folder, a folder that cannot be checked, or one another run holds). A folder swapped for a link
+  between that check and a write is written, renamed or deleted through: that takes a process
+  already writing in the app's state folder.
 
 ## Supported versions
 

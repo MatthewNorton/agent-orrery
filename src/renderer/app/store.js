@@ -30,7 +30,7 @@
     if (snap && Array.isArray(snap.feed)) {
       S.store.feed = snap.feed.slice(-C.FEED_CAP);
     }
-    // Live carries the run's provider warnings; a replay snapshot carries none and leaves them be.
+    // Live carries the run's warnings; a replay snapshot carries none and leaves them be.
     if (snap && Array.isArray(snap.warnings)) S.store.warnings = snap.warnings.filter((text) => typeof text === 'string');
   };
 

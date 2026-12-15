@@ -15,10 +15,9 @@ const { hex8 } = require('../shared/hash');
 const { plainObject, firstTrimmed } = require('../transcripts/fields');
 const { modelName } = require('../transcripts/model');
 const { liveShip } = require('../universe/public-shape');
-const { queue, pushFeed, flush } = require('./events');
+const { queue, pushFeed, warnOnce, flush } = require('./events');
 const { ensureProjectForPath, announceProjectUpdated } = require('./projects');
 const { ensureProviderShip, departShip } = require('./ships');
-const { warnOnce } = require('./drift');
 
 /** @import { LiveModel, LiveProject, OllamaModel, OllamaState, OllamaStatus } from '../../types/live-model' */
 

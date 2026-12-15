@@ -159,7 +159,7 @@ export interface Snapshot {
   playback: PlaybackStatus;
   /** LIVE only; replay snapshots carry none. */
   buildHistogram?: BuildHistogram;
-  /** LIVE only: provider problems this run, such as a transcript format this version does not recognise or a providers.json error. */
+  /** LIVE only: problems this run, such as a transcript format this version does not recognise, a providers.json error, or the ship's log starting over. */
   warnings?: string[];
 }
 

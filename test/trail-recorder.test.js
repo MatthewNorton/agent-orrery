@@ -386,7 +386,7 @@ test('trail log: a project at or above the home folder, or with no known folder,
   // The file an edit under alice/ keeps, or null; one kept as null names no bucket or key either.
   const kept = (homeFolder, folder) => {
     home = homeFolder;
-    const log = createTrailLog({ shipRecord: () => ship, projectPath: () => folder, now: () => T0 });
+    const log = createTrailLog({ dir: null, forgotten: () => ({}), shipRecord: () => ship, projectPath: () => folder, now: () => T0 });
     log.observe([spawn(ship), { ...edit(ship, T0 + 1 * SEC, 'alice'), key: 'key-of-alice', file: 'alice/notes.md' }]);
     const [crumb] = log.store.list()[0].crumbs.filter((each) => each.kind === 'build');
     if (crumb.file !== null) return crumb.file;
@@ -412,7 +412,7 @@ test('trail log: a project at or above the home folder, or with no known folder,
   // The answer follows the project's folder: a project recovered to another folder is asked again.
   home = '/home/alice';
   let folder = '/home/alice/code/orion';
-  const log = createTrailLog({ shipRecord: () => ship, projectPath: () => folder, now: () => T0 });
+  const log = createTrailLog({ dir: null, forgotten: () => ({}), shipRecord: () => ship, projectPath: () => folder, now: () => T0 });
   log.observe([spawn(ship), edit(ship, T0 + 1 * SEC)]);
   folder = '/home';
   log.observe([edit(ship, T0 + 2 * SEC)]);
@@ -490,7 +490,7 @@ test('trail recorder: a drone that never returns times out on its parent\'s trai
 test('trail log: an event that throws skips only itself; a departure later in the batch still ends the visit', (t) => {
   const warn = t.mock.method(console, 'warn', () => {});
   const ship = codexShip();
-  const log = createTrailLog({ shipRecord: () => ship, projectPath: () => '/srv/code/orion', now: () => T0 });
+  const log = createTrailLog({ dir: null, forgotten: () => ({}), shipRecord: () => ship, projectPath: () => '/srv/code/orion', now: () => T0 });
   log.observe([spawn(ship)]);
   t.mock.method(log.store, 'work', () => { throw new Error('boom'); });
   // Its last record, as the Tracker keeps it when the ship warps out.
@@ -541,7 +541,7 @@ test('trail log: a home folder reached through a link counts at its real path to
   const resolved = [];
   // The file an edit under alice/ keeps in a project at `folder`, or null.
   const kept = (realPath, folder) => {
-    const log = createTrailLog({ shipRecord: () => ship, projectPath: () => folder, now: () => T0, realPath });
+    const log = createTrailLog({ dir: null, forgotten: () => ({}), shipRecord: () => ship, projectPath: () => folder, now: () => T0, realPath });
     log.observe([spawn(ship), { ...edit(ship, T0 + 1 * SEC, 'alice'), file: 'alice/notes.md' }]);
     return log.store.list()[0].crumbs.find((crumb) => crumb.kind === 'build').file;
   };
@@ -555,7 +555,7 @@ test('trail log: a home folder reached through a link counts at its real path to
   // Resolved once per log, never per project: one log asked about two projects.
   resolved.length = 0;
   const places = { 'orion-api': '/usr/home', 'atlas-web': '/usr/local' };
-  const log = createTrailLog({ shipRecord: () => ship, projectPath: (id) => places[id], now: () => T0, realPath: linked });
+  const log = createTrailLog({ dir: null, forgotten: () => ({}), shipRecord: () => ship, projectPath: (id) => places[id], now: () => T0, realPath: linked });
   log.observe([spawn(ship), edit(ship, T0 + 1 * SEC), { ...edit(ship, T0 + 2 * SEC), project: 'atlas-web' }]);
   assert.deepEqual(resolved, ['/home/alice']);
   const broken = () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); };

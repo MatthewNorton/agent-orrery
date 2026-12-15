@@ -112,6 +112,24 @@ test('a test-mode run never looks for the Agent Universe Lite data folder', (t) 
   assert.equal(warn.mock.calls.some(({ arguments: [message] }) => String(message).startsWith('[startup]')), false);
 });
 
+test('only the app itself saves the ship\'s log in userData; shots and polish runs keep it in memory', (t) => {
+  t.mock.method(Tracker.prototype, 'start', () => {});
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'au-app-context-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const runs = [['app', {}, true], ['shots', { testMode: true, shots: true }, false], ['polish', { testMode: true, polishTest: true }, false]];
+  for (const [name, flags, saved] of runs) {
+    const userData = path.join(root, name);
+    const app = { getPath: (which) => (which === 'userData' ? userData : path.join(root, `${name}-appData`)) };
+    const ctx = createAppContext({ flags, fixtures: fakeFixtures(null) }, { app });
+    ctx.win = fakeWindow();
+    attachWiring(ctx);
+    ctx.start();
+    ctx.cleanup();
+    assert.equal(fs.existsSync(path.join(userData, 'universe-state.json')), true, `${name}: the state file is saved`);
+    assert.equal(fs.existsSync(path.join(userData, 'trail')), saved, name);
+  }
+});
+
 test('start() and cleanup() name the wiring main.js must attach first', () => {
   const fixtures = fakeFixtures(null);
   const ctx = createAppContext({ flags: { historyTest: true, testMode: true }, fixtures }, NO_USER_DATA);

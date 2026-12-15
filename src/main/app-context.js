@@ -86,8 +86,9 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     const trackerOptions = ctx.harness.historyFixture ? ctx.harness.historyFixture.trackerOptions : providerFixture?.options;
     ctx.tracker = fixture
       ? new Tracker(fixture.statePath, trackerOptions)
-      // Test modes without a fixture (shots, polish) stay off the real Ollama server.
-      : new Tracker(path.join(app.getPath('userData'), 'universe-state.json'), ctx.flags.testMode ? {} : { ollama: {} });
+      // Test modes without a fixture (shots, polish) stay off the real Ollama server and keep the
+      // ship's log in memory, so no test run writes the owner's log.
+      : new Tracker(path.join(app.getPath('userData'), 'universe-state.json'), ctx.flags.testMode ? {} : { ollama: {}, trail: true });
     const projectVcsStatusService = createProjectVcsStatusService({
       collector: createLocalGitStatusCollector(),
       githubProvider: createGitHubMetadataProvider(),

@@ -17,13 +17,15 @@ const SHIP_KEYS = [
 // A session whose first line was on disk at startup (so it is tailed from EOF and its ship is
 // docked), with startup events already drained. `file(world)` is its transcript and
 // `firstRecord(world, mtime)` that line; `saved` is the projects map of a universe-state.json
-// left by an earlier run.
-function start(t, file, firstRecord, { mtime = T0, saved } = {}) {
+// left by an earlier run, and `trackerOptions` go to the Tracker.
+function start(t, file, firstRecord, { mtime = T0, saved, trackerOptions } = {}) {
   const world = createWorld(t);
   if (saved) writeState(world.statePath, { projects: saved });
   const transcript = file(world);
   appendJsonl(transcript, [firstRecord(world, mtime)], mtime);
-  const live = world.live();
+  const live = world.live(trackerOptions);
+  // As the Tracker's start does: the log is read, then the first scan.
+  live.tracker.trail.load();
   live.tracker.scan(true);
   const startup = live.take();
   return { world, file: transcript, dir: world.projectDir, ...live, startup };

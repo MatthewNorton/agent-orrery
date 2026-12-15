@@ -204,6 +204,8 @@ export interface LiveModelOptions {
   providerConfigPath?: string;
   /** Poll the local Ollama server; absent means never. */
   ollama?: { host?: string; home?: string; fetch?: OllamaFetch };
+  /** Save the ship's log in day files in `trail/` beside the state file; absent keeps it in memory. */
+  trail?: boolean;
 }
 
 /** Everything the live modules share; src/main/live/model.js creates it. */

@@ -102,6 +102,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
   /** @param {Crumb} crumb @param {number} by */
   function count(crumb, by) {
     const day = dayOf(crumb.ts);
+    if (!day) return;
     const before = perDay.get(day) || 0;
     const left = before + by;
     if (left > 0) perDay.set(day, left);
@@ -147,9 +148,9 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
     onChange(crumb.ts);
   }
 
-  /** @param {TrailSession} target @param {number} n @param {boolean} capped */
-  function dropFirst(target, n, capped) {
-    for (const crumb of target.crumbs.splice(0, n)) {
+  /** @param {TrailSession} target @param {number} at @param {number} n @param {boolean} capped */
+  function drop(target, at, n, capped) {
+    for (const crumb of target.crumbs.splice(at, n)) {
       count(crumb, -1);
       onChange(crumb.ts);
     }
@@ -254,10 +255,50 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
     if (crumb) insert(target, crumb);
   }
 
+  /**
+   * Puts back a session read from a day file. Not a change, and no limit applies until the next
+   * `retain`. The header of whichever has the newer crumb wins.
+   * @param {TrailSession} saved its crumbs already through the day file's reader
+   */
+  function restore(saved) {
+    const target = session(saved);
+    if (!target || !saved.crumbs.length) return;
+    const newest = saved.crumbs.reduce((max, crumb) => Math.max(max, crumb.ts), -Infinity);
+    if (!target.crumbs.length || newest >= target.crumbs[target.crumbs.length - 1].ts) {
+      Object.assign(target, { kind: saved.kind, parent: saved.parent ?? target.parent, model: saved.model ?? target.model });
+      target.alias = saved.alias || target.alias;
+    }
+    target.dropped = Math.max(target.dropped, saved.dropped);
+    if (target.crumbs.length === 0) sessions.set(keyOf(target), target);
+    // One stable sort, not an insert each: a day file need not list its crumbs in order. A crumb
+    // read back goes after one of the same time already held, as insert puts it.
+    for (const crumb of saved.crumbs) {
+      target.crumbs.push(crumb);
+      count(crumb, 1);
+    }
+    target.crumbs.sort((a, b) => a.ts - b.ts);
+  }
+
   /** @param {string} projectId */
   function forgetProject(projectId) {
     for (const target of [...sessions.values()]) {
-      if (target.project === projectId) dropFirst(target, target.crumbs.length, false);
+      if (target.project === projectId) drop(target, 0, target.crumbs.length, false);
+    }
+  }
+
+  /**
+   * Drops every crumb from `from` to before `to`, counted as the cap's: a day file over its size cap
+   * loses its oldest.
+   * @param {number} from
+   * @param {number} to
+   */
+  function dropBetween(from, to) {
+    for (const target of [...sessions.values()]) {
+      let start = 0;
+      while (start < target.crumbs.length && !(target.crumbs[start].ts >= from)) start++;
+      let end = start;
+      while (end < target.crumbs.length && target.crumbs[end].ts < to) end++;
+      if (end > start) drop(target, start, end - start, true);
     }
   }
 
@@ -266,7 +307,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
     for (const target of [...sessions.values()]) {
       let n = 0;
       while (n < target.crumbs.length && target.crumbs[n].ts < before) n++;
-      if (n) dropFirst(target, n, capped);
+      if (n) drop(target, 0, n, capped);
     }
   }
 
@@ -295,7 +336,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
     for (const target of all) {
       let n = countBefore(target.crumbs, lo);
       while (tied > 0 && n < target.crumbs.length && target.crumbs[n].ts === lo) { n++; tied--; }
-      if (n) dropFirst(target, n, true);
+      if (n) drop(target, 0, n, true);
     }
   }
 
@@ -303,7 +344,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
   function retain() {
     for (const target of [...sessions.values()]) {
       const over = target.crumbs.length - max.perSession;
-      if (over > 0) dropFirst(target, over + max.slack, true);
+      if (over > 0) drop(target, 0, over + max.slack, true);
     }
     const days = [...perDay.keys()].sort();
     let cut = 0;
@@ -316,7 +357,8 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
   }
 
   return {
-    session, describe, enter, build, work, drone, openWait, closeWait, end, forgetProject, retain,
+    session, describe, enter, build, work, drone, openWait, closeWait, end, restore, forgetProject, dropBetween, retain,
+    limits: Object.freeze(max),
     /** @returns {TrailSession[]} */
     list: () => [...sessions.values()],
     get size() { return total; },

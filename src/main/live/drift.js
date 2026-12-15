@@ -12,7 +12,7 @@
 // (live/codex-source.js).
 // providers.json errors reach the viewer the same way.
 
-const { pushFeed } = require('./events');
+const { warnOnce } = require('./events');
 
 /** @import { LiveModel, LiveTail } from '../../types/live-model' */
 
@@ -92,17 +92,4 @@ function checkDrift(model, tail) {
   warnOnce(model, `${name} writes records this version does not recognise${seen}; its sessions will not show until Agent Orrery is updated.`);
 }
 
-/**
- * A provider problem the viewer should see: once per text, in the console and the feed, and kept
- * for the snapshot. No system to jump to: the problem is the provider's, not a project's.
- * @param {LiveModel} model
- * @param {string} text
- */
-function warnOnce(model, text) {
-  if (model.providerWarnings.has(text)) return;
-  model.providerWarnings.add(text);
-  console.warn(`[providers] ${text}`);
-  pushFeed(model, 'warning', text, '');
-}
-
-module.exports = { DRIFT_LINES, noteLine, noteVersion, noteRecord, noteHead, checkDrift, warnOnce };
+module.exports = { DRIFT_LINES, noteLine, noteVersion, noteRecord, noteHead, checkDrift };

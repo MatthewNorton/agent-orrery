@@ -2,8 +2,9 @@
 'use strict';
 
 // Security: the one gate for what the log keeps in its store: every crumb and session header passes
-// it before the store takes it. Times come from transcripts and file times: rounded, and kept only
-// as safe integers within the bounds the caller gives.
+// it before the store takes it, the recorder's and a day file's alike, so the log never keeps what
+// its reader would refuse. Times come from transcripts and file times: rounded, and kept only as
+// safe integers within the bounds the caller gives.
 
 const { hasControlChars, validProjectId } = require('../shared/ids');
 const { boundedInteger, wholeCount } = require('../shared/values');
@@ -15,11 +16,13 @@ const { modelName } = require('../transcripts/model');
  * @import { Crumb, TrailSession } from '../../types/trail'
  */
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const STATUSES = new Set(['Building', 'Exploring', 'Gathering Resources', 'Scanning', 'Delegating', 'Planning', 'Working']);
 const REASONS = new Set(['question', 'permission', 'stalled']);
 const OUTCOMES = new Set(['done', 'aborted', 'quiet']);
 const DRONE_STATES = new Set(['launched', 'returned', 'timed-out']);
-// A longer path is not recorded: it bounds what one build crumb holds.
+// A longer path is not recorded: it bounds what one build crumb holds, so one session's edits cannot
+// push a day file past its size cap.
 const FILE_LIMIT = 512;
 const NAME_LIMIT = 64;
 const KEY_LIMIT = 256;
@@ -128,4 +131,4 @@ function readHeader(value) {
   };
 }
 
-module.exports = { time, dayOf, dayStart, kindOf, parentOf, aliasOf, readCrumb, readHeader };
+module.exports = { DAY_MS, time, dayOf, dayStart, kindOf, parentOf, aliasOf, readCrumb, readHeader };
