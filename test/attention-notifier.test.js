@@ -49,7 +49,7 @@ test('an agent that comes to need you raises one sticky notification that names 
 test('a project name is shown as one plain line of at most 80 characters', () => {
   const { notifier, made } = setup({ names: { evil: 'Repo\nsecond line\u202Eexe.txt' + 'y'.repeat(300) } });
   notifier.observe([updated('Claude-3', null, 'evil'), updated('Claude-3', 'permission', 'evil')]);
-  assert.equal(made[0].options.body, 'Needs permission · ' + ('Reposecond lineexe.txt' + 'y'.repeat(300)).slice(0, 79) + '…');
+  assert.equal(made[0].options.body, 'Needs permission · ' + ('Repo second lineexe.txt' + 'y'.repeat(300)).slice(0, 79) + '…');
 });
 
 test('only a change from no attention to one that needs you raises one, in the renderer\'s words', () => {

@@ -7,28 +7,31 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 // change which stored records load and how unknown ids fail.
 const GOAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+// What ends a line: the ASCII breaks, NEL, and the line and paragraph separators.
+const LINE_BREAKS = /[\n\v\f\r\u0085\u2028\u2029]+/g;
+
 function hasControlChars(value) {
   return CONTROL_CHARS.test(value);
 }
 
 /**
- * Security: text from outside (a folder's or a model's name) with what could break or reorder the
- * line it is shown on dropped: control and format characters (`\p{C}`: line breaks and the bidi
- * overrides among them) and the line and paragraph separators (U+2028, U+2029, which `\p{C}`
- * leaves out).
+ * Security: text from outside (a folder's or a model's name, a tool call's words) as one plain line
+ * to show. Each run of line breaks becomes a space, so words stay apart; control and format
+ * characters go (`\p{C}`, the bidi overrides among them, and the separators it leaves out); runs of
+ * spaces become one; trimmed.
  * @param {string} value
  */
-function plainText(value) {
-  return String(value).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '');
+function oneLine(value) {
+  return String(value).replace(LINE_BREAKS, ' ').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/ {2,}/g, ' ').trim();
 }
 
 /**
- * plainText, trimmed and cut to `limit` characters, counted so that no surrogate pair is split.
+ * oneLine, cut to `limit` characters, counted so that no surrogate pair is split.
  * @param {string} value
  * @param {number} limit
  */
 function plainCut(value, limit) {
-  return Array.from(plainText(value).trim()).slice(0, limit).join('');
+  return Array.from(oneLine(value)).slice(0, limit).join('');
 }
 
 function validProjectId(value) {
@@ -40,4 +43,4 @@ function validGoalId(value) {
   return typeof value === 'string' && GOAL_ID.test(value);
 }
 
-module.exports = { hasControlChars, plainCut, plainText, validProjectId, validGoalId };
+module.exports = { hasControlChars, oneLine, plainCut, validProjectId, validGoalId };

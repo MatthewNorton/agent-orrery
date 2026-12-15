@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-const { plainText } = require('./ids');
+const { oneLine } = require('./ids');
 
 function boundedInteger(value, fallback, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum ? value : fallback;
@@ -42,13 +42,13 @@ function ownString(value, key) {
 }
 
 /**
- * Text from outside as one plain line to show: plainText (ids.js), trimmed, at most `limit`
- * characters with an ellipsis past it.
+ * Text from outside as one plain line to show: oneLine (ids.js), at most `limit` characters with
+ * an ellipsis past it.
  * @param {string} value
  * @param {number} limit
  */
 function plainLine(value, limit) {
-  const chars = Array.from(plainText(value).trim());
+  const chars = Array.from(oneLine(value));
   return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
 }
 

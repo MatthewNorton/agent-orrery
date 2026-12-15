@@ -21,7 +21,7 @@ function codexProviderIsLocal(provider) {
 }
 
 /**
- * The model a record names, as the chrome may print it: plain text (shared/ids.js), at
+ * The model a record names, as the chrome may print it: one plain line (shared/ids.js), at
  * most MODEL_NAME_LIMIT characters (no pair split); null when absent.
  * @param {unknown} value
  * @returns {string | null}

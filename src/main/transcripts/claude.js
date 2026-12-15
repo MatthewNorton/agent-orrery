@@ -57,7 +57,7 @@ const BOOKKEEPING_KINDS = new Set([
  * @property {any} tool The tool name as written.
  * @property {string | null} filePath input.file_path, trimmed, when safePath keeps it.
  * @property {string | null} detail When the input names no file_path at all: the pattern or
- *   description, cut to 60 characters. Only the live view shows it.
+ *   description as one plain line, cut to 60 characters; null when that leaves nothing. Only the live view shows it.
  *
  * @typedef {object} ClaudeToolEnd
  * @property {'tool-end'} type
@@ -167,8 +167,8 @@ function toolStart(block) {
   const filePath = named ? safePath(input.file_path) : null;
   // Security: what a tool call says it looks for or does is a transcript's text, shown as one line.
   let detail = null;
-  if (!named && typeof input.pattern === 'string') detail = plainCut(input.pattern, DETAIL_LIMIT);
-  else if (!named && typeof input.description === 'string') detail = plainCut(input.description, DETAIL_LIMIT);
+  if (!named && typeof input.pattern === 'string') detail = plainCut(input.pattern, DETAIL_LIMIT) || null;
+  else if (!named && typeof input.description === 'string') detail = plainCut(input.description, DETAIL_LIMIT) || null;
   return { type: 'tool-start', callId: callId(block.id), tool: block.name, filePath, detail };
 }
 
