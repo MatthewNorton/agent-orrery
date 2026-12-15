@@ -15,7 +15,7 @@ const ship = (id, attention = 'permission', project = 'p') => ({ id, name: id, p
 const updated = (id, attention, project) => ({ type: 'ship-updated', ship: ship(id, attention, project) });
 
 /** A notifier over fakes; `state` says whether it is live, which window there is and what time it is. */
-function setup({ enabled = true, Notification, supported, showThrows, live = true, win = focusableWindow() } = {}) {
+function setup({ enabled = true, Notification, supported, showThrows, live = true, win = focusableWindow(), names = {} } = {}) {
   const fakes = fakeNotifications({ supported, showThrows });
   const state = { live, win, now: 1_000_000 };
   const answered = [], warned = [];
@@ -24,7 +24,7 @@ function setup({ enabled = true, Notification, supported, showThrows, live = tru
     enabled,
     isLive: () => state.live,
     getWindow: () => state.win,
-    projectName: (id) => (id === 'p' ? 'Orrery' : id),
+    projectName: (id) => names[id] ?? (id === 'p' ? 'Orrery' : id),
     answer: (shown) => answered.push(shown),
     now: () => state.now,
     warn: (message) => warned.push(message),
@@ -42,6 +42,12 @@ test('an agent that comes to need you raises one sticky notification that names 
   assert.deepEqual(made[0].options, { title: 'Claude-3 needs you', body: 'Needs permission · Orrery', timeoutType: 'never' },
     'no timeout, so it can still be clicked; silent is left as it was');
   assert.equal(made[0].shown, true);
+});
+
+test('a project name is shown as one plain line of at most 80 characters', () => {
+  const { notifier, made } = setup({ names: { evil: 'Repo\nsecond line\u202Eexe.txt' + 'y'.repeat(300) } });
+  notifier.observe([updated('Claude-3', null, 'evil'), updated('Claude-3', 'permission', 'evil')]);
+  assert.equal(made[0].options.body, 'Needs permission · ' + ('Reposecond lineexe.txt' + 'y'.repeat(300)).slice(0, 79) + '…');
 });
 
 test('only a change from no attention to one that needs you raises one, in the renderer\'s words', () => {

@@ -8,6 +8,7 @@
 // app-context.js, so this module loads without Electron.
 
 const { NEEDS_YOU_LABELS, needsYou } = require('./shared/needs-you');
+const { plainLine } = require('./shared/values');
 
 /**
  * @import { AUEvent, Ship } from '../types/contract'
@@ -23,6 +24,8 @@ const NOTIFICATION_TIMEOUT = /** @type {'never'} */ ('never');
 // Electron may collect a shown notification nothing references, its click listener with it. The
 // oldest past this many is closed, so no banner stays up that nothing listens to.
 const NOTIFICATIONS_KEPT = 20;
+// The most characters of a name a notification shows.
+const NAME_LIMIT = 80;
 
 /**
  * @param {{
@@ -94,8 +97,9 @@ function createAttentionNotifier({ Notification, enabled, isLive, getWindow, pro
     let notification = null;
     try {
       notification = new Notification({
-        title: `${ship.name} needs you`,
-        body: `${label} · ${projectName(ship.project)}`,
+        title: `${plainLine(ship.name, NAME_LIMIT)} needs you`,
+        // Security: a project's name is a folder's, from a transcript: no line breaks or bidi overrides.
+        body: `${label} · ${plainLine(projectName(ship.project), NAME_LIMIT)}`,
         timeoutType: NOTIFICATION_TIMEOUT,
       });
       wire(notification, { id: ship.id, name: ship.name });
