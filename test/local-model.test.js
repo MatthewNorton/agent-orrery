@@ -23,6 +23,7 @@ test('model names are printed as written, trimmed and capped, for any provider',
   assert.equal(modelName('  llama-3.3\u0007​ '), 'llama-3.3');
   assert.equal(modelName('qwen\u2028Approved\u2029\u202e:30b'), 'qwenApproved:30b', 'no line or paragraph separator, no bidi override');
   assert.equal(modelName('m'.repeat(100)).length, 64);
+  assert.equal(modelName('m'.repeat(63) + '\u{1F680}x'), 'm'.repeat(63) + '\u{1F680}', 'capped in characters, no pair split');
   for (const value of [undefined, '', '   ', 42]) assert.equal(modelName(value), null);
 });
 

@@ -22,13 +22,15 @@ function codexProviderIsLocal(provider) {
 
 /**
  * The model a record names, as the chrome may print it: plain text (shared/ids.js), at
- * most MODEL_NAME_LIMIT characters; null when absent.
+ * most MODEL_NAME_LIMIT characters (no pair split); null when absent.
  * @param {unknown} value
  * @returns {string | null}
  */
 function modelName(value) {
   if (typeof value !== 'string') return null;
-  return plainText(value).trim().slice(0, MODEL_NAME_LIMIT) || null;
+  // Security: a name from a transcript or the local server is shown as one line: no controls, bidi
+  // overrides or line separators (plainText).
+  return Array.from(plainText(value).trim()).slice(0, MODEL_NAME_LIMIT).join('') || null;
 }
 
 /**

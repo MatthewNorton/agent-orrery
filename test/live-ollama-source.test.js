@@ -92,6 +92,7 @@ test('ollama endpoint: loopback http in Ollama\'s own syntax, config over option
     assert.equal(result.origin, undefined, host);
   }
   assert.match(ollamaEndpoint({ env: 'evil\u0007\u2028\u2029host' }).warning, /"evilhost"/, 'control characters and line separators leave the warning');
+  assert.ok(ollamaEndpoint({ env: 'h'.repeat(63) + '\u{1F680}tail' }).warning.includes(`"${'h'.repeat(63)}\u{1F680}"`), 'the host is cut in characters, no pair split');
   assert.deepEqual(ollamaEndpoint({ config: 'yes' }), { warning: 'provider config ollama entry must be false or an object' });
   assert.deepEqual(ollamaEndpoint({ config: { host: 11434 } }), { warning: 'provider config ollama.host must be a string' });
   assert.deepEqual(ollamaEndpoint({ config: { home: ['x'] } }), { warning: 'provider config ollama.home must be a string' });
