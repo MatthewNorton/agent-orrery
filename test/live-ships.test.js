@@ -13,7 +13,7 @@ const MIN = 60 * 1000;
 function world() {
   const project = { id: 'p', name: 'demo' };
   const model = {
-    projects: new Map([['p', project]]), ships: new Map(), pendingIndex: new Map(),
+    projects: new Map([['p', project]]), ships: new Map(), departed: new Map(), pendingIndex: new Map(),
     shipCounter: 0, providerCounters: new Map(),
     pending: [], feed: [], eventSequence: 0, publish() {},
   };

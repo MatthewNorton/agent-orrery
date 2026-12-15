@@ -503,16 +503,20 @@ test('trail log: an event that throws skips only itself; a departure later in th
   assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), ['[trail] boom']);
 });
 
-test('trail recorder: a Claude Task drone launched and returned in one batch leaves no drone crumb', (t) => {
+test('trail recorder: a Claude Task drone launched and returned in one batch is logged from the record that left in it', (t) => {
   const session = startClaude(t);
   const { dir, tracker } = session;
   const events = appendAndPoll(session, [
     claude.tool(dir, T0 + 1 * SEC, 'toolu_t1', 'Task', { description: 'Survey' }),
     claude.result(dir, T0 + 2 * SEC, 'toolu_t1'),
   ], T0 + 2 * SEC);
-  // The drone came and went in the batch: by the time the log reads it, its record is gone.
+  // The drone came and went in the batch: its record is out of the ships by the time the log reads it.
   assert.deepEqual(['ship-spawned', 'ship-departed'].map((type) => ofType(events, type).length), [1, 1]);
-  assert.deepEqual(trailOf(tracker, CLAUDE_SESSION).crumbs.map((crumb) => crumb.kind), ['enter', 'work']);
+  assert.equal(tracker.ships.size, 1);
+  assert.deepEqual(trailOf(tracker, CLAUDE_SESSION).crumbs.map((crumb) => [crumb.kind, crumb.state ?? null, crumb.ts - T0]),
+    [['enter', null, 0], ['work', null, 1 * SEC], ['drone', 'launched', 1 * SEC], ['drone', 'returned', 2 * SEC]]);
+  // The record is kept only until its batch has gone out.
+  assert.equal(tracker.model.departed.size, 0);
 });
 
 test('trail log: a started Tracker applies the log\'s limits every 30 seconds', (t) => {
@@ -547,8 +551,13 @@ test('trail log: a home folder reached through a link counts at its real path to
   };
   const folders = ['/usr/home', '/usr/home/alice', '/usr', '/home', '/usr/home/alice/code', '/usr/local', '/home/alice/code'];
   assert.deepEqual(folders.map((folder) => kept(linked, folder)), [null, null, null, null, 'alice/notes.md', 'alice/notes.md', 'alice/notes.md']);
-  // Resolved once per log, never per project.
   assert.deepEqual(resolved, folders.map(() => '/home/alice'));
+  // Resolved once per log, never per project: one log asked about two projects.
+  resolved.length = 0;
+  const places = { 'orion-api': '/usr/home', 'atlas-web': '/usr/local' };
+  const log = createTrailLog({ shipRecord: () => ship, projectPath: (id) => places[id], now: () => T0, realPath: linked });
+  log.observe([spawn(ship), edit(ship, T0 + 1 * SEC), { ...edit(ship, T0 + 2 * SEC), project: 'atlas-web' }]);
+  assert.deepEqual(resolved, ['/home/alice']);
   const broken = () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); };
   assert.deepEqual(['/usr/home', '/home'].map((folder) => kept(broken, folder)), ['alice/notes.md', null]);
   assert.deepEqual(['/usr/home', '/home'].map((folder) => kept(() => 'home/alice', folder)), ['alice/notes.md', null]);

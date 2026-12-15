@@ -177,7 +177,8 @@ function departIdleShips(model, now) {
 }
 
 /**
- * A ship leaves: out of the map, announced, and in the feed with why.
+ * A ship leaves: out of the map, announced, and in the feed with why. Its record stays readable
+ * until the batch has gone out.
  * @param {LiveModel} model
  * @param {LiveShip} ship
  * @param {number} ts
@@ -185,6 +186,7 @@ function departIdleShips(model, now) {
  */
 function departShip(model, ship, ts, reason) {
   model.ships.delete(ship.id);
+  model.departed.set(ship.id, ship);
   queue(model, { type: 'ship-departed', shipId: ship.id, ts });
   pushFeed(model, 'depart', `${ship.name} ${reason}`, ship.project);
 }

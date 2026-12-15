@@ -71,7 +71,7 @@ function createTrailLog({ shipRecord, projectPath, now = Date.now, realPath = (a
 
   /** @param {unknown} error */
   const warn = (error) => {
-    const message = String(/** @type {any} */ (error)?.message || error);
+    const message = String((error instanceof Error && error.message) || error);
     if (warned.has(message)) return;
     warned.add(message);
     console.warn(`[trail] ${message}`);

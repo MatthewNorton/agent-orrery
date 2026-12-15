@@ -54,7 +54,8 @@ class Tracker extends EventEmitter {
     super();
     this.statePath = statePath;
     this.trail = createTrailLog({
-      shipRecord: (shipId) => this.model.ships.get(shipId),
+      // A ship that came and went inside one batch is read from the records that left in it.
+      shipRecord: (shipId) => this.model.ships.get(shipId) ?? this.model.departed.get(shipId),
       projectPath: (projectId) => this.model.projects.get(projectId)?.path,
     });
     /** @type {LiveModel} */

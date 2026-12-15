@@ -39,6 +39,7 @@ function flush(model) {
   const batch = model.pending;
   model.pending = [];
   model.publish(batch);
+  model.departed.clear();
 }
 
 /**

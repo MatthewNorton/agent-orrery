@@ -86,7 +86,6 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
    * @param {number | undefined} firstWork its earliest build or tool call in the same batch
    */
   function spawned(ship, firstWork) {
-    // A drone that returned in the batch that launched it has no record left: no crumb.
     const record = shipRecord(ship.id);
     if (!record) return;
     let parent = null;

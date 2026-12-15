@@ -216,6 +216,8 @@ export interface LiveModel {
   projects: Map<string, LiveProject>;
   /** Ship id -> ship record. */
   ships: Map<string, LiveShip>;
+  /** Ship id -> the record of a ship that left, until the batch that says so has gone out. */
+  departed: Map<string, LiveShip>;
   /** Absolute transcript path -> tail, for every file polled. */
   files: Map<string, LiveTail>;
   /** Absolute Claude transcript path -> its tail, kept while the file is cold. */

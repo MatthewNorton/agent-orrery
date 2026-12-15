@@ -64,6 +64,7 @@ function createLiveModel(statePath, options, publish) {
     providerConfigPath,
     projects: new Map(),
     ships: new Map(),
+    departed: new Map(),
     files: new Map(),
     claudeTails: new Map(),
     persisted,
