@@ -32,7 +32,7 @@ function setup({ enabled = true, Notification, supported, showThrows, live = tru
   /** `id` comes to need you: its attention goes from none to `attention`. */
   const needs = (id, attention = 'permission') => notifier.observe([updated(id, null), updated(id, attention)]);
   const titles = () => fakes.made.map((n) => n.options.title);
-  return { notifier, made: fakes.made, state, answered, warned, needs, titles };
+  return { notifier, fakes, made: fakes.made, state, answered, warned, needs, titles };
 }
 
 test('an agent that comes to need you raises one sticky notification that names it, what it waits on and its project', () => {
@@ -170,6 +170,17 @@ test(`at most ${NOTIFICATIONS_KEPT} shown notifications are kept; past that the 
   assert.deepEqual([made.length, notifier.keptCount], [NOTIFICATIONS_KEPT + 2, NOTIFICATIONS_KEPT]);
   assert.deepEqual(made.map((n) => n.closed).slice(0, 3), [true, true, false]);
   assert.equal(made.at(-1).closed, false);
+});
+
+test('a notification that fails to show closes no older one to make room', () => {
+  const { needs, made, state, notifier, fakes } = setup();
+  for (let i = 0; i < NOTIFICATIONS_KEPT; i++) {
+    needs('Claude-' + i);
+    state.now += SHIP_THROTTLE_MS;
+  }
+  fakes.showThrows = true;
+  needs('Codex-1');
+  assert.deepEqual([made.length, notifier.keptCount, made[0].closed], [NOTIFICATIONS_KEPT + 1, NOTIFICATIONS_KEPT, false]);
 });
 
 test('a notification is released when it closes, and clear() closes every one still shown', () => {

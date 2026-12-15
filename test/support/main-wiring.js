@@ -42,10 +42,12 @@ function focusableWindow() {
 
 /**
  * Electron's Notification as src/main/attention-notifier.js uses it; each one made goes in `made`.
- * isSupported() says `supported`, show() throws when `showThrows`, and close() emits close.
+ * isSupported() says `supported`, show() throws while the returned `showThrows` is true, and close()
+ * emits close.
  */
 function fakeNotifications({ supported = true, showThrows = false } = {}) {
   const made = [];
+  const fakes = { made, showThrows };
   class Notification extends EventEmitter {
     static isSupported() { return supported; }
     constructor(options) {
@@ -54,7 +56,7 @@ function fakeNotifications({ supported = true, showThrows = false } = {}) {
       made.push(this);
     }
     show() {
-      if (showThrows) throw new Error('no notification server');
+      if (fakes.showThrows) throw new Error('no notification server');
       this.shown = true;
     }
     close() {
@@ -62,7 +64,7 @@ function fakeNotifications({ supported = true, showThrows = false } = {}) {
       this.emit('close');
     }
   }
-  return { Notification, made };
+  return Object.assign(fakes, { Notification });
 }
 
 function sentOn(win, channel) {

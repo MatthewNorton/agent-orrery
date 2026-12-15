@@ -77,10 +77,6 @@ function createAttentionNotifier({ Notification, enabled, isLive, getWindow, pro
       }
     });
     kept.add(notification);
-    for (const oldest of kept) {
-      if (kept.size <= NOTIFICATIONS_KEPT) break;
-      close(oldest);
-    }
   }
 
   /** @param {Ship} ship */
@@ -103,6 +99,11 @@ function createAttentionNotifier({ Notification, enabled, isLive, getWindow, pro
       if (notification) kept.delete(notification);
       failed('notification', error);
       return;
+    }
+    // Only one that showed takes an older one's place.
+    for (const oldest of kept) {
+      if (kept.size <= NOTIFICATIONS_KEPT) break;
+      close(oldest);
     }
     lastForShip.set(ship.id, at);
     lastAt = at;

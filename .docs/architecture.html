@@ -345,7 +345,7 @@ const NODES = {
   mmenu: { label: 'menu.js', lines: 53, note: 'app menu', layer: 'main', path: 'src/main/menu.js',
     job: 'The hidden application menu: its accelerators, zoom in on the keys people press, and Help > About.' },
   mctx: { label: 'app-context.js', lines: 273, note: 'ctx · start · cleanup', layer: 'main', path: 'src/main/app-context.js',
-    job: 'Creates ctx, the one shared object (window, tracker, replay source, active source, stream epoch, services, harness state). start() builds every service and forwards tracker / replay events to the window, and builds the attention notifier (attention-notifier.js, 139 lines: the desktop notifications, raised in live outside every test mode; a click brings the window forward and sends attention-answer); cleanup() tears it down on quit.',
+    job: 'Creates ctx, the one shared object (window, tracker, replay source, active source, stream epoch, services, harness state). start() builds every service and forwards tracker / replay events to the window, and builds the attention notifier (attention-notifier.js, 140 lines: the desktop notifications, raised in live outside every test mode; a click brings the window forward and sends attention-answer); cleanup() tears it down on quit.',
     issues: ['Service locator: start() calls into ctx.ipc.* and ctx.replay.*, which main.js must attach before start() runs',
       'Test-fixture branches (provider / history / control) are mixed into service construction',
       'For --provider-test it writes straight into tracker internals (ship.pending)'] },
@@ -1118,7 +1118,7 @@ const SIZES_MAIN = [
   ['harness/fixtures.js', 207, 0, 'harness'], ['project-paths.js', 167], ['shared/bounded-process.js', 100], ['harness/modes/control.js', 157, 0, 'harness'],
   ['harness/modes/polish.js', 145, 0, 'harness'], ['ipc/tasks.js', 87], ['ipc/backup.js', 106], ['harness/modes/shots.js', 159, 0, 'harness'], ['harness/asar-check.js', 107, 0, 'harness'],
   ['vcs-status/controller.js', 127], ['ipc/root-tasks.js', 110], ['harness/modes/provider.js', 106, 0, 'harness'],
-  ['path-safety.js', 395], ['ipc/terminal.js', 79], ['ipc/register.js', 87], ['window-security.js', 46], ['attention-notifier.js', 139], ['window.js', 70],
+  ['path-safety.js', 395], ['ipc/terminal.js', 79], ['ipc/register.js', 87], ['window-security.js', 46], ['attention-notifier.js', 140], ['window.js', 70],
   ['main.js', 59], ['flags.js', 45], ['menu.js', 53], ['preload.js', 44], ['ipc/guards.js', 17],
   ['shared/atomic-write.js', 28], ['shared/values.js', 49], ['shared/ids.js', 23], ['shared/build-histogram.js', 55], ['shared/byte-names.js', 39], ['user-data.js', 43],
 ];
