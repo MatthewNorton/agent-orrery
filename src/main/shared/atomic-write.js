@@ -4,6 +4,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const TEMP_NAME = /^\.(.+)\.\d+\.\d+\.[0-9a-f]*\.tmp$/;
+
+/** @param {string} name @returns {string | null} the file a temp file of writeFileAtomic was to replace */
+function tempTarget(name) {
+  const match = TEMP_NAME.exec(name);
+  return match ? match[1] : null;
+}
+
 /**
  * Writes UTF-8 text to a fresh sibling temp file ('wx' never reuses an existing one), then
  * renames it over targetPath. beforeRename may throw to abandon the write; the temp file is
@@ -25,4 +33,4 @@ function writeFileAtomic(targetPath, text, { fsImpl = fs, beforeRename = null } 
   }
 }
 
-module.exports = { writeFileAtomic };
+module.exports = { writeFileAtomic, tempTarget };

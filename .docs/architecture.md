@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 108 | 17,286 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 109 | 17,358 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 131 | 17,793 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 204 | 35,068 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 205 | 35,212 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -270,9 +270,10 @@ in a closure, and anything shared is a field of `ctx`.
 | `path-rule.js` | 213 | pure functions | The local-path rule, by the spelling only: `isLocalProjectPath` (refuses UNC / device paths, a `.` or `..` name, a drive path Windows reads as another one or as a DOS device, a POSIX path through a network automount, `/proc` or a top-level dot folder), `isLocalSpelling` (the same, `.` and `..` names aside, for a link target), `canonicalProjectPath` (project path keys), `keyedProjectPath` (the path a project takes), `pathFromKey`, `rootSpelling` (a root spelled for this host's disk), `isShareSpelling` (a share or device prefix), `platformPath` (the platform's path syntax) | `transcripts/fields` |
 | `window-security.js` | 55 | functions | Navigation / pop-up / permission lockdown, trusted-frame check | — |
 | `shared/bounded-process.js` | 100 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
-| `shared/atomic-write.js` | 28 | function | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`) | — |
+| `shared/atomic-write.js` | 36 | functions | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`); `tempTarget` names the file a leftover temp file was for | — |
+| `shared/plain-file.js` | 50 | function | Security: `readPlainFile`, a file of the app's own read only when it is a plain file under a size cap, through the descriptor it checked (opened without following a link or waiting on a FIFO), refused from the size that descriptor gives before any byte is read; the text comes back with its size on disk, or why not (absent, not a file, too big, or the error code) | `shared/values` |
 | `shared/hash.js` | 47 | functions | `fnv1a`, `hex8`, `mulberry32` (the renderer keeps its own copies) | — |
-| `shared/values.js` | 55 | functions | `MIN_TIMESTAMP_MS` and `MAX_CLOCK_SKEW_MS` (the bounds of a time taken from a transcript or a file), `ACTIVE_WINDOW_MS` (how long a ship stays in view after its last write), `boundedInteger`, `ownString`, `bufferValue`, `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names) | — |
+| `shared/values.js` | 60 | functions | `MIN_TIMESTAMP_MS` and `MAX_CLOCK_SKEW_MS` (the bounds of a time taken from a transcript or a file), `ACTIVE_WINDOW_MS` (how long a ship stays in view after its last write), `boundedInteger`, `ownString`, `bufferValue`, `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names), `codeOf` (an error's code, for messages) | — |
 | `shared/ids.js` | 23 | functions | `validProjectId`, `validGoalId`, control-character check | — |
 | `shared/byte-names.js` | 39 | functions | `opendirBytes`, `opendirBytesSync`: a folder opened with its entries named in bytes, typed `fs.Dirent<Buffer>` (the walks of the git folders, the moved-project search) | — |
 
@@ -283,7 +284,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `main.js` | 59 | Bootstrap (§5.1) |
 | `flags.js` | 45 | Parses `argv` into a frozen flags object |
 | `app-context.js` | 255 | Creates `ctx`; `start()` builds and wires every service; `cleanup()` tears down on quit |
-| `user-data.js` | 43 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
+| `user-data.js` | 52 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
 | `replay-control.js` | 237 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
 | `window.js` | 70 | Creates and hardens the `BrowserWindow`, loads `index.html` |
 | `menu.js` | 53 | The hidden application menu: its accelerators, zoom in on the keys people press, Help > About |

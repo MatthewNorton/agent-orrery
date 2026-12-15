@@ -45,6 +45,11 @@ function ownString(value, key) {
     ? descriptor.value.trim() : '';
 }
 
+/** The code a failed system call gives, as a string, or 'UNKNOWN'. @param {unknown} error @returns {string} */
+function codeOf(error) {
+  return error && typeof error === 'object' && 'code' in error ? String(error.code) : 'UNKNOWN';
+}
+
 function bufferValue(value) {
   if (Buffer.isBuffer(value)) return value;
   if (typeof value === 'string') return Buffer.from(value, 'utf8');
@@ -52,4 +57,4 @@ function bufferValue(value) {
   return Buffer.from(String(value), 'utf8');
 }
 
-module.exports = { MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS, ACTIVE_WINDOW_MS, bareCopy, boundedInteger, ownString, bufferValue, wholeCount };
+module.exports = { MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS, ACTIVE_WINDOW_MS, bareCopy, boundedInteger, ownString, bufferValue, codeOf, wholeCount };

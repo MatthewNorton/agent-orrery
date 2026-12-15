@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { writeFileAtomic } = require('../src/main/shared/atomic-write');
+const { writeFileAtomic, tempTarget } = require('../src/main/shared/atomic-write');
 
 function withTempDir(run) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-universe-atomic-write-'));
@@ -46,7 +46,10 @@ test('writes an exclusive UTF-8 temp file beside the target, then renames it', (
 
     const temp = calls[0][1];
     assert.equal(path.dirname(temp), directory);
-    assert.match(path.basename(temp), new RegExp(`^\\.GOALS\\.md\\.${process.pid}\\.\\d+\\.[0-9a-f]+\\.tmp$`));
+    assert.ok(path.basename(temp).startsWith(`.GOALS.md.${process.pid}.`));
+    assert.equal(tempTarget(path.basename(temp)), 'GOALS.md');
+    assert.equal(tempTarget('GOALS.md'), null);
+    assert.equal(tempTarget(`keep${path.basename(temp)}`), null);
     assert.deepEqual(calls, [
       ['write', temp, { encoding: 'utf8', flag: 'wx' }],
       ['rename', temp, target],
