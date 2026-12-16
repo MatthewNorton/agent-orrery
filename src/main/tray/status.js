@@ -39,23 +39,29 @@ function tooltipText(counts) {
 }
 
 /**
- * @param {{ counts: AgentCounts, settings: TraySettings, open: () => void,
+ * @param {{ counts: AgentCounts, settings: TraySettings | null, open: () => void,
  *   setSetting: (name: keyof TraySettings, on: boolean) => void, quit: () => void }} options
+ *   `settings` is null where the tray offers no choices: the menu then has none.
  * @returns {import('electron').MenuItemConstructorOptions[]}
  */
 function trayMenuTemplate({ counts, settings, open, setSetting, quit }) {
+  /** @type {import('electron').MenuItemConstructorOptions} */
+  const separator = { type: 'separator' };
   /** @type {(label: string, name: keyof TraySettings) => import('electron').MenuItemConstructorOptions} */
   const choice = (label, name) => ({
-    label, type: 'checkbox', checked: settings[name], click: (item) => setSetting(name, Boolean(item && item.checked)),
+    label, type: 'checkbox', checked: Boolean(settings && settings[name]), click: (item) => setSetting(name, Boolean(item && item.checked)),
   });
-  return [
-    { label: statusLine(counts), enabled: false },
-    { type: 'separator' },
-    { label: `Open ${APP_NAME}`, click: () => open() },
-    { type: 'separator' },
+  const choices = settings ? [
     choice('Keep running when the window is closed', 'keepRunning'),
     choice('Notify me when an agent needs you', 'notify'),
-    { type: 'separator' },
+    separator,
+  ] : [];
+  return [
+    { label: statusLine(counts), enabled: false },
+    separator,
+    { label: `Open ${APP_NAME}`, click: () => open() },
+    separator,
+    ...choices,
     { label: 'Quit', click: () => quit() },
   ];
 }

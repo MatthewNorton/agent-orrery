@@ -39,6 +39,9 @@ function createTrayController(ctx, options = {}) {
   let tray = null;
   let shown = '';
 
+  // Linux indicators may never show the tray, and nothing could then bring a hidden window back or
+  // turn notifications on again: the choices are offered, and honored, everywhere else.
+  const offered = () => (tray && platform !== 'linux' ? settings : null);
   const open = () => showWindow(ctx.win);
   const quit = () => app.quit();
 
@@ -63,7 +66,7 @@ function createTrayController(ctx, options = {}) {
     tray.setToolTip(tooltipText(counts));
     // Linux indicators often show neither the tooltip nor a click: the menu's status line is
     // the count there, so the menu is rebuilt with it.
-    tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate({ counts, settings, open, setSetting, quit })));
+    tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate({ counts, settings: offered(), open, setSetting, quit })));
   }
 
   const throttle = createThrottle(refresh, REFRESH_INTERVAL_MS);
@@ -81,10 +84,10 @@ function createTrayController(ctx, options = {}) {
   }
 
   return {
-    /** Whether a close hides the window: the tray's choice, only while the tray is there to bring it back. */
-    get keepRunning() { return Boolean(tray) && settings.keepRunning; },
-    /** Whether a needs-you notification may show: the tray's choice, only while the tray is there to change it. */
-    get notify() { return !tray || settings.notify; },
+    /** Whether a close hides the window: the tray's choice, where the tray offers it. */
+    get keepRunning() { return offered()?.keepRunning ?? false; },
+    /** Whether a needs-you notification may show: the tray's choice, where the tray offers it. */
+    get notify() { return offered()?.notify ?? true; },
     /** A live batch came: the counts are read again, at most once a second. */
     observe() { throttle.schedule(); },
     dispose() {

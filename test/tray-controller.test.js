@@ -164,3 +164,11 @@ test('unticking notify saves it beside keep running, and a restart reads it back
   assert.deepEqual([controller.notify, item(trays[0], NOTIFY).checked], [false, false]);
   assert.equal(setup(t, { settings: fs.readFileSync(settingsPath, 'utf8') }).controller.notify, false);
 });
+
+test('on Linux the tray keeps its counts, Open and Quit, but offers and honors neither choice', (t) => {
+  const { controller, trays } = setup(t, { platform: 'linux', ships: [{ id: 'a', attention: null }],
+    settings: JSON.stringify({ keepRunning: true, notify: false }) });
+  assert.deepEqual(items(trays[0]).map((entry) => entry.label), ['1 agent running', 'Open Agent Orrery', 'Quit']);
+  assert.deepEqual([controller.keepRunning, controller.notify], [false, true],
+    'a close closes and notifications stay on, whatever was saved');
+});

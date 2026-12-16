@@ -52,3 +52,11 @@ test('the menu: a disabled status line, open, the two choices and quit', () => {
   items[4].click();
   assert.deepEqual(calls, ['open', ['keepRunning', false], ['keepRunning', false], ['notify', true], 'quit']);
 });
+
+test('with no choices to offer, the menu is the status line, Open and Quit', () => {
+  const template = trayMenuTemplate({
+    counts: { running: 0, needsYou: 0 }, settings: null, open() {}, setSetting() {}, quit() {},
+  });
+  assert.deepEqual(template.map((item) => item.label ?? item.type),
+    ['No agents running', 'separator', 'Open Agent Orrery', 'separator', 'Quit']);
+});
