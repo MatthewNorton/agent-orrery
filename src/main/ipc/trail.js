@@ -40,13 +40,13 @@ function createTrailIpc(ctx, electron = require('electron'), now = Date.now) {
   const failure = (code) => ({ ok: false, code });
 
   /**
-   * Security: what the file and its name call the project. A project with no folder goes by its id,
-   * which for Claude Code spells a path, and the home folder (the log's home-folder rule) by the
-   * account's name: neither is written.
+   * What the file and its name call the project.
    * @param {{ id: string, name: string, path: string | null }} project
    * @returns {{ title: string | null, file: string }} title null: "a project"
    */
   function namesOf(project) {
+    // Security: a project with no folder goes by its id, which for Claude Code spells a path, and
+    // the home folder (the log's home-folder rule) by the account's name: neither is written.
     if (!project.path || project.name === project.id) return { title: null, file: 'project' };
     if (ctx.tracker.trail.atHome(project.path)) return { title: 'Home folder', file: 'home-folder' };
     return { title: project.name, file: project.name };
