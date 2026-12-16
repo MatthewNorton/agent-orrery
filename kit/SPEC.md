@@ -667,8 +667,9 @@ Design tokens (put in `:root`):
     when its `rev` is newer (a session the answer held counts as worded at the answer's `rev`), and
     the total follows the newest; with no log read, the first event starts one. Only a change
     redraws, and only that session's section; a pick marks its row and lists its files in place.
-    Folded or hidden, the panel builds no rows and keeps its header line current; it builds them
-    as it opens. A picked row no longer shown (its session changed or let go, or the filter left it
+    While the panel itself is folded or hidden it builds no rows and keeps its header line current,
+    and builds them as it opens (with the whole right rail folded, or the feed expanded over it, a
+    change still redraws its session's section). A picked row no longer shown (its session changed or let go, or the filter left it
     out) is let go and its planet's light taken back. The events for a system being opened (up to
     40) are kept until it shows, so one that came between main reading the system and the view
     opening is not lost. A row that had focus in a redrawn section gets it back (by a key of its
