@@ -9,6 +9,7 @@
 
 const path = require('path');
 const { writeFileAtomic } = require('../shared/atomic-write');
+const { errorText } = require('../shared/values');
 const { projectMarkdown } = require('../trail/markdown');
 const { EXPORT, isoDay } = require('../trail/words');
 const { createDialogFlight } = require('./dialog-flight');
@@ -46,9 +47,11 @@ function createTrailIpc(ctx, electron = require('electron'), now = Date.now) {
    */
   function namesOf(project) {
     // Security: a project with no folder goes by its id, which for Claude Code spells a path, and
-    // the home folder (the log's home-folder rule) by the account's name: neither is written.
-    if (!project.path || project.name === project.id) return { title: null, file: 'project' };
-    if (ctx.tracker.trail.atHome(project.path)) return { title: 'Home folder', file: 'home-folder' };
+    // the home folder (the log's home-folder rule) by the account's name: neither is written. A
+    // folder the rule cannot place (null: not in canonical form) is not named either.
+    const atHome = project.path ? ctx.tracker.trail.atHome(project.path) : null;
+    if (atHome === null || project.name === project.id) return { title: null, file: 'project' };
+    if (atHome) return { title: 'Home folder', file: 'home-folder' };
     return { title: project.name, file: project.name };
   }
 
@@ -94,7 +97,9 @@ function createTrailIpc(ctx, electron = require('electron'), now = Date.now) {
         writeFileAtomic(selection.filePath, text);
         // Security: the file's name only; the window never learns where it was saved.
         return { ok: true, name: path.basename(selection.filePath) };
-      } catch {
+      } catch (error) {
+        // Main's console only: the window gets the code.
+        console.warn(`[trail] export failed: ${errorText(error)}`);
         return failure('WRITE_FAILED');
       }
     }, () => failure('BUSY'));

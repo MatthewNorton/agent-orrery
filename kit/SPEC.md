@@ -285,7 +285,7 @@ AU.trailExport(projectId)              -> Promise<{ok:true, name} | {ok:false, c
    // log once, as it is then (`EXPORT` in `src/main/trail/words.js`: every session and row, 50
    // files a row), and writes it there itself (`writeFileAtomic`). The renderer gets the file's
    // name only, never its folder. The file and its name call the project by its name only when it
-   // has a folder and its name is not its id; else `a project` (`project` in the file name), and
+   // has a folder in canonical form and its name is not its id; else `a project` (`project` in the file name), and
    // the home folder or one above it `Home folder` (`home-folder`), so neither a Claude Code id,
    // which spells a path, nor the account's name is written. The file
    // (`src/main/trail/markdown.js`): `# Ship's log: <project>`, an export line, a `## <day>` per day oldest first, a `### <ship> · <provider> ·
@@ -665,8 +665,10 @@ Design tokens (put in `:root`):
     pinned in the feed says why, and the panel does not say it again. In LIVE each `trail` event
     (§3) words one session again, or takes away one the log let go: it replaces the session held
     when its `rev` is newer (a session the answer held counts as worded at the answer's `rev`), and
-    the total follows the newest; with no log read, the first event starts one. Only a change
-    redraws, and only that session's section; a pick marks its row and lists its files in place.
+    the total follows the newest; with no log read, the first event starts one. The panel keeps
+    the newest 20 sessions, as an answer holds. Only a change redraws, and only that session's
+    section (several changed at once are placed from the bottom of the list up, so the list stays
+    newest first); a pick marks its row and lists its files in place.
     While the panel itself is folded or hidden it builds no rows and keeps its header line current,
     and builds them as it opens (with the whole right rail folded, or the feed expanded over it, a
     change still redraws its session's section). A picked row no longer shown (its session changed or let go, or the filter left it
@@ -755,7 +757,7 @@ Design tokens (put in `:root`):
     - A rail with no panel on screen takes no room, and the view's name or hint moves into it (CSS `:has()` in `hud.css`). With the timeline hidden, `--dock-h` is 0, so the chrome above it reaches down.
   - **Resizing** (`app/panels/resize.js`). Sizes are CSS px, so they grow with the text size, and are stored per viewer (`agent-universe.panel-sizes.v1`).
     - **Rail width.** A rail's inner edge is a `role=separator` grip. It drags the rail's width (`--rail-l`, `--rail-r`), down to 240 px, with no other limit than stopping 24 px short of the other rail (`fitRails` in `panel-layout.js`). When the two do not fit, the side being dragged or put back gives way, otherwise the left rail. The view title and hint, the directory and the universe labels' clear area follow; the universe map does not move or scale, as it frames to the default rail widths.
-    - **Panel height.** The gap under Needs you, Summary, Fleet, Galaxies, the Event feed or Ideas drags that panel's height (`--panel-h` with `.is-sized`). A sized panel keeps its height and gives it up last when its rail runs short, so it never pushes the rail past its end. It folds as usual.
+    - **Panel height.** The gap under Needs you, Summary, Fleet, Galaxies, the Event feed, the Ship's log or Ideas drags that panel's height (`--panel-h` with `.is-sized`). A sized panel keeps its height and gives it up last when its rail runs short, so it never pushes the rail past its end. It folds as usual.
     - **Keys and reset.** Arrow keys step 16 px, Shift 64; Home and End go to the least and greatest size; Enter or a double-click puts one size back; the panels menu's *Reset panel sizes* puts them all back. A hairline shows on hover and turns orange with a size badge while dragged or focused.
   - **Each run.** Every run starts from the At launch layout in Settings › Panels (`app/panels/launch.js`, stored in localStorage). By default Summary and Galaxies are hidden, Tasks, Ship's log and Ideas folded, and the rest open. The menu, the chevrons and the keys change only the run in progress. The first run with launch layouts carries over the panels folded before.
 - **Keyboard shortcuts** (`shortcuts.js`, a UMD table the Node tests share, run by `app/keys.js`). Settings › Shortcuts lists them and turns single keys on or off (`agent-universe.single-keys.v1`, on by default).

@@ -93,6 +93,9 @@ test('trail export: a project with no folder, or named by its id, goes by "a pro
     [{ path: dir, name: SLUG }, 'project', 'a project'],
     [{ path: null, name: 'Orion' }, 'project', 'a project'],
     [{ path: require('node:os').homedir(), name: 'account-name' }, 'home-folder', '`Home folder`'],
+    // A folder not in canonical form is not placed by the home-folder rule, so it is not named.
+    [{ path: require('node:os').homedir() + path.sep, name: 'account-name' }, 'project', 'a project'],
+    [{ path: `${dir}${path.sep}.${path.sep}`, name: 'Orion' }, 'project', 'a project'],
   ];
   for (const [fields, file, title] of cases) {
     Object.assign(project, fields);
@@ -112,13 +115,16 @@ test('trail export: a canceled dialog writes nothing', async (t) => {
   assert.deepEqual([electron.dialogs.length, written()], [1, []]);
 });
 
-test('trail export: a write that fails says so, and the next export runs', async (t) => {
+test('trail export: a write that fails says so, in main\'s console too, and the next export runs', async (t) => {
   const { electron, out, run, written } = exporter(t);
+  const warned = t.mock.method(console, 'warn', () => {});
   fs.mkdirSync(path.join(out, 'taken.md'));
   for (const target of [path.join(out, 'missing', 'log.md'), path.join(out, 'taken.md')]) {
     electron.answer = async () => target;
     assert.deepEqual(await run(), failed('WRITE_FAILED'), target);
   }
+  assert.equal(warned.mock.calls.length, 2);
+  assert.match(String(warned.mock.calls[0].arguments[0]), /^\[trail\] export failed: /);
   assert.deepEqual(written(), ['taken.md']);
   assert.equal(fs.readdirSync(path.join(out, 'taken.md')).length, 0, 'the folder in the file\'s place is left as it was');
   electron.answer = async () => path.join(out, 'log.md');

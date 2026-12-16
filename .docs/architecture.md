@@ -396,7 +396,7 @@ process has it in `shared/hash.js`; `util.js` and `galaxy-layout.js` keep their 
 | `activity` | `project, shipId, tool, status, detail, ts` |
 | `build` | `project, bucket, file, shipId, isNew, ts` — a file edit inside a top-level folder |
 | `feed` | `entry{kind, text, project, ts}` |
-| `trail` | `project, rev, total, session` — LIVE only, in a batch of its own after the one that changed the ship's log: a session it changed, in words (`trail/words.js`); ordered by `rev`, no `seq` |
+| `trail` | `project, rev, total, id, session` — LIVE only, in a batch of its own after the one that changed the ship's log: a session it changed, in words (`trail/words.js`), under `id` (a hash); `session` is null for one the log let go; ordered by `rev`, no `seq` |
 
 The renderer also injects one type of its own, `project-vcs-status`, which is not in `kit/SPEC.md`.
 

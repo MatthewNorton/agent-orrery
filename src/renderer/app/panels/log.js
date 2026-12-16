@@ -27,6 +27,8 @@
   const FILTERS = [['all', 'All'], ['edit', 'Edits'], ['wait', 'Waits'], ['end', 'Endings']];
   // The trail events kept for the log of a system being opened: a few seconds of a busy project.
   const RECENT = 40;
+  // As many sessions as an answer holds (PANEL.sessions in src/main/trail/words.js).
+  const SESSIONS = 20;
   const NOTES = {
     none: "The ship's log could not be read.",
     empty: 'No log yet. Sessions in this project are logged as their agents work.',
@@ -50,7 +52,8 @@
   /**
    * One trail event into the log shown: the session it words, or takes away, when the event is
    * newer than what the panel holds of it (a session the answer did not hold counts as worded at the
-   * answer's revision). With no log read, the event starts one. Its session is marked to redraw.
+   * answer's revision). With no log read, the event starts one. Its session is marked to redraw,
+   * and so is one the newest SESSIONS no longer hold.
    * @param {TrailEvent} ev @returns {boolean} whether the log changed
    */
   function merge(ev) {
@@ -68,6 +71,10 @@
     if (ev.session) {
       sessions.push(ev.session);
       sessions.sort((a, b) => b.to - a.to);
+    }
+    for (const cut of sessions.splice(SESSIONS)) {
+      log.revs.delete(cut.id);
+      log.stale.add(cut.id);
     }
     trail.sessions = sessions;
     if (ev.rev > newest) trail.total = ev.total;
@@ -215,12 +222,10 @@
   /**
    * Draws one session's section again, where the log's order puts it, or takes it away; the other
    * sections stay as they are. A row that had focus keeps it, or focus stays in the list.
-   * @param {string} id
+   * @param {string} id @param {HTMLElement} list @param {Map<string, DrawnSession>} drawn the sections drawn
    */
-  function drawSession(id) {
-    const log = S.shipLog, els = /** @type {NonNullable<typeof log.els>} */ (log.els);
-    const drawn = /** @type {Map<string, DrawnSession>} */ (log.drawn);
-    const sessions = log.trail ? log.trail.sessions : [];
+  function drawSession(id, list, drawn) {
+    const sessions = S.shipLog.trail ? S.shipLog.trail.sessions : [];
     const at = sessions.findIndex((session) => session.id === id);
     const old = drawn.get(id);
     const active = /** @type {HTMLElement | null} */ (document.activeElement);
@@ -231,23 +236,27 @@
     if (next) {
       let before = null;
       for (let i = at + 1; i < sessions.length && !before; i++) before = drawn.get(sessions[i].id)?.el || null;
-      els.list.insertBefore(next.el, before);
+      list.insertBefore(next.el, before);
       drawn.set(id, next);
     }
-    if (focused !== null) (next?.rows.get(focused)?.button || els.list).focus();
+    if (focused !== null) (next?.rows.get(focused)?.button || list).focus();
   }
 
-  /** Builds the whole list: as the panel opens, or a filter changes. */
-  function drawAll() {
-    const log = S.shipLog, els = /** @type {NonNullable<typeof log.els>} */ (log.els);
-    AUR.clear(els.list);
-    log.drawn = new Map();
-    for (const session of log.trail ? log.trail.sessions : []) {
+  /**
+   * Builds the whole list: as the panel opens, or a filter changes.
+   * @param {HTMLElement} list @returns {Map<string, DrawnSession>} the sections drawn
+   */
+  function drawAll(list) {
+    AUR.clear(list);
+    /** @type {Map<string, DrawnSession>} */
+    const drawn = new Map();
+    for (const session of S.shipLog.trail ? S.shipLog.trail.sessions : []) {
       const next = sessionEl(session);
       if (!next) continue;
-      els.list.appendChild(next.el);
-      log.drawn.set(session.id, next);
+      list.appendChild(next.el);
+      drawn.set(session.id, next);
     }
+    return drawn;
   }
 
   /** The picked row, when it is no longer among the rows shown, is let go and its planet's light taken back. */
@@ -282,9 +291,15 @@
       return;
     }
     if (els.note) els.note.remove();
-    if (!log.drawn) drawAll();
-    else for (const id of stale) drawSession(id);
-    const drawn = /** @type {Map<string, DrawnSession>} */ (log.drawn);
+    let drawn = log.drawn;
+    if (!drawn) {
+      drawn = log.drawn = drawAll(els.list);
+    } else {
+      // From the bottom of the list up: the section each is put before is then in its place already.
+      const at = new Map(sessions.map((session, i) => [session.id, i]));
+      const upward = [...stale].sort((a, b) => (at.get(b) ?? -1) - (at.get(a) ?? -1));
+      for (const id of upward) drawSession(id, els.list, drawn);
+    }
     const rows = [...drawn.values()].some((section) => section.rows.size > 0);
     const note = !trail ? NOTES.none : !sessions.length ? NOTES.empty : !rows && log.filter !== 'all' ? NOTES.filtered : '';
     els.note = note ? els.list.appendChild(AUR.el('div', 'empty-note', note)) : null;
@@ -329,7 +344,7 @@
     if (!projectId || log.exporting) return;
     log.exporting = true;
     /** @type {TrailExportResult} */
-    const result = await AUR.settle(() => window.AU.trailExport(projectId), (/** @type {any} */ error) => AUR.log('trailExport err', error && error.message));
+    const result = await AUR.settle(() => window.AU.trailExport(projectId), (/** @type {unknown} */ error) => AUR.log('trailExport err', AUR.errorText(error)));
     log.exporting = false;
     if (result.ok === true) {
       A.showToast(typeof result.name === 'string' && result.name ? `Saved the ship's log as ${result.name}.` : "Saved the ship's log.");

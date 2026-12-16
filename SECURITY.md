@@ -189,8 +189,9 @@ especially welcome:
   panel shows, and no id or absolute path: each ship, model, drone, file, folder and project name
   sits in a code span whose fence is longer than any run of backticks in it, so a name makes no
   heading, list, link, image or HTML in a Markdown reader. The file and its offered name call the
-  project by its name only when it has a folder and its name is not its id (a Claude Code id
-  spells a path); else `a project`, and the home folder or one above it `Home folder`, so the
+  project by its name only when it has a folder in canonical form and its name is not its id (a
+  Claude Code id spells a path, and the home-folder rule cannot place a folder spelled any other
+  way); else `a project`, and the home folder or one above it `Home folder`, so the
   account's name is not written either (`ipc/trail.js`). File names are days the
   app makes; no id or path names a file. The folder is
   checked before the load and before each save that reads or writes it: lstat must find a plain

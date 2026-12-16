@@ -105,23 +105,27 @@ function createTrailLog({
     worded.delete(key);
     const view = kept && kept.stamp === stamp ? kept.view : words.sessionView(session, options);
     worded.set(key, { stamp, view });
-    if (worded.size > WORDED) worded.delete(/** @type {string} */ (worded.keys().next().value));
+    const oldest = worded.keys().next();
+    if (worded.size > WORDED && !oldest.done) worded.delete(oldest.value);
     return view;
   };
 
   // Security: the home-folder rule (src/types/trail.d.ts). With no home folder in canonical form,
   // no project keeps a file; a project at or above the home folder as spelled, or as its real path
-  // (one reached through a link), keeps none.
+  // (one reached through a link), keeps none, and neither does one whose folder is not in canonical
+  // form. `atHome` is null where the rule cannot tell: no file is kept then, and the export does
+  // not name the project.
   const home = canonicalHome(os.homedir());
   const homes = home ? [home, realHomeOf(home, realPath)].filter((each) => each !== null) : [];
-  const atHome = (/** @type {unknown} */ folder) => homes.some((each) => isInsidePath(folder, each));
+  const atHome = (/** @type {unknown} */ folder) =>
+    (home && isCanonicalPath(folder) ? homes.some((each) => isInsidePath(folder, each)) : null);
   /** @type {Map<string, { folder: string | null | undefined, keepsNone: boolean }>} by project id, for the folder it was asked for */
   const answers = new Map();
   const keepsNoFiles = (/** @type {string} */ projectId) => {
     const folder = projectPath(projectId);
     const known = answers.get(projectId);
     if (known && known.folder === folder) return known.keepsNone;
-    const keepsNone = !home || !isCanonicalPath(folder) || atHome(folder);
+    const keepsNone = atHome(folder) !== false;
     answers.set(projectId, { folder, keepsNone });
     return keepsNone;
   };
@@ -189,7 +193,11 @@ function createTrailLog({
         return null;
       }
     },
-    /** Security: whether a folder is at or above the home folder (the home-folder rule). @param {unknown} folder */
+    /**
+     * Security: whether a folder is at or above the home folder (the home-folder rule); null when
+     * that cannot be told (no home folder in canonical form, or a folder that is not).
+     * @param {unknown} folder
+     */
     atHome,
     /**
      * A `trail` event for each session changed since the last call: worded, or, for one the log no

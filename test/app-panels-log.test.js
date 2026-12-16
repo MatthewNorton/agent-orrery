@@ -350,3 +350,34 @@ test('ship\'s log: Export .md waits for an empty or unreadable log, and a click 
   exportButton().fire('click');
   assert.equal(exports.length, 2, 'the next click after it asks again');
 });
+
+test('ship\'s log: several sessions changed before one redraw keep the list newest first', () => {
+  const { app, sections } = loadPanel();
+  const ships = () => sections().map((s) => withClass(s, 'log-ship')[0].textContent);
+  const [e, c, d] = [['e5', 'Echo', 3000], ['c3', 'Cygnus', 2000], ['d4', 'Draco', 1000]].map(([id, ship, to]) => session({ id, ship, to }));
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 3, sessions: [e, c, d] } } });
+  assert.deepEqual(ships(), ['Echo', 'Cygnus', 'Draco']);
+  // One batch: the oldest becomes the newest, then the middle one moves over the first.
+  const batch = [trailEvent({ ...d, to: 9000 }, 2, { total: 3 }), trailEvent({ ...c, to: 8000 }, 3, { total: 3 })];
+  let mask = 0;
+  for (const ev of batch) { app.applyEvent(ev); mask |= app.chromeMaskFor(ev); }
+  app.renderChromeNow(mask);
+  assert.deepEqual(ships(), ['Draco', 'Cygnus', 'Echo']);
+  // And in the other order of arrival.
+  for (const ev of [trailEvent({ ...e, to: 9500 }, 4, { total: 3 }), trailEvent({ ...c, to: 9900 }, 5, { total: 3 })]) app.applyEvent(ev);
+  app.renderChromeNow(mask);
+  assert.deepEqual(ships(), ['Cygnus', 'Echo', 'Draco']);
+});
+
+test('ship\'s log: LIVE events never grow the list past the 20 sessions an answer holds', () => {
+  const { app, live, sections, $, S } = loadPanel();
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 0, sessions: [] } } });
+  for (let i = 1; i <= 22; i++) live(trailEvent(session({ id: `s${i}`, ship: `Ship-${i}`, to: i * 100 }), 1 + i, { total: i }));
+  const ships = () => sections().map((s) => withClass(s, 'log-ship')[0].textContent);
+  assert.equal(sections().length, 20);
+  assert.deepEqual([ships()[0], ships()[19], $('log-count').textContent], ['Ship-22', 'Ship-3', '20 of 22 sessions']);
+  assert.deepEqual([S.shipLog.trail.sessions.length, S.shipLog.revs.size, S.shipLog.drawn.size], [20, 20, 20]);
+  // An old session worded again (the log's limits cut it) does not come back in.
+  live(trailEvent(session({ id: 's1', ship: 'Ship-1', to: 100 }), 30, { total: 22 }));
+  assert.deepEqual([sections().length, ships().includes('Ship-1')], [20, false]);
+});
