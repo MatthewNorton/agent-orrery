@@ -13,6 +13,7 @@
   },
   "include": [
     "**/*.js",
+    "../../web-demo/bridge.js",
     "../types/*.d.ts",
     "../../node_modules/babylonjs/babylon.d.ts",
     "../../node_modules/babylonjs-gui/babylon.gui.d.ts"
