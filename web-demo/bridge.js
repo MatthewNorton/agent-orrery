@@ -3,9 +3,11 @@
 // No main process: it replays web-demo/feed.json, recorded by scripts/capture-web-demo.mjs from the
 // real Tracker over the synthetic universe. The snapshot and every system and planet answer as
 // recorded; the recorded cycle of event batches plays in a loop, its times moved to now and each
-// loop's counts carried on, so ships keep building and planets keep growing. Everything that would
-// reach the user's machine (terminal, folders, tasks, ideas, recovery, backup, history) answers as
-// unavailable; the demo page hides those controls (web-demo/demo.css).
+// loop's counts carried on, so ships keep building and planets keep growing. The ship's log replays
+// with them: each system answers with its recorded log, then with every session a replayed `trail`
+// event worded since. Everything that would reach the user's machine (terminal, folders, tasks,
+// ideas, recovery, backup, the log's export, history) answers as unavailable; the demo page hides
+// those controls (web-demo/demo.css).
 // Loaded before the app's scripts: every app module reads window.AU once, when it loads.
 'use strict';
 
@@ -42,6 +44,43 @@
     return { day, bins };
   }
 
+  const MINUTE = 60_000;
+  const DAY_MINUTES = 1440;
+  /** The sessions a log holds at most (PANEL.sessions in src/main/trail/words.js). */
+  const LOG_SESSIONS = 20;
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pad = (n) => String(n).padStart(2, '0');
+  // Main sends the ship's log in words (src/main/trail/words.js). These word a moved time as it does.
+  const clock = (ts) => { const d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const dayLabel = (ts) => { const d = new Date(ts); return MONTHS[d.getMonth()] + ' ' + d.getDate(); };
+  function spanOf(from, to) {
+    if (new Date(from).toDateString() !== new Date(to).toDateString()) {
+      return dayLabel(from) + ' ' + clock(from) + ' – ' + dayLabel(to) + ' ' + clock(to);
+    }
+    return dayLabel(from) + ' · ' + clock(from) + (clock(from) === clock(to) ? '' : '–' + clock(to));
+  }
+  const wholeMinutes = (ms) => Math.floor(ms / MINUTE) * MINUTE;
+
+  /**
+   * One worded session of the ship's log moved by `shift` ms, a whole number of minutes: its times,
+   * and the words made of them. The one clock time that comes with no timestamp (where the session
+   * left off) was worded in the recording's time zone, `zone` minutes west of UTC.
+   */
+  function shiftSession(session, shift, zone) {
+    const from = session.from + shift, to = session.to + shift;
+    const turn = shift / MINUTE + zone - new Date(to).getTimezoneOffset();
+    const moved = (time) => {
+      const [hours, minutes] = String(time).split(':').map(Number);
+      const at = (((hours * 60 + minutes + turn) % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+      return pad(Math.floor(at / 60)) + ':' + pad(at % 60);
+    };
+    return {
+      ...session, from, to, span: spanOf(from, to),
+      leftOff: session.leftOff ? { ...session.leftOff, time: moved(session.leftOff.time) } : session.leftOff,
+      rows: session.rows.map((row) => ({ ...row, ts: row.ts + shift, time: clock(row.ts + shift) })),
+    };
+  }
+
   const bump = (map, key, by = 1) => map.set(key, (map.get(key) || 0) + by);
   const planetKey = (projectId, key) => projectId + '\u0000' + key;
 
@@ -72,12 +111,31 @@
     const projects = new Map(feed.snapshot.projects.map((p) => [p.id, shiftTimes(p, delta)]));
     const ships = new Map([...firstShips].map(([id, s]) => [id, shiftTimes(s, delta)]));
     const planetBuilds = new Map();
+    const zone = feed.zoneOffset || 0;
+    /** Each project's log as the page was last told it: the recorded one, then each replayed session. */
+    const trails = new Map();
+    let firstRev = 0;
+    for (const [id, recorded] of Object.entries(feed.systems)) {
+      if (!recorded || !recorded.trail) continue;
+      firstRev = Math.max(firstRev, recorded.trail.rev);
+      trails.set(id, { ...recorded.trail, sessions: recorded.trail.sessions.map((s) => shiftSession(s, wholeMinutes(delta), zone)) });
+    }
+    // The log's revisions go on from loop to loop, so the page takes each replayed session as newer.
+    let lastRev = firstRev;
+    for (const batch of feed.batches) {
+      for (const ev of batch.events) if (ev.type === 'trail') lastRev = Math.max(lastRev, ev.rev);
+    }
+    const loopRevs = lastRev - firstRev;
     const listeners = { events: [], debugView: [] };
     let seq = feed.snapshot.eventSequence;
     let loop = 0, next = 0, running = false;
 
     /** One recorded event as loop `loop` sends it: moved in time, renumbered, its counts carried on. */
     function replayed(ev) {
+      if (ev.type === 'trail') { // no sequence number, as main sends it
+        const session = ev.session && shiftSession(ev.session, wholeMinutes(delta + loop * cycleMs), zone);
+        return { ...ev, rev: ev.rev + loop * loopRevs, session };
+      }
       const out = shiftTimes(ev, delta + loop * cycleMs);
       out.seq = ++seq;
       if (out.project && typeof out.project === 'object') {
@@ -97,6 +155,11 @@
         const p = projects.get(ev.project);
         if (p) projects.set(p.id, { ...p, totalBuilds: p.totalBuilds + 1, lastActivity: ev.ts });
         if (ev.key != null) bump(planetBuilds, planetKey(ev.project, ev.key));
+      } else if (ev.type === 'trail') {
+        const sessions = (trails.get(ev.project) || { sessions: [] }).sessions.filter((s) => s.id !== ev.id);
+        if (ev.session) sessions.push(ev.session);
+        sessions.sort((a, b) => b.to - a.to);
+        trails.set(ev.project, { rev: ev.rev, total: ev.total, sessions: sessions.slice(0, LOG_SESSIONS) });
       }
     }
 
@@ -160,7 +223,9 @@
       const planets = recorded.planets.map((p) => ({
         ...p, builds: p.builds + (planetBuilds.get(planetKey(projectId, p.key)) || 0),
       }));
-      return { ...recorded, project: projects.get(projectId) || recorded.project, planets };
+      const answer = { ...recorded, project: projects.get(projectId) || recorded.project, planets };
+      if (trails.has(projectId)) answer.trail = trails.get(projectId);
+      return answer;
     }
 
     function planet(projectId, name) {
@@ -228,6 +293,7 @@
       projectForget: unavailable('FAILED'),
       universeExport: unavailable('FAILED'),
       universeImport: unavailable('FAILED'),
+      trailExport: unavailable('FAILED'),
       onProjectVcsStatusChanged: ignore,
       replay: async () => {
         const c = await ready;
@@ -250,5 +316,5 @@
     root.AU = createWindowBridge(root);
   }
 
-  return { createDemoBridge, createWindowBridge, shiftTimes, shiftHistogram, install };
+  return { createDemoBridge, createWindowBridge, shiftTimes, shiftHistogram, shiftSession, LOG_SESSIONS, install };
 });

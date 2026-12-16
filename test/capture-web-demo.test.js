@@ -57,6 +57,16 @@ test('the committed feed is the shape the stand-in bridge replays, and leaks not
   for (const batch of feed.batches) {
     assert.ok(batch.at >= at && batch.at < feed.cycleMs);
     at = batch.at;
-    for (const ev of batch.events) { assert.ok(ev.seq > seq); seq = ev.seq; }
+    for (const ev of batch.events) {
+      if (ev.type === 'trail') continue; // numbered by the log's revision, checked below
+      assert.ok(ev.seq > seq);
+      seq = ev.seq;
+    }
   }
+  assert.ok(Number.isInteger(feed.zoneOffset));
+  const logs = Object.values(feed.systems).map((system) => system.trail).filter((trail) => trail.sessions.length);
+  assert.ok(logs.length > 0, 'a system with a ship\'s log');
+  const updates = feed.batches.flatMap((batch) => batch.events).filter((ev) => ev.type === 'trail');
+  assert.ok(updates.length > 0, 'the log grows as the cycle plays');
+  for (const ev of updates) assert.ok(ev.rev > 0 && feed.systems[ev.project], ev.project);
 });

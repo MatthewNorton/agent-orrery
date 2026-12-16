@@ -4,8 +4,9 @@
 //
 // Builds the synthetic universe (scripts/lib/synthetic-profile.mjs), runs the Tracker over it in
 // plain Node (no Electron, no window), lets the live sessions work for a warm-up, then records
-// what main would send over the `window.AU` bridge: the snapshot, every system and planet the
-// renderer can ask for, and one cycle of event batches with their offsets. The page's stand-in
+// what main would send over the `window.AU` bridge: the snapshot, every system (with its ship's
+// log) and planet the renderer can ask for, and one cycle of event and `trail` batches with their
+// offsets. The page's stand-in
 // bridge (web-demo/bridge.js) replays that cycle in a loop. Paths of the throwaway profile are
 // rewritten to an invented home folder before anything is written.
 //
@@ -21,7 +22,7 @@ import { scanText } from './leak-check.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const FAKE_ROOT = '/home/you';
-export const FEED_VERSION = 1;
+export const FEED_VERSION = 2;
 const WARM_UP_MS = 9_000;
 const STEP_MS = 2_500;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -105,9 +106,11 @@ export async function captureFeed({ cycleMs }) {
   /** @type {{ at: number, events: any[] }[]} */
   const batches = [];
   let recordingSince = null;
-  tracker.on('events', (batch) => {
+  const record = (batch) => {
     if (recordingSince != null) batches.push({ at: Date.now() - recordingSince, events: batch });
-  });
+  };
+  tracker.on('events', record);
+  tracker.on('trail', record); // the ship's log's updates go to the page as batches too
   try {
     tracker.start();
     for (let t = 0; t < WARM_UP_MS; t += STEP_MS) { profile.appendActivity(); await sleep(STEP_MS); }
@@ -120,7 +123,8 @@ export async function captureFeed({ cycleMs }) {
     const planets = {};
     for (const project of snapshot.projects) {
       const system = tracker.getSystem(project.id);
-      systems[project.id] = system;
+      // The system answer carries the project's ship's log, as replay-control.js adds it in LIVE.
+      systems[project.id] = system && { ...system, trail: tracker.trailView(system.project, true) };
       planets[project.id] = {};
       for (const name of planetNames(system, project)) {
         const planet = await tracker.getPlanet(project.id, name);
@@ -130,7 +134,9 @@ export async function captureFeed({ cycleMs }) {
     recordingSince = Date.now();
     while (Date.now() - recordingSince < cycleMs) { profile.appendActivity(); await sleep(STEP_MS); }
     recordingSince = null;
-    const raw = { version: FEED_VERSION, capturedAt, cycleMs, snapshot, systems, planets, batches };
+    // The log's clock times are worded here, in this machine's time zone: the bridge needs it.
+    const zoneOffset = new Date(capturedAt).getTimezoneOffset();
+    const raw = { version: FEED_VERSION, capturedAt, zoneOffset, cycleMs, snapshot, systems, planets, batches };
     return { feed: scrubPaths(raw, profile.root), root: profile.root };
   } finally {
     tracker.timers.forEach(clearInterval);

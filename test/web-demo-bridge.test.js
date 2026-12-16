@@ -2,7 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createDemoBridge, createWindowBridge, shiftTimes, install } = require('../web-demo/bridge.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createDemoBridge, createWindowBridge, shiftTimes, shiftSession, LOG_SESSIONS, install } = require('../web-demo/bridge.js');
+const words = require('../src/main/trail/words');
 
 const CAPTURED = Date.UTC(2026, 10, 1, 12, 0, 0);
 const NOW = CAPTURED + 5 * 86_400_000;
@@ -131,6 +134,7 @@ test('the window bridge waits for the feed, keeps early listeners and refuses ho
   assert.deepEqual(await AU.openTerminal('p1'), { ok: false, code: 'UNAVAILABLE' });
   assert.deepEqual(await AU.rootTaskCreate('x'), { ok: false, code: 'UNAVAILABLE' });
   assert.deepEqual(await AU.universeExport(), { ok: false, code: 'FAILED' });
+  assert.deepEqual(await AU.trailExport('p1'), { ok: false, code: 'FAILED' });
   assert.equal(await AU.tasksGet('p1'), null);
   assert.deepEqual(await AU.rootTasksGet(), { items: [] });
   assert.equal((await AU.replay({ action: 'live' })).playback.available, false);
@@ -145,4 +149,61 @@ test('install leaves a bridge that is already there', () => {
   const root = { AU: real };
   install(root);
   assert.equal(root.AU, real);
+});
+
+test('the stand-in has every call of the app\'s bridge, and no other', () => {
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
+  const calls = [...preload.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]).sort();
+  assert.ok(calls.includes('snapshot') && calls.includes('trailExport'), 'the calls were read');
+  assert.deepEqual(Object.keys(createWindowBridge({ location: null }, { load: async () => feedFixture() })).sort(), calls);
+});
+
+const SECOND = 1000, MIN = 60 * SECOND, HOUR = 60 * MIN;
+
+/** One session of the ship's log as main words it, entered at `t0`: an edit, then quiet. */
+function worded(t0, id = 's-1') {
+  const session = {
+    provider: 'claude', project: 'p1', session: id, kind: 'main', parent: null, model: null, alias: 'Orion-' + id, dropped: 0,
+    crumbs: [
+      { kind: 'enter', ts: t0, resumed: false },
+      { kind: 'build', ts: t0 + 65 * SECOND, until: t0 + 9 * MIN + 55 * SECOND, file: 'src/a.js', bucket: 'src', key: 'src', isNew: true, count: 2 },
+      { kind: 'end', ts: t0 + 25 * MIN, outcome: 'quiet' },
+    ],
+  };
+  return words.sessionView(session, { running: false, parent: null, rows: words.PANEL.rows, files: words.PANEL.files });
+}
+
+test('a log session moved in time reads as main would word it then', () => {
+  const t0 = Date.UTC(2026, 10, 10, 23, 40, 30);
+  const zone = new Date(t0).getTimezoneOffset();
+  const view = worded(t0);
+  assert.match(view.leftOff.time, /^\d\d:\d\d$/);
+  assert.deepEqual(shiftSession(view, 0, zone), view);
+  for (const shift of [7 * MIN, 3 * 24 * HOUR + 7 * HOUR + 13 * MIN, -(5 * HOUR + 50 * MIN)]) {
+    assert.deepEqual(shiftSession(view, shift, zone), worded(t0 + shift), String(shift));
+  }
+  assert.equal(shiftSession(view, 0, zone + 60).leftOff.time, worded(t0 + HOUR).leftOff.time, 'worded an hour further west');
+  assert.equal(LOG_SESSIONS, words.PANEL.sessions);
+});
+
+test('the ship\'s log replays: a system answers with what was sent, and each loop\'s sessions are newer', () => {
+  const feed = feedFixture();
+  const first = worded(CAPTURED - HOUR, 's-1');
+  const second = worded(CAPTURED - 30 * MIN, 's-2');
+  feed.zoneOffset = new Date(CAPTURED).getTimezoneOffset();
+  feed.systems.p1.trail = { rev: 5, total: 1, sessions: [first] };
+  feed.batches[0].events.push({ type: 'trail', project: 'p1', rev: 7, total: 2, id: second.id, session: second });
+  const { bridge, advance, events } = run(feed);
+  const moved = NOW - CAPTURED;
+  assert.deepEqual(bridge.system('p1').trail, { rev: 5, total: 1, sessions: [worded(CAPTURED - HOUR + moved, 's-1')] });
+  bridge.start();
+  advance(1000);
+  const sent = events().filter((ev) => ev.type === 'trail');
+  assert.deepEqual(sent, [{ type: 'trail', project: 'p1', rev: 7, total: 2, id: second.id, session: worded(CAPTURED - 30 * MIN + moved, 's-2') }]);
+  const trail = bridge.system('p1').trail;
+  assert.deepEqual([trail.rev, trail.total, trail.sessions.map((s) => s.id)], [7, 2, [second.id, first.id]]);
+  advance(10_000);
+  const again = events().filter((ev) => ev.type === 'trail')[1];
+  assert.equal(again.rev, 9, 'two revisions a loop');
+  assert.equal(bridge.system('p1').trail.sessions.length, 2, 'the session is replaced, not added');
 });
