@@ -30,7 +30,7 @@ function feedFixture() {
     batches: [
       { at: 1000, events: [
         { type: 'ship-updated', ship: ship('s1', 4), seq: 101 },
-        { type: 'build', project: 'p1', bucket: 'src', key: 'src', file: 'src/a.js', shipId: 's1', isNew: true, ts: CAPTURED + 1000, seq: 102 },
+        { type: 'build', project: 'p1', bucket: 'src', key: 'src', file: 'src/a.js', shipId: 's1', isNew: false, ts: CAPTURED + 1000, seq: 102 },
       ] },
       { at: 4000, events: [
         { type: 'ship-departed', shipId: 's2', ts: CAPTURED + 4000, seq: 103 },
@@ -95,7 +95,7 @@ test('batches replay at their offsets with fresh sequence numbers, in the live s
   assert.equal(events()[1].ts, NOW + 1000);
 });
 
-test('later loops carry counts on, form no planet twice and restore the first ships', () => {
+test('later loops carry counts on and restore the first ships', () => {
   const { bridge, advance, events } = run();
   bridge.start();
   advance(10_000 + 1000); // loop 0, the boundary, and loop 1's first batch
@@ -106,7 +106,6 @@ test('later loops carry counts on, form no planet twice and restore the first sh
   assert.equal(boundary.find((e) => e.type === 'ship-departed').shipId, 's3');
   const [updated, build] = all.slice(-2);
   assert.equal(updated.ship.builds, 4 + 2, 'two builds of s1 per loop');
-  assert.equal(build.isNew, false);
   assert.equal(build.ts, NOW + 10_000 + 1000);
   for (let i = 1; i < all.length; i++) assert.ok(all[i].seq > all[i - 1].seq);
 });
@@ -227,12 +226,19 @@ test('the ship\'s log replays: a system answers with what was sent, and each loo
   assert.equal(bridge.system('p1').trail.sessions.length, 2, 'the session is replaced, not added');
 });
 
-test('every time moves by the same whole minutes, so the log\'s clock words agree with the events', () => {
-  const { bridge, advance, events } = run(feedFixture(), NOW + 42 * SECOND);
-  assert.equal(bridge.snapshot().projects[0].lastActivity, NOW);
+test('a page opened mid-minute plays what the recording had by then at once, each event at its own moved time', () => {
+  const feed = feedFixture();
+  feed.cycleMs = MIN;
+  const { bridge, advance, events } = run(feed, NOW + 42 * SECOND);
+  assert.equal(bridge.snapshot().projects[0].lastActivity, NOW, 'moved by whole minutes');
   bridge.start();
-  advance(1000);
-  assert.equal(events().find((ev) => ev.type === 'build').ts, NOW + 1000);
+  advance(0);
+  const builds = () => events().filter((ev) => ev.type === 'build').map((ev) => ev.ts);
+  assert.deepEqual(builds(), [NOW + 1000, NOW + 4000], 'both batches were due before the page opened');
+  advance(18 * SECOND - 1);
+  assert.equal(builds().length, 2);
+  advance(1000 + 1); // the next loop starts a minute after the recording's moved moment
+  assert.deepEqual(builds().slice(2), [NOW + MIN + 1000], 'sent at its own time');
 });
 
 test('the build histogram keeps the newest builds in the current half hour, also just after midnight', (t) => {
@@ -282,7 +288,6 @@ test('a page that slept goes on from now: the loops it missed are not replayed',
   const [updated, build] = events().slice(-2);
   assert.equal(build.ts, NOW + 10 * 10_000 + 1000, 'the loop of this moment');
   assert.equal(updated.ship.builds, 4 + 2, 'counts go on from the one loop replayed');
-  assert.equal(build.isNew, false);
   const seqs = events().map((ev) => ev.seq);
   assert.deepEqual(seqs, [...seqs].sort((a, b) => a - b));
 });

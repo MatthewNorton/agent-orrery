@@ -42,7 +42,7 @@ test('feedLeaks catches the capturing user, the home folder and the profile name
 });
 
 test('the committed feed is the shape the stand-in bridge replays, and leaks nothing', async () => {
-  const { FEED_VERSION, feedLeaks, firstGap } = await load();
+  const { FEED_VERSION, feedLeaks, firstGap, formsPlanet } = await load();
   const feed = require('../web-demo/feed.json');
   assert.equal(feed.version, FEED_VERSION);
   assert.deepEqual(feedLeaks(JSON.stringify(feed), { root: 'agent-orrery-web-demo-' }), []);
@@ -59,6 +59,7 @@ test('the committed feed is the shape the stand-in bridge replays, and leaks not
     at = batch.at;
   }
   assert.equal(firstGap(feed), null, 'every event after the snapshot, in order');
+  assert.equal(formsPlanet(feed), false, 'no planet the replay could not draw');
   assert.equal(feed.cycleMs % 60_000, 0, 'a cycle of whole minutes');
   const logs = Object.values(feed.systems).map((system) => system.trail).filter((trail) => trail.sessions.length);
   assert.ok(logs.length > 0, 'a system with a ship\'s log');
@@ -71,8 +72,10 @@ test('the committed feed is the shape the stand-in bridge replays, and leaks not
   for (const session of sessions) for (const row of session.rows) assert.equal(row.time, utc(row.ts), session.ship);
 });
 
-test('firstGap names the first event the recording lacks', async () => {
-  const { firstGap } = await load();
+test('firstGap names the first event the recording lacks, and formsPlanet a planet formed in it', async () => {
+  const { firstGap, formsPlanet } = await load();
+  const builds = (...isNew) => ({ batches: [{ events: [{ type: 'feed' }] }, { events: isNew.map((flag) => ({ type: 'build', isNew: flag })) }] });
+  assert.deepEqual([formsPlanet(builds(false, false)), formsPlanet(builds(false, true)), formsPlanet(builds())], [false, true, false]);
   const feed = (...seqs) => ({ snapshot: { eventSequence: 10 }, batches: [{ events: seqs.map((seq) => (seq === null ? { type: 'trail', rev: 3 } : { type: 'build', seq })) }] });
   assert.equal(firstGap(feed(11, null, 12, 13)), null);
   assert.equal(firstGap(feed(12, 13)), 11, 'lost between the snapshot and the first batch');

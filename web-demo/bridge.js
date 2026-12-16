@@ -10,7 +10,7 @@
 'use strict';
 
 /**
- * @import { AUBridge, AUEvent, PlanetData, Snapshot, SystemData } from '../src/types/contract'
+ * @import { AUBridge, AUEvent, BatchMeta, PlanetData, Snapshot, SystemData } from '../src/types/contract'
  * @import { TrailSessionView } from '../src/types/trail'
  */
 
@@ -37,7 +37,8 @@
    * @property {Snapshot} snapshot
    * @property {Record<string, SystemData>} systems
    * @property {Record<string, Record<string, Omit<PlanetData, 'project'>>>} planets by project, then name
-   * @property {{ at: number, events: AUEvent[] }[]} batches one cycle, each `at` ms into it
+   * @property {{ at: number, events: AUEvent[] }[]} batches one cycle, each `at` ms after `capturedAt`;
+   *   no planet forms in it (the capture refuses such a recording)
    */
 
   /**
@@ -127,8 +128,8 @@
 
   /**
    * @param {DemoFeed} feed
-   * @param {{ now?: () => number, setTimer?: (fn: () => void, ms: number) => any,
-   *   listeners?: ((events: any[], meta: any) => void)[] }} [page] the page's clock, timer and
+   * @param {{ now?: () => number, setTimer?: (fn: () => void, ms: number) => unknown,
+   *   listeners?: ((events: AUEvent[], meta: BatchMeta) => void)[] }} [page] the page's clock, timer and
    *   event listeners
    */
   function createDemoBridge(feed, page = {}) {
@@ -139,7 +140,12 @@
     const startedAt = now();
     // Whole minutes, so the log's clock words and every other time stay the recording's distance apart.
     const delta = Math.floor((startedAt - feed.capturedAt) / MINUTE) * MINUTE;
+    // The recording's own moment, moved: up to a minute before the page opened. The replay runs
+    // from it, so each event is sent at its own moved time; what the recording had by the time
+    // the page opened plays at once.
+    const origin = feed.capturedAt + delta;
     const epoch = feed.snapshot.streamEpoch;
+    /** @type {BatchMeta} */
     const meta = { streamEpoch: epoch, mode: 'live' };
 
     /** Each project's log as the page was last told it: the recorded one, then each replayed session. */
@@ -185,7 +191,6 @@
         out.project = { ...out.project, totalBuilds: out.project.totalBuilds + played * (cycleProjectBuilds.get(out.project.id) || 0) };
       }
       if (out.ship) out.ship = { ...out.ship, builds: out.ship.builds + played * (cycleShipBuilds.get(out.ship.id) || 0) };
-      if (out.type === 'build' && played > 0) out.isNew = false; // a planet forms once
       return out;
     }
 
@@ -214,7 +219,7 @@
 
     /** At a loop's start the ships are the recording's first ones again: the missing come back, others leave. */
     function reconcileShips() {
-      const at = startedAt + loop * cycleMs;
+      const at = origin + loop * cycleMs;
       const events = [];
       for (const [id, ship] of firstShips) {
         if (ships.has(id)) continue;
@@ -230,11 +235,11 @@
 
     function tick() {
       if (!running) return;
-      const late = now() - (startedAt + loop * cycleMs);
+      const late = now() - (origin + loop * cycleMs);
       if (late >= 2 * cycleMs) {
         // The page slept, or its timers were held back in a background tab: the loop of this
         // moment starts, and the ones missed are not replayed one after the other.
-        startLoop(Math.floor((now() - startedAt) / cycleMs));
+        startLoop(Math.floor((now() - origin) / cycleMs));
       } else if (next < feed.batches.length) {
         send(feed.batches[next].events.map(replayed));
         next++;
@@ -253,7 +258,7 @@
 
     function schedule() {
       const batch = feed.batches[next];
-      const due = startedAt + loop * cycleMs + (batch ? batch.at : cycleMs);
+      const due = origin + loop * cycleMs + (batch ? batch.at : cycleMs);
       setTimer(tick, Math.max(0, due - now()));
     }
 

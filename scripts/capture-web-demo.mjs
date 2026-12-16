@@ -82,6 +82,15 @@ function planetNames(system, project) {
 }
 
 /**
+ * Whether a planet forms in the recorded cycle. The bridge answers a system with the planets
+ * recorded before the cycle, so it could not draw that one.
+ * @param {{ batches: { events: any[] }[] }} feed
+ */
+export function formsPlanet(feed) {
+  return feed.batches.some((batch) => batch.events.some((ev) => ev.type === 'build' && ev.isNew === true));
+}
+
+/**
  * The first sequence number the recording lacks, or null: the page was sent every event after
  * the snapshot, in order. `trail` batches carry the log's revision, no sequence number.
  * @param {{ snapshot: { eventSequence: number }, batches: { events: any[] }[] }} feed
@@ -113,9 +122,12 @@ export async function captureFeed({ cycleMs }) {
   });
   /** @type {{ at: number, events: any[] }[]} */
   const batches = [];
-  let recordingSince = null;
+  /** @type {number | null} the snapshot's moment, while the cycle is recorded */
+  let capturedAt = null;
   const record = (batch) => {
-    if (recordingSince != null) batches.push({ at: Date.now() - recordingSince, events: batch });
+    if (capturedAt === null) return;
+    const at = Date.now() - capturedAt;
+    if (at < cycleMs) batches.push({ at, events: batch });
   };
   tracker.on('events', record);
   tracker.on('trail', record); // the ship's log's updates go to the page as batches too
@@ -123,7 +135,8 @@ export async function captureFeed({ cycleMs }) {
     tracker.start();
     for (let t = 0; t < WARM_UP_MS; t += STEP_MS) { profile.appendActivity(); await sleep(STEP_MS); }
     tracker.pollFiles();
-    const capturedAt = Date.now();
+    // From here every batch is recorded: the snapshot and the first of them are one moment.
+    capturedAt = Date.now();
     // What main answers the page in LIVE: the snapshot with its stream and playback, and each
     // system with its ship's log.
     const answers = createReplayControl({ tracker, activeSource: tracker, streamEpoch: 1 });
@@ -144,12 +157,13 @@ export async function captureFeed({ cycleMs }) {
         planets[project.id][name] = recorded;
       }
     }
-    recordingSince = Date.now();
-    while (Date.now() - recordingSince < cycleMs) { profile.appendActivity(); await sleep(STEP_MS); }
-    recordingSince = null;
-    const raw = { version: FEED_VERSION, capturedAt, cycleMs, snapshot, systems, planets, batches };
+    while (Date.now() - capturedAt < cycleMs) { profile.appendActivity(); await sleep(STEP_MS); }
+    const recordedAt = capturedAt;
+    capturedAt = null;
+    const raw = { version: FEED_VERSION, capturedAt: recordedAt, cycleMs, snapshot, systems, planets, batches };
     const gap = firstGap(raw);
-    if (gap !== null) throw new Error(`event ${gap} came between the snapshot and the first recorded batch: record again`);
+    if (gap !== null) throw new Error(`event ${gap} is missing from the recording: record again`);
+    if (formsPlanet(raw)) throw new Error('a planet formed during the recording, which the replay has no system answer for: record again');
     return { feed: scrubPaths(raw, profile.root), root: profile.root };
   } finally {
     tracker.stop();
