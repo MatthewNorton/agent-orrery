@@ -543,15 +543,19 @@ test('trail log: a started Tracker applies the log\'s limits every 30 seconds', 
   t.mock.timers.reset();
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: T0 });
   const { tracker } = world.live();
+  const sent = [];
+  tracker.on('trail', (batch) => sent.push(...batch));
   tracker.start();
   // A crumb on each of 181 days: one more day than the log keeps.
   const trail = tracker.trail.store.session({ provider: 'claude', project: 'orion-api', session: 's-1', kind: 'main', parent: null });
   for (let day = 180; day >= 0; day -= 1) tracker.trail.store.enter(trail, T0 - day * DAY);
   assert.equal(tracker.trail.store.size, 181);
   t.mock.timers.tick(29_999);
-  assert.equal(tracker.trail.store.size, 181);
+  assert.deepEqual([tracker.trail.store.size, sent.length], [181, 0]);
   t.mock.timers.tick(1);
   assert.deepEqual([tracker.trail.store.size, trail.crumbs[0].ts], [180, T0 - 179 * DAY]);
+  // The cut session goes to an open SHIP'S LOG with the save, not with the next batch.
+  assert.deepEqual(sent.map((each) => [each.type, each.project, each.session.rowTotal]), [['trail', 'orion-api', 180]]);
 });
 
 test('trail log: a home folder reached through a link counts at its real path too; one that does not resolve, as spelled', (t) => {

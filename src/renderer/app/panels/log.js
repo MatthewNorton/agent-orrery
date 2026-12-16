@@ -37,11 +37,12 @@
 
   /**
    * A row's key, the same in each wording of its session: a work row's words grow and a wait's
-   * change as it ends, so only an edit's planet, a drone's or an end's words tell rows of one time apart.
+   * change as it ends, so only an edit's planet, a drone's words and name or an end's words tell
+   * rows of one time apart.
    * @param {TrailSessionView} session @param {TrailRowView} row
    */
   const rowKey = (session, row) => [session.id, row.ts, row.kind,
-    row.kind === 'edit' ? row.planet || '' : row.kind === 'end' || row.kind === 'drone' ? row.words : ''].join('|');
+    row.kind === 'edit' ? row.planet || '' : row.kind === 'end' ? row.words : row.kind === 'drone' ? `${row.words}|${row.object}` : ''].join('|');
   /** The rows of a session the filter lets through. @param {TrailSessionView} session */
   const shownRows = (session) => session.rows.filter((row) => S.shipLog.filter === 'all' || row.kind === S.shipLog.filter);
 

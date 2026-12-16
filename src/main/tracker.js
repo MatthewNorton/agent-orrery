@@ -80,8 +80,7 @@ class Tracker extends EventEmitter {
       // without asking for the whole log again: apart from the model's batch and its sequence,
       // which the other listeners read (the chrome orders them by the log's revision). Only while
       // the window shows LIVE.
-      const updates = this.trail.updates(this.trailShown(), () => this.trailRunning());
-      if (updates.length) this.emit('trail', updates);
+      this.sendTrail();
     });
     // Other main-process modules read these: the model's own Maps, never replaced.
     this.projects = this.model.projects;
@@ -90,6 +89,12 @@ class Tracker extends EventEmitter {
     this.persisted = this.model.persisted;
     this.timers = [];
     restoreRememberedProjects(this.model);
+  }
+
+  /** The sessions the log changed since the last call, worded, as one `trail` batch. */
+  sendTrail() {
+    const updates = this.trail.updates(this.trailShown(), () => this.trailRunning());
+    if (updates.length) this.emit('trail', updates);
   }
 
   // ---------- lifecycle ----------
@@ -102,7 +107,8 @@ class Tracker extends EventEmitter {
     this.timers.push(setInterval(() => this.pollFiles(), POLL_INTERVAL_MS));
     this.timers.push(setInterval(() => this.sweepShips(), TICK_INTERVAL_MS));
     this.timers.push(setInterval(() => this.saveState(), SAVE_INTERVAL_MS));
-    this.timers.push(setInterval(() => this.trail.save(), TRAIL_SAVE_INTERVAL_MS));
+    // What the log's limits cut on a save goes to an open SHIP'S LOG then, not with the next batch.
+    this.timers.push(setInterval(() => { this.trail.save(); this.sendTrail(); }, TRAIL_SAVE_INTERVAL_MS));
     if (this.model.ollama) {
       this.pollOllama();
       this.timers.push(setInterval(() => this.pollOllama(), OLLAMA_POLL_MS));

@@ -78,8 +78,8 @@ function createTrailLog({
   // older one. The store says which session each change was in (a crumb added, merged or cut, a
   // session dropped): those go out as the next batch's updates.
   let revision = 0;
-  // The last wording of a batch's updates threw: its sessions get one more try.
-  let retried = false;
+  /** @type {Set<string>} the sessions whose last wording for a batch's updates threw, by store key */
+  const failed = new Set();
   /** @type {Map<string, TrailSession>} the sessions changed since `updates` last took them, by store key */
   const touched = new Map();
   /** @type {Map<string, number>} the revision of each session's last change, by store key */
@@ -204,51 +204,92 @@ function createTrailLog({
     /**
      * A `trail` event for each session changed since the last call: worded, or, for one the log no
      * longer holds, its id with no session. While LIVE is not shown, nothing is worded and the
-     * changes are let go: coming back to LIVE fetches the system again. A wording that throws
-     * keeps its changes for the next call, once.
+     * changes are let go: coming back to LIVE fetches the system again. A session whose wording
+     * throws is kept for the next call, once, and stops no other session's event.
      * @param {boolean} shown whether the window shows LIVE
      * @param {() => Running} running built only when a session changed
      * @returns {TrailEvent[]}
      */
     updates(shown, running) {
       if (!touched.size) return [];
+      const changed = [...touched.values()];
+      touched.clear();
       if (!shown) {
-        touched.clear();
+        failed.clear();
         return [];
       }
-      try {
-        const all = store.list();
-        const isRunning = running();
-        /** @type {Map<string, TrailSession[]>} */
-        const byProject = new Map();
-        for (const session of touched.values()) {
-          const group = byProject.get(session.project);
-          if (group) group.push(session);
-          else byProject.set(session.project, [session]);
+      // A wording that throws costs its own sessions alone; each gets one more try.
+      const again = (/** @type {TrailSession[]} */ sessions, /** @type {unknown} */ error) => {
+        warn(error);
+        for (const session of sessions) {
+          const key = keyOf(session);
+          if (failed.delete(key)) continue;
+          failed.add(key);
+          touched.set(key, session);
         }
-        /** @type {TrailEvent[]} */
-        const events = [];
-        for (const [project, sessions] of byProject) {
-          const { mine, parentOf } = words.projectSessions(all, project);
-          const reaches = new Map(mine.map(({ session, to }) => [session, to]));
-          for (const session of sessions) {
+      };
+      /** @type {TrailSession[]} */
+      let all;
+      /** @type {Running} */
+      let isRunning;
+      try {
+        all = store.list();
+        isRunning = running();
+      } catch (error) {
+        again(changed, error);
+        return [];
+      }
+      /** @type {Map<string, TrailSession[]>} */
+      const byProject = new Map();
+      for (const session of changed) {
+        const group = byProject.get(session.project);
+        if (group) group.push(session);
+        else byProject.set(session.project, [session]);
+      }
+      /** @type {TrailEvent[]} */
+      const events = [];
+      for (const [project, sessions] of byProject) {
+        /** @type {ReturnType<typeof words.projectSessions>} */
+        let listed;
+        try {
+          listed = words.projectSessions(all, project);
+        } catch (error) {
+          again(sessions, error);
+          continue;
+        }
+        const { mine, parentOf } = listed;
+        const reaches = new Map(mine.map(({ session, to }) => [session, to]));
+        /** @param {TrailSession} session @param {number} to */
+        const word = (session, to) => wordFor(session, {
+          running: isRunning(session), parent: parentOf(session), rows: words.PANEL.rows, files: words.PANEL.files, to,
+        });
+        /** @param {TrailSession} session @param {TrailSessionView | null} view */
+        const send = (session, view) => events.push({
+          type: 'trail', project, rev: revision, total: mine.length, id: words.panelId(session), session: view,
+        });
+        for (const session of sessions) {
+          try {
             const to = reaches.get(session);
-            events.push({
-              type: 'trail', project, rev: revision, total: mine.length, id: words.panelId(session),
-              session: to === undefined ? null
-                : wordFor(session, { running: isRunning(session), parent: parentOf(session), rows: words.PANEL.rows, files: words.PANEL.files, to }),
-            });
+            send(session, to === undefined ? null : word(session, to));
+            failed.delete(keyOf(session));
+          } catch (error) {
+            again([session], error);
           }
         }
-        touched.clear();
-        retried = false;
-        return events;
-      } catch (error) {
-        warn(error);
-        if (retried) touched.clear();
-        retried = !retried;
-        return [];
+        // A drone is worded with its parent's ship name: one the panel was given, whose parent
+        // changed, goes out again when that changed its words.
+        for (const { session: drone, to } of mine) {
+          const kept = drone.parent === null || sessions.includes(drone) ? undefined : worded.get(keyOf(drone));
+          if (!kept || !sessions.some((each) => each.provider === drone.provider && each.session === drone.parent)) continue;
+          try {
+            const view = word(drone, to);
+            if (view !== kept.view) send(drone, view);
+          } catch (error) {
+            warn(error);
+          }
+        }
       }
+      return events;
     },
   };
 }

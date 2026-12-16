@@ -142,3 +142,32 @@ test('trail log: updates whose wording throws are tried once more, then let go',
   assert.deepEqual(log.updates(true, broken), []);
   assert.equal(log.updates(true, () => idle).length, 1, 'a failure after a let-go is tried again too');
 });
+
+test('trail log: one session whose wording throws stops no other session\'s update, and is sent with the next', (t) => {
+  const { log, enter } = logOf(t);
+  t.mock.method(console, 'warn', () => {});
+  enter('s-1');
+  enter('s-2', T0 + 1 * SEC);
+  enter('s-9', T0, 'vega-ui');
+  words.sessionView.mock.mockImplementationOnce(() => { throw new Error('a crumb it cannot word'); });
+  const named = (updates) => updates.map((each) => each.id).sort();
+  const ids = Object.fromEntries(log.store.list().map((session) => [session.session, words.panelId(session)]));
+  assert.deepEqual(named(log.updates(true, () => idle)), [ids['s-2'], ids['s-9']].sort());
+  assert.deepEqual(named(log.updates(true, () => idle)), [ids['s-1']]);
+});
+
+test('trail log: a drone whose parent\'s ship name changed is sent again; a parent\'s other changes send the parent alone', (t) => {
+  const { log, enter } = logOf(t);
+  enter('s-1');
+  const parent = log.store.session(ref('s-1'));
+  log.store.describe(parent, { alias: 'Orion-1' });
+  log.store.enter(log.store.session({ ...ref('s-2'), kind: 'drone', parent: 's-1' }), T0 + 1 * SEC);
+  const sent = () => log.updates(true, () => idle).map((each) => [each.session.ship, each.session.parent]);
+  assert.deepEqual(sent().sort(), [['Orion-1', null], ['Unnamed ship', 'Orion-1']]);
+
+  log.store.describe(parent, { alias: 'Orion-2' });
+  assert.deepEqual(sent().sort(), [['Orion-2', null], ['Unnamed ship', 'Orion-2']]);
+
+  log.store.work(parent, T0 + 2 * SEC, 'Exploring');
+  assert.deepEqual(sent(), [['Orion-2', null]]);
+});

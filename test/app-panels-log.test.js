@@ -394,3 +394,14 @@ test('ship\'s log: a project renamed while its log shows renames the header', ()
   app.renderChromeNow(LOG);
   assert.equal($('log-project').textContent, 'orion-core');
 });
+
+test('ship\'s log: two drones of one moment are two rows to pick', () => {
+  const { app, rows, marked } = loadPanel();
+  const launched = (name) => row({ kind: 'drone', words: 'Launched drone', object: name, planet: null, key: null, files: [] });
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [session({ rows: [launched('scout-a'), launched('scout-b')], rowTotal: 2 })] } } });
+  rows()[0].fire('click');
+  assert.deepEqual(rows().map((b) => b.getAttribute('aria-pressed')), ['true', 'false']);
+  rows()[1].fire('click');
+  assert.deepEqual(rows().map((b) => b.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.equal(marked.length, 2);
+});

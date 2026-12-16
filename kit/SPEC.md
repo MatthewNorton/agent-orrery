@@ -522,8 +522,10 @@ Event batch entries (from `AU.onEvents`):
    // notification; sent at once (Tracker.answerAttention). `name` is the agent's when it was raised.
 { type: 'trail', project, rev, total, id, session: TrailSessionView | null }
    // LIVE only, sent while the window shows LIVE, in a batch of its own after the batch that
-   // changed the ship's log: one per session it changed (a crumb added or merged, or cut by the
-   // log's limits), worded as in SystemData.trail; `session` null for a session the log let go.
+   // changed the ship's log, or after the log's save tick (every 30 s) when its limits cut it:
+   // one per session changed (a crumb added or merged, or cut by the log's limits), and one per
+   // drone session whose parent's ship name changed; worded as in SystemData.trail; `session`
+   // null for a session the log let go.
    // project is the ID string the window holds; id is the session's `TrailSessionView.id`, a hash;
    // total: the sessions its log holds. No seq: a session is newer when its `rev` is higher. Sent
    // for every project, whatever view is open (main does not know the view); the page drops what
