@@ -6,13 +6,21 @@
 // user-data folder, so a run on another --user-data-dir still starts on its own. Test modes never
 // ask, so a gate starts while the owner's own copy is open.
 
+const { APP_NAME } = require('./shared/app-name');
+
+const ALREADY_RUNNING = `${APP_NAME} is already running; its window was brought forward. `
+  + 'To run another copy, start it with --user-data-dir=<folder>.';
+
 /**
- * Whether this process goes on starting.
+ * Whether this process goes on starting. A copy that does not says why, on its way out.
  * @param {{ testMode: boolean }} flags
  * @param {Pick<Electron.App, 'requestSingleInstanceLock'>} app
+ * @param {(line: string) => void} [say]
  */
-function claimSingleInstance(flags, app) {
-  return flags.testMode || app.requestSingleInstanceLock();
+function claimSingleInstance(flags, app, say = (line) => console.log(line)) {
+  if (flags.testMode || app.requestSingleInstanceLock()) return true;
+  say(ALREADY_RUNNING);
+  return false;
 }
 
-module.exports = { claimSingleInstance };
+module.exports = { claimSingleInstance, ALREADY_RUNNING };
