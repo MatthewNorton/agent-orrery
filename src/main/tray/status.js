@@ -5,10 +5,9 @@
 // needs you by the rule the desktop notification follows (shared/needs-you.js).
 
 const { needsYou } = require('../shared/needs-you');
+const { APP_NAME } = require('../shared/app-name');
 
 /** @import { TraySettings } from './settings' */
-
-const APP_NAME = 'Agent Orrery';
 
 /** @typedef {{ running: number, needsYou: number }} AgentCounts */
 
@@ -66,4 +65,4 @@ function trayMenuTemplate({ counts, settings, open, setSetting, quit }) {
   ];
 }
 
-module.exports = { APP_NAME, countAgents, statusLine, tooltipText, trayMenuTemplate };
+module.exports = { countAgents, statusLine, tooltipText, trayMenuTemplate };

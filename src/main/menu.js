@@ -5,7 +5,7 @@
 // Help > About. Electron's default zoom-in binding is Ctrl+Plus, which Windows keyboards never
 // produce, so zoom in is bound to the keys people actually press.
 
-const APP_NAME = 'Agent Orrery';
+const { APP_NAME } = require('./shared/app-name');
 const REPO_URL = 'https://github.com/MatthewNorton/agent-orrery';
 
 /** @param {Pick<typeof import('electron'), 'Menu' | 'app'>} [electron] */

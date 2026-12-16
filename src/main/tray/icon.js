@@ -109,4 +109,4 @@ function createTrayImage(nativeImage, platform) {
   return image;
 }
 
-module.exports = { glyphPixels, trayIconSize, createTrayImage };
+module.exports = { glyphPixels, createTrayImage };

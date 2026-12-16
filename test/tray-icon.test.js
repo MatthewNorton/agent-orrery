@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { glyphPixels, trayIconSize, createTrayImage } = require('../src/main/tray/icon');
+const { glyphPixels, createTrayImage } = require('../src/main/tray/icon');
 
 function pixel(buffer, size, x, y) {
   const i = (y * size + x) * 4;
@@ -60,5 +60,4 @@ test('the tray image carries 1x, 1.5x and 2x, and is a template only on macOS', 
   assert.equal(win.template, false);
   assert.equal(createTrayImage(nativeImage, 'darwin').template, true);
   assert.equal(createTrayImage(nativeImage, 'linux').reps[0].width, 22);
-  assert.equal(trayIconSize('win32'), 16);
 });

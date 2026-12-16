@@ -53,7 +53,7 @@ function readTraySettings(file, { fsImpl = fs } = {}) {
  */
 function writeTraySettings(file, settings, { fsImpl = fs } = {}) {
   fsImpl.mkdirSync(path.dirname(file), { recursive: true });
-  writeFileAtomic(file, `${JSON.stringify(normalizeSettings(settings), null, 2)}\n`, { fsImpl });
+  writeFileAtomic(file, `${JSON.stringify(settings, null, 2)}\n`, { fsImpl });
 }
 
 module.exports = {

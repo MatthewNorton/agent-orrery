@@ -3,6 +3,7 @@
 
 const path = require('path');
 const { rendererUrl, hardenWebContents } = require('./window-security');
+const { APP_NAME } = require('./shared/app-name');
 
 const RENDERER_ENTRY_PATH = path.join(__dirname, '..', 'renderer', 'index.html');
 const RENDERER_ENTRY_URL = rendererUrl(RENDERER_ENTRY_PATH);
@@ -26,7 +27,7 @@ function createWindow(ctx, electron = require('electron')) {
     minHeight: 720,
     backgroundColor: '#04050a',
     autoHideMenuBar: true,
-    title: 'Agent Orrery',
+    title: APP_NAME,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true,
