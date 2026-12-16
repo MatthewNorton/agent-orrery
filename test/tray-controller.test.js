@@ -11,7 +11,7 @@ const { EventEmitter } = require('node:events');
 const { focusableWindow, fakeTracker, tempDir } = require('./support/main-wiring');
 const { createTrayController } = require('../src/main/tray/controller');
 
-function fakeElectron({ trayThrows = false } = {}) {
+function fakeElectron({ trayThrows = false, menu = { fails: false } } = {}) {
   const app = new EventEmitter();
   app.quits = 0;
   app.quit = () => { app.quits++; };
@@ -29,7 +29,12 @@ function fakeElectron({ trayThrows = false } = {}) {
     isDestroyed() { return this.destroyed; }
     destroy() { this.destroyed = true; }
   }
-  const Menu = { buildFromTemplate: (template) => ({ template }) };
+  const Menu = {
+    buildFromTemplate: (template) => {
+      if (menu.fails) throw new Error('menu refused');
+      return { template };
+    },
+  };
   const nativeImage = { createEmpty: () => ({ addRepresentation() {}, setTemplateImage() {} }) };
   return { electron: { app, Tray, Menu, nativeImage }, app, trays };
 }
@@ -37,17 +42,17 @@ function fakeElectron({ trayThrows = false } = {}) {
 // Node's mock timers, enabled once per test however many controllers it sets up.
 const timed = new WeakSet();
 
-function setup(t, { ships = [], trayThrows = false, platform = 'win32', settings } = {}) {
+function setup(t, { ships = [], trayThrows = false, platform = 'win32', settings, menu = { fails: false } } = {}) {
   const dir = tempDir(t, 'orrery-tray-');
   const settingsPath = path.join(dir, 'tray.json');
   if (settings !== undefined) fs.writeFileSync(settingsPath, settings);
   if (!timed.has(t)) t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   timed.add(t);
-  const { electron, app, trays } = fakeElectron({ trayThrows });
+  const { electron, app, trays } = fakeElectron({ trayThrows, menu });
   const ctx = { win: focusableWindow(), tracker: fakeTracker({ ships }) };
   const controller = createTrayController(ctx, { electron, platform, settingsPath });
   t.after(() => controller.dispose());
-  return { ctx, controller, app, trays, settingsPath };
+  return { ctx, controller, app, trays, settingsPath, menu };
 }
 
 const KEEP = 'Keep running when the window is closed';
@@ -171,4 +176,30 @@ test('on Linux the tray keeps its counts, Open and Quit, but offers and honors n
   assert.deepEqual(items(trays[0]).map((entry) => entry.label), ['1 agent running', 'Open Agent Orrery', 'Quit']);
   assert.deepEqual([controller.keepRunning, controller.notify], [false, true],
     'a close closes and notifications stay on, whatever was saved');
+});
+
+test('a refresh that fails is logged, never thrown, and not remembered: the next one updates', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { ctx, controller, trays, menu } = setup(t, { ships: [{ id: 'a', attention: null }] });
+  const menus = trays[0].menus;
+  menu.fails = true;
+  ctx.tracker.ships.set('b', { id: 'b', attention: null });
+  controller.observe([]);
+  assert.doesNotThrow(() => t.mock.timers.tick(0));
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /^\[tray\] count refresh failed: menu refused$/);
+  assert.equal(trays[0].menus, menus);
+  menu.fails = false;
+  controller.observe([]);
+  t.mock.timers.tick(1000);
+  assert.equal(trays[0].menus, menus + 1, 'the same counts are shown once the menu works');
+  assert.equal(items(trays[0])[0].label, '2 agents running');
+});
+
+test('a tray whose first menu fails is still built, and still disposed', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { controller, trays } = setup(t, { menu: { fails: true } });
+  assert.equal(warn.mock.callCount(), 1);
+  controller.dispose();
+  assert.equal(trays[0].destroyed, true);
 });

@@ -330,9 +330,6 @@ test('the tray sees every live batch, after the services before it', (t) => {
   const batch = comesToNeedYou();
   ctx.tracker.emit('events', batch);
   assert.deepEqual(seen, [batch]);
-  ctx.tray.observe = () => { throw new Error('tray gone'); };
-  ctx.tracker.emit('events', comesToNeedYou('Codex-1'));
-  assert.equal(sentOn(ctx.win, 'au:events').length, 2, 'a failing tray does not stop the window\'s batch');
 });
 
 test('quitting closes the notifications still shown', (t) => {

@@ -57,16 +57,22 @@ function createTrayController(ctx, options = {}) {
     refresh();
   }
 
+  // Runs from the throttle's timer, a menu click and construction: a failure is logged, never
+  // thrown into Electron, and is not remembered as shown, so the next refresh tries again.
   function refresh() {
-    if (!tray || tray.isDestroyed() || !ctx.tracker) return;
-    const counts = countAgents(ctx.tracker.ships.values());
-    const key = JSON.stringify([counts, settings]);
-    if (key === shown) return;
-    shown = key;
-    tray.setToolTip(tooltipText(counts));
-    // Linux indicators often show neither the tooltip nor a click: the menu's status line is
-    // the count there, so the menu is rebuilt with it.
-    tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate({ counts, settings: offered(), open, setSetting, quit })));
+    try {
+      if (!tray || tray.isDestroyed() || !ctx.tracker) return;
+      const counts = countAgents(ctx.tracker.ships.values());
+      const key = JSON.stringify([counts, settings]);
+      if (key === shown) return;
+      tray.setToolTip(tooltipText(counts));
+      // Linux indicators often show neither the tooltip nor a click: the menu's status line is
+      // the count there, so the menu is rebuilt with it.
+      tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate({ counts, settings: offered(), open, setSetting, quit })));
+      shown = key;
+    } catch (error) {
+      console.warn(`[tray] count refresh failed: ${errorText(error)}`);
+    }
   }
 
   const throttle = createThrottle(refresh, REFRESH_INTERVAL_MS);

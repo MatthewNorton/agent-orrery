@@ -192,11 +192,8 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
           console.warn(`[notify] attention tracking failed: ${errorText(error)}`);
         }
       }
-      if (ctx.tray) {
-        try { ctx.tray.observe(batch); } catch (error) {
-          console.warn(`[tray] count refresh failed: ${errorText(error)}`);
-        }
-      }
+      // Only schedules a refresh; the tray guards the refresh itself.
+      if (ctx.tray) ctx.tray.observe(batch);
       if (ctx.activeSource === ctx.tracker && ctx.win && !ctx.win.isDestroyed()) {
         ctx.win.webContents.send('au:events', batch,
           /** @satisfies {BatchMeta} */ ({ streamEpoch: ctx.streamEpoch, mode: 'live' }));
