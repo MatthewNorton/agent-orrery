@@ -60,6 +60,7 @@ test('trail export: writes the project\'s whole log where the viewer chose, and 
   assert.equal(fs.readFileSync(file, 'utf8'), expected);
   assert.match(expected, /^- \d\d:\d\d Formed a planet: edited a file in `src`\n {2}- `src[\\/]a\.js`$/m);
   const [[win, options]] = electron.dialogs;
+  assert.deepEqual(options.properties, ['showOverwriteConfirmation']);
   assert.equal(win, ctx.win);
   assert.deepEqual(options.filters, [{ name: 'Markdown', extensions: ['md'] }]);
   assert.equal(options.defaultPath, path.join(out, exportFileName(name, NOW)));

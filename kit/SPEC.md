@@ -426,7 +426,11 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   it has, present only when that is more
 // trail: the project's ship's log in words (TrailView, `src/types/trail.d.ts`), LIVE and in
 //   history alike: the log is the live Tracker's, and history finds it by the project's path
-//   (a project's id there is history's own). Null when it could not be worded.
+//   (a project's id there is history's own). Null when it could not be worded. Every answer
+//   carries it, also for a caller that reads only the planets: main keeps each session worded
+//   until it changes, so an unchanged log costs well under a millisecond and about 50 KB on a busy
+//   day (about 0.5 MB at the caps with plain names, 2 MB at the very worst), measured; a fetch of
+//   its own would be a new bridge call.
 //   { rev, total, sessions: TrailSessionView[] }: the newest 20 sessions, newest first, of `total`;
 //   a session { id, ship, provider, kind, parent, model, from, to, span, ending, endingText, stats,
 //   leftOff, rows, rowTotal } with its newest 30 rows, newest first; a row { ts, time, kind, words,
@@ -521,8 +525,9 @@ Event batch entries (from `AU.onEvents`):
    // changed the ship's log: one per session it changed (a crumb added or merged, or cut by the
    // log's limits), worded as in SystemData.trail; `session` null for a session the log let go.
    // project is the ID string the window holds; id is the session's `TrailSessionView.id`, a hash;
-   // total: the sessions its log holds. No seq: a session is newer when its `rev` is higher. A
-   // view or module that does not know a type ignores it.
+   // total: the sessions its log holds. No seq: a session is newer when its `rev` is higher. Sent
+   // for every project, whatever view is open (main does not know the view); the page drops what
+   // it does not show. A view or module that does not know a type ignores it.
 ```
 
 Every other event entry also carries additive `seq: number`, monotonically increasing

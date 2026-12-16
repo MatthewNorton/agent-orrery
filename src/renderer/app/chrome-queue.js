@@ -17,8 +17,9 @@
         CHROME.GALAXIES | CHROME.SEARCH | CHROME.DIRECTORY | CHROME.FOCUS;
     }
     if (ev.type === 'project-added' || ev.type === 'project-updated') {
+      // The SHIP'S LOG's header names the project.
       const projectChrome = CHROME.AGENTS | CHROME.FEED | CHROME.SUMMARY | CHROME.PROJECT |
-        CHROME.GALAXIES | CHROME.SEARCH | CHROME.SETTINGS | CHROME.DIRECTORY | CHROME.IDEAS;
+        CHROME.GALAXIES | CHROME.SEARCH | CHROME.SETTINGS | CHROME.DIRECTORY | CHROME.IDEAS | CHROME.LOG;
       return ev.type === 'project-added' ? projectChrome | CHROME.HISTORY : projectChrome;
     }
     if (ev.type === 'feed') return CHROME.FEED;

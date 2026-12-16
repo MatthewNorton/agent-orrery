@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { writeFileAtomic } = require('../shared/atomic-write');
 const { MAX_BACKUP_BYTES, parseBackup } = require('../live/backup');
+const { errorText } = require('../shared/values');
 const { createDialogFlight } = require('./dialog-flight');
 const guards = require('./guards');
 
@@ -37,7 +38,9 @@ function createBackupIpc(ctx, electron = require('electron')) {
       try {
         const file = await choose();
         return file ? run(file) : /** @type {{ ok: true, canceled: true }} */ ({ ok: true, canceled: true });
-      } catch {
+      } catch (error) {
+        // Main's console only: the window gets the code.
+        console.warn(`[backup] file dialog or its work failed: ${errorText(error)}`);
         return backupFailure('FAILED');
       }
     }, () => backupFailure('BUSY'));
@@ -53,6 +56,8 @@ function createBackupIpc(ctx, electron = require('electron')) {
         title: 'Export your universe',
         defaultPath: path.join(app.getPath('documents'), `agent-orrery-${day}.json`),
         filters: FILE_FILTERS,
+        // Linux asks before writing over a file only when told to.
+        properties: ['showOverwriteConfirmation'],
       });
       return selection.canceled ? null : selection.filePath || null;
     }, (file) => {

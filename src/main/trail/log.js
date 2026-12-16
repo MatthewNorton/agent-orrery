@@ -78,6 +78,8 @@ function createTrailLog({
   // older one. The store says which session each change was in (a crumb added, merged or cut, a
   // session dropped): those go out as the next batch's updates.
   let revision = 0;
+  // The last wording of a batch's updates threw: its sessions get one more try.
+  let retried = false;
   /** @type {Map<string, TrailSession>} the sessions changed since `updates` last took them, by store key */
   const touched = new Map();
   /** @type {Map<string, number>} the revision of each session's last change, by store key */
@@ -202,22 +204,24 @@ function createTrailLog({
     /**
      * A `trail` event for each session changed since the last call: worded, or, for one the log no
      * longer holds, its id with no session. While LIVE is not shown, nothing is worded and the
-     * changes are let go: coming back to LIVE fetches the system again.
+     * changes are let go: coming back to LIVE fetches the system again. A wording that throws
+     * keeps its changes for the next call, once.
      * @param {boolean} shown whether the window shows LIVE
      * @param {() => Running} running built only when a session changed
      * @returns {TrailEvent[]}
      */
     updates(shown, running) {
       if (!touched.size) return [];
-      const changed = [...touched.values()];
-      touched.clear();
-      if (!shown) return [];
+      if (!shown) {
+        touched.clear();
+        return [];
+      }
       try {
         const all = store.list();
         const isRunning = running();
         /** @type {Map<string, TrailSession[]>} */
         const byProject = new Map();
-        for (const session of changed) {
+        for (const session of touched.values()) {
           const group = byProject.get(session.project);
           if (group) group.push(session);
           else byProject.set(session.project, [session]);
@@ -236,9 +240,13 @@ function createTrailLog({
             });
           }
         }
+        touched.clear();
+        retried = false;
         return events;
       } catch (error) {
         warn(error);
+        if (retried) touched.clear();
+        retried = !retried;
         return [];
       }
     },

@@ -381,3 +381,16 @@ test('ship\'s log: LIVE events never grow the list past the 20 sessions an answe
   live(trailEvent(session({ id: 's1', ship: 'Ship-1', to: 100 }), 30, { total: 22 }));
   assert.deepEqual([sections().length, ships().includes('Ship-1')], [20, false]);
 });
+
+test('ship\'s log: a project renamed while its log shows renames the header', () => {
+  const { app, $ } = loadPanel();
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [session()] } } });
+  assert.equal($('log-project').textContent, 'orion-api');
+  const renamed = { type: 'project-updated', project: { id: 'p', name: 'orion-core' } };
+  app.applyEvent(renamed);
+  const LOG = app.const.CHROME.LOG;
+  assert.equal(app.chromeMaskFor(renamed) & LOG, LOG);
+  assert.equal(app.chromeMaskFor({ type: 'project-added', project: { id: 'q', name: 'vega' } }) & LOG, LOG);
+  app.renderChromeNow(LOG);
+  assert.equal($('log-project').textContent, 'orion-core');
+});

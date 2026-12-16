@@ -60,6 +60,16 @@ test('export writes the universe and the ideas to the chosen file', async (t) =>
   assert.equal(written.universe.projects.demo.totalBuilds, 2);
   assert.deepEqual(written.ideas, [{ text: 'first idea', createdAt: 1 }]);
   assert.match(path.basename(electron.dialogs[0].defaultPath), /^agent-orrery-\d{4}-\d{2}-\d{2}\.json$/);
+  assert.deepEqual(electron.dialogs[0].properties, ['showOverwriteConfirmation']);
+});
+
+test('export: a write that fails answers FAILED, with the cause in main\'s console', async (t) => {
+  const { w, electron, backup, event } = backupCtx(t);
+  const warned = t.mock.method(console, 'warn', () => {});
+  electron.choose = () => path.join(w.root, 'missing', 'backup.json');
+  assert.deepEqual(await backup.handleUniverseExport(event), { ok: false, code: 'FAILED' });
+  assert.equal(warned.mock.calls.length, 1);
+  assert.match(String(warned.mock.calls[0].arguments[0]), /^\[backup\] /);
 });
 
 test('import merges a backup and adds only the ideas the queue lacks', async (t) => {

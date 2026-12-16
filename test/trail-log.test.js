@@ -125,3 +125,20 @@ test('trail log: what the log lets go goes out too: a session cut, or one droppe
   assert.deepEqual(gone, { type: 'trail', project: 'orion-api', rev: gone.rev, total: 3, id: words.panelId(old), session: null });
   assert.equal(log.view('orion-api', idle).total, 3);
 });
+
+test('trail log: updates whose wording throws are tried once more, then let go', (t) => {
+  const { log, enter } = logOf(t);
+  t.mock.method(console, 'warn', () => {});
+  const broken = () => { throw new Error('no running ships'); };
+  enter('s-1');
+  assert.deepEqual(log.updates(true, broken), []);
+  assert.deepEqual(log.updates(true, () => idle).map((each) => each.session.ship), ['Unnamed ship'], 'the next batch carries it');
+  assert.deepEqual(log.updates(true, () => idle), []);
+
+  enter('s-2');
+  assert.deepEqual([log.updates(true, broken), log.updates(true, broken)], [[], []]);
+  assert.deepEqual(log.updates(true, () => idle), [], 'two failures: let go');
+  enter('s-3');
+  assert.deepEqual(log.updates(true, broken), []);
+  assert.equal(log.updates(true, () => idle).length, 1, 'a failure after a let-go is tried again too');
+});

@@ -84,6 +84,13 @@ async function runShotMode(ctx, driver) {
         };
       })()`);
       await capture('shot-system-log', 400);
+      // As found, for the captures after this one: the row let go, the panel folded.
+      await rendererEval(`(() => {
+        const panel = document.getElementById('log-panel');
+        if (!panel) return;
+        panel.querySelector('.log-row[aria-pressed="true"]')?.click();
+        if (!panel.classList.contains('is-collapsed')) panel.querySelector('.mod-h .mod-x')?.click();
+      })()`);
       const asteroidPreview = await rendererEval(`(() => {
         const scene = BABYLON.EngineStore.LastCreatedScene;
         const camera = scene && scene.activeCamera;

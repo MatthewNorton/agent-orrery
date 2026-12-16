@@ -83,6 +83,8 @@ function createTrailIpc(ctx, electron = require('electron'), now = Date.now) {
           title: "Export the ship's log",
           defaultPath: path.join(app.getPath('documents'), exportFileName(target.file, now())),
           filters: FILE_FILTERS,
+          // Linux asks before writing over a file only when told to.
+          properties: ['showOverwriteConfirmation'],
         });
         if (selection.canceled || !selection.filePath) return failure('CANCELED');
         // The log as it is now, of the project found then: the window may have moved to another
