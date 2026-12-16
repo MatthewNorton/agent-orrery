@@ -255,19 +255,22 @@ export interface AttentionAnswerEvent extends Sequenced {
 
 /**
  * LIVE only: a session of the ship's log that the last batch changed, worded as in
- * `SystemData.trail`, in a batch of its own after that one. Ordered by `rev`, not by the model's
- * sequence: a `trail` event carries no seq.
+ * `SystemData.trail`, in a batch of its own after that one; or, with `session` null, one the log
+ * no longer holds (the log let it go), for the panel to remove. Ordered by `rev`, not by the
+ * model's sequence: a `trail` event carries no seq. Sent only while the window shows LIVE.
  */
 export interface TrailEvent {
   type: 'trail';
   seq?: undefined;
-  /** Project id. */
+  /** Project id, as the window holds it for every project. */
   project: string;
   /** The log's revision when the session was worded. */
   rev: number;
   /** How many sessions the project's log holds. */
   total: number;
-  session: TrailSessionView;
+  /** The session's `TrailSessionView.id`: a hash, no session id. */
+  id: string;
+  session: TrailSessionView | null;
 }
 
 /** What `AU.onEvents` delivers. */

@@ -34,6 +34,7 @@ const { scanSignals } = require('./live/signal-source');
 const { pollOllama, stopOllama } = require('./live/ollama-source');
 const { warnOnce } = require('./live/events');
 const { createTrailLog } = require('./trail/log');
+const { keyOf: trailKeyOf } = require('./trail/store');
 
 /**
  * @import { BuildHistogram, FeedEntry, PlanetData, Project, RootTaskItem, Ship, SystemData } from '../types/contract'
@@ -57,6 +58,8 @@ class Tracker extends EventEmitter {
   constructor(statePath, options = {}) {
     super();
     this.statePath = statePath;
+    /** Whether the window shows LIVE (app-context.js says): the log words its changes only then. */
+    this.trailShown = options.trailShown || (() => true);
     // The ship's log is saved in day files beside the state file (trail/disk.js) only when asked:
     // test runs and other Trackers keep it in memory.
     this.trail = createTrailLog({
@@ -75,8 +78,9 @@ class Tracker extends EventEmitter {
       this.emit('events', batch);
       // The log's sessions the batch changed follow it, worded, so an open SHIP'S LOG keeps up
       // without asking for the whole log again: apart from the model's batch and its sequence,
-      // which the other listeners read (the chrome orders them by the log's revision).
-      const updates = this.trail.updates(this.trailRunning());
+      // which the other listeners read (the chrome orders them by the log's revision). Only while
+      // the window shows LIVE.
+      const updates = this.trail.updates(this.trailShown(), () => this.trailRunning());
       if (updates.length) this.emit('trail', updates);
     });
     // Other main-process modules read these: the model's own Maps, never replaced.
@@ -208,20 +212,18 @@ class Tracker extends EventEmitter {
    */
   trailRunning() {
     const flying = new Set();
-    for (const ship of this.ships.values()) if (ship.session) flying.add(JSON.stringify([ship.provider, ship.project, ship.session]));
-    return (session) => flying.has(JSON.stringify([session.provider, session.project, session.session]));
+    for (const ship of this.ships.values()) if (ship.session) flying.add(trailKeyOf(ship));
+    return (session) => flying.has(trailKeyOf(session));
   }
 
   /**
-   * The project's log in words (trail/words.js), as a getSystem answer carries it, or with `caps`
-   * as the export words it (words.js EXPORT).
+   * The project's log in words (trail/words.js), as a getSystem answer carries it.
    * @param {{ id: string, path: string | null } | null} project
    * @param {boolean} live
-   * @param {{ sessions: number, rows: number, files: number }} [caps]
    * @returns {TrailView | null}
    */
-  trailView(project, live, caps) {
-    return this.trail.view(this.trailProjectId(project, live), this.trailRunning(), caps);
+  trailView(project, live) {
+    return this.trail.view(this.trailProjectId(project, live), this.trailRunning());
   }
 
   // ---------- projects ----------

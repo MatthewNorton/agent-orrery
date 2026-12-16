@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { writeFileAtomic } = require('../shared/atomic-write');
 const { MAX_BACKUP_BYTES, parseBackup } = require('../live/backup');
+const { createDialogFlight } = require('./dialog-flight');
 const guards = require('./guards');
 
 /** @import { BackupFailureCode, Failure, UniverseExportResult, UniverseImportResult } from '../../types/contract' */
@@ -17,7 +18,7 @@ const FILE_FILTERS = [{ name: 'Agent Orrery backup', extensions: ['json'] }];
 /** @param {Pick<typeof import('electron'), 'app' | 'dialog'>} [electron] */
 function createBackupIpc(ctx, electron = require('electron')) {
   const { app, dialog } = electron;
-  let dialogInFlight = false;
+  const oneDialog = createDialogFlight();
 
   /** @returns {Failure<BackupFailureCode>} */
   function backupFailure(code) {
@@ -31,17 +32,15 @@ function createBackupIpc(ctx, electron = require('electron')) {
    * @param {(file: string) => T} run
    * @returns {Promise<T | Failure<BackupFailureCode> | { ok: true, canceled: true }>}
    */
-  async function withFileDialog(choose, run) {
-    if (dialogInFlight) return backupFailure('BUSY');
-    dialogInFlight = true;
-    try {
-      const file = await choose();
-      return file ? run(file) : { ok: true, canceled: true };
-    } catch {
-      return backupFailure('FAILED');
-    } finally {
-      dialogInFlight = false;
-    }
+  function withFileDialog(choose, run) {
+    return oneDialog(async () => {
+      try {
+        const file = await choose();
+        return file ? run(file) : /** @type {{ ok: true, canceled: true }} */ ({ ok: true, canceled: true });
+      } catch {
+        return backupFailure('FAILED');
+      }
+    }, () => backupFailure('BUSY'));
   }
 
   /** @returns {Promise<UniverseExportResult>} */

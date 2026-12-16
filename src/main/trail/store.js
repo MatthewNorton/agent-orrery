@@ -21,7 +21,7 @@ const { time, dayOf, dayStart, kindOf, parentOf, aliasOf, readCrumb, readHeader 
 // session past 2,000 crumbs drops its oldest, down to `slack` under its cap.
 const LIMITS = Object.freeze({ days: 180, total: 40_000, perSession: 2000, slack: 100 });
 
-/** @param {SessionRef} ref */
+/** The key the log keeps a session by. @param {{ provider: string, project: string, session: string }} ref */
 const keyOf = (ref) => JSON.stringify([ref.provider, ref.project, ref.session]);
 
 /**
@@ -68,8 +68,8 @@ function countBefore(crumbs, ts) {
 }
 
 /**
- * @param {{ limits?: Partial<typeof LIMITS>, onChange?: (ts: number) => void, now?: () => number }} [options]
- *   `onChange` hears the time of every crumb added, changed or dropped.
+ * @param {{ limits?: Partial<typeof LIMITS>, onChange?: (ts: number, session: TrailSession) => void, now?: () => number }} [options]
+ *   `onChange` hears the time of every crumb added, changed or dropped, and its session.
  */
 function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } = {}) {
   const max = { ...LIMITS, ...limits };
@@ -135,7 +135,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
     if (shipKind && shipKind !== target.kind) { target.kind = shipKind; changed = true; }
     const parentSession = parentOf(parent);
     if (parentSession && parentSession !== target.parent) { target.parent = parentSession; changed = true; }
-    if (changed && target.crumbs.length) onChange(target.crumbs[target.crumbs.length - 1].ts);
+    if (changed && target.crumbs.length) onChange(target.crumbs[target.crumbs.length - 1].ts, target);
   }
 
   /** @param {TrailSession} target @param {Crumb} crumb */
@@ -145,14 +145,14 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
     while (at > 0 && target.crumbs[at - 1].ts > crumb.ts) at--;
     target.crumbs.splice(at, 0, crumb);
     count(crumb, 1);
-    onChange(crumb.ts);
+    onChange(crumb.ts, target);
   }
 
   /** @param {TrailSession} target @param {number} at @param {number} n @param {boolean} capped */
   function drop(target, at, n, capped) {
     for (const crumb of target.crumbs.splice(at, n)) {
       count(crumb, -1);
-      onChange(crumb.ts);
+      onChange(crumb.ts, target);
     }
     if (capped) target.dropped += n;
     if (target.crumbs.length === 0) sessions.delete(keyOf(target));
@@ -187,7 +187,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
         merged.count++;
         merged.until = Math.max(merged.until, crumb.ts);
         merged.isNew = merged.isNew || crumb.isNew;
-        onChange(merged.ts);
+        onChange(merged.ts, target);
         return;
       }
       break;
@@ -208,7 +208,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
     if (last && last.kind === 'work' && crumb.ts >= last.ts) {
       last.counts[status] = (last.counts[status] || 0) + 1;
       last.until = Math.max(last.until, crumb.ts);
-      onChange(last.ts);
+      onChange(last.ts, target);
       return;
     }
     insert(target, crumb);
@@ -244,7 +244,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
       if (crumb.kind !== 'wait') continue;
       if (crumb.until !== null) return;
       crumb.until = Math.max(crumb.ts, time(until, MIN_TIMESTAMP_MS, bounds().latest) ?? crumb.ts);
-      onChange(crumb.ts);
+      onChange(crumb.ts, target);
       return;
     }
   }
@@ -367,4 +367,4 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
 
 /** @typedef {ReturnType<typeof createTrailStore>} TrailStore */
 
-module.exports = { createTrailStore };
+module.exports = { createTrailStore, keyOf };

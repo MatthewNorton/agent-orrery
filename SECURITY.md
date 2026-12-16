@@ -177,16 +177,21 @@ especially welcome:
   the one `universe-state.json` already keeps: for Claude Code, Claude's own folder name for the
   project, which spells its path. Every crumb, recorded or read back, passes one gate
   (`trail/crumbs.js`). The window gets the log only in words (`trail/words.js`), in a getSystem
-  answer and in LIVE `trail` events: no project or session id (a session is named by a hash) and
-  no file's absolute path (a file is relative to its project, and under the home-folder rule not
-  named); each ship, model, drone, file or folder name as one plain line
-  with a cap, its control characters and line and paragraph separators turned to spaces and its
-  format characters (bidi marks among them) taken out (`shared/text.js`); the SHIP'S LOG panel
+  answer and in LIVE `trail` events: a `trail` event names its project by the id the window already
+  holds for every project, and no session id crosses (a session is named by a hash), nor a file's
+  absolute path (a file is relative to its project, and under the home-folder rule not named);
+  each ship, model, drone, file or folder name as one plain line with a cap, its tabs and line
+  breaks turned to spaces and its other control characters, its format characters (bidi marks
+  among them) and its line and paragraph separators taken out (`plainLine`,
+  `shared/values.js`); the SHIP'S LOG panel
   (`app/panels/log.js`) sets every word of it as text, never as markup. Export .md writes a
   project's log as Markdown in the same words (`trail/markdown.js`), so the file holds what the
   panel shows, and no id or absolute path: each ship, model, drone, file, folder and project name
   sits in a code span whose fence is longer than any run of backticks in it, so a name makes no
-  heading, list, link, image or HTML in a Markdown reader. File names are days the
+  heading, list, link, image or HTML in a Markdown reader. The file and its offered name call the
+  project by its name only when it has a folder and its name is not its id (a Claude Code id
+  spells a path); else `a project`, and the home folder or one above it `Home folder`, so the
+  account's name is not written either (`ipc/trail.js`). File names are days the
   app makes; no id or path names a file. The folder is
   checked before the load and before each save that reads or writes it: lstat must find a plain
   folder, and its real path must be the state folder's own `trail` (on Windows lstat takes a

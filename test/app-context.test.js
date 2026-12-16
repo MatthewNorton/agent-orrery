@@ -200,6 +200,13 @@ test('the ship\'s log\'s events reach the window in LIVE only, stamped like a li
   assert.deepEqual(sentOn(ctx.win, 'au:events'), [], 'history numbers its projects apart');
 });
 
+test('the Tracker words the ship\'s log only while the window shows LIVE', (t) => {
+  const { ctx } = started(t, { historyTest: true });
+  assert.equal(ctx.tracker.trailShown(), true);
+  ctx.activeSource = ctx.replaySource;
+  assert.equal(ctx.tracker.trailShown(), false);
+});
+
 test('live batches feed git status and task runs, and revoke tokens of projects that came back', (t) => {
   t.mock.method(console, 'warn', () => {});
   const { ctx, calls } = started(t, { historyTest: true });

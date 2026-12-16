@@ -10,7 +10,7 @@ const path = require('node:path');
 const { createTrailIpc, exportFileName } = require('../src/main/ipc/trail');
 const { createReplayControl } = require('../src/main/replay-control');
 const { projectMarkdown } = require('../src/main/trail/markdown');
-const { EXPORT } = require('../src/main/trail/words');
+const words = require('../src/main/trail/words');
 const { fakeCtx, trustedEvent, untrustedEvent } = require('./support/main-wiring');
 const { MIN, SEC, SLUG, T0, claude } = require('./support/transcripts');
 const { appendAndPoll, startClaude, sweepAt } = require('./support/live-session');
@@ -56,14 +56,53 @@ test('trail export: writes the project\'s whole log where the viewer chose, and 
   const file = path.join(out, 'notes.md');
   electron.answer = async () => file;
   assert.deepEqual(await run(), { ok: true, name: 'notes.md' });
-  const expected = projectMarkdown(tracker.trailView({ id: SLUG, path: dir }, true, EXPORT), { project: name, now: NOW });
+  const expected = projectMarkdown(tracker.trail.view(SLUG, tracker.trailRunning(), words.EXPORT), { project: name, now: NOW });
   assert.equal(fs.readFileSync(file, 'utf8'), expected);
   assert.match(expected, /^- \d\d:\d\d Formed a planet: edited a file in `src`\n {2}- `src[\\/]a\.js`$/m);
   const [[win, options]] = electron.dialogs;
   assert.equal(win, ctx.win);
   assert.deepEqual(options.filters, [{ name: 'Markdown', extensions: ['md'] }]);
   assert.equal(options.defaultPath, path.join(out, exportFileName(name, NOW)));
-  assert.match(path.basename(options.defaultPath), /^[A-Za-z0-9._-]+-ships-log-2026-12-16\.md$/);
+  assert.match(path.basename(options.defaultPath), /^ships-log-[A-Za-z0-9._-]+-2026-12-16\.md$/);
+  assert.ok(expected.includes(`# Ship's log: \`${name}\``), 'a project with a folder goes by its name');
+});
+
+test('trail export: the log is worded once an export, after the dialog', async (t) => {
+  const { electron, out, run } = exporter(t);
+  const worded = t.mock.method(words, 'sessionView');
+  electron.answer = async () => { assert.equal(worded.mock.callCount(), 0, 'nothing worded before the dialog'); return path.join(out, 'log.md'); };
+  assert.deepEqual(await run(), { ok: true, name: 'log.md' });
+  assert.equal(worded.mock.callCount(), 1, 'its one session, once');
+});
+
+test('trail export: a window that moved to another source while the dialog was open writes nothing', async (t) => {
+  const { ctx, electron, out, run, written } = exporter(t);
+  electron.answer = async () => {
+    ctx.activeSource = { snapshot: () => ({ projects: [], ships: [], feed: [], eventSequence: 0 }) };
+    return path.join(out, 'log.md');
+  };
+  assert.deepEqual(await run(), failed('UNKNOWN_PROJECT'));
+  assert.deepEqual(written(), []);
+});
+
+test('trail export: a project with no folder, or named by its id, goes by "a project"; the home folder by "Home folder"', async (t) => {
+  const { tracker, dir, electron, out, run } = exporter(t);
+  const project = tracker.projects.get(SLUG);
+  const cases = [
+    [{ path: null, name: SLUG }, 'project', 'a project'],
+    [{ path: dir, name: SLUG }, 'project', 'a project'],
+    [{ path: null, name: 'Orion' }, 'project', 'a project'],
+    [{ path: require('node:os').homedir(), name: 'account-name' }, 'home-folder', '`Home folder`'],
+  ];
+  for (const [fields, file, title] of cases) {
+    Object.assign(project, fields);
+    electron.answer = async () => path.join(out, 'log.md');
+    assert.deepEqual(await run(), { ok: true, name: 'log.md' }, JSON.stringify(fields));
+    const text = fs.readFileSync(path.join(out, 'log.md'), 'utf8');
+    assert.equal(text.split('\n')[0], `# Ship's log: ${title}`);
+    assert.equal(path.basename(electron.dialogs.at(-1)[1].defaultPath), `ships-log-${file}-2026-12-16.md`);
+    for (const kept of [SLUG, 'account-name', 'Orion']) assert.ok(!text.includes(kept), `${kept} in ${JSON.stringify(fields)}`);
+  }
 });
 
 test('trail export: a canceled dialog writes nothing', async (t) => {
@@ -156,11 +195,15 @@ test('trail export: a log that cannot be worded fails without a dialog', async (
 });
 
 test('trail export: the file name offered keeps only plain characters of the project\'s name', () => {
-  const day = '-ships-log-2026-12-16.md';
+  const named = (safe) => `ships-log-${safe}-2026-12-16.md`;
   const names = {
     'orion-api': 'orion-api', '../../etc/passwd': 'etc-passwd', 'C:\\Users\\x': 'C-Users-x', 'a b\tc': 'a-b-c',
     '...': 'project', '': 'project', 'проект': 'project', 'CON': 'CON', '.hidden.': 'hidden', ['x'.repeat(200)]: 'x'.repeat(60),
   };
-  for (const [name, safe] of Object.entries(names)) assert.equal(exportFileName(name, NOW), safe + day, name);
-  assert.equal(exportFileName(null, NOW), 'project' + day);
+  for (const [name, safe] of Object.entries(names)) assert.equal(exportFileName(name, NOW), named(safe), name);
+  assert.equal(exportFileName(null, NOW), named('project'));
+  // A Windows device name is one up to its first dot, in any case: the fixed words come first.
+  for (const name of ['com1.a', 'nul', 'NUL.txt', 'lpt9']) {
+    assert.doesNotMatch(exportFileName(name, NOW), /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i, name);
+  }
 });

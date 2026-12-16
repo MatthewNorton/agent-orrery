@@ -151,7 +151,7 @@ export interface TrailLeftOff {
 }
 
 export interface TrailSessionView {
-  /** A key for the session, the same in every answer and event; no id of it. */
+  /** A key for the session, the same in every answer and event (a `trail` event's `id`): a hash of its provider, project and session, no id of it. */
   id: string;
   ship: string;
   provider: TrailProvider;

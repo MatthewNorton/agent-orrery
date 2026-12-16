@@ -4,24 +4,28 @@
 // The ship's log as the Tracker holds it: the store, the recorder that feeds it and, when the
 // Tracker gives it a folder, the day files it is saved in; and the log in words for the chrome
 // (trail/words.js). The log must never break the Tracker: each hook, and each event of a batch,
-// catches its own failure and logs it once per message.
+// catches its own failure and logs it once per message. A session is worded for the panel only
+// when it changed: the worded session is kept, stamped with what its words depend on.
 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { isCanonicalPath, isInsidePath, pathFlavor } = require('../path-safety');
-const { createTrailStore } = require('./store');
+const { createTrailStore, keyOf } = require('./store');
 const { createTrailRecorder } = require('./recorder');
 const { createTrailDisk } = require('./disk');
-const { projectLog, sessionUpdate } = require('./words');
+// The module, not its functions: a test counts the sessions worded.
+const words = require('./words');
 
 /**
  * @import { TrailEvent } from '../../types/contract'
  * @import { ForgottenProject, LiveEvent, LiveShip } from '../../types/live-model'
- * @import { TrailSession, TrailView } from '../../types/trail'
- * @import { TrailStore } from './store'
- * @import { Running } from './words'
+ * @import { TrailSession, TrailSessionView, TrailView } from '../../types/trail'
+ * @import { Running, WordOptions } from './words'
  */
+
+// The panel's worded sessions kept: more than the panel shows of many projects, few enough to stay small.
+const WORDED = 1000;
 
 /**
  * The home folder in canonical form: normalized in its own path syntax, no trailing separator but
@@ -71,44 +75,57 @@ function createTrailLog({
   };
   const disk = dir === null ? null : createTrailDisk(dir, { forgotten, log: warn, notice, fsImpl });
   // The log's revision counts its changes, so the chrome can tell a newer worded session from an
-  // older one; `changed` says whether the store call under way changed anything.
+  // older one. The store says which session each change was in (a crumb added, merged or cut, a
+  // session dropped): those go out as the next batch's updates.
   let revision = 0;
-  let changed = false;
-  const store = createTrailStore({ now, onChange: (ts) => {
+  /** @type {Map<string, TrailSession>} the sessions changed since `updates` last took them, by store key */
+  const touched = new Map();
+  /** @type {Map<string, number>} the revision of each session's last change, by store key */
+  const changedAt = new Map();
+  /** @type {Map<string, { stamp: string, view: TrailSessionView }>} the panel's worded sessions, oldest use first */
+  const worded = new Map();
+  const store = createTrailStore({ now, onChange: (ts, session) => {
     revision++;
-    changed = true;
+    const key = keyOf(session);
+    touched.set(key, session);
+    if (session.crumbs.length) changedAt.set(key, revision);
+    else { changedAt.delete(key); worded.delete(key); }
     if (disk) disk.touch(ts);
   } });
-  /** @type {Set<TrailSession>} the sessions the recorder changed since `updates` last took them */
-  const touched = new Set();
-  // The store as the recorder sees it: a call that changes a session marks it for the batch's
-  // updates. Each call finds the store's method when it runs, so a test can still stub one.
-  const marked = /** @type {TrailStore} */ (Object.create(store));
-  for (const name of /** @type {const} */ (['describe', 'enter', 'build', 'work', 'drone', 'openWait', 'closeWait', 'end'])) {
-    /** @param {TrailSession} target @param {unknown[]} args */
-    const change = (target, ...args) => {
-      changed = false;
-      /** @type {(target: TrailSession, ...args: unknown[]) => void} */ (store[name])(target, ...args);
-      if (changed) touched.add(target);
-    };
-    Object.defineProperty(marked, name, { value: change });
-  }
+
+  /**
+   * A session as the panel words it, from the kept wording while nothing it depends on changed:
+   * its crumbs (a day file read back adds crumbs without a change), its ship in view, its parent's name.
+   * @param {TrailSession} session @param {WordOptions} options
+   */
+  const wordFor = (session, options) => {
+    const key = keyOf(session);
+    const stamp = JSON.stringify([changedAt.get(key) ?? 0, session.crumbs.length, options.running, options.parent]);
+    const kept = worded.get(key);
+    worded.delete(key);
+    const view = kept && kept.stamp === stamp ? kept.view : words.sessionView(session, options);
+    worded.set(key, { stamp, view });
+    if (worded.size > WORDED) worded.delete(/** @type {string} */ (worded.keys().next().value));
+    return view;
+  };
+
   // Security: the home-folder rule (src/types/trail.d.ts). With no home folder in canonical form,
   // no project keeps a file; a project at or above the home folder as spelled, or as its real path
   // (one reached through a link), keeps none.
   const home = canonicalHome(os.homedir());
   const homes = home ? [home, realHomeOf(home, realPath)].filter((each) => each !== null) : [];
+  const atHome = (/** @type {unknown} */ folder) => homes.some((each) => isInsidePath(folder, each));
   /** @type {Map<string, { folder: string | null | undefined, keepsNone: boolean }>} by project id, for the folder it was asked for */
   const answers = new Map();
   const keepsNoFiles = (/** @type {string} */ projectId) => {
     const folder = projectPath(projectId);
     const known = answers.get(projectId);
     if (known && known.folder === folder) return known.keepsNone;
-    const keepsNone = !home || !isCanonicalPath(folder) || homes.some((each) => isInsidePath(folder, each));
+    const keepsNone = !home || !isCanonicalPath(folder) || atHome(folder);
     answers.set(projectId, { folder, keepsNone });
     return keepsNone;
   };
-  const recorder = createTrailRecorder(marked, shipRecord, keepsNoFiles);
+  const recorder = createTrailRecorder(store, shipRecord, keepsNoFiles);
   let stopped = false;
 
   /**
@@ -148,32 +165,70 @@ function createTrailLog({
       if (disk) disk.save(store, now(), true);
     }),
     /**
-     * A project's log in words (trail/words.js), or null when it cannot be worded.
+     * A project's log in words (trail/words.js), or null when it cannot be worded: the panel's, from
+     * the kept wordings, or with `caps` (words.js EXPORT) every session worded afresh.
      * @param {string | null} projectId the live Tracker's; null for none
      * @param {Running} running
-     * @param {{ sessions: number, rows: number, files: number }} [caps] the panel's (words.js PANEL) unless given
+     * @param {{ sessions: number, rows: number, files: number }} [caps]
      * @returns {TrailView | null}
      */
     view(projectId, running, caps) {
       try {
-        return projectLog(store.list(), projectId, { running, rev: revision, ...caps });
+        return words.projectLog(store.list(), projectId, { running, rev: revision, ...caps, word: caps ? words.sessionView : wordFor });
       } catch (error) {
         warn(error);
         return null;
       }
     },
+    /** Whether the project's log holds a session; null when the log cannot be read. @param {string} projectId */
+    holds(projectId) {
+      try {
+        return store.list().some((session) => session.project === projectId && session.crumbs.length > 0);
+      } catch (error) {
+        warn(error);
+        return null;
+      }
+    },
+    /** Security: whether a folder is at or above the home folder (the home-folder rule). @param {unknown} folder */
+    atHome,
     /**
-     * A `trail` event for each session the recorder changed since the last call, worded.
-     * @param {Running} running
+     * A `trail` event for each session changed since the last call: worded, or, for one the log no
+     * longer holds, its id with no session. While LIVE is not shown, nothing is worded and the
+     * changes are let go: coming back to LIVE fetches the system again.
+     * @param {boolean} shown whether the window shows LIVE
+     * @param {() => Running} running built only when a session changed
      * @returns {TrailEvent[]}
      */
-    updates(running) {
-      const sessions = [...touched].filter((session) => session.crumbs.length > 0);
+    updates(shown, running) {
+      if (!touched.size) return [];
+      const changed = [...touched.values()];
       touched.clear();
-      if (!sessions.length) return [];
+      if (!shown) return [];
       try {
         const all = store.list();
-        return sessions.map((session) => sessionUpdate(all, session, running, revision));
+        const isRunning = running();
+        /** @type {Map<string, TrailSession[]>} */
+        const byProject = new Map();
+        for (const session of changed) {
+          const group = byProject.get(session.project);
+          if (group) group.push(session);
+          else byProject.set(session.project, [session]);
+        }
+        /** @type {TrailEvent[]} */
+        const events = [];
+        for (const [project, sessions] of byProject) {
+          const { mine, parentOf } = words.projectSessions(all, project);
+          const reaches = new Map(mine.map(({ session, to }) => [session, to]));
+          for (const session of sessions) {
+            const to = reaches.get(session);
+            events.push({
+              type: 'trail', project, rev: revision, total: mine.length, id: words.panelId(session),
+              session: to === undefined ? null
+                : wordFor(session, { running: isRunning(session), parent: parentOf(session), rows: words.PANEL.rows, files: words.PANEL.files, to }),
+            });
+          }
+        }
+        return events;
       } catch (error) {
         warn(error);
         return [];

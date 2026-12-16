@@ -12,13 +12,13 @@
 // (live/codex-source.js).
 // providers.json errors reach the viewer the same way.
 
+const { PROVIDER_NAMES } = require('../provider-adapters');
 const { warnOnce } = require('./events');
 
 /** @import { LiveModel, LiveTail } from '../../types/live-model' */
 
 const DRIFT_LINES = 40;
 const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/;
-const PROVIDER_NAMES = /** @type {Record<string, string>} */ ({ claude: 'Claude Code', codex: 'Codex' });
 
 /** @param {Pick<LiveTail, 'drift'>} tail */
 function driftOf(tail) {

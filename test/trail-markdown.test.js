@@ -6,19 +6,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EXPORT, projectLog } = require('../src/main/trail/words');
 const { code, projectMarkdown } = require('../src/main/trail/markdown');
+const { local: L, crumb: { enter, work, build, drone, end }, trailOf: trail } = require('./support/trail');
 
-// Local times, so the file reads the same in every time zone.
-const L = (hour, minute, day = 16) => new Date(2026, 11, day, hour, minute).getTime();
 const ch = (...points) => String.fromCodePoint(...points);
-const enter = (ts) => ({ ts, kind: 'enter', resumed: false });
-const work = (ts, counts) => ({ ts, kind: 'work', until: ts, counts });
-const build = (ts, file, bucket = file.split('/')[0]) => ({ ts, kind: 'build', file, bucket, key: bucket, isNew: false, count: 1, until: ts });
-const drone = (ts, state, name) => ({ ts, kind: 'drone', state, name });
-const end = (ts, outcome) => ({ ts, kind: 'end', outcome });
-const trail = (crumbs, fields = {}) => ({
-  provider: 'claude', project: 'orion-api', session: 's-1', kind: 'main', parent: null, model: null, alias: 'Claude-1',
-  dropped: 0, crumbs, ...fields,
-});
 const NOW = L(18, 30);
 const exported = (sessions, project = 'orion-api', running = () => false) =>
   projectMarkdown(projectLog(sessions, 'orion-api', { running, rev: 1, ...EXPORT }), { project, now: NOW });
@@ -124,7 +114,7 @@ test('trail markdown: every session and row of the log, and a row\'s first 50 fi
 test('trail markdown: an empty log, or one with no session of the project, is no file', () => {
   assert.equal(exported([]), null);
   assert.equal(exported([trail([enter(L(9, 0))], { project: 'elsewhere' })]), null);
-  assert.equal(projectMarkdown(null, { project: 'x', now: NOW }), null);
+  assert.equal(exported([trail([enter(L(9, 0))])], null).split('\n')[0], "# Ship's log: a project", 'no name given, none written');
 });
 
 test('trail markdown: a name from outside is text in a code span, never a heading, list, link, image, HTML or line of its own', () => {
@@ -134,7 +124,7 @@ test('trail markdown: a name from outside is text in a code span, never a headin
     `line${ch(0x0a)}# injected`, `para${ch(0x2029)}# injected`, `bidi${ch(0x202e)}txt.exe`, '&amp; &#60;',
   ];
   const sessions = hostile.map((name, i) => trail([
-    enter(L(10, i)), drone(L(10, i), 'launched', name), build(L(10, i), `${name}/${name}`, name),
+    enter(L(10, i)), drone(L(10, i), 'launched', name), build(L(10, i), `${name}/${name}`, { bucket: name }),
   ], { session: `s-${i}`, alias: name, model: name }));
   const text = exported(sessions, `<b>orion</b> [x](javascript:alert(1))${ch(0x0a)}# injected ${'x'.repeat(100)}`);
   const lines = text.split('\n');

@@ -194,11 +194,12 @@ a project id spells, and what a project at or above the home folder keeps of its
 `src/types/trail.d.ts`. The app keeps it in a file per UTC day in userData `trail/` (test modes keep
 it in memory): the newest 180 days with crumbs, 40,000 crumbs at most. The renderer gets it only
 in words (`src/main/trail/words.js`): a getSystem answer's `trail`, and LIVE `trail` events
-(below). Neither carries a project or session id or a file's absolute path (a file is relative to
-its project, and not named under the home-folder rule), and an outside string (a ship, model,
-drone, file or folder name) is one plain line with a cap (`plainLine` in
-`src/main/shared/text.js`: control characters and line or paragraph separators are a space,
-format characters such as bidi marks go).
+(below). A `trail` event names its project by the id the window already holds for every project;
+no session id crosses (a session is named by a hash), and no file's absolute path (a file is
+relative to its project, and not named under the home-folder rule). An outside string (a ship,
+model, drone, file or folder name) is one plain line with a cap (`plainLine` in
+`src/main/shared/values.js`: tabs and line breaks are a space; other control characters, format
+characters such as bidi marks, and the line and paragraph separators go).
 
 ```js
 AU.snapshot()  -> Promise<{ projects: Project[], ships: Ship[], feed: FeedEntry[],
@@ -276,13 +277,18 @@ AU.trailExport(projectId)              -> Promise<{ok:true, name} | {ok:false, c
    // code: INVALID (not the app's own page), BUSY (an export's dialog is open), UNKNOWN_PROJECT
    // (not a project the window shows, or a history project with no live log at its folder),
    // EMPTY (no session yet), CANCELED, WRITE_FAILED (the log could not be read or the file
-   // written). Main checks the id (`validProjectId`) and finds the project in the active source,
-   // words its whole log (`EXPORT` in `src/main/trail/words.js`: every session and row, 50 files
-   // a row), asks where to save it in a save dialog (`<project>-ships-log-<YYYY-MM-DD>.md` in
-   // Documents, the name in letters, digits, `.`, `_` and `-` only; a `.md` filter), words it
-   // again as it is then and writes it there itself (`writeFileAtomic`). The renderer gets the
-   // file's name only, never its folder. The file (`src/main/trail/markdown.js`): `# Ship's log:
-   // <project>`, an export line, a `## <day>` per day oldest first, a `### <ship> · <provider> ·
+   // written). Main checks the id (`validProjectId`), finds the project in the active source and
+   // checks that its log holds a session, then asks where to save it in a save dialog
+   // (`ships-log-<name>-<YYYY-MM-DD>.md` in Documents, the name in letters, digits, `.`, `_` and
+   // `-` only; a `.md` filter). After the dialog it answers UNKNOWN_PROJECT when the window moved
+   // to another source or the project was forgotten meanwhile; else it words the project's whole
+   // log once, as it is then (`EXPORT` in `src/main/trail/words.js`: every session and row, 50
+   // files a row), and writes it there itself (`writeFileAtomic`). The renderer gets the file's
+   // name only, never its folder. The file and its name call the project by its name only when it
+   // has a folder and its name is not its id; else `a project` (`project` in the file name), and
+   // the home folder or one above it `Home folder` (`home-folder`), so neither a Claude Code id,
+   // which spells a path, nor the account's name is written. The file
+   // (`src/main/trail/markdown.js`): `# Ship's log: <project>`, an export line, a `## <day>` per day oldest first, a `### <ship> · <provider> ·
    // <time>` per session started that day (drone of, model, span, ending, stats, where it left
    // off), then its rows oldest first as `- HH:MM <words> <object>` with its files under it. Times
    // are local. Every outside string (project, ship, model, drone, folder, file) is one plain line
@@ -510,11 +516,13 @@ Event batch entries (from `AU.onEvents`):
 { type: 'feed', entry: FeedEntry }
 { type: 'attention-answer', shipId, name }  // LIVE only: the viewer clicked that agent's desktop
    // notification; sent at once (Tracker.answerAttention). `name` is the agent's when it was raised.
-{ type: 'trail', project, rev, total, session: TrailSessionView }
-   // LIVE only, in a batch of its own after the batch that changed the ship's log: one per session
-   // it changed, worded as in SystemData.trail (project is the ID string; total: the sessions its
-   // log holds). No seq: a session is newer when its `rev` is higher. A view or module that does
-   // not know a type ignores it.
+{ type: 'trail', project, rev, total, id, session: TrailSessionView | null }
+   // LIVE only, sent while the window shows LIVE, in a batch of its own after the batch that
+   // changed the ship's log: one per session it changed (a crumb added or merged, or cut by the
+   // log's limits), worded as in SystemData.trail; `session` null for a session the log let go.
+   // project is the ID string the window holds; id is the session's `TrailSessionView.id`, a hash;
+   // total: the sessions its log holds. No seq: a session is newer when its `rev` is higher. A
+   // view or module that does not know a type ignores it.
 ```
 
 Every other event entry also carries additive `seq: number`, monotonically increasing

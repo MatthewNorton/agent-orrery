@@ -206,6 +206,8 @@ export interface LiveModelOptions {
   ollama?: { host?: string; home?: string; fetch?: OllamaFetch };
   /** Save the ship's log in day files in `trail/` beside the state file; absent keeps it in memory. */
   trail?: boolean;
+  /** Whether the window shows LIVE: the ship's log words its changes only then. Absent means always. */
+  trailShown?: () => boolean;
 }
 
 /** Everything the live modules share; src/main/live/model.js creates it. */

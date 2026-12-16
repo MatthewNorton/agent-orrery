@@ -46,7 +46,7 @@ test('trail view: each batch that changes a session is followed by one trail eve
   ], T0 + 2 * SEC);
   const [update, ...more] = takeUpdates();
   assert.deepEqual(more, []);
-  assert.deepEqual([update.type, update.project, update.total, 'seq' in update], ['trail', SLUG, 1, false]);
+  assert.deepEqual([update.type, update.project, update.total, update.id, 'seq' in update], ['trail', SLUG, 1, update.session.id, false]);
   assert.deepEqual(update.session.rows[0].files, [path.join('src', 'a.js')]);
   assert.equal(tracker.snapshot().eventSequence, events.at(-1).seq, 'the log takes no number of the model\'s');
   assert.ok(events.every((event) => event.type !== 'trail'), 'the model\'s batch is as it was');
@@ -66,6 +66,19 @@ test('trail view: each batch that changes a session is followed by one trail eve
   // A forgotten project's log is gone, by id and by path.
   tracker.forgetProject(SLUG);
   for (const live of [true, false]) assert.equal(tracker.trailView({ id: SLUG, path: dir }, live).total, 0);
+});
+
+test('trail view: while the window does not show LIVE, a batch that changes the log sends no trail event', (t) => {
+  let shown = false;
+  const session = startClaude(t, { trackerOptions: { trailShown: () => shown } });
+  const { tracker, dir } = session;
+  const updates = [];
+  tracker.on('trail', (batch) => updates.push(...batch));
+  appendAndPoll(session, [claude.tool(dir, T0 + 1 * SEC, 'toolu_h1', 'Read', { file_path: path.join(dir, 'a.js') })], T0 + 1 * SEC);
+  assert.deepEqual(updates, []);
+  shown = true;
+  appendAndPoll(session, [claude.tool(dir, T0 + 2 * SEC, 'toolu_h2', 'Read', { file_path: path.join(dir, 'b.js') })], T0 + 2 * SEC);
+  assert.equal(updates.length, 1);
 });
 
 test('trail view: a log that cannot be worded leaves the panel without it and never stops a batch', (t) => {

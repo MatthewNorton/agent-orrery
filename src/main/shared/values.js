@@ -54,13 +54,18 @@ function codeOf(error) {
 
 /**
  * Text from outside as one plain line to show: oneLine (ids.js), at most `limit` characters with
- * an ellipsis past it.
+ * an ellipsis past it; with `keepEnd` the cut is at the start, so a path keeps its file's name.
+ * Counted in characters, so no surrogate pair is split.
  * @param {string} value
  * @param {number} limit
+ * @param {boolean} [keepEnd]
  */
-function plainLine(value, limit) {
+function plainLine(value, limit, keepEnd = false) {
   const chars = Array.from(oneLine(value));
-  return chars.length > limit ? chars.slice(0, limit - 1).join('').trimEnd() + '…' : chars.join('');
+  if (chars.length <= limit) return chars.join('');
+  return keepEnd
+    ? '…' + chars.slice(chars.length - limit + 1).join('').trimStart()
+    : chars.slice(0, limit - 1).join('').trimEnd() + '…';
 }
 
 /** An error as a log line names it: its message, or the thrown value itself. */

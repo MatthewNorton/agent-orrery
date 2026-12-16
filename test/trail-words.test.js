@@ -5,25 +5,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  PANEL, NAME_CHARS, duration, keyOf, rowsOf, sessionView, projectLog, sessionUpdate,
+  PANEL, NAME_CHARS, duration, panelId, rowsOf, sessionView, projectSessions, projectLog,
 } = require('../src/main/trail/words');
+const { local: L, crumb: { enter, work, build, drone, wait, end }, trailOf: trail } = require('./support/trail');
 
-// Local times, so the words read the same in every time zone.
-const L = (hour, minute, day = 16) => new Date(2026, 11, day, hour, minute).getTime();
 const ch = (...points) => String.fromCodePoint(...points);
-const enter = (ts, resumed = false) => ({ ts, kind: 'enter', resumed });
-const work = (ts, counts, until = ts) => ({ ts, kind: 'work', until, counts });
-const build = (ts, file, { bucket = file.split('/')[0], isNew = false, count = 1, until = ts } = {}) => ({
-  ts, kind: 'build', file, bucket, key: bucket, isNew, count, until,
-});
-const drone = (ts, state, name = 'Claude-2') => ({ ts, kind: 'drone', state, name });
-const wait = (ts, reason, until = null) => ({ ts, kind: 'wait', reason, until });
-const end = (ts, outcome) => ({ ts, kind: 'end', outcome });
-const trail = (crumbs, fields = {}) => ({
-  provider: 'claude', project: 'orion-api', session: 's-1', kind: 'main', parent: null, model: null, alias: 'Claude-1',
-  dropped: 0, crumbs, ...fields,
-});
-const view = (session, running = false) => sessionView(session, { running, parent: null, rows: PANEL.rows, files: PANEL.files });
+const view =(session, running = false) => sessionView(session, { running, parent: null, rows: PANEL.rows, files: PANEL.files });
 const said = (row) => [row.time, row.kind, row.words, row.object];
 
 test('trail words: a run of work and edits is one row for its tool calls and one per planet; other crumbs a row each', () => {
@@ -149,6 +136,15 @@ test('trail words: outside names leave as one plain line with a cap', () => {
   assert.ok(edit.files[0].startsWith('…') && edit.files[0].endsWith('evil name.js'));
   assert.equal(shown.rows.find((row) => row.kind === 'drone').object, 'drone');
   assert.equal(view(trail([enter(L(15, 0))], { alias: `\n${ch(0x202e)}` })).ship, 'Unnamed ship');
+  // A session with no model named has none, not the word "null".
+  assert.equal(view(trail([enter(L(15, 0))], { model: null })).model, null);
+});
+
+test('trail words: a file edited again in a run is listed once, in the order first edited', () => {
+  const crumbs = [enter(L(16, 0))];
+  for (let i = 0; i < 3; i++) for (const file of ['src/a.js', 'src/b.js']) crumbs.push(build(L(16, 1) + crumbs.length * 1000, file));
+  const [row] = view(trail(crumbs)).rows;
+  assert.deepEqual([row.words, row.files, row.more], ['Edited 2 files in', ['src/a.js', 'src/b.js'], 0]);
 });
 
 test('trail words: a project\'s log is its sessions with crumbs, newest first, with a total and the parents\' names', () => {
@@ -173,21 +169,29 @@ test('trail words: a project\'s log is its sessions with crumbs, newest first, w
   // A session's id is the same in every answer, apart from every other's, and names no id.
   const ids = log.sessions.map((each) => each.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(keyOf(sessions[0]), keyOf({ ...sessions[0], crumbs: [] }));
+  assert.equal(panelId(sessions[0]), panelId({ ...sessions[0], crumbs: [] }));
   for (const id of ids) assert.match(id, /^[0-9a-f]{16}$/);
   assert.doesNotMatch(JSON.stringify(log), /orion-api|"long"|"child"/);
 });
 
-test('trail words: a changed session as a trail event, with its project\'s total and no seq', () => {
+test('trail words: a project\'s sessions with the time each reaches, and the parents the log holds; the log words each through `word`', () => {
   const sessions = [
-    trail([enter(L(9, 0))], { session: 'long', alias: 'Codex-1', provider: 'codex' }),
+    trail([enter(L(9, 0)), wait(L(9, 1), 'question', L(11, 0))], { session: 'long', alias: 'Codex-1', provider: 'codex' }),
     trail([enter(L(10, 0))], { session: 'child', alias: 'Codex-2', provider: 'codex', kind: 'drone', parent: 'long' }),
     trail([enter(L(13, 0))], { session: 'elsewhere', project: 'other' }),
   ];
-  const update = sessionUpdate(sessions, sessions[1], () => true, 12);
-  assert.deepEqual(Object.keys(update).sort(), ['project', 'rev', 'session', 'total', 'type']);
-  assert.deepEqual([update.type, update.project, update.rev, update.total], ['trail', 'orion-api', 12, 2]);
-  assert.deepEqual([update.session.ship, update.session.parent, update.session.ending], ['Codex-2', 'Codex-1', 'running']);
+  const { mine, parentOf } = projectSessions(sessions, 'orion-api');
+  assert.deepEqual(mine.map(({ session, to }) => [session.session, to]), [['long', L(11, 0)], ['child', L(10, 0)]]);
+  assert.deepEqual(mine.map(({ session }) => parentOf(session)), [null, 'Codex-1']);
+
+  const asked = [];
+  const word = (session, options) => { asked.push([session.session, options]); return { id: session.session }; };
+  const log = projectLog(sessions, 'orion-api', { running: () => true, rev: 3, word });
+  assert.deepEqual(log, { rev: 3, total: 2, sessions: [{ id: 'long' }, { id: 'child' }] });
+  assert.deepEqual(asked, [
+    ['long', { running: true, parent: null, rows: PANEL.rows, files: PANEL.files, to: L(11, 0) }],
+    ['child', { running: true, parent: 'Codex-1', rows: PANEL.rows, files: PANEL.files, to: L(10, 0) }],
+  ]);
 });
 
 test('trail words: durations and spans', () => {

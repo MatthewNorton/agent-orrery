@@ -61,6 +61,24 @@ function open(dir, {
   return { store, disk, warnings, notices, clock, save, tick, forget: (id) => disk.forgetProject(store, id, clock.now) };
 }
 
+// Crumbs and a session as the log's words read them (trail/words.js, trail/markdown.js), at local
+// times on Dec 16, 2026 unless `day` says, so the words read the same in every time zone.
+const local = (hour, minute, day = 16) => new Date(2026, 11, day, hour, minute).getTime();
+const crumb = {
+  enter: (ts, resumed = false) => ({ ts, kind: 'enter', resumed }),
+  work: (ts, counts, until = ts) => ({ ts, kind: 'work', until, counts }),
+  build: (ts, file, { bucket = file.split('/')[0], isNew = false, count = 1, until = ts } = {}) => ({
+    ts, kind: 'build', file, bucket, key: bucket, isNew, count, until,
+  }),
+  drone: (ts, state, name = 'Claude-2') => ({ ts, kind: 'drone', state, name }),
+  wait: (ts, reason, until = null) => ({ ts, kind: 'wait', reason, until }),
+  end,
+};
+const trailOf = (crumbs, fields = {}) => ({
+  provider: 'claude', project: 'orion-api', session: 's-1', kind: 'main', parent: null, model: null, alias: 'Claude-1',
+  dropped: 0, crumbs, ...fields,
+});
+
 // The folder's files but the run's lock (src/main/trail/lock.js), sorted.
 const listed = (dir) => fs.readdirSync(dir).filter((name) => name !== LOCK_FILE).sort();
 
@@ -76,5 +94,5 @@ function tickTracker(session, to) {
 
 module.exports = {
   SEC, MIN, DAY, T0, TODAY, ref, sessionOf, brief, edit, dayOfTs,
-  read, at, end, dayFile, cutoffsFile, spansOf, busy, open, listed, tickTracker,
+  read, at, end, dayFile, cutoffsFile, spansOf, busy, open, listed, tickTracker, local, crumb, trailOf,
 };
