@@ -140,14 +140,14 @@ test('keep running defaults off: the close goes through as before', (t) => {
 test('ticking keep running saves it, and then a close hides the window until a real quit', (t) => {
   const { ctx, trays, settingsPath, app } = setup(t);
   items(trays[0])[2].click({ checked: true });
-  assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath, 'utf8')), { keepRunning: true });
+  assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath, 'utf8')), { keepRunning: true, notify: true });
   assert.equal(items(trays[0])[2].checked, true, 'the menu shows the new state');
   const event = closeEvent();
   ctx.win.emit('close', event);
   assert.equal(event.prevented, true);
   assert.deepEqual(ctx.win.calls, ['hide']);
 
-  items(trays[0])[3].click();
+  items(trays[0])[4].click();
   assert.equal(app.quits, 1, 'Quit asks the app to quit');
   ctx.quitting = true;
   const quitting = closeEvent();
@@ -224,10 +224,27 @@ test('a settings file that cannot be written keeps the choice for this run', (t)
   const warn = t.mock.method(console, 'warn', () => {});
   const { ctx, controller, settingsPath } = setup(t);
   fs.mkdirSync(settingsPath);
-  controller.setKeepRunning(true);
+  controller.setSetting('keepRunning', true);
   assert.equal(warn.mock.callCount(), 1);
   assert.equal(controller.settings.keepRunning, true);
   const event = closeEvent();
   ctx.win.emit('close', event);
   assert.equal(event.prevented, true);
+});
+
+test('unticking notify saves it beside keep running, and a restart reads it back', (t) => {
+  const { controller, trays, settingsPath } = setup(t, { settings: JSON.stringify({ keepRunning: true }) });
+  assert.deepEqual([controller.settings.notify, controller.notify, items(trays[0])[3].checked], [true, true, true],
+    'a file from before the choice notifies');
+  items(trays[0])[3].click({ checked: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath, 'utf8')), { keepRunning: true, notify: false });
+  assert.deepEqual([controller.notify, items(trays[0])[3].checked], [false, false]);
+  const again = setup(t, { settings: fs.readFileSync(settingsPath, 'utf8') });
+  assert.equal(again.controller.notify, false);
+});
+
+test('without a tray to turn it back on, a saved notify off is not honored', (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const { controller } = setup(t, { trayThrows: true, settings: JSON.stringify({ notify: false }) });
+  assert.deepEqual([controller.settings.notify, controller.notify], [false, true]);
 });

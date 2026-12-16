@@ -29,25 +29,26 @@ test('the status line counts in words, singular and plural', () => {
   assert.equal(tooltipText({ running: 2, needsYou: 0 }), 'Agent Orrery: 2 agents running');
 });
 
-test('the menu: a disabled status line, open, the keep-running checkbox and quit', () => {
+test('the menu: a disabled status line, open, the two choices and quit', () => {
   const calls = [];
   const template = trayMenuTemplate({
     counts: { running: 2, needsYou: 1 },
-    settings: { keepRunning: true },
+    settings: { keepRunning: true, notify: false },
     open: () => calls.push('open'),
-    setKeepRunning: (on) => calls.push(['keep', on]),
+    setSetting: (name, on) => calls.push([name, on]),
     quit: () => calls.push('quit'),
   });
   const items = template.filter((item) => item.type !== 'separator');
   assert.deepEqual(items.map((item) => item.label), [
-    '2 agents running · 1 needs you', 'Open Agent Orrery', 'Keep running when the window is closed', 'Quit',
+    '2 agents running · 1 needs you', 'Open Agent Orrery', 'Keep running when the window is closed',
+    'Notify me when an agent needs you', 'Quit',
   ]);
   assert.equal(items[0].enabled, false);
-  assert.equal(items[2].type, 'checkbox');
-  assert.equal(items[2].checked, true);
+  assert.deepEqual(items.slice(2, 4).map((item) => [item.type, item.checked]), [['checkbox', true], ['checkbox', false]]);
   items[1].click();
   items[2].click({ checked: false });
   items[2].click(undefined);
-  items[3].click();
-  assert.deepEqual(calls, ['open', ['keep', false], ['keep', false], 'quit']);
+  items[3].click({ checked: true });
+  items[4].click();
+  assert.deepEqual(calls, ['open', ['keepRunning', false], ['keepRunning', false], ['notify', true], 'quit']);
 });

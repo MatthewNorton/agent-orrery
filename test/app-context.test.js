@@ -313,6 +313,16 @@ test('while history shows, no notification is raised and a click on an older one
   assert.deepEqual([ctx.win.calls, ctx.win.sent], [['show', 'focus'], []]);
 });
 
+test('the tray\'s notify choice stops the notifications; with no tray they show', (t) => {
+  const { ctx, made } = liveNotifying(t);
+  ctx.tray = { notify: false, dispose() {} };
+  ctx.tracker.emit('events', comesToNeedYou('Claude-3'));
+  assert.equal(made.length, 0);
+  ctx.tray = null;
+  ctx.tracker.emit('events', comesToNeedYou('Codex-1'));
+  assert.deepEqual(made.map((n) => n.options.title), ['Codex-1 needs you']);
+});
+
 test('quitting closes the notifications still shown', (t) => {
   const { ctx, made } = liveNotifying(t);
   ctx.tracker.emit('events', comesToNeedYou());

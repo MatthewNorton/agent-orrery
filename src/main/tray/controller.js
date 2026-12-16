@@ -1,8 +1,9 @@
 // @ts-check
 'use strict';
 
-// The tray icon: live counts from the Tracker, and the choice to keep running with the window
-// closed. Built by main.js after ctx.start(), never in a test mode.
+// The tray icon: live counts from the Tracker, the choice to keep running with the window closed,
+// and whether a needs-you notification shows (app-context.js asks `notify`). Built by main.js after
+// ctx.start(), never in a test mode.
 
 const path = require('node:path');
 const { SETTINGS_FILE, readTraySettings, writeTraySettings } = require('./settings');
@@ -69,9 +70,12 @@ function createTrayController(ctx, options = {}) {
   const open = () => showWindow(ctx.win);
   const quit = () => app.quit();
 
-  /** @param {boolean} on */
-  function setKeepRunning(on) {
-    settings = { ...settings, keepRunning: on };
+  /**
+   * @param {keyof TraySettings} name
+   * @param {boolean} on
+   */
+  function setSetting(name, on) {
+    settings = { ...settings, [name]: on };
     try { writeTraySettings(settingsPath, settings); } catch (error) {
       console.warn(`[tray] could not save the tray settings: ${errorText(error)}`);
     }
@@ -87,7 +91,7 @@ function createTrayController(ctx, options = {}) {
     tray.setToolTip(tooltipText(counts));
     // Linux indicators often show neither the tooltip nor a click: the menu's status line is
     // the count there, so the menu is rebuilt with it.
-    tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate({ counts, settings, open, setKeepRunning, quit })));
+    tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate({ counts, settings, open, setSetting, quit })));
   }
 
   const throttle = createThrottle(refresh, REFRESH_INTERVAL_MS, clock);
@@ -122,8 +126,10 @@ function createTrayController(ctx, options = {}) {
   return {
     get tray() { return tray; },
     get settings() { return settings; },
+    /** Whether a needs-you notification may show: the tray's choice, honored only while the tray is there to change it. */
+    get notify() { return !tray || settings.notify; },
     refresh,
-    setKeepRunning,
+    setSetting,
     dispose() {
       throttle.cancel();
       if (tracker) tracker.off('events', onEvents);

@@ -20,7 +20,7 @@ const updated = (id, attention, project) => ({ type: 'ship-updated', ship: ship(
  */
 function setup({ t, Notification, supported, showThrows, live = true, win = focusableWindow(), names = {} } = {}) {
   const fakes = fakeNotifications({ supported, showThrows });
-  const state = { live, win, now: 1_000_000 };
+  const state = { live, win, enabled: true, now: 1_000_000 };
   const answered = [], warned = [];
   if (t) t.mock.method(console, 'warn', (message) => warned.push(message));
   const notifier = createAttentionNotifier({
@@ -29,6 +29,7 @@ function setup({ t, Notification, supported, showThrows, live = true, win = focu
     getWindow: () => state.win,
     projectName: (id) => names[id] ?? (id === 'p' ? 'Orrery' : id),
     answer: (shown) => answered.push(shown),
+    enabled: () => state.enabled,
     now: () => state.now,
   });
   /** `id` comes to need you: its attention goes from none to `attention`. */
@@ -151,6 +152,22 @@ test('a click while history shows brings the window forward and answers nothing'
   state.live = false;
   made[0].emit('click');
   assert.deepEqual([state.win.calls, answered], [['show', 'focus'], []]);
+});
+
+test('turned off, nothing is raised and no throttle is spent; still watched, so on again raises the next one', () => {
+  const { notifier, needs, made, state, titles } = setup();
+  needs('Claude-3');
+  state.enabled = false;
+  state.now += GLOBAL_THROTTLE_MS;
+  needs('Codex-1');
+  assert.deepEqual(titles(), ['Claude-3 needs you'], 'off: none for Codex-1');
+  notifier.observe([updated('Claude-3', null)]);
+  assert.equal(made[0].closed, true, 'one shown before still closes once its agent no longer waits');
+  state.enabled = true;
+  notifier.observe([updated('Codex-1', 'permission')]);
+  assert.deepEqual(titles(), ['Claude-3 needs you'], 'Codex-1 already needed you: no late notification');
+  needs('Ollama-1');
+  assert.deepEqual(titles(), ['Claude-3 needs you', 'Ollama-1 needs you'], 'at once: the off time spent no throttle');
 });
 
 test('a second click on the same notification brings the window forward again but answers once', () => {

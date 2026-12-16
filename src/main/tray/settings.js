@@ -12,10 +12,10 @@ const { plainObject } = require('../transcripts/fields');
 const SETTINGS_FILE = 'tray.json';
 const MAX_SETTINGS_BYTES = 64 * 1024;
 
-/** @typedef {{ keepRunning: boolean }} TraySettings */
+/** @typedef {{ keepRunning: boolean, notify: boolean }} TraySettings */
 
 /** @type {Readonly<TraySettings>} */
-const DEFAULT_SETTINGS = Object.freeze({ keepRunning: false });
+const DEFAULT_SETTINGS = Object.freeze({ keepRunning: false, notify: true });
 
 /**
  * @param {unknown} value parsed JSON, or anything else

@@ -6,6 +6,8 @@
 
 const { needsYou } = require('../shared/needs-you');
 
+/** @import { TraySettings } from './settings' */
+
 const APP_NAME = 'Agent Orrery';
 
 /** @typedef {{ running: number, needsYou: number }} AgentCounts */
@@ -37,22 +39,22 @@ function tooltipText(counts) {
 }
 
 /**
- * @param {{ counts: AgentCounts, settings: import('./settings').TraySettings,
- *   open: () => void, setKeepRunning: (on: boolean) => void, quit: () => void }} options
+ * @param {{ counts: AgentCounts, settings: TraySettings, open: () => void,
+ *   setSetting: (name: keyof TraySettings, on: boolean) => void, quit: () => void }} options
  * @returns {import('electron').MenuItemConstructorOptions[]}
  */
-function trayMenuTemplate({ counts, settings, open, setKeepRunning, quit }) {
+function trayMenuTemplate({ counts, settings, open, setSetting, quit }) {
+  /** @type {(label: string, name: keyof TraySettings) => import('electron').MenuItemConstructorOptions} */
+  const choice = (label, name) => ({
+    label, type: 'checkbox', checked: settings[name], click: (item) => setSetting(name, Boolean(item && item.checked)),
+  });
   return [
     { label: statusLine(counts), enabled: false },
     { type: 'separator' },
     { label: `Open ${APP_NAME}`, click: () => open() },
     { type: 'separator' },
-    {
-      label: 'Keep running when the window is closed',
-      type: 'checkbox',
-      checked: settings.keepRunning,
-      click: (item) => setKeepRunning(Boolean(item && item.checked)),
-    },
+    choice('Keep running when the window is closed', 'keepRunning'),
+    choice('Notify me when an agent needs you', 'notify'),
     { type: 'separator' },
     { label: 'Quit', click: () => quit() },
   ];

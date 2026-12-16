@@ -173,6 +173,7 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
       getWindow: () => ctx.win,
       projectName: (id) => ctx.tracker?.projects.get(id)?.name ?? id,
       answer: (shown) => { if (ctx.tracker) ctx.tracker.answerAttention(shown.id, shown.name); },
+      enabled: () => !ctx.tray || ctx.tray.notify,
     });
     ctx.tracker.on('events', (/** @type {AUEvent[]} */ batch) => {
       if (ctx.projectVcsStatusController) ctx.projectVcsStatusController.observeEvents(batch);

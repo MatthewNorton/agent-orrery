@@ -9,10 +9,10 @@ const {
   DEFAULT_SETTINGS, normalizeSettings, readTraySettings, writeTraySettings,
 } = require('../src/main/tray/settings');
 
-test('a missing settings file gives the defaults: keep running is off', (t) => {
+test('a missing settings file gives the defaults: keep running off, notify on', (t) => {
   const dir = tempDir(t, 'orrery-tray-');
-  assert.deepEqual(readTraySettings(path.join(dir, 'tray.json')), { keepRunning: false });
-  assert.equal(DEFAULT_SETTINGS.keepRunning, false);
+  assert.deepEqual(readTraySettings(path.join(dir, 'tray.json')), { keepRunning: false, notify: true });
+  assert.deepEqual(DEFAULT_SETTINGS, { keepRunning: false, notify: true });
 });
 
 test('a file that is not JSON, or not an object, gives the defaults', (t) => {
@@ -25,10 +25,12 @@ test('a file that is not JSON, or not an object, gives the defaults', (t) => {
 });
 
 test('a field of the wrong type falls back to its default alone', () => {
-  for (const keepRunning of ['true', 1, null, {}, []]) {
-    assert.deepEqual(normalizeSettings({ keepRunning }), { keepRunning: false }, String(keepRunning));
+  for (const bad of ['true', 1, null, {}, []]) {
+    assert.deepEqual(normalizeSettings({ keepRunning: bad, notify: false }), { keepRunning: false, notify: false }, String(bad));
+    assert.deepEqual(normalizeSettings({ keepRunning: true, notify: bad }), { keepRunning: true, notify: true }, String(bad));
   }
-  assert.deepEqual(normalizeSettings({ keepRunning: true, extra: 'dropped' }), { keepRunning: true });
+  assert.deepEqual(normalizeSettings({ keepRunning: true, extra: 'dropped' }), { keepRunning: true, notify: true },
+    'a file from before the notify choice keeps notifications on');
 });
 
 test('an oversized file is not parsed', (t) => {
@@ -48,8 +50,8 @@ test('a folder where the file should be gives the defaults', (t) => {
 test('a written choice reads back, into a folder that did not exist yet', (t) => {
   const dir = tempDir(t, 'orrery-tray-');
   const file = path.join(dir, 'user-data', 'tray.json');
-  writeTraySettings(file, { keepRunning: true });
-  assert.deepEqual(readTraySettings(file), { keepRunning: true });
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { keepRunning: true });
+  writeTraySettings(file, { keepRunning: true, notify: false });
+  assert.deepEqual(readTraySettings(file), { keepRunning: true, notify: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { keepRunning: true, notify: false });
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ['tray.json'], 'no temp file is left behind');
 });

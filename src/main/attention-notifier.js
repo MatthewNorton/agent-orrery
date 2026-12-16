@@ -35,10 +35,12 @@ const NAME_LIMIT = 80;
  *   getWindow: () => NotifiedWindow | null,
  *   projectName: (projectId: string) => string,
  *   answer: (shown: Shown) => void,
+ *   enabled?: () => boolean,
  *   now?: () => number,
  * }} options `Notification` is undefined in every test mode, so no gate run puts one on the desktop.
+ *   `enabled` is the viewer's choice (the tray's); while it says no, nothing is raised.
  */
-function createAttentionNotifier({ Notification, isLive, getWindow, projectName, answer, now = Date.now }) {
+function createAttentionNotifier({ Notification, isLive, getWindow, projectName, answer, enabled = () => true, now = Date.now }) {
   /** @type {Map<string, { attention: Ship['attention'], raisedAt: number }>} ship id -> what is known of it */
   const ships = new Map();
   let lastAt = -Infinity;
@@ -91,7 +93,7 @@ function createAttentionNotifier({ Notification, isLive, getWindow, projectName,
 
   /** @param {Ship} ship @param {{ raisedAt: number }} known */
   function raise(ship, known) {
-    if (!needsYou(ship.attention) || !isLive() || !supported()) return;
+    if (!needsYou(ship.attention) || !isLive() || !enabled() || !supported()) return;
     const label = NEEDS_YOU_LABELS[ship.attention];
     const at = now();
     // An agent's own throttle outlasts its notification: one that flickers in and out of needing you
