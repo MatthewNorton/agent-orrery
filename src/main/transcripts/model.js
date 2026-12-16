@@ -1,6 +1,8 @@
 // @ts-check
 'use strict';
 
+const { plainCut } = require('../shared/ids');
+
 // Codex model providers that serve a model from this machine. Anything else (openai,
 // azure, a hosted gateway) is a remote model.
 const LOCAL_CODEX_PROVIDERS = new Set([
@@ -19,14 +21,16 @@ function codexProviderIsLocal(provider) {
 }
 
 /**
- * The model a record names, as the chrome may print it: no control or format characters, at
- * most MODEL_NAME_LIMIT characters; null when absent.
+ * The model a record names, as the chrome may print it: one plain line (shared/ids.js), at
+ * most MODEL_NAME_LIMIT characters (no pair split); null when absent.
  * @param {unknown} value
  * @returns {string | null}
  */
 function modelName(value) {
   if (typeof value !== 'string') return null;
-  return value.replace(/\p{C}/gu, '').trim().slice(0, MODEL_NAME_LIMIT) || null;
+  // Security: a name from a transcript or the local server is shown as one line: no controls, bidi
+  // overrides or line separators (plainCut).
+  return plainCut(value, MODEL_NAME_LIMIT) || null;
 }
 
 /**

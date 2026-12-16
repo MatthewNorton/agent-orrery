@@ -1,6 +1,8 @@
 // @ts-check
 'use strict';
 
+const { oneLine } = require('./ids');
+
 function boundedInteger(value, fallback, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum ? value : fallback;
 }
@@ -40,16 +42,14 @@ function ownString(value, key) {
 }
 
 /**
- * Security: text from outside (a folder's name) as one plain line to show: no control or format
- * characters (`\p{C}`: line breaks and the bidi overrides among them) and no line or paragraph
- * separator (U+2028, U+2029, which `\p{C}` leaves out), trimmed, at most `limit`
- * characters with an ellipsis past it.
+ * Text from outside as one plain line to show: oneLine (ids.js), at most `limit` characters with
+ * an ellipsis past it.
  * @param {string} value
  * @param {number} limit
  */
 function plainLine(value, limit) {
-  const chars = Array.from(String(value).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim());
-  return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
+  const chars = Array.from(oneLine(value));
+  return chars.length > limit ? chars.slice(0, limit - 1).join('').trimEnd() + '…' : chars.join('');
 }
 
 /** An error as a log line names it: its message, or the thrown value itself. */

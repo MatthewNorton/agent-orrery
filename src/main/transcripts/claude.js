@@ -1,6 +1,7 @@
 // @ts-check
 'use strict';
 
+const { plainCut } = require('../shared/ids');
 const { plainObject, safePath } = require('./fields');
 const { claudeModel } = require('./model');
 
@@ -13,6 +14,8 @@ const TOOL_STATUS = Object.freeze({
   TodoWrite: 'Planning', TaskCreate: 'Planning', EnterPlanMode: 'Planning', ExitPlanMode: 'Planning',
 });
 const BUILD_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
+// A tool call's detail on a ship: this many characters of its pattern or description.
+const DETAIL_LIMIT = 60;
 const SPAWN_TOOLS = new Set(['Agent', 'Task']);
 // Records Claude Code writes beside a session's messages, which the format canary counts as
 // recognised. Seen in Claude Code 2.1 transcripts (November 2026), where about half of the records
@@ -54,7 +57,7 @@ const BOOKKEEPING_KINDS = new Set([
  * @property {any} tool The tool name as written.
  * @property {string | null} filePath input.file_path, trimmed, when safePath keeps it.
  * @property {string | null} detail When the input names no file_path at all: the pattern or
- *   description, cut to 60 characters. Only the live view shows it.
+ *   description as one plain line, cut to 60 characters; null when that leaves nothing. Only the live view shows it.
  *
  * @typedef {object} ClaudeToolEnd
  * @property {'tool-end'} type
@@ -162,9 +165,10 @@ function toolStart(block) {
   // so no build and no ship detail is made of it.
   const named = typeof input.file_path === 'string';
   const filePath = named ? safePath(input.file_path) : null;
+  // Security: what a tool call says it looks for or does is a transcript's text, shown as one line.
   let detail = null;
-  if (!named && typeof input.pattern === 'string') detail = input.pattern.slice(0, 60);
-  else if (!named && typeof input.description === 'string') detail = input.description.slice(0, 60);
+  if (!named && typeof input.pattern === 'string') detail = plainCut(input.pattern, DETAIL_LIMIT) || null;
+  else if (!named && typeof input.description === 'string') detail = plainCut(input.description, DETAIL_LIMIT) || null;
   return { type: 'tool-start', callId: callId(block.id), tool: block.name, filePath, detail };
 }
 

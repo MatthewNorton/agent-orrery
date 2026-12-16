@@ -49,7 +49,7 @@ function fakeNotifications({ supported = true, showThrows = false } = {}) {
   const made = [];
   const fakes = { made, showThrows };
   class Notification extends EventEmitter {
-    static isSupported() { return supported; }
+    static isSupported() { return typeof supported === 'function' ? supported() : supported; }
     constructor(options) {
       super();
       Object.assign(this, { options, shown: false, closed: false });

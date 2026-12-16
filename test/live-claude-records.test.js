@@ -258,6 +258,16 @@ test('claude: a transcript already idle over 15 min at startup resumes from its 
   assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
 });
 
+test('claude: a file tool call names its file on the ship as one plain line', (t) => {
+  const session = startClaude(t);
+  const events = appendAndPoll(session, [
+    claude.tool(session.dir, T0 + 1 * SEC, 'toolu_r', 'Read', { file_path: path.join(session.dir, 'docs', 'report\u202egnp\u2028.js') }),
+    claude.tool(session.dir, T0 + 2 * SEC, 'toolu_n', 'Read', { file_path: path.join(session.dir, '\u202e') }),
+  ], T0 + 2 * SEC);
+  assert.deepEqual(ofType(events, 'activity').map(pick(['tool', 'detail'])),
+    [{ tool: 'Read', detail: path.join('docs', 'reportgnp .js') }, { tool: 'Read', detail: null }]);
+});
+
 test('claude: an edit whose path holds a NUL, CR or LF, or is too long, counts no build and names no folder', (t) => {
   const session = startClaude(t);
   const { dir, tracker } = session;
