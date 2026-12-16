@@ -27,9 +27,12 @@ const REFRESH_INTERVAL_MS = 1000;
 /**
  * @param {TrayContext} ctx what the tray reads of the app context, at the time it needs it
  * @param {{ electron?: Pick<typeof import('electron'), 'app' | 'Menu' | 'Tray' | 'nativeImage'>,
- *   platform?: NodeJS.Platform, settingsPath?: string }} [options]
+ *   platform?: NodeJS.Platform, settingsPath?: string, testMode?: boolean }} [options]
  */
 function createTrayController(ctx, options = {}) {
+  // Test modes stay without a tray, and never read its settings, so the gates see the same app
+  // every run.
+  if (options.testMode) return null;
   const { electron = require('electron'), platform = process.platform } = options;
   const { app, Menu, Tray, nativeImage } = electron;
   const settingsPath = options.settingsPath || path.join(app.getPath('userData'), SETTINGS_FILE);

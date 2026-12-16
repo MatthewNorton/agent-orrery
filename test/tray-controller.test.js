@@ -203,3 +203,13 @@ test('a tray whose first menu fails is still built, and still disposed', (t) => 
   controller.dispose();
   assert.equal(trays[0].destroyed, true);
 });
+
+test('a test mode has no tray: no Tray is built and no settings are read', (t) => {
+  const { electron, trays } = fakeElectron();
+  const ctx = { win: focusableWindow(), tracker: fakeTracker({ ships: [] }) };
+  const paths = t.mock.method(electron.app, 'getPath');
+  const stats = t.mock.method(fs, 'statSync');
+  const reads = t.mock.method(fs, 'readFileSync');
+  assert.equal(createTrayController(ctx, { electron, testMode: true, settingsPath: 'tray.json' }), null);
+  assert.deepEqual([trays.length, paths.mock.callCount(), stats.mock.callCount(), reads.mock.callCount()], [0, 0, 0, 0]);
+});

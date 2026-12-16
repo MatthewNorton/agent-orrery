@@ -17,7 +17,7 @@ const control = require('./harness/modes/control');
 const history = require('./harness/modes/history');
 const provider = require('./harness/modes/provider');
 const polish = require('./harness/modes/polish');
-const { claimSingleInstance } = require('./single-instance');
+const { launch } = require('./single-instance');
 const { createAppContext } = require('./app-context');
 const { createWindow, attachWindowLife } = require('./window');
 const { installAppMenu } = require('./menu');
@@ -32,8 +32,7 @@ const { createTrayController } = require('./tray/controller');
 
 const flags = readFlags(process.argv);
 // A copy started beside an open one brings that window forward and leaves (single-instance.js).
-if (claimSingleInstance(flags, app)) startApp();
-else app.quit();
+launch(flags, app, startApp);
 
 function startApp() {
   const ctx = createAppContext({ flags, fixtures });
@@ -62,8 +61,7 @@ function startApp() {
     ctx.win = createWindow(ctx);
     attachWindowLife(ctx, { app });
     ctx.start();
-    // Test modes stay without a tray so the gates see the same app every run.
-    if (!flags.testMode) ctx.tray = createTrayController(ctx);
+    ctx.tray = createTrayController(ctx, { testMode: flags.testMode });
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', ctx.cleanup);

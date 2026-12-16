@@ -12,15 +12,19 @@ const ALREADY_RUNNING = `${APP_NAME} is already running; its window was brought 
   + 'To run another copy, start it with --user-data-dir=<folder>.';
 
 /**
- * Whether this process goes on starting. A copy that does not says why, on its way out.
+ * Starts the app, or, when a copy already runs on this user-data folder, says why and quits.
  * @param {{ testMode: boolean }} flags
- * @param {Pick<Electron.App, 'requestSingleInstanceLock'>} app
+ * @param {Pick<Electron.App, 'requestSingleInstanceLock' | 'quit'>} app
+ * @param {() => void} start
  * @param {(line: string) => void} [say]
  */
-function claimSingleInstance(flags, app, say = (line) => console.log(line)) {
-  if (flags.testMode || app.requestSingleInstanceLock()) return true;
+function launch(flags, app, start, say = (line) => console.log(line)) {
+  if (flags.testMode || app.requestSingleInstanceLock()) {
+    start();
+    return;
+  }
   say(ALREADY_RUNNING);
-  return false;
+  app.quit();
 }
 
-module.exports = { claimSingleInstance, ALREADY_RUNNING };
+module.exports = { launch, ALREADY_RUNNING };
