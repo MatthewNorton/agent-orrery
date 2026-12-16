@@ -33,6 +33,7 @@
    * web-demo/feed.json, as scripts/capture-web-demo.mjs records it.
    * @typedef {object} DemoFeed
    * @property {number} capturedAt
+   * @property {number} answersAt ms after `capturedAt` by which the systems and planets were read
    * @property {number} cycleMs a whole number of minutes
    * @property {Snapshot} snapshot
    * @property {Record<string, SystemData>} systems

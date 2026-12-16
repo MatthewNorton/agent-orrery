@@ -81,27 +81,34 @@ function planetNames(system, project) {
   return [...new Set([...(system ? system.planets.map((p) => p.name) : []), ...(project.planets || [])])];
 }
 
-/** @import { AUEvent, Snapshot } from '../src/types/contract' */
+/** @import { AUEvent, Snapshot, SystemData } from '../src/types/contract' */
 
 /**
  * Why the bridge could not replay a recording, or null. It answers every system and planet as
- * read at the snapshot and sends what came after, in order. So a recording is refused when it
- * lacks an event, when a build came before those answers were read (it would be counted twice),
- * and when a planet forms or a project is added in it (the bridge has no answer for either).
- * @param {{ snapshot: Pick<Snapshot, 'eventSequence'>, batches: { at: number, events: AUEvent[] }[] }} feed
- * @param {number} [answersAt] ms after the snapshot at which the last answer was read
+ * read just after the snapshot (by `answersAt`) and sends what came after the snapshot, in order.
+ * So a recording is refused when it lacks an event; when a build or a change of the ship's log
+ * came before those answers were read (the answers hold it already: it would be counted twice,
+ * or sent with a revision the page has); and when a planet forms or a project is added in it
+ * (the bridge has no answer for either).
+ * @param {{ snapshot: Pick<Snapshot, 'eventSequence'>, answersAt: number,
+ *   systems: Record<string, Pick<SystemData, 'trail'> | null>, batches: { at: number, events: AUEvent[] }[] }} feed
  * @returns {string | null}
  */
-export function unreplayable(feed, answersAt = -1) {
+export function unreplayable(feed) {
+  if (!Number.isFinite(feed.answersAt)) return 'the recording does not say when its answers were read';
+  const answeredRev = Math.max(0, ...Object.values(feed.systems).map((system) => system?.trail?.rev ?? 0));
   let seq = feed.snapshot.eventSequence;
   for (const batch of feed.batches) {
     for (const ev of batch.events) {
-      if (ev.type === 'trail') continue; // numbered by the log's revision, not the model's sequence
+      if (ev.type === 'trail') { // numbered by the log's revision, not the model's sequence
+        if (ev.rev <= answeredRev) return "the ship's log changed while the systems were read";
+        continue;
+      }
       if (ev.seq !== ++seq) return `event ${seq} is missing from the recording`;
       if (ev.type === 'project-added') return 'a project was added during the recording';
       if (ev.type !== 'build') continue;
       if (ev.isNew) return 'a planet formed during the recording';
-      if (batch.at <= answersAt) return 'a build came while the systems and planets were read';
+      if (batch.at <= feed.answersAt) return 'a build came while the systems and planets were read';
     }
   }
   return null;
@@ -179,8 +186,8 @@ export async function captureFeed({ cycleMs }) {
     const answersAt = Date.now() - capturedAt;
     while (Date.now() - capturedAt < cycleMs) { profile.appendActivity(); await sleep(STEP_MS); }
     recorder.stop();
-    const raw = { version: FEED_VERSION, capturedAt, cycleMs, snapshot, systems, planets, batches: recorder.batches };
-    const reason = unreplayable(raw, answersAt);
+    const raw = { version: FEED_VERSION, capturedAt, answersAt, cycleMs, snapshot, systems, planets, batches: recorder.batches };
+    const reason = unreplayable(raw);
     if (reason) throw new Error(`${reason}: record again`);
     return { feed: scrubPaths(raw, profile.root), root: profile.root };
   } finally {

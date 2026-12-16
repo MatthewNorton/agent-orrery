@@ -74,15 +74,20 @@ test('the committed feed is the shape the stand-in bridge replays, and leaks not
 test('a recording the bridge could not replay is refused, with the reason', async () => {
   const { unreplayable } = await load();
   const build = (seq, extra = {}) => ({ type: 'build', seq, isNew: false, ...extra });
-  const feed = (...batches) => ({ snapshot: { eventSequence: 10 }, batches: batches.map(([at, ...events]) => ({ at, events })) });
-  const trail = { type: 'trail', rev: 3 };
-  assert.equal(unreplayable(feed([50, { type: 'feed', seq: 11 }, trail], [900, build(12), build(13)]), 800), null);
+  const trail = (rev) => ({ type: 'trail', rev });
+  /** A recording whose answers were read 800 ms in, the log then at revision 5. */
+  const feed = (...batches) => ({
+    snapshot: { eventSequence: 10 }, answersAt: 800, systems: { p1: { trail: { rev: 5 } }, p2: { trail: null }, p3: null },
+    batches: batches.map(([at, ...events]) => ({ at, events })),
+  });
+  assert.equal(unreplayable(feed([50, { type: 'feed', seq: 11 }], [900, build(12), trail(6), build(13)])), null);
   assert.equal(unreplayable(feed([900, build(12)])), 'event 11 is missing from the recording');
   assert.equal(unreplayable(feed([900, build(11), build(13)])), 'event 12 is missing from the recording');
   assert.equal(unreplayable(feed([900, build(11, { isNew: true })])), 'a planet formed during the recording');
   assert.equal(unreplayable(feed([900, { type: 'project-added', seq: 11 }])), 'a project was added during the recording');
-  assert.equal(unreplayable(feed([700, build(11)]), 800), 'a build came while the systems and planets were read');
-  assert.equal(unreplayable(feed([700, { type: 'feed', seq: 11 }]), 800), null, 'only a build is counted by the answers');
+  assert.equal(unreplayable(feed([800, build(11)])), 'a build came while the systems and planets were read');
+  assert.equal(unreplayable(feed([50, trail(5)])), "the ship's log changed while the systems were read");
+  assert.equal(unreplayable({ ...feed([900, build(11)]), answersAt: undefined }), 'the recording does not say when its answers were read');
 });
 
 test('the bridge moves every time the committed feed holds', () => {
