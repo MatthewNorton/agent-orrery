@@ -71,7 +71,8 @@ export function scrubPaths(value, root) {
 export function feedLeaks(text, { root, user = '', home = '' }) {
   const found = scanText(text, 'feed').map((f) => `${f.rule}: ${f.match}`);
   const lower = text.toLowerCase();
-  const words = [path.basename(root), home, home.replace(/\\/g, '/'), user.length > 2 ? user : ''];
+  // win32: either separator ends a folder name, whichever machine reads the path.
+  const words = [path.win32.basename(root), home, home.replace(/\\/g, '/'), user.length > 2 ? user : ''];
   for (const word of words) if (word && lower.includes(word.toLowerCase())) found.push(`contains ${JSON.stringify(word)}`);
   return found;
 }
