@@ -10,11 +10,12 @@
 // bridge (web-demo/bridge.js) replays that cycle in a loop. Paths of the throwaway profile are
 // rewritten to an invented home folder before anything is written.
 //
-// Usage: node scripts/capture-web-demo.mjs [--out <file>] [--cycle <seconds>]
+// Usage: node scripts/capture-web-demo.mjs [--out <file>] [--cycle <minutes>]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createSyntheticProfile } from './lib/synthetic-profile.mjs';
 import { scanText } from './leak-check.mjs';
@@ -25,7 +26,6 @@ export const FAKE_ROOT = '/home/you';
 export const FEED_VERSION = 2;
 const WARM_UP_MS = 9_000;
 const STEP_MS = 2_500;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The forms a folder takes in main's output: as written, with forward slashes, and as a Claude slug. */
 function rootForms(root) {
@@ -76,28 +76,36 @@ export function feedLeaks(text, { root, user = '', home = '' }) {
   return found;
 }
 
-/** The PlaybackStatus main sends in LIVE with no history index: the timeline stays disabled. */
-export function livePlayback() {
-  return {
-    mode: 'live', available: false, indexing: false, minTs: null, maxTs: null, cursorTs: null,
-    playing: false, speed: 1, sourceCount: 0, truncated: false,
-  };
-}
-
 /** Every planet the renderer can open: the ones each system draws, and every key in Project.planets. */
 function planetNames(system, project) {
-  const names = new Set((system ? system.planets : []).map((p) => p.name));
-  for (const key of Array.isArray(project.planets) ? project.planets : []) {
-    names.add(typeof key === 'string' ? key : key && (key.name || key.key));
+  return [...new Set([...(system ? system.planets.map((p) => p.name) : []), ...(project.planets || [])])];
+}
+
+/**
+ * The first sequence number the recording lacks, or null: the page was sent every event after
+ * the snapshot, in order. `trail` batches carry the log's revision, no sequence number.
+ * @param {{ snapshot: { eventSequence: number }, batches: { events: any[] }[] }} feed
+ */
+export function firstGap(feed) {
+  let seq = feed.snapshot.eventSequence;
+  for (const batch of feed.batches) {
+    for (const ev of batch.events) {
+      if (ev.type === 'trail') continue;
+      if (ev.seq !== ++seq) return seq;
+    }
   }
-  names.delete(undefined);
-  return [...names];
+  return null;
 }
 
 /** @param {{ cycleMs: number }} options */
 export async function captureFeed({ cycleMs }) {
+  // Main words the ship's log's clock times in the process's time zone. Recorded in UTC, the
+  // bridge can turn them to any viewer's.
+  process.env.TZ = 'UTC';
+  if (new Date().getTimezoneOffset() !== 0) throw new Error('the capture words its clock times in UTC, and this Node kept its own time zone');
   const profile = createSyntheticProfile({ prefix: 'agent-orrery-web-demo-' });
   const { Tracker } = require(path.join(ROOT, 'src', 'main', 'tracker.js'));
+  const { createReplayControl } = require(path.join(ROOT, 'src', 'main', 'replay-control.js'));
   const tracker = new Tracker(profile.statePath, {
     claudeProjectsDir: path.join(profile.root, '.claude', 'projects'),
     codexSessionDirs: [path.join(profile.root, '.codex', 'sessions'), path.join(profile.root, '.codex', 'archived_sessions')],
@@ -116,30 +124,35 @@ export async function captureFeed({ cycleMs }) {
     for (let t = 0; t < WARM_UP_MS; t += STEP_MS) { profile.appendActivity(); await sleep(STEP_MS); }
     tracker.pollFiles();
     const capturedAt = Date.now();
-    const snapshot = { ...tracker.snapshot(), streamEpoch: 1, playback: livePlayback() };
+    // What main answers the page in LIVE: the snapshot with its stream and playback, and each
+    // system with its ship's log.
+    const answers = createReplayControl({ tracker, activeSource: tracker, streamEpoch: 1 });
+    const snapshot = answers.visibleSnapshot();
     /** @type {Record<string, any>} */
     const systems = {};
     /** @type {Record<string, Record<string, any>>} */
     const planets = {};
     for (const project of snapshot.projects) {
-      const system = tracker.getSystem(project.id);
-      // The system answer carries the project's ship's log, as replay-control.js adds it in LIVE.
-      systems[project.id] = system && { ...system, trail: tracker.trailView(system.project, true) };
+      const system = answers.visibleSystem(project.id);
+      systems[project.id] = system;
       planets[project.id] = {};
       for (const name of planetNames(system, project)) {
         const planet = await tracker.getPlanet(project.id, name);
-        if (planet) planets[project.id][name] = planet;
+        if (!planet) continue;
+        // The bridge answers with the project as it stands.
+        const { project: _project, ...recorded } = planet;
+        planets[project.id][name] = recorded;
       }
     }
     recordingSince = Date.now();
     while (Date.now() - recordingSince < cycleMs) { profile.appendActivity(); await sleep(STEP_MS); }
     recordingSince = null;
-    // The log's clock times are worded here, in this machine's time zone: the bridge needs it.
-    const zoneOffset = new Date(capturedAt).getTimezoneOffset();
-    const raw = { version: FEED_VERSION, capturedAt, zoneOffset, cycleMs, snapshot, systems, planets, batches };
+    const raw = { version: FEED_VERSION, capturedAt, cycleMs, snapshot, systems, planets, batches };
+    const gap = firstGap(raw);
+    if (gap !== null) throw new Error(`event ${gap} came between the snapshot and the first recorded batch: record again`);
     return { feed: scrubPaths(raw, profile.root), root: profile.root };
   } finally {
-    tracker.timers.forEach(clearInterval);
+    tracker.stop();
     profile.dispose();
   }
 }
@@ -150,7 +163,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     return at > 0 && process.argv[at + 1] ? process.argv[at + 1] : fallback;
   };
   const out = path.resolve(arg('--out', path.join(ROOT, 'web-demo', 'feed.json')));
-  const cycleMs = Math.max(10, Number(arg('--cycle', '60'))) * 1000;
+  // Whole minutes: the bridge moves the log's clock words a loop at a time.
+  const cycleMs = Math.max(1, Math.ceil(Number(arg('--cycle', '1'))) || 1) * 60_000;
   const { feed, root } = await captureFeed({ cycleMs });
   const text = JSON.stringify(feed);
   const leaks = feedLeaks(text, { root, user: os.userInfo().username, home: os.homedir() });

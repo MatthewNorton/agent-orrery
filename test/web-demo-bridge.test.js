@@ -4,7 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createDemoBridge, createWindowBridge, shiftTimes, shiftSession, LOG_SESSIONS, install } = require('../web-demo/bridge.js');
+const {
+  createDemoBridge, createWindowBridge, shiftTimes, shiftHistogram, shiftSession, install, HALF_HOUR, BINS, LOG_SESSIONS,
+} = require('../web-demo/bridge.js');
+const histogram = require('../src/main/shared/build-histogram');
 const words = require('../src/main/trail/words');
 
 const CAPTURED = Date.UTC(2026, 10, 1, 12, 0, 0);
@@ -39,12 +42,12 @@ function feedFixture() {
 }
 
 /** A bridge on a hand-run clock: `advance` fires the timers that come due. */
-function run(feed = feedFixture()) {
-  let now = NOW;
+function run(feed = feedFixture(), startedAt = NOW) {
+  let now = startedAt;
   let timer = null;
   const bridge = createDemoBridge(feed, { now: () => now, setTimer: (fn, ms) => { timer = { fn, at: now + ms }; } });
   const sent = [];
-  bridge.listeners.events.push((batch, meta) => sent.push({ batch, meta }));
+  bridge.listeners.push((batch, meta) => sent.push({ batch, meta }));
   const advance = (ms) => {
     const until = now + ms;
     while (timer && timer.at <= until) { const t = timer; timer = null; now = t.at; t.fn(); }
@@ -134,14 +137,12 @@ test('the window bridge waits for the feed, keeps early listeners and refuses ho
   assert.deepEqual(await AU.openTerminal('p1'), { ok: false, code: 'UNAVAILABLE' });
   assert.deepEqual(await AU.rootTaskCreate('x'), { ok: false, code: 'UNAVAILABLE' });
   assert.deepEqual(await AU.universeExport(), { ok: false, code: 'FAILED' });
-  assert.deepEqual(await AU.trailExport('p1'), { ok: false, code: 'FAILED' });
+  assert.deepEqual(await AU.trailExport('p1'), { ok: false, code: 'WRITE_FAILED' });
   assert.equal(await AU.tasksGet('p1'), null);
   assert.deepEqual(await AU.rootTasksGet(), { items: [] });
   assert.equal((await AU.replay({ action: 'live' })).playback.available, false);
   timers.forEach((fn) => fn());
   assert.deepEqual(views, ['system']);
-  AU.debugReady();
-  assert.equal(root.AU_DEMO_READY, true);
 });
 
 test('install leaves a bridge that is already there', () => {
@@ -160,6 +161,13 @@ test('the stand-in has every call of the app\'s bridge, and no other', () => {
 
 const SECOND = 1000, MIN = 60 * SECOND, HOUR = 60 * MIN;
 
+/** Runs the rest of the test in `zone`: main's wording and the bridge's both read the process's. */
+function inZone(t, zone) {
+  const before = process.env.TZ;
+  t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; });
+  process.env.TZ = zone;
+}
+
 /** One session of the ship's log as main words it, entered at `t0`: an edit, then quiet. */
 function worded(t0, id = 's-1') {
   const session = {
@@ -173,24 +181,27 @@ function worded(t0, id = 's-1') {
   return words.sessionView(session, { running: false, parent: null, rows: words.PANEL.rows, files: words.PANEL.files });
 }
 
-test('a log session moved in time reads as main would word it then', () => {
+test('a log session recorded in UTC and moved in time reads as main would word it then, in the viewer\'s zone', (t) => {
   const t0 = Date.UTC(2026, 10, 10, 23, 40, 30);
-  const zone = new Date(t0).getTimezoneOffset();
+  inZone(t, 'UTC');
   const view = worded(t0);
-  assert.match(view.leftOff.time, /^\d\d:\d\d$/);
-  assert.deepEqual(shiftSession(view, 0, zone), view);
-  for (const shift of [7 * MIN, 3 * 24 * HOUR + 7 * HOUR + 13 * MIN, -(5 * HOUR + 50 * MIN)]) {
-    assert.deepEqual(shiftSession(view, shift, zone), worded(t0 + shift), String(shift));
+  assert.equal(view.leftOff.time, '23:50');
+  assert.deepEqual(shiftSession(view, 0), view);
+  for (const zone of ['UTC', 'Asia/Kathmandu', 'America/St_Johns', 'Pacific/Kiritimati']) {
+    process.env.TZ = zone;
+    for (const shift of [0, 7 * MIN, 3 * 24 * HOUR + 7 * HOUR + 13 * MIN, -(5 * HOUR + 50 * MIN)]) {
+      assert.deepEqual(shiftSession(view, shift), worded(t0 + shift), zone + ' ' + shift);
+    }
   }
-  assert.equal(shiftSession(view, 0, zone + 60).leftOff.time, worded(t0 + HOUR).leftOff.time, 'worded an hour further west');
   assert.equal(LOG_SESSIONS, words.PANEL.sessions);
 });
 
-test('the ship\'s log replays: a system answers with what was sent, and each loop\'s sessions are newer', () => {
+test('the ship\'s log replays: a system answers with what was sent, and each loop\'s sessions are newer', (t) => {
+  inZone(t, 'UTC');
   const feed = feedFixture();
+  feed.cycleMs = MIN;
   const first = worded(CAPTURED - HOUR, 's-1');
   const second = worded(CAPTURED - 30 * MIN, 's-2');
-  feed.zoneOffset = new Date(CAPTURED).getTimezoneOffset();
   feed.systems.p1.trail = { rev: 5, total: 1, sessions: [first] };
   feed.batches[0].events.push({ type: 'trail', project: 'p1', rev: 7, total: 2, id: second.id, session: second });
   const { bridge, advance, events } = run(feed);
@@ -198,12 +209,56 @@ test('the ship\'s log replays: a system answers with what was sent, and each loo
   assert.deepEqual(bridge.system('p1').trail, { rev: 5, total: 1, sessions: [worded(CAPTURED - HOUR + moved, 's-1')] });
   bridge.start();
   advance(1000);
-  const sent = events().filter((ev) => ev.type === 'trail');
-  assert.deepEqual(sent, [{ type: 'trail', project: 'p1', rev: 7, total: 2, id: second.id, session: worded(CAPTURED - 30 * MIN + moved, 's-2') }]);
+  const sent = () => events().filter((ev) => ev.type === 'trail');
+  assert.deepEqual(sent(), [{ type: 'trail', project: 'p1', rev: 7, total: 2, id: second.id, session: worded(CAPTURED - 30 * MIN + moved, 's-2') }]);
   const trail = bridge.system('p1').trail;
   assert.deepEqual([trail.rev, trail.total, trail.sessions.map((s) => s.id)], [7, 2, [second.id, first.id]]);
-  advance(10_000);
-  const again = events().filter((ev) => ev.type === 'trail')[1];
+  advance(MIN);
+  const again = sent()[1];
   assert.equal(again.rev, 9, 'two revisions a loop');
+  assert.deepEqual(again.session, worded(CAPTURED - 30 * MIN + moved + MIN, 's-2'), 'a loop later');
   assert.equal(bridge.system('p1').trail.sessions.length, 2, 'the session is replaced, not added');
+});
+
+test('every time moves by the same whole minutes, so the log\'s clock words agree with the events', () => {
+  const { bridge, advance, events } = run(feedFixture(), NOW + 42 * SECOND);
+  assert.equal(bridge.snapshot().projects[0].lastActivity, NOW);
+  bridge.start();
+  advance(1000);
+  assert.equal(events().find((ev) => ev.type === 'build').ts, NOW + 1000);
+});
+
+test('the build histogram keeps the newest builds in the current half hour, also just after midnight', (t) => {
+  inZone(t, 'UTC');
+  const day = Date.UTC(2026, 10, 1);
+  const bins = new Array(BINS).fill(0);
+  bins[9] = 20; // 04:30 to 05:00
+  bins[3] = 5;
+  const captured = day + 4 * HOUR + 47 * MIN + 12 * SECOND;
+  const at = (now) => {
+    const delta = Math.floor((now - captured) / MIN) * MIN;
+    return shiftHistogram({ day, bins }, delta, now).bins;
+  };
+  const afternoon = at(Date.UTC(2026, 10, 3, 14, 10, 5));
+  assert.equal(afternoon[28], 20, 'the bar of 14:00 to 14:30');
+  assert.equal(afternoon[22], 5, 'three hours earlier');
+  const midnight = at(Date.UTC(2026, 10, 3, 0, 5, 0));
+  assert.equal(midnight[0], 20);
+  assert.equal(midnight.reduce((a, b) => a + b, 0), 20, 'yesterday\'s are not today\'s');
+  assert.deepEqual([BINS, HALF_HOUR], [histogram.BINS, histogram.HALF_HOUR]);
+});
+
+test('a feed that cannot be loaded says so on the page, once', async () => {
+  const errors = [];
+  const body = [];
+  const root = {
+    setTimeout: () => {}, location: { search: '?view=system' }, console: { error: (line) => errors.push(line) },
+    document: { createElement: () => ({}), body: { appendChild: (el) => body.push(el) } },
+  };
+  const AU = createWindowBridge(root, { load: async () => { throw new Error('demo feed 404'); } });
+  AU.onDebugView(() => assert.fail('no view opens'));
+  await assert.rejects(AU.snapshot(), /demo feed 404/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(errors, ['demo feed: demo feed 404']);
+  assert.deepEqual(body.map((el) => [el.className, el.textContent]), [['demo-failed', "The demo's data could not be loaded. Reload the page to try again."]]);
 });

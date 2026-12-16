@@ -42,7 +42,7 @@ test('feedLeaks catches the capturing user, the home folder and the profile name
 });
 
 test('the committed feed is the shape the stand-in bridge replays, and leaks nothing', async () => {
-  const { FEED_VERSION, feedLeaks } = await load();
+  const { FEED_VERSION, feedLeaks, firstGap } = await load();
   const feed = require('../web-demo/feed.json');
   assert.equal(feed.version, FEED_VERSION);
   assert.deepEqual(feedLeaks(JSON.stringify(feed), { root: 'agent-orrery-web-demo-' }), []);
@@ -53,20 +53,47 @@ test('the committed feed is the shape the stand-in bridge replays, and leaks not
     assert.ok(feed.systems[p.id], 'a system for ' + p.id);
     for (const planet of feed.systems[p.id].planets) assert.ok(feed.planets[p.id][planet.name], planet.name);
   }
-  let at = 0, seq = feed.snapshot.eventSequence;
+  let at = 0;
   for (const batch of feed.batches) {
     assert.ok(batch.at >= at && batch.at < feed.cycleMs);
     at = batch.at;
-    for (const ev of batch.events) {
-      if (ev.type === 'trail') continue; // numbered by the log's revision, checked below
-      assert.ok(ev.seq > seq);
-      seq = ev.seq;
-    }
   }
-  assert.ok(Number.isInteger(feed.zoneOffset));
+  assert.equal(firstGap(feed), null, 'every event after the snapshot, in order');
+  assert.equal(feed.cycleMs % 60_000, 0, 'a cycle of whole minutes');
   const logs = Object.values(feed.systems).map((system) => system.trail).filter((trail) => trail.sessions.length);
   assert.ok(logs.length > 0, 'a system with a ship\'s log');
   const updates = feed.batches.flatMap((batch) => batch.events).filter((ev) => ev.type === 'trail');
   assert.ok(updates.length > 0, 'the log grows as the cycle plays');
   for (const ev of updates) assert.ok(ev.rev > 0 && feed.systems[ev.project], ev.project);
+  // The log's clock words are UTC's, whatever the recording machine's zone: the bridge turns them.
+  const utc = (ts) => new Date(ts).toISOString().slice(11, 16);
+  const sessions = [...logs.flatMap((trail) => trail.sessions), ...updates.map((ev) => ev.session).filter(Boolean)];
+  for (const session of sessions) for (const row of session.rows) assert.equal(row.time, utc(row.ts), session.ship);
+});
+
+test('firstGap names the first event the recording lacks', async () => {
+  const { firstGap } = await load();
+  const feed = (...seqs) => ({ snapshot: { eventSequence: 10 }, batches: [{ events: seqs.map((seq) => (seq === null ? { type: 'trail', rev: 3 } : { type: 'build', seq })) }] });
+  assert.equal(firstGap(feed(11, null, 12, 13)), null);
+  assert.equal(firstGap(feed(12, 13)), 11, 'lost between the snapshot and the first batch');
+  assert.equal(firstGap(feed(11, 13)), 12);
+});
+
+test('the bridge moves every time the committed feed holds', () => {
+  const { TIME_KEYS } = require('../web-demo/bridge.js');
+  const feed = require('../web-demo/feed.json');
+  const DAY = 86_400_000;
+  /** The keys under which `value` holds a number within a day of the recording: a time. */
+  const timesIn = (value, key = '', found = new Set()) => {
+    if (typeof value === 'number' && Math.abs(value - feed.capturedAt) < DAY) found.add(key);
+    else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) timesIn(v, Array.isArray(value) ? key : k, found);
+    return found;
+  };
+  const { buildHistogram, ...snapshot } = feed.snapshot; // the histogram is moved by its own rule
+  const events = feed.batches.flatMap((batch) => batch.events).filter((ev) => ev.type !== 'trail');
+  const moved = [...timesIn([snapshot, events])].filter((key) => !TIME_KEYS.has(key));
+  assert.deepEqual(moved, [], 'a time the bridge leaves at the recording\'s day');
+  // Systems and planets answer as recorded, but for the project and the log, which the bridge keeps.
+  const still = Object.values(feed.systems).map(({ project, trail, ...system }) => system);
+  assert.deepEqual([...timesIn([still, feed.planets])], []);
 });

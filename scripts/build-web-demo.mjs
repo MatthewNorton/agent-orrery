@@ -29,16 +29,10 @@ const TEXT = /\.(html|js|mjs|css|json|md|txt|svg)$/i;
 
 /** Every file under `dir`, as paths relative to it with forward slashes. */
 function filesUnder(dir) {
-  const out = [];
-  const walk = (rel) => {
-    for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
-      const child = rel ? rel + '/' + entry.name : entry.name;
-      if (entry.isDirectory()) walk(child);
-      else if (entry.isFile()) out.push(child);
-    }
-  };
-  walk('');
-  return out.sort();
+  return fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .sort();
 }
 
 /**
@@ -68,12 +62,12 @@ export function planDemoSite(root = ROOT) {
     if (license) add(`node_modules/${name}/${license}`);
   }
   // Every sky look and size (Settings switches them); the universe's backdrop, which is seed 0's
-  // panorama (AUR.skyboxPath); the belt's three rocks (AUR.applyAsteroidSurface).
+  // panorama (AUR.skyboxPath); the belt's rocks with their normal maps (AUR.applyAsteroidSurface
+  // loads no bump map).
   for (const rel of filesUnder(path.join(root, 'assets', 'skies'))) add('assets/skies/' + rel);
   add('assets/skyboxes/skybox-001.png');
-  for (const id of ['001', '002', '003']) {
-    add(`assets/asteroids/asteroid-${id}.png`);
-    add(`assets/asteroids/asteroid-${id}-normal.png`);
+  for (const rel of filesUnder(path.join(root, 'assets', 'asteroids'))) {
+    if (!rel.endsWith('-bump.png')) add('assets/asteroids/' + rel);
   }
   // Ships fly only the providers' families; the code-built models replace their hulls, so these
   // files load only if a model cannot be built.
