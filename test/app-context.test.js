@@ -113,6 +113,24 @@ test('a test-mode run never looks for the Agent Universe Lite data folder', (t) 
   assert.equal(warn.mock.calls.some(({ arguments: [message] }) => String(message).startsWith('[startup]')), false);
 });
 
+test('only the app itself saves the ship\'s log in userData; shots and polish runs keep it in memory', (t) => {
+  t.mock.method(Tracker.prototype, 'start', () => {});
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'au-app-context-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const runs = [['app', {}, true], ['shots', { testMode: true, shots: true }, false], ['polish', { testMode: true, polishTest: true }, false]];
+  for (const [name, flags, saved] of runs) {
+    const userData = path.join(root, name);
+    const app = { getPath: (which) => (which === 'userData' ? userData : path.join(root, `${name}-appData`)) };
+    const ctx = createAppContext({ flags, fixtures: fakeFixtures(null) }, { app });
+    ctx.win = fakeWindow();
+    attachWiring(ctx);
+    ctx.start();
+    ctx.cleanup();
+    assert.equal(fs.existsSync(path.join(userData, 'universe-state.json')), true, `${name}: the state file is saved`);
+    assert.equal(fs.existsSync(path.join(userData, 'trail')), saved, name);
+  }
+});
+
 test('start() and cleanup() name the wiring main.js must attach first', () => {
   const fixtures = fakeFixtures(null);
   const ctx = createAppContext({ flags: { historyTest: true, testMode: true }, fixtures }, NO_USER_DATA);
@@ -167,6 +185,26 @@ test('only the visible source reaches the window, stamped with the stream epoch'
   ctx.activeSource = ctx.tracker;
   ctx.tracker.emit('events', live);
   assert.deepEqual(ctx.win.sent, []);
+});
+
+test('the ship\'s log\'s events reach the window in LIVE only, stamped like a live batch', (t) => {
+  const { ctx } = started(t, { historyTest: true });
+  const changed = [{ type: 'trail', project: 'alpha', rev: 4, total: 1, session: {} }];
+  ctx.win.sent.length = 0;
+  ctx.tracker.emit('trail', changed);
+  assert.deepEqual(sentOn(ctx.win, 'au:events'), [[changed, { streamEpoch: 1, mode: 'live' }]]);
+
+  ctx.win.sent.length = 0;
+  ctx.activeSource = ctx.replaySource;
+  ctx.tracker.emit('trail', changed);
+  assert.deepEqual(sentOn(ctx.win, 'au:events'), [], 'history numbers its projects apart');
+});
+
+test('the Tracker words the ship\'s log only while the window shows LIVE', (t) => {
+  const { ctx } = started(t, { historyTest: true });
+  assert.equal(ctx.tracker.trailShown(), true);
+  ctx.activeSource = ctx.replaySource;
+  assert.equal(ctx.tracker.trailShown(), false);
 });
 
 test('live batches feed git status and task runs, and revoke tokens of projects that came back', (t) => {

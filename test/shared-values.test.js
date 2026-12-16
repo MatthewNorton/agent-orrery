@@ -67,6 +67,21 @@ test('plainLine keeps one plain line: line breaks become a space, no control or 
   assert.equal(plainLine('\u{1F680}'.repeat(81), 80), '\u{1F680}'.repeat(79) + '…', 'counted in characters, no pair split');
 });
 
+test('plainLine drops a zero-width character, a BOM, a lone surrogate and private use, and keeps Markdown and HTML as text', () => {
+  assert.equal(plainLine('ship\u200b\u200d\ufeffgpj', 40), 'shipgpj');
+  assert.equal(plainLine('a\ud800b\ue000c', 40), 'abc');
+  assert.equal(plainLine('a\u0007b', 40), 'ab', 'a control character other than a tab or line break goes, with no space');
+  assert.equal(plainLine('<b>[x](y)</b> *z*', 40), '<b>[x](y)</b> *z*', 'escaping is the writer\'s job');
+});
+
+test('plainLine with keepEnd cuts at the start, so a path keeps its file name, never inside a surrogate pair', () => {
+  assert.equal(plainLine('src/deep/folder/name/file.js', 12, true), '…ame/file.js');
+  assert.equal(Array.from(plainLine('src/deep/folder/name/file.js', 12, true)).length, 12);
+  assert.equal(plainLine('short.js', 12, true), 'short.js');
+  assert.equal(plainLine('a/b/ file.js', 9, true), '…file.js', 'no space left after the ellipsis');
+  assert.equal(plainLine('\u{1F680}'.repeat(12), 10, true), '…' + '\u{1F680}'.repeat(9));
+});
+
 test('errorText names an error by its message, and anything else thrown by itself', () => {
   assert.deepEqual([new Error('no session'), 'plain', null, undefined, 7, { message: '' }].map(errorText),
     ['no session', 'plain', 'null', 'undefined', '7', '[object Object]']);

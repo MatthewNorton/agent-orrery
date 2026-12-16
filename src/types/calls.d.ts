@@ -1,5 +1,5 @@
 // What the `window.AU` bridge's calls that act take and answer: results, replay commands,
-// GOALS.md tasks, the IDEAS queue, moved-project recovery and the universe backup.
+// GOALS.md tasks, the IDEAS queue, moved-project recovery, the universe backup and the ship's log's export.
 // contract.d.ts exports these again, so importers name one file.
 
 import type { PlaybackStatus, Project, ReplaySpeed, Snapshot } from './contract';
@@ -187,4 +187,14 @@ export interface UniverseImportResult extends Outcome<BackupFailureCode> {
   added?: number;
   merged?: number;
   ideas?: number;
+}
+
+// ---- the ship's log's export ----
+
+/** INVALID: not the app's own page. WRITE_FAILED also covers a log that could not be worded. */
+export type TrailExportFailureCode = 'INVALID' | 'BUSY' | 'CANCELED' | 'UNKNOWN_PROJECT' | 'EMPTY' | 'WRITE_FAILED';
+
+/** Saved: the file's name, never where it is. */
+export interface TrailExportResult extends Outcome<TrailExportFailureCode> {
+  name?: string;
 }

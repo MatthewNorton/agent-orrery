@@ -11,6 +11,7 @@ const { createTasksIpc } = require('../src/main/ipc/tasks');
 const { createRootTasksIpc } = require('../src/main/ipc/root-tasks');
 const { createProjectPathsIpc } = require('../src/main/ipc/project-paths');
 const { createBackupIpc } = require('../src/main/ipc/backup');
+const { createTrailIpc } = require('../src/main/ipc/trail');
 const {
   callNames, fakeCtx, fakeTracker, liveProject, tempDir, trustedEvent, untrustedEvent,
 } = require('./support/main-wiring');
@@ -46,6 +47,7 @@ const CALLS = {
   'au:project-forget': [['alpha'], INVALID],
   'au:universe-export': [[], INVALID],
   'au:universe-import': [[], INVALID],
+  'au:trail-export': [['alpha'], INVALID],
   'au:replay': [[{ action: 'seek', ts: 5_000 }], null],
 };
 
@@ -121,6 +123,7 @@ function wired(t, { flags = {} } = {}) {
     rootTasks: createRootTasksIpc(ctx),
     projectPaths: createProjectPathsIpc(ctx, electron),
     backup: createBackupIpc(ctx, electron),
+    trail: createTrailIpc(ctx, electron),
   };
   registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc }, electron);
   t.after(() => ctx.replay.reset());

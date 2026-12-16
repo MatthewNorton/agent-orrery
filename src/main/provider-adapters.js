@@ -18,6 +18,8 @@ const {
 /** @import { Provider } from '../types/contract' */
 
 const PROVIDERS = new Set(['claude', 'codex', 'generic', 'local']);
+// The name a person knows a transcript provider by, for the warnings and the ship's log export.
+const PROVIDER_NAMES = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({ claude: 'Claude Code', codex: 'Codex' }));
 
 const TOOL_CLASSES = Object.freeze({
   apply_patch: Object.freeze({ tool: 'Edit', status: 'Building', build: true }),
@@ -316,6 +318,7 @@ function toBuffer(value) {
 }
 
 module.exports = {
+  PROVIDER_NAMES,
   normalizeProvider,
   canonicalProjectPath,
   pathFromKey,

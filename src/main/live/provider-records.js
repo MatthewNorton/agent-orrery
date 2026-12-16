@@ -23,7 +23,7 @@ const { ensureProviderShip, setModel, addPending, clearPending } = require('./sh
 const { applyProviderBuildFiles } = require('./builds');
 const { noteLine, noteVersion, checkDrift } = require('./drift');
 
-/** @import { LiveModel, LiveTail } from '../../types/live-model' */
+/** @import { LiveModel, LiveShip, LiveTail } from '../../types/live-model' */
 
 const TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -98,6 +98,17 @@ function pollProviderFile(model, fp, tail, st) {
 }
 
 /**
+ * Announces a ship; an update a rollout read from its start (catch-up) queued says so: it is state
+ * the rollout already held, no change the app saw happen.
+ * @param {LiveModel} model
+ * @param {LiveShip} ship
+ * @param {LiveTail} tail
+ */
+function shipUpdated(model, ship, tail) {
+  queue(model, { type: 'ship-updated', ship: liveShip(ship), ...(tail.catchup ? { catchup: true } : {}) });
+}
+
+/**
  * @param {LiveModel} model
  * @param {any[]} signals
  * @param {LiveTail} tail
@@ -141,25 +152,25 @@ function applyProviderSignals(model, signals, tail) {
     if (signal.type === 'task-claim') {
       if (TASK_ID.test(signal.taskId || '')) {
         ship.taskId = signal.taskId.toLowerCase();
-        queue(model, { type: 'ship-updated', ship: liveShip(ship) });
+        shipUpdated(model, ship, tail);
       }
     } else if (signal.type === 'turn-start') {
       ship.turnDone = false;
       ship.turnOutcome = 'running';
       ship.status = 'Working';
       ship.detail = null;
-      queue(model, { type: 'ship-updated', ship: liveShip(ship) });
+      shipUpdated(model, ship, tail);
     } else if (signal.type === 'turn-done' || signal.type === 'turn-complete' || signal.type === 'turn-end') {
       ship.turnDone = true;
       ship.turnOutcome = 'completed';
       ship.detail = null;
-      queue(model, { type: 'ship-updated', ship: liveShip(ship) });
+      shipUpdated(model, ship, tail);
     } else if (signal.type === 'turn-aborted') {
       ship.turnDone = false;
       ship.turnOutcome = 'aborted';
       ship.status = 'Working';
       ship.detail = null;
-      queue(model, { type: 'ship-updated', ship: liveShip(ship) });
+      shipUpdated(model, ship, tail);
     } else if (signal.type === 'tool-use' || signal.type === 'tool-start') {
       const pendingId = `${provider}:${sessionId}:${signal.id || signal.callId || ts}`;
       const classified = classifyTool(signal.tool);
@@ -168,7 +179,7 @@ function applyProviderSignals(model, signals, tail) {
       ship.detail = null;
       ship.turnDone = false;
       addPending(model, ship, pendingId, tool, ts);
-      queue(model, { type: 'ship-updated', ship: liveShip(ship) });
+      shipUpdated(model, ship, tail);
       if (!tail.catchup) {
         queue(model, {
           type: 'activity', project: ship.project, shipId: ship.id,
@@ -184,7 +195,7 @@ function applyProviderSignals(model, signals, tail) {
     } else if (signal.type === 'activity' || signal.type === 'heartbeat' || signal.type === 'status') {
       if (signal.status) ship.status = signal.status;
       ship.detail = null;
-      queue(model, { type: 'ship-updated', ship: liveShip(ship) });
+      shipUpdated(model, ship, tail);
       if (!tail.catchup && signal.type !== 'heartbeat') {
         queue(model, {
           type: 'activity', project: ship.project, shipId: ship.id,

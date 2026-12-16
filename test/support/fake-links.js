@@ -76,6 +76,9 @@ function watchPaths(t, owner, name) {
   return asked;
 }
 
+// Throws an error with this code, as a failing system call does.
+const fail = (code) => { throw Object.assign(new Error(code), { code }); };
+
 // `links` maps a path to the target its link holds, `errors` paths fail lstat with that code,
 // `missing` and `files` are what they say, and every other path is a folder. realpath, native or
 // promised, answers a folder's path from `real`, or the path itself. `seen` lists the paths each
@@ -84,7 +87,6 @@ function watchPaths(t, owner, name) {
 // is the volume: the last of `volumes` (Windows mount folders) a path is or lies under, else none.
 function virtualDisk(links = {}, { errors = {}, missing = [], files = [], real = {}, volumes = [] } = {}) {
   const seen = { lstat: [], readlink: [], realpath: [], promised: [] };
-  const fail = (code) => { throw Object.assign(new Error(code), { code }); };
   const dev = (p) => volumes.reduce((on, mount, index) => (p === mount || p.startsWith(`${mount}\\`) ? index + 1 : on), 0);
   const fsImpl = {
     lstatSync(p, options) {
@@ -138,4 +140,4 @@ function under(asked, root) {
   return asked.filter((p) => p === root || p.startsWith(root + path.sep));
 }
 
-module.exports = { SHARE, fakeLinks, listedAsLinks, watchPaths, under, virtualDisk, mountAtSrv };
+module.exports = { SHARE, fail, fakeLinks, listedAsLinks, watchPaths, under, virtualDisk, mountAtSrv };

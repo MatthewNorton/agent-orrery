@@ -6,7 +6,8 @@
 const fs = require('node:fs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DRIFT_LINES, noteLine, noteVersion, checkDrift, warnOnce } = require('../src/main/live/drift');
+const { DRIFT_LINES, noteLine, noteVersion, checkDrift } = require('../src/main/live/drift');
+const { warnOnce } = require('../src/main/live/events');
 const { claudeRecordFacts } = require('../src/main/transcripts/claude');
 const { codexRecordFacts } = require('../src/main/transcripts/codex');
 const {

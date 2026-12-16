@@ -91,10 +91,14 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
       }
     }
     const trackerOptions = ctx.harness.historyFixture ? ctx.harness.historyFixture.trackerOptions : providerFixture?.options;
+    // The ship's log words its changes only while the window shows LIVE.
+    const trailShown = () => ctx.activeSource === ctx.tracker;
     ctx.tracker = fixture
-      ? new Tracker(fixture.statePath, trackerOptions)
-      // Test modes without a fixture (shots, polish) stay off the real Ollama server.
-      : new Tracker(path.join(app.getPath('userData'), 'universe-state.json'), ctx.flags.testMode ? {} : { ollama: {} });
+      ? new Tracker(fixture.statePath, { ...trackerOptions, trailShown })
+      // Test modes without a fixture (shots, polish) stay off the real Ollama server and keep the
+      // ship's log in memory, so no test run writes the owner's log.
+      : new Tracker(path.join(app.getPath('userData'), 'universe-state.json'),
+        { ...(ctx.flags.testMode ? {} : { ollama: {}, trail: true }), trailShown });
     const projectVcsStatusService = createProjectVcsStatusService({
       collector: createLocalGitStatusCollector(),
       githubProvider: createGitHubMetadataProvider(),
@@ -167,6 +171,16 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     ctx.terminalFocus = ctx.flags.controlTest ? ctx.terminalLauncher : createTerminalFocus();
     ctx.ipc.terminal.reset();
     ctx.activeSource = ctx.tracker;
+    /**
+     * A source's batches to the window while it is the active one.
+     * @param {() => unknown} source @param {BatchMeta['mode']} mode
+     */
+    const sender = (source, mode) => (/** @type {AUEvent[]} */ batch) => {
+      if (ctx.activeSource === source() && ctx.win && !ctx.win.isDestroyed()) {
+        ctx.win.webContents.send('au:events', batch, /** @satisfies {BatchMeta} */ ({ streamEpoch: ctx.streamEpoch, mode }));
+      }
+    };
+    const sendLive = sender(() => ctx.tracker, 'live');
     ctx.attentionNotifier = createAttentionNotifier({
       Notification: ctx.flags.testMode ? undefined : Notification,
       isLive: () => Boolean(ctx.tracker) && ctx.activeSource === ctx.tracker,
@@ -194,17 +208,12 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
       }
       // Only schedules a refresh; the tray guards the refresh itself.
       if (ctx.tray) ctx.tray.observe(batch);
-      if (ctx.activeSource === ctx.tracker && ctx.win && !ctx.win.isDestroyed()) {
-        ctx.win.webContents.send('au:events', batch,
-          /** @satisfies {BatchMeta} */ ({ streamEpoch: ctx.streamEpoch, mode: 'live' }));
-      }
+      sendLive(batch);
     });
-    ctx.replaySource.on('events', (/** @type {AUEvent[]} */ batch) => {
-      if (ctx.activeSource === ctx.replaySource && ctx.win && !ctx.win.isDestroyed()) {
-        ctx.win.webContents.send('au:events', batch,
-          /** @satisfies {BatchMeta} */ ({ streamEpoch: ctx.streamEpoch, mode: 'replay' }));
-      }
-    });
+    // The ship's log's changed sessions (tracker.js): to the window in LIVE only, as history
+    // numbers its events and projects apart.
+    ctx.tracker.on('trail', sendLive);
+    ctx.replaySource.on('events', sender(() => ctx.replaySource, 'replay'));
     ctx.replaySource.on('state', ctx.replay.sendReplayState);
     ctx.tracker.start();
     ctx.projectVcsStatusController.start();

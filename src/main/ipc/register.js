@@ -22,6 +22,7 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
     handleProjectPathsScan, handleProjectPathLocate, handleProjectPathApply, handleProjectForget,
   } = handlers.projectPaths;
   const { handleUniverseExport, handleUniverseImport } = handlers.backup;
+  const { handleTrailExport } = handlers.trail;
 
   ipcMain.handle('au:snapshot', (event) => (trustedMainFrame(event) ? visibleSnapshot() : null));
   ipcMain.handle('au:open-external', /** @returns {Promise<OpenExternalResult>} */ async (event, url) => {
@@ -68,6 +69,9 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
   ipcMain.handle('au:project-forget', (event, projectId) => handleProjectForget(event, projectId));
   ipcMain.handle('au:universe-export', (event) => handleUniverseExport(event));
   ipcMain.handle('au:universe-import', (event) => handleUniverseImport(event));
+  // Security: the ship's log's export takes a project id only; ipc/trail.js guards the frame and
+  // writes where the viewer chose in the save dialog.
+  ipcMain.handle('au:trail-export', (event, projectId) => handleTrailExport(event, projectId));
   ipcMain.handle('au:open', (event, id) => {
     if (!trustedMainFrame(event)) return '';
     const p = visibleProject(id);

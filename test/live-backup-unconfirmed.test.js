@@ -49,7 +49,7 @@ async function hostActions(t, tracker, id) {
   t.after(() => ctx.replay.reset());
   const shell = [];
   const handlers = new Map();
-  registerIpc(ctx, { replay: ctx.replay, terminal: {}, tasks: {}, rootTasks: {}, projectPaths: {}, backup: {} }, {
+  registerIpc(ctx, { replay: ctx.replay, terminal: {}, tasks: {}, rootTasks: {}, projectPaths: {}, backup: {}, trail: {} }, {
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
     shell: { async openPath(p) { shell.push(p); return ''; }, showItemInFolder(p) { shell.push(p); } },
   });

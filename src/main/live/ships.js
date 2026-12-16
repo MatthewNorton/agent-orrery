@@ -23,17 +23,19 @@ const PENDING_LIMIT = 12;
  * @param {string} session
  * @param {boolean} sidechain
  * @param {number} ts
+ * @param {boolean} [catchup] its transcript is read from its start while the app runs
  * @returns {LiveShip}
  */
-function ensureShip(model, projectId, session, sidechain, ts) {
+function ensureShip(model, projectId, session, sidechain, ts, catchup = false) {
   const id = `ship:${projectId}:${session}`;
   let ship = model.ships.get(id);
   if (!ship) {
     const project = model.projects.get(projectId);
     ship = createShipRecord({
       id, name: `Claude-${++model.shipCounter}`, provider: 'claude', project: projectId,
-      kind: sidechain ? 'drone' : 'main', lastEvent: ts,
+      kind: sidechain ? 'drone' : 'main', lastEvent: ts, session,
     });
+    if (catchup) ship.seenAt = Date.now();
     model.ships.set(id, ship);
     queue(model, { type: 'ship-spawned', ship: liveShip(ship) });
     pushFeed(model, 'spawn', `${ship.name} entered ${project ? project.name : projectId}`, projectId);
@@ -56,6 +58,7 @@ function spawnDrone(model, project, parent, toolUseId, ts) {
   const drone = createShipRecord({
     id, name: `Claude-${++model.shipCounter}`, provider: 'claude', project: project.id, kind: 'drone',
     parentName: parent.name, lastEvent: ts, local: parent.local === true, model: parent.model,
+    parentSession: parent.session || null,
   });
   model.ships.set(id, drone);
   queue(model, { type: 'ship-spawned', ship: liveShip(drone) });
@@ -100,6 +103,7 @@ function ensureProviderShip(model, providerValue, projectId, sessionId, kind, ts
       id, name: `${label}-${next}`, provider, project: projectId,
       kind: kind === 'drone' ? 'drone' : 'main', parentName: parent ? parent.name : null, lastEvent: ts,
       local: facts.local === true, model: facts.model || null, detail: facts.detail || null,
+      session: sessionId, parentSession: parentSessionId || null,
     });
     model.ships.set(id, ship);
     queue(model, { type: 'ship-spawned', ship: liveShip(ship) });
@@ -107,7 +111,10 @@ function ensureProviderShip(model, providerValue, projectId, sessionId, kind, ts
     pushFeed(model, 'spawn', `${ship.name} entered ${project ? project.name : projectId}`, projectId);
   } else {
     ship.project = projectId;
-    if (kind === 'drone') ship.kind = 'drone';
+    if (kind === 'drone') {
+      ship.kind = 'drone';
+      ship.parentSession = parentSessionId || ship.parentSession;
+    }
   }
   return ship;
 }
@@ -170,7 +177,8 @@ function departIdleShips(model, now) {
 }
 
 /**
- * A ship leaves: out of the map, announced, and in the feed with why.
+ * A ship leaves: out of the map, announced, and in the feed with why. Its record stays readable
+ * until the batch has gone out.
  * @param {LiveModel} model
  * @param {LiveShip} ship
  * @param {number} ts
@@ -178,6 +186,7 @@ function departIdleShips(model, now) {
  */
 function departShip(model, ship, ts, reason) {
   model.ships.delete(ship.id);
+  model.departed.set(ship.id, ship);
   queue(model, { type: 'ship-departed', shipId: ship.id, ts });
   pushFeed(model, 'depart', `${ship.name} ${reason}`, ship.project);
 }

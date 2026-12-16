@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { writeFileAtomic } = require('./shared/atomic-write');
+const { readPlainFile } = require('./shared/plain-file');
 
 // Until October 2026 the app was Agent Universe Lite, and Electron named its data folder after
 // that package. universe-state.json goes last: once it exists here, the copy is complete.
@@ -30,11 +31,19 @@ function adoptLegacyUserData(app, { fsImpl = fs } = {}) {
   const copied = [];
   for (const name of STATE_FILES) {
     const from = path.join(legacy, name);
+    // A file lstat cannot look at is skipped and the copy goes on; one it can that then cannot be
+    // read stops the copy.
+    try {
+      fsImpl.lstatSync(from);
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.warn(`[startup] skipped Agent Universe Lite ${name}: ${error.code || error.message}`);
+      continue;
+    }
     // Security: copy only a plain file of sane size, never through a link planted in the folder.
-    let st;
-    try { st = fsImpl.lstatSync(from); } catch { continue; }
-    if (!st.isFile() || st.size > MAX_STATE_BYTES) continue;
-    writeFileAtomic(path.join(target, name), fsImpl.readFileSync(from, 'utf8'), { fsImpl });
+    const read = readPlainFile(from, MAX_STATE_BYTES, fsImpl);
+    if ('code' in read) throw new Error(`${name} could not be read: ${read.code}`);
+    if (!('text' in read)) continue;
+    writeFileAtomic(path.join(target, name), read.text, { fsImpl });
     copied.push(name);
   }
   return copied;

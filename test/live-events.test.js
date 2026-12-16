@@ -8,7 +8,7 @@ const { FEED_LIMIT, queue, pushFeed, flush, recentFeed } = require('../src/main/
 
 function stream() {
   const published = [];
-  const model = { pending: [], feed: [], eventSequence: 0, publish: (batch) => published.push(batch) };
+  const model = { pending: [], departed: new Map(), feed: [], eventSequence: 0, publish: (batch) => published.push(batch) };
   return { model, published };
 }
 
@@ -33,11 +33,13 @@ test('live events: flush publishes the batch once and starts a new one; seq keep
   queue(model, { type: 'a' });
   queue(model, { type: 'b' });
   const batch = model.pending;
+  model.departed.set('s-1', { id: 's-1' });
   flush(model);
   flush(model);
   assert.equal(published.length, 1);
   assert.equal(published[0], batch);
   assert.deepEqual(model.pending, []);
+  assert.equal(model.departed.size, 0, 'the records of ships that left go once their batch is out');
 
   queue(model, { type: 'c' });
   flush(model);

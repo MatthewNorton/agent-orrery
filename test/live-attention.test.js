@@ -10,7 +10,7 @@ const { createShipRecord } = require('../src/main/universe/ships');
 function world() {
   const model = {
     projects: new Map([['p', { id: 'p', name: 'demo' }]]),
-    ships: new Map(), pending: [], feed: [], eventSequence: 0, publish() {},
+    ships: new Map(), departed: new Map(), pending: [], feed: [], eventSequence: 0, publish() {},
   };
   const addShip = (id, fields = {}) => {
     const ship = createShipRecord({ id, name: id, provider: 'claude', project: 'p', kind: 'main', lastEvent: 0, ...fields });

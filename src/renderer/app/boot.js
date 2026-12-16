@@ -38,6 +38,7 @@
     A.wireModules();
     A.wireTasksPanel();
     A.wireIdeasPanel();
+    A.wireShipLog();
     A.wireCommandRail();
     A.wireAgentFocus();
     A.wireNeedsYou();
@@ -243,6 +244,7 @@
   const VIEW_DEFAULTS = {
     resize() {}, setQuality() {}, setSkyLook() {}, setOrbitRings() {}, setSearchMatches() {}, setShipFocus() {},
     focusShip: () => false, shipFocusState: () => null, travelAnchor: () => null, setTravelFade() {}, setTravelPose() {},
+    markPlanet: () => false,
   };
 
   function makeCtx() {
@@ -297,6 +299,7 @@
     if (old && !handed) disposeSettled(old);
     A.renderChrome();
     if (name === 'system' && S.current.projectId) A.startTasksView(S.current.projectId);
+    A.showShipLog(name === 'system' && S.current.projectId ? data : null);
     A.refreshProjectSearchFromStore();
   };
 

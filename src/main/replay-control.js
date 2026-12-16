@@ -60,9 +60,13 @@ function createReplayControl(ctx) {
   function visibleSystem(projectId) {
     const source = ctx.activeSource || ctx.tracker;
     const system = source ? source.getSystem(projectId) : null;
-    return ctx.projectVcsStatusController
+    const enriched = ctx.projectVcsStatusController
       ? ctx.projectVcsStatusController.enrichSystem(source, system)
       : system;
+    // The ship's log is the live Tracker's, in history too; a copy, as the live answer is cached.
+    return enriched && ctx.tracker
+      ? { ...enriched, trail: ctx.tracker.trailView(enriched.project, source === ctx.tracker) }
+      : enriched;
   }
 
   /** @param {ProjectVcsStatus} status */

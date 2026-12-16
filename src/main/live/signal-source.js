@@ -8,11 +8,10 @@ const { canonicalProjectPath, readGenericWatchConfig } = require('../provider-ad
 const { hex8 } = require('../shared/hash');
 const { signalSources, watchedFiles } = require('../signal-sources');
 const { liveShip } = require('../universe/public-shape');
-const { queue } = require('./events');
+const { queue, warnOnce } = require('./events');
 const { ACTIVE_WINDOW_MS, HOT_WINDOW_MS } = require('./model');
 const { ensureProjectForPath } = require('./projects');
 const { ensureProviderShip, departShip } = require('./ships');
-const { warnOnce } = require('./drift');
 
 /** @import { LiveModel } from '../../types/live-model' */
 

@@ -12,13 +12,13 @@
 // (live/codex-source.js).
 // providers.json errors reach the viewer the same way.
 
-const { pushFeed } = require('./events');
+const { PROVIDER_NAMES } = require('../provider-adapters');
+const { warnOnce } = require('./events');
 
 /** @import { LiveModel, LiveTail } from '../../types/live-model' */
 
 const DRIFT_LINES = 40;
 const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/;
-const PROVIDER_NAMES = /** @type {Record<string, string>} */ ({ claude: 'Claude Code', codex: 'Codex' });
 
 /** @param {Pick<LiveTail, 'drift'>} tail */
 function driftOf(tail) {
@@ -92,17 +92,4 @@ function checkDrift(model, tail) {
   warnOnce(model, `${name} writes records this version does not recognise${seen}; its sessions will not show until Agent Orrery is updated.`);
 }
 
-/**
- * A provider problem the viewer should see: once per text, in the console and the feed, and kept
- * for the snapshot. No system to jump to: the problem is the provider's, not a project's.
- * @param {LiveModel} model
- * @param {string} text
- */
-function warnOnce(model, text) {
-  if (model.providerWarnings.has(text)) return;
-  model.providerWarnings.add(text);
-  console.warn(`[providers] ${text}`);
-  pushFeed(model, 'warning', text, '');
-}
-
-module.exports = { DRIFT_LINES, noteLine, noteVersion, noteRecord, noteHead, checkDrift, warnOnce };
+module.exports = { DRIFT_LINES, noteLine, noteVersion, noteRecord, noteHead, checkDrift };

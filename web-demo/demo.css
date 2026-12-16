@@ -1,0 +1,45 @@
+/* The browser demo's additions to the app's page (scripts/build-web-demo.mjs links this last). */
+
+/* Controls that reach the user's machine have no main process to answer them in a browser
+   (web-demo/bridge.js answers them as unavailable), so the demo leaves them out. */
+.pc-actions,
+#project-forget,
+#agent-focus-folder,
+#agent-focus-terminal,
+#ideas-form,
+.log-export,
+#settings-tab-projects,
+#settings-tab-backup,
+#settings-pane-projects,
+#settings-pane-backup {
+  display: none !important;
+}
+
+/* What the page shows, beside the DEMO badge in the brand's own quiet type. A bar short of room
+   (styles/topbar.css) cuts the sentence first; the badge and the link to the source stay. */
+.brand-badge { flex-shrink: 0; color: var(--orange-ink); }
+.demo-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 1000 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+}
+.demo-note-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.demo-note a { flex-shrink: 0; color: var(--ink); }
+
+/* The feed did not load (web-demo/bridge.js): the page has nothing to show but this. */
+.demo-failed {
+  position: fixed;
+  inset: 40% 0 auto;
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--ink);
+}

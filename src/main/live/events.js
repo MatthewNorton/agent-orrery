@@ -33,12 +33,28 @@ function pushFeed(model, kind, text, projectId) {
   queue(model, { type: 'feed', entry });
 }
 
+/**
+ * A problem the viewer should see: once per text, in the console and the feed, and kept for the
+ * snapshot. No system to jump to: the problem is a provider's (live/drift.js and the sources) or
+ * the ship's log's (trail/log.js, tagged `trail`), not a project's.
+ * @param {LiveModel} model
+ * @param {string} text
+ * @param {string} [tag] the console's
+ */
+function warnOnce(model, text, tag = 'providers') {
+  if (model.providerWarnings.has(text)) return;
+  model.providerWarnings.add(text);
+  console.warn(`[${tag}] ${text}`);
+  pushFeed(model, 'warning', text, '');
+}
+
 /** @param {LiveModel} model */
 function flush(model) {
   if (model.pending.length === 0) return;
   const batch = model.pending;
   model.pending = [];
   model.publish(batch);
+  model.departed.clear();
 }
 
 /**
@@ -50,4 +66,4 @@ function recentFeed(model) {
   return model.feed.slice(-FEED_LIMIT);
 }
 
-module.exports = { FEED_LIMIT, queue, pushFeed, flush, recentFeed };
+module.exports = { FEED_LIMIT, queue, pushFeed, warnOnce, flush, recentFeed };

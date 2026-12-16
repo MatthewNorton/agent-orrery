@@ -1,0 +1,187 @@
+// The ship's log (src/main/trail/): what each Claude Code or Codex session did in the live view, as
+// crumbs the Tracker's events leave. Signals only: times, kinds, the project-relative files the
+// Tracker already reads, counts, and session and project ids; never a prompt, a reply or a tool's
+// own text.
+//
+// A project id is kept as the live model has it: a Claude Code id is Claude's folder name for the
+// project, which spells the project's path. The home-folder rule: a project whose folder is the
+// home folder or one above it, or is not known in canonical form, keeps nothing of where its edits
+// are, since a path relative to it would spell the home folder's name; so does every project while
+// the home folder itself is not in canonical form (normalized in its own path syntax). The home
+// folder counts both as spelled and at its real path (one reached through a link); the project's
+// folder is compared as the transcript spells it. Its build crumbs keep no file, bucket '.' and no
+// key, so they all merge (trail/log.js, `keepsNoFiles`).
+
+import type { Attention, PlanetKey, ShipKind, ShipStatus } from './contract';
+
+export type TrailProvider = 'claude' | 'codex';
+export type TrailWaitReason = Exclude<Attention, 'done'>;
+/** done: a turn finished and stayed quiet; aborted: the user stopped a Codex turn; quiet: the ship warped out. */
+export type TrailEndOutcome = 'done' | 'aborted' | 'quiet';
+
+interface CrumbBase {
+  /** Milliseconds since the epoch, a whole number. */
+  ts: number;
+}
+
+/**
+ * The ship came into view: a new session, one back after it warped out, or one seen again 5
+ * minutes or more after its last crumb. `ts`: its last record (a file's change time for one
+ * docked at startup; the app's clock for a transcript read from its start), or the event that
+ * moved it to this project.
+ */
+export interface EnterCrumb extends CrumbBase {
+  kind: 'enter';
+  /** The session already had crumbs. */
+  resumed: boolean;
+}
+
+/** Edits of one file, merged while only work came between them; `ts` is the first edit's time. */
+export interface BuildCrumb extends CrumbBase {
+  kind: 'build';
+  /** Relative to the project, as the build event names it; at most 512 characters. Null under the home-folder rule. */
+  file: string | null;
+  /** The edit's top-level folder, as the build event names it; '.' under the home-folder rule. */
+  bucket: string;
+  /** The planet's key; null when no bucket holds the edit, and under the home-folder rule. */
+  key: string | null;
+  /** One of the edits started a planet. */
+  isNew: boolean;
+  count: number;
+  /** The last edit's time. */
+  until: number;
+}
+
+/** Tool calls that are not edits, counted per status, from `ts` to `until`. Edits merged into an earlier build crumb can fall in that time. */
+export interface WorkCrumb extends CrumbBase {
+  kind: 'work';
+  until: number;
+  counts: Partial<Record<ShipStatus, number>>;
+}
+
+/**
+ * A Claude Task or Agent drone, on its parent's trail. `ts`: the call's or its result's time;
+ * timed-out: no result came within 15 minutes of its last record, and `ts` is the app's clock then.
+ */
+export interface DroneCrumb extends CrumbBase {
+  kind: 'drone';
+  state: 'launched' | 'returned' | 'timed-out';
+  /** The drone's ship name in that run. */
+  name: string;
+}
+
+/**
+ * The ship waited, from when the app saw it. `until` is null while it waits; then the newest
+ * record's time when the app saw the wait end, the start of the wait that replaced it (a change
+ * of reason), or the app's clock when the ship warped out still waiting.
+ */
+export interface WaitCrumb extends CrumbBase {
+  kind: 'wait';
+  reason: TrailWaitReason;
+  until: number | null;
+}
+
+/** `ts`: the session's last record; the app's clock for a ship that warped out still waiting. */
+export interface EndCrumb extends CrumbBase {
+  kind: 'end';
+  outcome: TrailEndOutcome;
+}
+
+export type Crumb = EnterCrumb | BuildCrumb | WorkCrumb | DroneCrumb | WaitCrumb | EndCrumb;
+
+/**
+ * One session's trail, keyed by provider, `project` and `session`. `project` is the LIVE Tracker's
+ * project id (see the top of this file), which history can number differently (a recovered path,
+ * a project forgotten and back, history's own collision suffix): history finds a trail by the
+ * project's path, never by its id. A ship that moves to another project ends its visit in the old
+ * trail and enters that project's, at the first event that names the new project.
+ */
+export interface TrailSession {
+  provider: TrailProvider;
+  project: string;
+  /** Claude: the transcript's file name; Codex: the rollout's session id. */
+  session: string;
+  kind: ShipKind;
+  /** Codex: the parent session of a subagent; null otherwise. */
+  parent: string | null;
+  /** The model the session last reported; null until known. */
+  model: string | null;
+  /** The ship name it last flew under; names are renumbered each run. */
+  alias: string;
+  /** Crumbs the per-session cap dropped. */
+  dropped: number;
+  /** In time order. */
+  crumbs: Crumb[];
+}
+
+// ---- the log as the chrome shows it (src/main/trail/words.js) ----
+// Words only: every outside string (a ship, model, file or folder name) is one plain line with a
+// cap, and no project or session id is in them. Times of day are the machine's local time.
+
+/** edit: a planet's edits in a run of work; work: the run's other tool calls. */
+export type TrailRowKind = 'enter' | 'edit' | 'work' | 'drone' | 'wait' | 'end';
+
+/** done, aborted, quiet: the session's last ends; running, waiting, stuck: a ship flies it now; unknown: neither. */
+export type TrailEnding = 'done' | 'aborted' | 'quiet' | 'running' | 'waiting' | 'stuck' | 'unknown';
+
+export interface TrailRowView {
+  ts: number;
+  /** 14:02 */
+  time: string;
+  kind: TrailRowKind;
+  /** The sentence, up to its object: "Edited 3 files in". */
+  words: string;
+  /** What it is about, shown apart: "docs", "×9", "4 min"; '' for none. */
+  object: string;
+  /** An edit's planet as the edits named it; null for none (and under the home-folder rule). */
+  planet: string | null;
+  /** That planet's key (contract.d.ts PlanetKey), to find it in the view; null when no bucket holds the edits. */
+  key: PlanetKey | null;
+  /** An edit's files, relative to the project, the first few. */
+  files: string[];
+  /** The files past `files`. */
+  more: number;
+}
+
+/** "Last edited" + "src/app.js" at "15:38". */
+export interface TrailLeftOff {
+  time: string;
+  words: string;
+  object: string;
+}
+
+export interface TrailSessionView {
+  /** A key for the session, the same in every answer and event (a `trail` event's `id`): a hash of its provider, project and session, no id of it. */
+  id: string;
+  ship: string;
+  provider: TrailProvider;
+  kind: ShipKind;
+  /** A drone session's parent's ship name, when the log holds the parent. */
+  parent: string | null;
+  model: string | null;
+  /** Its first crumb's time and the newest time its crumbs reach. */
+  from: number;
+  to: number;
+  /** "Dec 16 · 14:02–15:40" */
+  span: string;
+  ending: TrailEnding;
+  /** "Finished", "Went quiet", "Still running", ... */
+  endingText: string;
+  /** "10 edits · 3 planets · 1 drone" */
+  stats: string;
+  /** Where a session that went quiet, was stopped or has no end seen left off; null otherwise. */
+  leftOff: TrailLeftOff | null;
+  /** The newest rows, newest first. */
+  rows: TrailRowView[];
+  /** How many rows the session has. */
+  rowTotal: number;
+}
+
+/** A project's log in a getSystem answer: the newest sessions, newest first. */
+export interface TrailView {
+  /** The log's revision when it was worded: a `trail` event with a higher one is newer. */
+  rev: number;
+  /** How many sessions the project's log holds. */
+  total: number;
+  sessions: TrailSessionView[];
+}
