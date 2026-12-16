@@ -46,6 +46,9 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     projectVcsStatusController: null,
     taskRunSweepTimer: null,
     attentionNotifier: null,
+    // The tray controller (tray/controller.js), outside test modes; quitting is set on the way out.
+    tray: null,
+    quitting: false,
     streamEpoch: 1,
     harness: {
       rendererTestErrors: [],
@@ -184,6 +187,7 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
       getWindow: () => ctx.win,
       projectName: (id) => ctx.tracker?.projects.get(id)?.name ?? id,
       answer: (shown) => { if (ctx.tracker) ctx.tracker.answerAttention(shown.id, shown.name); },
+      enabled: () => ctx.tray?.notify ?? true,
     });
     ctx.tracker.on('events', (/** @type {AUEvent[]} */ batch) => {
       if (ctx.projectVcsStatusController) ctx.projectVcsStatusController.observeEvents(batch);
@@ -202,6 +206,8 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
           console.warn(`[notify] attention tracking failed: ${errorText(error)}`);
         }
       }
+      // Only schedules a refresh; the tray guards the refresh itself.
+      if (ctx.tray) ctx.tray.observe(batch);
       sendLive(batch);
     });
     // The ship's log's changed sessions (tracker.js): to the window in LIVE only, as history
@@ -237,6 +243,8 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
 
   function cleanup() {
     assertWired('cleanup');
+    if (ctx.tray) ctx.tray.dispose();
+    ctx.tray = null;
     ctx.replay.reset();
     ctx.ipc.projectPaths.reset();
     if (ctx.taskRunSweepTimer) clearInterval(ctx.taskRunSweepTimer);

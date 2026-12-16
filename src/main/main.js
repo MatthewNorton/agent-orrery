@@ -17,8 +17,9 @@ const control = require('./harness/modes/control');
 const history = require('./harness/modes/history');
 const provider = require('./harness/modes/provider');
 const polish = require('./harness/modes/polish');
+const { launch } = require('./single-instance');
 const { createAppContext } = require('./app-context');
-const { createWindow } = require('./window');
+const { createWindow, attachWindowLife } = require('./window');
 const { installAppMenu } = require('./menu');
 const { createReplayControl } = require('./replay-control');
 const { createTerminalIpc } = require('./ipc/terminal');
@@ -28,34 +29,42 @@ const { createProjectPathsIpc } = require('./ipc/project-paths');
 const { createBackupIpc } = require('./ipc/backup');
 const { createTrailIpc } = require('./ipc/trail');
 const { registerIpc } = require('./ipc/register');
+const { createTrayController } = require('./tray/controller');
 
 const flags = readFlags(process.argv);
-const ctx = createAppContext({ flags, fixtures });
-ctx.replay = createReplayControl(ctx);
-ctx.ipc = {
-  terminal: createTerminalIpc(ctx),
-  tasks: createTasksIpc(ctx),
-  rootTasks: createRootTasksIpc(ctx),
-  projectPaths: createProjectPathsIpc(ctx),
-  backup: createBackupIpc(ctx),
-  trail: createTrailIpc(ctx),
-};
-registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });
-const driver = createDriver(ctx);
-const metrics = createMetrics(ctx, driver);
-ctx.harness.runTestMode = async () => {
-  await driver.prepare();
-  if (flags.controlTest) control.run(ctx, driver, metrics);
-  else if (flags.historyTest) history.run(ctx, driver, metrics);
-  else if (flags.providerTest) provider.run(ctx, driver);
-  else if (flags.polishTest) polish.run(ctx, driver);
-  else shots.run(ctx, driver);
-};
+// A copy started beside an open one brings that window forward and leaves (single-instance.js).
+launch(flags, app, startApp);
 
-app.whenReady().then(() => {
-  installAppMenu();
-  ctx.win = createWindow(ctx);
-  ctx.start();
-});
-app.on('window-all-closed', () => app.quit());
-app.on('before-quit', ctx.cleanup);
+function startApp() {
+  const ctx = createAppContext({ flags, fixtures });
+  ctx.replay = createReplayControl(ctx);
+  ctx.ipc = {
+    terminal: createTerminalIpc(ctx),
+    tasks: createTasksIpc(ctx),
+    rootTasks: createRootTasksIpc(ctx),
+    projectPaths: createProjectPathsIpc(ctx),
+    backup: createBackupIpc(ctx),
+    trail: createTrailIpc(ctx),
+  };
+  registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });
+  const driver = createDriver(ctx);
+  const metrics = createMetrics(ctx, driver);
+  ctx.harness.runTestMode = async () => {
+    await driver.prepare();
+    if (flags.controlTest) control.run(ctx, driver, metrics);
+    else if (flags.historyTest) history.run(ctx, driver, metrics);
+    else if (flags.providerTest) provider.run(ctx, driver);
+    else if (flags.polishTest) polish.run(ctx, driver);
+    else shots.run(ctx, driver);
+  };
+
+  app.whenReady().then(() => {
+    installAppMenu();
+    ctx.win = createWindow(ctx);
+    attachWindowLife(ctx, { app });
+    ctx.start();
+    ctx.tray = createTrayController(ctx, { testMode: flags.testMode });
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', ctx.cleanup);
+}

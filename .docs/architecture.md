@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 122 | 19,659 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 129 | 20,170 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 133 | 18,203 lines JS + 3,370 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 226 | 39,747 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 232 | 40,386 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 23 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab, the browser demo's build and its feed's capture | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -177,16 +177,21 @@ The `on*` wrappers return nothing, so listeners cannot be removed.
 
 ### 5.1 How it starts
 
-`main.js` is 61 lines. Everything shared lives on one plain object, `ctx`:
+`main.js` is 70 lines. Everything shared lives on one plain object, `ctx`:
 
 ```js
 const flags = readFlags(process.argv);                 // flags.js
+launch(flags, app, startApp);                          // single-instance.js: a second copy quits; a test mode never takes the lock
+// startApp():
 const ctx = createAppContext({ flags, fixtures });     // app-context.js: ctx = { win, tracker, replaySource,
                                                        //   activeSource, streamEpoch, services…, harness, start, cleanup }
 ctx.replay = createReplayControl(ctx);                 // replay-control.js
 ctx.ipc = { terminal, tasks, rootTasks, projectPaths, backup, trail } // ipc/*.js factories, each given ctx
 registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });  // ipc/register.js: the 23 ipcMain.handle calls
-app.whenReady() → installAppMenu(); ctx.win = createWindow(ctx); ctx.start();   // menu.js, window.js, then build every service
+app.whenReady() → installAppMenu(); ctx.win = createWindow(ctx);                // menu.js, window.js
+                  attachWindowLife(ctx, { app });        // window.js: quitting, close-to-hide, second-instance, macOS activate
+                  ctx.start();                           // build every service
+                  ctx.tray = createTrayController(ctx, { testMode }); // tray/controller.js: null in a test mode
 app.on('before-quit', ctx.cleanup);
 ```
 
@@ -280,14 +285,20 @@ in a closure, and anything shared is a field of `ctx`.
 | `vcs-status/controller.js` | 127 | factory | Tracker events → debounced (400 ms) per-project git refresh | — |
 | `path-safety.js` | 395 | functions | Shared "is this a canonical local path / inside that path" checks, `relativeInside` (a root and a file in one path syntax); the disk walk: a root's links read and their targets checked before the root is (`followRoot`, `isRefused`, `isLocalDirectory`), and a root's real path through the same walk (`realLocalFolder`, `lookUpRealFolder`, `realLocalFolderAsync`), walked again with no link allowed before a process starts in it (`isRealLocalFolder`); a name read from disk is taken only as bytes that decode to the same text (`exactName`) | `path-rule` |
 | `path-rule.js` | 213 | pure functions | The local-path rule, by the spelling only: `isLocalProjectPath` (refuses UNC / device paths, a `.` or `..` name, a drive path Windows reads as another one or as a DOS device, a POSIX path through a network automount, `/proc` or a top-level dot folder), `isLocalSpelling` (the same, `.` and `..` names aside, for a link target), `canonicalProjectPath` (project path keys), `keyedProjectPath` (the path a project takes), `pathFromKey`, `rootSpelling` (a root spelled for this host's disk), `isShareSpelling` (a share or device prefix), `platformPath` (the platform's path syntax) | `transcripts/fields` |
-| `attention-notifier.js` | 163 | factory | Desktop notifications from the live batches: an agent whose attention goes from none to one that needs you, at most one per agent per 30 s and one per 10 s, live only, never in a test mode, no timeout; closed when that agent no longer needs you or departs; the latest 20 kept referenced; a click restores, shows and focuses the window and, in live, sends `attention-answer` | `shared/needs-you`, `shared/values` |
+| `attention-notifier.js` | 162 | factory | Desktop notifications from the live batches: an agent whose attention goes from none to one that needs you, at most one per agent per 30 s and one per 10 s, live only, never in a test mode, no timeout; closed when that agent no longer needs you or departs; the latest 20 kept referenced; none while the tray's "Notify me when an agent needs you" is off (`enabled`); a click restores, shows and focuses the window (`showWindow`) and, in live, sends `attention-answer` | `shared/needs-you`, `shared/values`, `window` |
+| `tray/controller.js` | 116 | factory | The notification-area / menu-bar icon, null in a test mode (no Tray, no settings read): tooltip and menu carry the live counts, rebuilt at most once a second from the batches `app-context.js` hands it (`observe`), a failed rebuild logged once per cause and tried again within the second, batch or no batch; a click (not on macOS) or Open shows the window; it adds no listener to the window, the app or the Tracker. It offers two choices except on Linux, and answers them: `keepRunning` ("Keep running when the window is closed", off by default; `attachWindowLife` asks it) and `notify` ("Notify me when an agent needs you", on); with no tray, or on Linux, they are off and on whatever was saved | `tray/settings`, `tray/status`, `tray/icon`, `shared/values`, `shared/throttle`, `window` |
+| `tray/status.js` | 68 | functions | The tray's words: `countAgents` (every live ship runs; needs you by `needsYou`, the notification's rule), the status line, tooltip and menu template (no choices when the controller offers none) | `shared/needs-you`, `shared/app-name` |
+| `tray/settings.js` | 76 | functions | `tray.json` in userData: `keepRunning` (off) and `notify` (on), each field read on its own, anything but a plain file within the cap (a link, a folder, a device, a file too large at the check, bad JSON) gives the defaults and is not opened or read when its kind or size says so, with a warning unless the file is missing; written atomically | `shared/atomic-write`, `shared/values`, `transcripts/fields` |
+| `tray/icon.js` | 112 | functions | The tray image drawn in code: the shortcuts' orbit glyph at 1x, 1.5x and 2x, a black template image on macOS | — |
 | `window-security.js` | 46 | functions | Navigation / pop-up / permission lockdown (every web permission denied), trusted-frame check | — |
 | `shared/bounded-process.js` | 100 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
 | `shared/atomic-write.js` | 48 | functions | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`); `tempTarget` names the file a leftover temp file was for; `sync` (the ship's log's forget record) puts the text on the disk before the rename; the ship's log's Export .md writes through it too | — |
 | `shared/plain-file.js` | 50 | function | Security: `readPlainFile`, a file of the app's own read only when it is a plain file under a size cap, through the descriptor it checked (opened without following a link or waiting on a FIFO), refused from the size that descriptor gives before any byte is read; the text comes back with its size on disk, or why not (absent, not a file, too big, or the error code) | `shared/values` |
 | `shared/build-histogram.js` | 55 | functions | Builds per half hour of the current local day: 48 bins that start over at midnight, counted by the live model and drawn under the timeline | — |
 | `shared/hash.js` | 47 | functions | `fnv1a`, `hex8`, `mulberry32` (the renderer keeps its own copies) | — |
-| `shared/needs-you.js` | 19 | functions | `needsYou` (also `live/ships.js`) and the notification's words for what an agent waits on (the renderer keeps its own copy in `util.js`) | — |
+| `shared/throttle.js` | 33 | function | `createThrottle`: at most one run per interval, trailing, never held longer than an interval by a clock set back (the tray's refresh) | — |
+| `shared/app-name.js` | 8 | constant | `APP_NAME`, the name people read: window title, Help > About, the tray, a second launch's line | — |
+| `shared/needs-you.js` | 19 | functions | `needsYou` (also `live/ships.js`, `tray/status.js`) and the notification's words for what an agent waits on (the renderer keeps its own copy in `util.js`) | — |
 | `shared/values.js` | 86 | functions | `MIN_TIMESTAMP_MS` and `MAX_CLOCK_SKEW_MS` (the bounds of a time taken from a transcript or a file), `ACTIVE_WINDOW_MS` (how long a ship stays in view after its last write), `boundedInteger`, `ownString`, `bufferValue`, `errorText` (an error as a log line names it), `plainLine` (Security: outside text as one plain, capped line, cut at its end or, with `keepEnd`, at its start so a path keeps its file name; never inside a surrogate pair: a notification's names, the ship's log's words), `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names), `codeOf` (an error's code, for messages) | `shared/ids` |
 | `shared/ids.js` | 48 | functions | `validProjectId`, `validGoalId`, control-character check, `oneLine` (outside text as one plain line: tabs and line breaks become a space, no control, format or separator characters), `plainCut` (that, cut in characters) | — |
 | `shared/byte-names.js` | 39 | functions | `opendirBytes`, `opendirBytesSync`: a folder opened with its entries named in bytes, typed `fs.Dirent<Buffer>` (the walks of the git folders, the moved-project search) | — |
@@ -296,12 +307,13 @@ in a closure, and anything shared is a field of `ctx`.
 
 | File | Lines | Job |
 |---|---|---|
-| `main.js` | 61 | Bootstrap (§5.1) |
+| `main.js` | 70 | Bootstrap (§5.1) |
+| `single-instance.js` | 30 | `launch`: one app per user-data folder (Electron's lock is scoped to it); a test mode never asks; a copy that is refused prints why and how to run another (`--user-data-dir`), and quits |
 | `flags.js` | 45 | Parses `argv` into a frozen flags object |
-| `app-context.js` | 282 | Creates `ctx`; `start()` builds and wires every service, the attention notifier among them, and forwards each source's batches to the window while it is the active one (the Tracker's `events` and `trail`, the replay's `events`), and tells the Tracker whether LIVE is shown; `cleanup()` tears down on quit |
+| `app-context.js` | 290 | Creates `ctx`; `start()` builds and wires every service, the attention notifier among them (asking the tray whether to notify), and forwards each source's batches to the window while it is the active one (the Tracker's `events` and `trail`, the replay's `events`), and tells the Tracker whether LIVE is shown; every live batch also goes to the tray (`observe`); `cleanup()` tears down on quit, the tray first |
 | `user-data.js` | 52 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
 | `replay-control.js` | 241 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot; the visible system, with the live Tracker's ship's log (`trail`) added to a copy |
-| `window.js` | 70 | Creates and hardens the `BrowserWindow`, loads `index.html` |
+| `window.js` | 122 | Creates and hardens the `BrowserWindow`, loads `index.html`; `showWindow` brings it back (the tray, a second launch, a notification's click); `attachWindowLife` is the one place the window's life is decided: before-quit and the Windows session end mark `ctx.quitting`, a close hides instead while the tray's `keepRunning` holds and no quit is under way (on macOS leaving fullscreen first), `second-instance` and macOS `activate` show it |
 | `menu.js` | 53 | The hidden application menu: its accelerators, zoom in on the keys people press, Help > About |
 | `ipc/register.js` | 91 | The one table of `ipcMain.handle` registrations; small handlers inline |
 | `ipc/guards.js` | 17 | `validProjectId`, `trustedMainFrame` |
@@ -622,6 +634,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | userData | `trail/YYYY-MM-DD.json` | `trail/disk.js` (Tracker timer every 30 s, a forget, the stop) | The ship's log for one UTC day: each session's crumbs (times, kinds, project-relative files, counts per status, ship names, models) and when the app watched; the newest 180 days with crumbs, 40,000 crumbs at most |
 | userData | `trail/forgotten.json` | `trail/cutoffs.js` (a forget, before its days are rewritten) | The projects forgotten and when, so no older crumb of theirs is read back |
 | userData | `trail/trail.lock` | `trail/lock.js` (the load, which makes `trail/` when there is none; removed at the stop) | The process id of the run that uses the log's folder, a token of its own and when its watched span began; its change time is when the run last went to the folder |
+| userData | `tray.json` | `tray/settings.js`, when a tray choice is ticked | Keep running when the window is closed; notify when an agent needs you |
 | each project | `GOALS.md` | `goals.js` | Task checkboxes (TASKS panel and IDEAS) |
 | where you choose (Documents first) | `ships-log-<name>-<YYYY-MM-DD>.md` | `ipc/trail.js` (the SHIP'S LOG's Export .md) | A project's whole ship's log in words, as Markdown |
 | browser | `localStorage` | renderer | Rail collapsed, cockpit environment / vantage |
