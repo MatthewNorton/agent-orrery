@@ -663,15 +663,21 @@ Design tokens (put in `:root`):
     `The ship's log could not be read.`; a filter with no row: `No entries of that kind in these
     sessions.` When the log is not saved this run it still shows this run's sessions; the warning
     pinned in the feed says why, and the panel does not say it again. In LIVE each `trail` event
-    (§3) words one session again: it replaces the session held when its `rev` is newer (a session
-    the answer held counts as worded at the answer's `rev`), and the total follows the newest. The
-    last 40 such events are kept, so one that came between main reading the system and the view
-    opening is not lost. A redraw keeps the list's scroll and gives focus back to the same row (by
-    a key of its session, time, kind and planet), or to the list when that row is gone. Everything
-    from main is set as text. `Export .md`, at the right of the tools row (on a line of its own under
-    the chips when the rail is too narrow for both, as at its default 312 px), saves the project's
-    whole log as a Markdown file (`AU.trailExport`, §3); it waits while the log has no session or could not be
-    read, and a click while an export is out does nothing. The toast says how it went: `Saved the
+    (§3) words one session again, or takes away one the log let go: it replaces the session held
+    when its `rev` is newer (a session the answer held counts as worded at the answer's `rev`), and
+    the total follows the newest; with no log read, the first event starts one. Only a change
+    redraws, and only that session's section; a pick marks its row and lists its files in place.
+    Folded or hidden, the panel builds no rows and keeps its header line current; it builds them
+    as it opens. A picked row no longer shown (its session changed or let go, or the filter left it
+    out) is let go and its planet's light taken back. The events for a system being opened (up to
+    40) are kept until it shows, so one that came between main reading the system and the view
+    opening is not lost. A row that had focus in a redrawn section gets it back (by a key of its
+    session, time, kind and planet), or the list does when that row is gone; a filter change starts
+    the list at the top. Everything from main is set as text. `Export .md`, at the right of the
+    tools row (on a line of its own under the chips when the rail is too narrow for both, as at its
+    default 312 px), saves the project's whole log as a Markdown file (`AU.trailExport`, §3); it
+    waits while the log has no session (a log that could not be read may still be asked for: main
+    answers), and a click while an export is out does nothing. The toast says how it went: `Saved the
     ship's log as <name>.`, `An export of the ship's log is already open.`, `The ship's log does not
     know this project.`, `The ship's log has nothing for this project yet.` or `The ship's log could
     not be exported.`; a canceled dialog says nothing.

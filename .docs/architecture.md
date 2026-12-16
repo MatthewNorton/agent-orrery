@@ -542,7 +542,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/planet/view.js` | 213 | Planet close-up |
 | `app/state.js` | 273 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
 | `app/store.js` | 109 | `seedStore`, `applyEvent` (a `trail` event to the SHIP'S LOG), `refreshShipHulls`, `workedShipIds` |
-| `app/chrome-queue.js` | 80 | `chromeMaskFor`, `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
+| `app/chrome-queue.js` | 80 | `chromeMaskFor` (a `trail` event only when it changed the SHIP'S LOG shown), `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
 | `app/playback.js` | 237 | History bar |
 | `app/replay.js` | 174 | Stream epochs, playback state, `issueReplay` |
 | `app/history-metrics.js` | 94 | `AUR.historyTestMetrics` for the history harness |
@@ -550,11 +550,11 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/project/search-rows.js` | 161 | A Go to row: the name's matched characters, the path's telling tail, the kind; a project's line in the IDEAS picker |
 | `app/project/listbox.js` | 181 | The listbox the Go to palette and ALL PROJECTS share: debounce, keys, clicks by pressed entry, selection, rows kept across a refresh |
 | `app/project/directory.js` | 195 | ALL PROJECTS dialog, its rows on the shared listbox |
-| `app/route.js` | 146 | Routes: `showUniverse`, `openSystem`, `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
+| `app/route.js` | 146 | Routes: `showUniverse`, `openSystem` (which tells the SHIP'S LOG the system it opens), `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
 | `app/travel.js` | 351 | Camera travel between the views (`A.goUniverse`, `A.goSystem`, `A.goPlanet`): the next view is built, drawn and made ready while the picture stays still, then the camera flies and the new scene goes on at the swap; an error or its time limit ends it at rest |
 | `app/travel-controls.js` | 65 | What turns camera travel on or off or ends one from outside the views: the Settings choice (`A.wireTravel`, `A.travelOn`), Esc, a lost graphics context, the test runs' hold (`A.holdTravel`) |
 | `app/boot.js` | 331 | Boot, event routing (an `attention-answer` goes to `answerNeedsYouNotification` once its batch is applied), view switching (`A.setView`) |
-| `app/panels/log.js` | 247 | SHIP'S LOG panel (system view): the log a getSystem answer carries, the LIVE `trail` events that word its sessions again, filter chips, a picked row's files and planet; Export .md (`AU.trailExport`) and its toast |
+| `app/panels/log.js` | 247 | SHIP'S LOG panel (system view): the log a getSystem answer carries, the LIVE `trail` events that word its sessions again or take them away (each redraws its own section; those for a system being opened are kept until it shows), filter chips, a picked row's files and planet (marked in place, let go when no longer shown); the list built only while the panel is open; Export .md (`AU.trailExport`) and its toast |
 | `app/ideas.js` | 155 | IDEAS panel |
 | `app/ideas-list.js` | 266 | IDEAS list rendering |
 | `app/chrome.js` | 260 | Command rail, project-name helpers, agent list, feed, summary, back button |

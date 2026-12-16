@@ -22,9 +22,11 @@ const session = (over = {}) => ({
   span: 'Dec 16 · 14:02–14:40', ending: 'done', endingText: 'Finished', stats: '2 edits · 1 planet · 0 drones',
   leftOff: null, rows: [row()], rowTotal: 1, ...over,
 });
-const trailEvent = (s, rev, over = {}) => ({ type: 'trail', project: 'p', rev, total: 2, session: s, ...over });
+const trailEvent = (s, rev, over = {}) => ({ type: 'trail', project: 'p', rev, total: 2, id: s ? s.id : 'a1', session: s, ...over });
 
-function loadPanel() {
+// With `layout`, the real folds and layout (app/modules.js, app/panels/layout.js) say whether the
+// panel is open; without, `panel.state` does.
+function loadPanel({ layout = false } = {}) {
   const document = fakeDocument(IDS);
   const app = appLayer();
   const marked = [];
@@ -32,15 +34,21 @@ function loadPanel() {
   app.state.current = { view: 'system', projectId: 'p', planetName: null };
   app.state.activeView = { markPlanet: (...args) => { marked.push(args); return true; } };
   const counts = [], toasts = [], exports = [];
+  const panel = { state: 'open' };
   Object.assign(app, {
     projectName: (id) => (app.state.store.projects.get(id) || { name: id }).name,
     setRailCount: (...args) => counts.push(args),
     showToast: (text) => toasts.push(text),
+    ...(layout
+      ? { syncPanelsMenu() {}, syncFeedExpanded() {}, foldedByFeed: () => false, titleWithKey() {}, keyChips: () => '', dismissToast() {} }
+      : { panelState: (key) => (key === 'log' ? panel.state : 'open') }),
   });
   // The bridge's export: each call's arguments, answered by `bridge.answer`.
   const bridge = { answer: async () => ({ ok: true, name: 'log.md' }) };
   const window = { AU: { trailExport: (...args) => { exports.push(args); return bridge.answer(...args); } } };
-  const AUR = runApp(['app/chrome-queue.js', 'app/store.js', 'app/panels/log.js'], app, { document, window });
+  if (layout) window.AUR_PANEL_LAYOUT = require('../src/renderer/panel-layout.js');
+  const files = [...(layout ? ['app/modules.js', 'app/panels/layout.js'] : []), 'app/chrome-queue.js', 'app/store.js', 'app/panels/log.js'];
+  const AUR = runApp(files, app, { document, window });
   const logs = logsOf({ AUR });
   app.wireShipLog();
   const $ = (id) => document.getElementById(id);
@@ -49,7 +57,8 @@ function loadPanel() {
   // A LIVE batch as boot.js takes it: the reducer, then the chrome it dirties, drawn now.
   const live = (ev) => { app.applyEvent(ev); app.renderChromeNow(app.chromeMaskFor(ev)); };
   const exportButton = () => withClass($('log-tools'), 'log-export')[0];
-  return { AUR, app, document, $, rows, chip, marked, counts, live, S: app.state, toasts, exports, bridge, logs, exportButton };
+  const sections = () => withClass($('log-list'), 'log-session');
+  return { AUR, app, document, $, rows, chip, marked, counts, live, S: app.state, toasts, exports, bridge, logs, exportButton, panel, sections };
 }
 
 test('ship\'s log: a system\'s answer draws its sessions, newest first, each with its ending, span, stats and rows as buttons', () => {
@@ -154,18 +163,27 @@ test('ship\'s log: a LIVE trail event words a session again, newer revisions onl
   live(trailEvent(session({ id: 'm3', ship: 'Mira-3', to: 5000 }), 9, { total: 3 }));
   live(trailEvent(session({ id: 'n2', ship: 'Nova-2b', to: 3500 }), 8, { total: 2 }));
   assert.deepEqual([ships(), $('log-count').textContent], [['Mira-3', 'Orion-1b', 'Nova-2b'], '3 sessions']);
-  // Events while the panel is hidden or another view is shown are not drawn.
+  // An event that changes nothing draws nothing; nor does one while another view is shown.
+  app.applyEvent(trailEvent(session({ id: 'n2' }), 8));
+  assert.equal(app.chromeMaskFor(trailEvent(session({ id: 'n2' }), 8)), 0);
   app.showShipLog(null);
-  assert.equal(app.chromeMaskFor(trailEvent(session(), 8)), 0);
+  app.applyEvent(trailEvent(session(), 20));
+  assert.equal(app.chromeMaskFor(trailEvent(session(), 20)), 0);
 });
 
 test('ship\'s log: events that came before the log was fetched are not lost, and a row that had focus keeps it as the log redraws', () => {
   const { app, document, rows, live, S } = loadPanel();
-  // In LIVE an event can reach the page between main reading the system and the view opening.
+  // In LIVE an event can reach the page between main reading the system and the view opening:
+  // those of the system being opened are kept until it shows, and no others.
+  app.showShipLog(null);
+  app.expectShipLog('p');
   app.applyEvent(trailEvent(session({ ship: 'Orion-1 newer', to: 3000 }), 6));
   app.applyEvent(trailEvent(session({ ship: 'Orion-1 older' }), 4));
+  app.applyEvent(trailEvent(session({ id: 'q1', ship: 'Elsewhere' }), 6, { project: 'q' }));
+  assert.deepEqual(S.shipLog.recent.map((ev) => ev.session.ship), ['Orion-1 newer', 'Orion-1 older']);
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 5, total: 1, sessions: [session()] } } });
   assert.deepEqual(S.shipLog.trail.sessions.map((s) => s.ship), ['Orion-1 newer']);
+  assert.deepEqual([S.shipLog.recent, S.shipLog.opening], [[], null], 'let go once applied');
   rows()[0].focus();
   const key = rows()[0].dataset.key;
   live(trailEvent(session({ ship: 'Orion-1 newest', to: 4000, rows: [row({ ts: 1200, time: '14:05' }), row()] }), 7));
@@ -173,8 +191,11 @@ test('ship\'s log: events that came before the log was fetched are not lost, and
   // The row gone, focus stays in the list rather than falling to the page.
   live(trailEvent(session({ ship: 'Orion-1 last', to: 5000, rows: [row({ ts: 1300 })] }), 8));
   assert.equal(document.activeElement, document.getElementById('log-list'));
-  // The buffer of recent events is bounded.
+  // Events of the system shown are not kept; those of a system being opened, a bounded few.
   for (let rev = 9; rev < 200; rev++) app.applyEvent(trailEvent(session(), rev));
+  assert.equal(S.shipLog.recent.length, 0);
+  app.expectShipLog('q');
+  for (let rev = 200; rev < 300; rev++) app.applyEvent(trailEvent(session(), rev, { project: 'q' }));
   assert.equal(S.shipLog.recent.length, 40);
 });
 
@@ -207,14 +228,117 @@ test('ship\'s log: Export .md sends main the project id alone, and the toast say
   assert.ok(exports.every((args) => args.length === 1 && args[0] === 'p'), 'main gets the project id and nothing else');
 });
 
+test('ship\'s log: an event redraws only its session; the other sections, and a pick, replace no node', () => {
+  const { app, $, rows, live, sections } = loadPanel();
+  const three = [session({ id: 'a1', to: 3000 }), session({ id: 'b2', ship: 'Vega-2', to: 2000 }), session({ id: 'c3', ship: 'Lyra-3', to: 1000 })];
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 3, sessions: three } } });
+  const [a, b, c] = sections();
+  live(trailEvent(session({ id: 'b2', ship: 'Vega-2b', to: 2500 }), 2, { total: 3 }));
+  const after = sections();
+  assert.deepEqual([after[0] === a, after[1] === b, after[2] === c], [true, false, true]);
+  assert.equal(withClass(after[1], 'log-ship')[0].textContent, 'Vega-2b');
+
+  // A pick marks its row and lists its files in place.
+  const before = sections();
+  const buttons = rows();
+  buttons[1].fire('click');
+  assert.ok(sections().every((section, i) => section === before[i]));
+  assert.ok(rows().every((button, i) => button === buttons[i]));
+  assert.deepEqual([rows()[1].className, withClass($('log-list'), 'log-files').length], ['log-row is-picked', 1]);
+  // The picked row's session worded again: the row is still picked in its new section.
+  live(trailEvent(session({ id: 'b2', ship: 'Vega-2c', to: 2600 }), 3, { total: 3 }));
+  assert.deepEqual([rows()[1].className, withClass($('log-list'), 'log-files').length], ['log-row is-picked', 1]);
+});
+
+test('ship\'s log: folded or hidden, the panel builds no rows and keeps its header line; open again, it builds them', () => {
+  const { app, $, rows, live, panel, counts } = loadPanel();
+  for (const state of ['folded', 'hidden']) {
+    panel.state = state;
+    app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [session()] } } });
+    assert.deepEqual([rows().length, $('log-count').textContent], [0, '1 session'], state);
+    live(trailEvent(session({ id: 'n2', ship: 'Nova-2', to: 3000 }), 2));
+    assert.deepEqual([rows().length, $('log-count').textContent, counts.at(-1)], [0, '2 sessions', ['log', 2, false]], state);
+    panel.state = 'open';
+    app.renderChromeNow(app.const.CHROME.LOG); // as app/panels/layout.js does when the panel opens
+    assert.deepEqual(withClass($('log-list'), 'log-ship').map((n) => n.textContent), ['Nova-2', 'Orion-1'], state);
+  }
+});
+
+test('ship\'s log: the layout draws the list as the panel unfolds, or comes back from hidden', () => {
+  const { app, rows, live } = loadPanel({ layout: true });
+  app.setModuleCollapsed('log', true);
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [session()] } } });
+  assert.equal(rows().length, 0, 'folded');
+  app.setModuleCollapsed('log', false);
+  assert.equal(rows().length, 1, 'unfolded');
+  app.togglePanelHidden('log');
+  live(trailEvent(session({ id: 'n2', ship: 'Nova-2', to: 3000 }), 2));
+  assert.equal(rows().length, 0, 'hidden');
+  app.togglePanelHidden('log');
+  assert.equal(rows().length, 2, 'shown again');
+});
+
+test('ship\'s log: an event that changes nothing schedules no redraw', () => {
+  const { app } = loadPanel();
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 5, total: 1, sessions: [session()] } } });
+  for (const ev of [trailEvent(session(), 5), trailEvent(session(), 4), trailEvent(session(), 9, { project: 'q' }), trailEvent(session(), 6, { id: 42 })]) {
+    app.applyEvent(ev);
+    assert.equal(app.chromeMaskFor(ev), 0, JSON.stringify([ev.rev, ev.project, ev.id]));
+  }
+  const newer = trailEvent(session(), 6);
+  app.applyEvent(newer);
+  assert.equal(app.chromeMaskFor(newer), app.const.CHROME.LOG);
+});
+
+test('ship\'s log: a picked row no longer shown, after a redraw or a filter change, is let go and its planet\'s light taken back', () => {
+  const { app, rows, chip, live, marked, S } = loadPanel();
+  const two = [session({ id: 'a1', to: 3000 }), session({ id: 'b2', ship: 'Vega-2', to: 2000 })];
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: two } } });
+  rows()[0].fire('click');
+  chip('Waits').fire('click');
+  assert.deepEqual([S.shipLog.picked, marked.at(-1)], [null, [null]], 'filtered out');
+
+  chip('All').fire('click');
+  rows()[1].fire('click');
+  live(trailEvent(session({ id: 'b2', ship: 'Vega-2', to: 2100, rows: [row({ ts: 1500 })] }), 2));
+  assert.deepEqual([S.shipLog.picked, marked.at(-1)], [null, [null]], 'its row gone from its session');
+
+  rows()[0].fire('click');
+  live(trailEvent(null, 3, { id: 'a1', total: 1 }));
+  assert.deepEqual([S.shipLog.picked, marked.at(-1)], [null, [null]], 'its session let go');
+});
+
+test('ship\'s log: a session main let go leaves the panel, with the new total', () => {
+  const { app, live, sections, $ } = loadPanel();
+  const two = [session({ id: 'a1', to: 3000 }), session({ id: 'b2', ship: 'Vega-2', to: 2000 })];
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: two } } });
+  live(trailEvent(null, 2, { id: 'a1', total: 1 }));
+  assert.deepEqual([withClass($('log-list'), 'log-ship').map((n) => n.textContent), $('log-count').textContent, sections().length], [['Vega-2'], '1 session', 1]);
+  // An older wording of it, late, does not bring it back.
+  live(trailEvent(session({ id: 'a1' }), 2, { total: 2 }));
+  assert.deepEqual(withClass($('log-list'), 'log-ship').map((n) => n.textContent), ['Vega-2']);
+});
+
+test('ship\'s log: with no log read, a LIVE event for the project shown starts one', () => {
+  const { app, live, $, S } = loadPanel();
+  app.showShipLog({ projectId: 'p', system: { trail: null } });
+  live(trailEvent(null, 3, { id: 'a1', total: 0 }));
+  assert.equal(S.shipLog.trail, null, 'a removal starts nothing');
+  live(trailEvent(session({ id: 'a1' }), 3, { total: 4 }));
+  live(trailEvent(session({ id: 'b2', ship: 'Vega-2', to: 1000 }), 3, { total: 4 }));
+  assert.deepEqual([withClass($('log-list'), 'log-ship').map((n) => n.textContent), $('log-count').textContent], [['Orion-1', 'Vega-2'], '2 of 4 sessions']);
+  assert.doesNotMatch(textOf($('log-list')), /could not be read/);
+});
+
 test('ship\'s log: Export .md waits for an empty or unreadable log, and a click while an export is out asks nothing more', async () => {
   const { app, exportButton, exports, bridge, live } = loadPanel();
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 0, sessions: [] } } });
   assert.equal(exportButton().disabled, true);
   live(trailEvent(session(), 2, { total: 1 }));
   assert.equal(exportButton().disabled, false, 'the first session in LIVE makes the log one to export');
+  // A log that could not be read may still be exported: main says how that went.
   app.showShipLog({ projectId: 'p', system: { trail: null } });
-  assert.equal(exportButton().disabled, true);
+  assert.equal(exportButton().disabled, false);
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 3, total: 1, sessions: [session()] } } });
   let answer;
   bridge.answer = () => new Promise((resolve) => { answer = resolve; });

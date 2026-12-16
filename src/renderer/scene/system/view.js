@@ -115,6 +115,7 @@
     let hovered = null;
     // The planet a SHIP'S LOG row lights (app/panels/log.js): its label stays up, as on hover.
     let marked = null;
+    const showLabel = (planet) => Object.assign(planet.label, { isVisible: true, alpha: 0.98 });
     // Takes back the hovered planet's label and cursor.
     function leaveHover() {
       const left = hovered && planets.get(hovered);
@@ -130,8 +131,8 @@
       if (marked && marked !== planet && !marked.persistent && marked.name !== hovered) marked.label.isVisible = false;
       marked = planet || null;
       if (!marked) return false;
-      Object.assign(marked.label, { isVisible: true, alpha: 0.98 });
-      marked.pulseUntil = performance.now() + 600;
+      showLabel(marked);
+      marked.pulseUntil = performance.now() + AUR.MOTION.planetPulseMs;
       return true;
     }
     scene.onPointerObservable.add((pi) => {
@@ -149,7 +150,7 @@
           leaveHover();
           const entered = hit && planets.get(hit);
           if (entered) {
-            Object.assign(entered.label, { isVisible: true, alpha: 0.98 });
+            showLabel(entered);
             view.prefetchDetail(entered);
           }
           hovered = hit;
@@ -175,7 +176,7 @@
         if (p.appear < 1) { p.appear = Math.min(1, p.appear + dt * 1.6); }
         let sc = p === flown ? 1 : p.appear;
         if (now < p.pulseUntil && p !== flown) {
-          const f = (p.pulseUntil - now) / 600;
+          const f = (p.pulseUntil - now) / AUR.MOTION.planetPulseMs;
           sc *= 1 + 0.15 * Math.sin((1 - f) * Math.PI);
         }
         p.mesh.scaling.setAll(sc);

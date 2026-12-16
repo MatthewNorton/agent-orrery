@@ -222,18 +222,22 @@
     commandRail: { els: null },
     // The SHIP'S LOG (app/panels/log.js): the project the system view shows and its log as main
     // worded it (SystemData.trail), kept current by LIVE `trail` events; the revision each session
-    // was last worded at and the total's; the filter and the row picked; the latest trail events,
-    // for a log fetched before they came.
+    // was last worded at; the sessions changed since drawn, and the sections drawn (null: the list
+    // is not built); the filter, the row picked and its file list; the system being opened and its
+    // trail events since, for a log fetched before they came.
     shipLog: {
       projectId: /** @type {string | null} */ (null),
       trail: /** @type {import('../../types/trail').TrailView | null} */ (null),
       revs: /** @type {Map<string, number>} */ (new Map()),
-      totalRev: 0,
+      stale: /** @type {Set<string>} */ (new Set()),
+      drawn: /** @type {Map<string, { el: HTMLElement, rows: Map<string, { button: HTMLElement, row: import('../../types/trail').TrailRowView, list: HTMLElement, after: HTMLElement | null }> }> | null} */ (null),
       filter: 'all',
       picked: /** @type {string | null} */ (null),
+      filesEl: /** @type {HTMLElement | null} */ (null),
+      opening: /** @type {string | null} */ (null),
       recent: /** @type {import('../../types/contract').TrailEvent[]} */ ([]),
       exporting: false, // an Export .md out to main
-      els: /** @type {{ panel: HTMLElement, list: HTMLElement, project: HTMLElement, count: HTMLElement, tools: HTMLElement, exportButton: HTMLButtonElement, compact: HTMLElement | null } | null} */ (null),
+      els: /** @type {{ panel: HTMLElement, list: HTMLElement, project: HTMLElement, count: HTMLElement, exportButton: HTMLButtonElement, compact: HTMLElement | null, note: HTMLElement | null } | null} */ (null),
     },
     agentFocus: {
       shipId: null,

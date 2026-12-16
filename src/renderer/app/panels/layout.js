@@ -13,7 +13,9 @@
   const S = A.state, C = A.const;
   const L = window.AUR_PANEL_LAYOUT;
   /** @type {Record<string, string>} the panels that skip their renders while hidden, and their chrome */
-  const LAZY = { galaxies: 'GALAXIES' };
+  const LAZY = { galaxies: 'GALAXIES', log: 'LOG' };
+  /** @type {Record<string, string>} the panels that build their lists only while open, not folded, and their chrome */
+  const OPEN_ONLY = { log: 'LOG' };
 
   /** @param {string} key */
   A.panelState = function panelState(key) {
@@ -45,6 +47,7 @@
    * @param {string} key @param {boolean} opened
    */
   A.panelsChanged = function panelsChanged(key, opened) {
+    if (opened && OPEN_ONLY[key]) A.renderChromeNow(C.CHROME[OPEN_ONLY[key]]);
     A.syncPanelsToggle();
     A.syncPanelsMenu();
     A.syncFeedExpanded(key, opened);

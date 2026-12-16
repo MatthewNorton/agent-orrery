@@ -41,6 +41,7 @@
   A.openSystem = async function openSystem(projectId, trip) {
     const request = A.beginRoute(trip);
     const requestedEpoch = S.streamEpoch;
+    A.expectShipLog(projectId);
     const data = await AUR.fetchSystem(projectId);
     if (request !== S.routeRequestGeneration || !A.sameEpoch(requestedEpoch, S.streamEpoch)) return;
     // None: main has no such system, its answer lists no planets, or the call failed (logged there).

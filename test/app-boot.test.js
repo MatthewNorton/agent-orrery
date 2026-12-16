@@ -28,7 +28,7 @@ function loadApp() {
     state, const: { CHROME: {} },
     clearProjectSearch: note('clearProjectSearch'), exitAgentFocus: note('exitAgentFocus'), stopTasksView: note('stopTasksView'),
     renderChrome: note('renderChrome'), startTasksView: note('startTasksView'), refreshProjectSearchFromStore: note('refreshProjectSearch'),
-    showShipLog: note('showShipLog'), requestPlanetSystem: async () => null, planetSystemOpened() {}, endTravel() {},
+    showShipLog: note('showShipLog'), expectShipLog() {}, requestPlanetSystem: async () => null, planetSystemOpened() {}, endTravel() {},
   };
   for (const file of ['app/replay.js', 'app/route.js']) runRenderer(file, { window, document });
   runRenderer('app/boot.js', { window, document }, withoutBoot);

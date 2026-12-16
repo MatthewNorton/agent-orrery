@@ -158,6 +158,8 @@
     reducedFocusFollowRate: 0.24,
     flyToSeconds: 9,
     returnSeconds: 3,
+    // A system planet's pulse as a build lands on it, or a SHIP'S LOG row lights it.
+    planetPulseMs: 600,
   });
 
   // System-view planet diameters in scene units: the clamp on a planet's weight, and what ships

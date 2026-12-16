@@ -23,7 +23,8 @@
     }
     if (ev.type === 'feed') return CHROME.FEED;
     if (ev.type === 'build') return CHROME.SUMMARY | CHROME.PROJECT | CHROME.PLANET | CHROME.GALAXIES;
-    if (ev.type === 'trail') return ev.project === A.state.shipLog.projectId ? CHROME.LOG : 0;
+    // The SHIP'S LOG only when the event changed the log it shows.
+    if (ev.type === 'trail') return A.shipLogChanged(ev) ? CHROME.LOG : 0;
     return 0;
   };
 
