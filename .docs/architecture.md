@@ -186,9 +186,9 @@ ctx.replay = createReplayControl(ctx);                 // replay-control.js
 ctx.ipc = { terminal, tasks, rootTasks, projectPaths, backup } // ipc/*.js factories, each given ctx
 registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });  // ipc/register.js: the 22 ipcMain.handle calls
 app.whenReady() → installAppMenu(); ctx.win = createWindow(ctx); ctx.start();   // menu.js, window.js, then build every service
+                  attachWindowLife(ctx, { app });        // window.js: quitting, close-to-hide, second-instance, macOS activate
                   ctx.tray = createTrayController(ctx);  // tray/controller.js, outside a test mode
-app.on('before-quit', () => { ctx.quitting = true; ctx.cleanup(); });
-app.on('second-instance', () => showWindow(ctx.win)); // window.js
+app.on('before-quit', ctx.cleanup);
 ```
 
 `ctx.start()` builds the Tracker, ReplaySource, git / GitHub status, IDEAS queue and launchers,
@@ -268,14 +268,16 @@ in a closure, and anything shared is a field of `ctx`.
 | `path-safety.js` | 395 | functions | Shared "is this a canonical local path / inside that path" checks, `relativeInside` (a root and a file in one path syntax); the disk walk: a root's links read and their targets checked before the root is (`followRoot`, `isRefused`, `isLocalDirectory`), and a root's real path through the same walk (`realLocalFolder`, `lookUpRealFolder`, `realLocalFolderAsync`), walked again with no link allowed before a process starts in it (`isRealLocalFolder`); a name read from disk is taken only as bytes that decode to the same text (`exactName`) | `path-rule` |
 | `path-rule.js` | 213 | pure functions | The local-path rule, by the spelling only: `isLocalProjectPath` (refuses UNC / device paths, a `.` or `..` name, a drive path Windows reads as another one or as a DOS device, a POSIX path through a network automount, `/proc` or a top-level dot folder), `isLocalSpelling` (the same, `.` and `..` names aside, for a link target), `canonicalProjectPath` (project path keys), `keyedProjectPath` (the path a project takes), `pathFromKey`, `rootSpelling` (a root spelled for this host's disk), `isShareSpelling` (a share or device prefix), `platformPath` (the platform's path syntax) | `transcripts/fields` |
 | `attention-notifier.js` | 163 | factory | Desktop notifications from the live batches: an agent whose attention goes from none to one that needs you, at most one per agent per 30 s and one per 10 s, live only, never in a test mode, no timeout; closed when that agent no longer needs you or departs; the latest 20 kept referenced; none while the tray's "Notify me when an agent needs you" is off (`enabled`); a click restores, shows and focuses the window (`showWindow`) and, in live, sends `attention-answer` | `shared/needs-you`, `shared/values`, `window` |
-| `tray/controller.js` | 143 | factory | The notification-area / menu-bar icon, never in a test mode: tooltip and menu carry the live counts, rebuilt at most once a second from the Tracker's `events`; a click (not on macOS) or Open shows the window; "Keep running when the window is closed" (off by default) turns a close into a hide while the tray is there; `notify` says whether a needs-you notification may show (the saved choice, honored only while the tray is there); with no tray on the desktop the app runs as before | `tray/settings`, `tray/status`, `tray/icon`, `shared/values`, `window` |
-| `tray/status.js` | 63 | functions | The tray's words: `countAgents` (every live ship runs; needs you by `needsYou`, the notification's rule), the status line, tooltip and menu template | `shared/needs-you` |
+| `tray/controller.js` | 100 | factory | The notification-area / menu-bar icon, never in a test mode: tooltip and menu carry the live counts, rebuilt at most once a second from the batches `app-context.js` hands it (`observe`); a click (not on macOS) or Open shows the window; it adds no listener to the window, the app or the Tracker. It offers two choices except on Linux, and answers them: `keepRunning` ("Keep running when the window is closed", off by default; `attachWindowLife` asks it) and `notify` ("Notify me when an agent needs you", on); with no tray, or on Linux, they are off and on whatever was saved | `tray/settings`, `tray/status`, `tray/icon`, `shared/values`, `shared/throttle`, `window` |
+| `tray/status.js` | 68 | functions | The tray's words: `countAgents` (every live ship runs; needs you by `needsYou`, the notification's rule), the status line, tooltip and menu template (no choices when the controller offers none) | `shared/needs-you`, `shared/app-name` |
 | `tray/settings.js` | 61 | functions | `tray.json` in userData: `keepRunning` (off) and `notify` (on), each field read on its own, a bad or oversized file gives the defaults; written atomically | `shared/atomic-write`, `transcripts/fields` |
 | `tray/icon.js` | 112 | functions | The tray image drawn in code: the shortcuts' orbit glyph at 1x, 1.5x and 2x, a black template image on macOS | — |
 | `window-security.js` | 46 | functions | Navigation / pop-up / permission lockdown (every web permission denied), trusted-frame check | — |
 | `shared/bounded-process.js` | 100 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
 | `shared/atomic-write.js` | 28 | function | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`) | — |
 | `shared/hash.js` | 47 | functions | `fnv1a`, `hex8`, `mulberry32` (the renderer keeps its own copies) | — |
+| `shared/throttle.js` | 31 | function | `createThrottle`: at most one run per interval, trailing (the tray's refresh) | — |
+| `shared/app-name.js` | 8 | constant | `APP_NAME`, the name people read: window title, Help > About, the tray, a second launch's line | — |
 | `shared/needs-you.js` | 19 | functions | `needsYou` (also `live/ships.js`, `tray/status.js`) and the notification's words for what an agent waits on (the renderer keeps its own copy in `util.js`) | — |
 | `shared/values.js` | 67 | functions | `boundedInteger`, `ownString`, `bufferValue`, `errorText` (an error as a log line names it), `plainLine` (outside text as one plain, capped line: a notification's names), `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names) | `shared/ids` |
 | `shared/ids.js` | 48 | functions | `validProjectId`, `validGoalId`, control-character check, `oneLine` (outside text as one plain line: tabs and line breaks become a space, no control, format or separator characters), `plainCut` (that, cut in characters) | — |
@@ -286,12 +288,12 @@ in a closure, and anything shared is a field of `ctx`.
 | File | Lines | Job |
 |---|---|---|
 | `main.js` | 73 | Bootstrap (§5.1) |
-| `single-instance.js` | 18 | `claimSingleInstance`: one app per user-data folder (Electron's lock is scoped to it); a test mode never asks |
+| `single-instance.js` | 26 | `claimSingleInstance`: one app per user-data folder (Electron's lock is scoped to it); a test mode never asks; a copy that is refused prints why and how to run another (`--user-data-dir`) |
 | `flags.js` | 45 | Parses `argv` into a frozen flags object |
-| `app-context.js` | 279 | Creates `ctx`; `start()` builds and wires every service, the attention notifier among them (asking the tray whether to notify); `cleanup()` tears down on quit, the tray first |
+| `app-context.js` | 279 | Creates `ctx`; `start()` builds and wires every service, the attention notifier among them (asking the tray whether to notify); every live batch also goes to the tray (`observe`); `cleanup()` tears down on quit, the tray first |
 | `user-data.js` | 43 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
 | `replay-control.js` | 237 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
-| `window.js` | 87 | Creates and hardens the `BrowserWindow`, loads `index.html`; `showWindow` brings it back (the tray, a second launch, a notification's click) |
+| `window.js` | 122 | Creates and hardens the `BrowserWindow`, loads `index.html`; `showWindow` brings it back (the tray, a second launch, a notification's click); `attachWindowLife` is the one place the window's life is decided: before-quit and the Windows session end mark `ctx.quitting`, a close hides instead while the tray's `keepRunning` holds and no quit is under way (on macOS leaving fullscreen first), `second-instance` and macOS `activate` show it |
 | `menu.js` | 53 | The hidden application menu: its accelerators, zoom in on the keys people press, Help > About |
 | `ipc/register.js` | 87 | The one table of `ipcMain.handle` registrations; small handlers inline |
 | `ipc/guards.js` | 17 | `validProjectId`, `trustedMainFrame` |

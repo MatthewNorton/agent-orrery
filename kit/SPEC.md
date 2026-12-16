@@ -637,7 +637,8 @@ Design tokens (put in `:root`):
   by the page and never in a test mode. In live, an agent that comes to need you (a question or a
   permission) raises `<agent> needs you` / `<what it waits on> · <project>`, throttled per agent
   and overall; none while the tray menu's "Notify me when an agent needs you" (on by default,
-  saved in `tray.json`) is off. It asks for no timeout (the owner's call; macOS shows it by its own banner setting,
+  saved in `tray.json`) is off. The choice applies only where the tray offers it: not on Linux, and
+  not when no tray could be made. It asks for no timeout (the owner's call; macOS shows it by its own banner setting,
   then keeps it in Notification Center): it stays until clicked or dismissed, or until
   main closes it once that agent no longer needs you or departs, or the app quits. A click brings
   the window forward and, in live only, sends `attention-answer` at once; in history it only brings
