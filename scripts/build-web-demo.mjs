@@ -122,13 +122,32 @@ export function redirectPage() {
 }
 
 /**
- * Writes the site into `out` (emptied first) and returns what it holds.
+ * Whether `out` may be emptied: it is not there, it is empty, or it is a site built here before.
+ * @param {string} out
+ */
+export function replaceable(out) {
+  let entries;
+  try {
+    entries = fs.readdirSync(out);
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return true;
+    throw error;
+  }
+  return entries.length === 0 ||
+    (entries.includes('.nojekyll') && fs.existsSync(path.join(out, 'src', 'renderer', 'demo', 'bridge.js')));
+}
+
+/**
+ * Writes the site into `out` (emptied first, so only a folder `replaceable` passes) and returns
+ * what it holds.
  * @param {{ root?: string, out: string }} options
  */
 export function buildDemoSite({ root = ROOT, out }) {
-  const plan = planDemoSite(root);
   const resolvedOut = path.resolve(out);
-  if (resolvedOut === path.resolve(root) || !path.basename(resolvedOut)) throw new Error('refusing to empty ' + resolvedOut);
+  if (resolvedOut === path.resolve(root) || !path.basename(resolvedOut) || !replaceable(resolvedOut)) {
+    throw new Error(`refusing to empty ${resolvedOut}: it holds files and is not a demo site built before`);
+  }
+  const plan = planDemoSite(root);
   fs.rmSync(resolvedOut, { recursive: true, force: true });
   for (const { from, to } of plan) {
     const target = path.join(resolvedOut, to);

@@ -87,3 +87,23 @@ test('siteLeaks reports a home folder in a text file and passes binaries by', as
   assert.equal(found.length, 1);
   assert.equal(found[0].file, 'a.json');
 });
+
+test('the build empties only a folder that is absent, empty or a site it built before', async (t) => {
+  const { buildDemoSite, replaceable } = await load();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orrery-demo-out-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.equal(replaceable(path.join(dir, 'absent')), true);
+  assert.equal(replaceable(dir), true, 'empty');
+  const kept = path.join(dir, 'notes.txt');
+  fs.writeFileSync(kept, 'someone\'s file');
+  assert.equal(replaceable(dir), false);
+  assert.throws(() => buildDemoSite({ out: dir }), /refusing to empty/);
+  assert.throws(() => buildDemoSite({ out: ROOT }), /refusing to empty/);
+  assert.equal(fs.readFileSync(kept, 'utf8'), 'someone\'s file');
+  fs.writeFileSync(path.join(dir, '.nojekyll'), '');
+  assert.equal(replaceable(dir), false, 'the marker alone is not a site');
+  fs.mkdirSync(path.join(dir, 'src', 'renderer', 'demo'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'renderer', 'demo', 'bridge.js'), '');
+  assert.equal(replaceable(dir), true);
+  assert.throws(() => replaceable(kept), /ENOTDIR/);
+});

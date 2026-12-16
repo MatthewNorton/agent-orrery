@@ -89,7 +89,7 @@ or the record of how the app was built.
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
 | `test/` | 223 | 39,214 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
-| `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
+| `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab, the browser demo's build and its feed's capture | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
 | root | 18 | — | README, AGENTS.md (CLAUDE.md imports it), CONTRIBUTING, SECURITY, LICENSE, NOTICE, CITATION.cff, `package.json` + lockfile, `tsconfig.json`, the two `Install Agent Orrery` launchers, git config, 3 mockup PNGs | Mockups are the visual "gold samples" |
 | `.github/` | 8 | — | CI (Ubuntu + Windows), the outside-PR check, Dependabot, CODEOWNERS, PR and issue templates | No |
