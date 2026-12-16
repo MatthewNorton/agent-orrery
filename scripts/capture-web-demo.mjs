@@ -81,29 +81,54 @@ function planetNames(system, project) {
   return [...new Set([...(system ? system.planets.map((p) => p.name) : []), ...(project.planets || [])])];
 }
 
-/**
- * Whether a planet forms in the recorded cycle. The bridge answers a system with the planets
- * recorded before the cycle, so it could not draw that one.
- * @param {{ batches: { events: any[] }[] }} feed
- */
-export function formsPlanet(feed) {
-  return feed.batches.some((batch) => batch.events.some((ev) => ev.type === 'build' && ev.isNew === true));
-}
+/** @import { AUEvent, Snapshot } from '../src/types/contract' */
 
 /**
- * The first sequence number the recording lacks, or null: the page was sent every event after
- * the snapshot, in order. `trail` batches carry the log's revision, no sequence number.
- * @param {{ snapshot: { eventSequence: number }, batches: { events: any[] }[] }} feed
+ * Why the bridge could not replay a recording, or null. It answers every system and planet as
+ * read at the snapshot and sends what came after, in order. So a recording is refused when it
+ * lacks an event, when a build came before those answers were read (it would be counted twice),
+ * and when a planet forms or a project is added in it (the bridge has no answer for either).
+ * @param {{ snapshot: Pick<Snapshot, 'eventSequence'>, batches: { at: number, events: AUEvent[] }[] }} feed
+ * @param {number} [answersAt] ms after the snapshot at which the last answer was read
+ * @returns {string | null}
  */
-export function firstGap(feed) {
+export function unreplayable(feed, answersAt = -1) {
   let seq = feed.snapshot.eventSequence;
   for (const batch of feed.batches) {
     for (const ev of batch.events) {
-      if (ev.type === 'trail') continue;
-      if (ev.seq !== ++seq) return seq;
+      if (ev.type === 'trail') continue; // numbered by the log's revision, not the model's sequence
+      if (ev.seq !== ++seq) return `event ${seq} is missing from the recording`;
+      if (ev.type === 'project-added') return 'a project was added during the recording';
+      if (ev.type !== 'build') continue;
+      if (ev.isNew) return 'a planet formed during the recording';
+      if (batch.at <= answersAt) return 'a build came while the systems and planets were read';
     }
   }
   return null;
+}
+
+/**
+ * Keeps the batches it is handed from `start()` until `cycleMs` later, each with its ms since
+ * `start()`: the moment `start()` returns is the recording's `capturedAt`.
+ * @param {number} cycleMs
+ * @param {() => number} [now]
+ */
+export function createRecorder(cycleMs, now = Date.now) {
+  /** @type {{ at: number, events: AUEvent[] }[]} */
+  const batches = [];
+  /** @type {number | null} */
+  let since = null;
+  return {
+    batches,
+    start() { since = now(); return since; },
+    stop() { since = null; },
+    /** @param {AUEvent[]} batch */
+    record(batch) {
+      if (since === null) return;
+      const at = now() - since;
+      if (at < cycleMs) batches.push({ at, events: batch });
+    },
+  };
 }
 
 /** @param {{ cycleMs: number }} options */
@@ -120,23 +145,17 @@ export async function captureFeed({ cycleMs }) {
     codexSessionDirs: [path.join(profile.root, '.codex', 'sessions'), path.join(profile.root, '.codex', 'archived_sessions')],
     providerConfigPath: path.join(profile.root, 'no-providers.json'),
   });
-  /** @type {{ at: number, events: any[] }[]} */
-  const batches = [];
-  /** @type {number | null} the snapshot's moment, while the cycle is recorded */
-  let capturedAt = null;
-  const record = (batch) => {
-    if (capturedAt === null) return;
-    const at = Date.now() - capturedAt;
-    if (at < cycleMs) batches.push({ at, events: batch });
-  };
-  tracker.on('events', record);
-  tracker.on('trail', record); // the ship's log's updates go to the page as batches too
+  const recorder = createRecorder(cycleMs);
+  tracker.on('events', recorder.record);
+  tracker.on('trail', recorder.record); // the ship's log's updates go to the page as batches too
   try {
     tracker.start();
     for (let t = 0; t < WARM_UP_MS; t += STEP_MS) { profile.appendActivity(); await sleep(STEP_MS); }
     tracker.pollFiles();
     // From here every batch is recorded: the snapshot and the first of them are one moment.
-    capturedAt = Date.now();
+    // Builds come only from appendActivity, so none arrives while the answers below are read;
+    // a recording in which one did is refused (unreplayable).
+    const capturedAt = recorder.start();
     // What main answers the page in LIVE: the snapshot with its stream and playback, and each
     // system with its ship's log.
     const answers = createReplayControl({ tracker, activeSource: tracker, streamEpoch: 1 });
@@ -157,13 +176,12 @@ export async function captureFeed({ cycleMs }) {
         planets[project.id][name] = recorded;
       }
     }
+    const answersAt = Date.now() - capturedAt;
     while (Date.now() - capturedAt < cycleMs) { profile.appendActivity(); await sleep(STEP_MS); }
-    const recordedAt = capturedAt;
-    capturedAt = null;
-    const raw = { version: FEED_VERSION, capturedAt: recordedAt, cycleMs, snapshot, systems, planets, batches };
-    const gap = firstGap(raw);
-    if (gap !== null) throw new Error(`event ${gap} is missing from the recording: record again`);
-    if (formsPlanet(raw)) throw new Error('a planet formed during the recording, which the replay has no system answer for: record again');
+    recorder.stop();
+    const raw = { version: FEED_VERSION, capturedAt, cycleMs, snapshot, systems, planets, batches: recorder.batches };
+    const reason = unreplayable(raw, answersAt);
+    if (reason) throw new Error(`${reason}: record again`);
     return { feed: scrubPaths(raw, profile.root), root: profile.root };
   } finally {
     tracker.stop();
