@@ -84,4 +84,38 @@ function showWindow(win) {
   return true;
 }
 
-module.exports = { createWindow, showWindow, RENDERER_ENTRY_URL };
+/**
+ * @typedef {ShownWindow & Pick<import('electron').BrowserWindow,
+ *   'on' | 'once' | 'hide' | 'isFullScreen' | 'setFullScreen'>} LifeWindow
+ */
+
+/**
+ * The window's life, decided here alone: a quit or the end of the session marks the app quitting; a
+ * close hides the window instead while the tray keeps the app running and no quit is under way; a
+ * second launch and macOS's activate bring it back. Call once the window exists.
+ * @param {{ win: LifeWindow | null, tray: { keepRunning: boolean } | null, quitting: boolean }} ctx
+ * @param {{ app: Pick<import('electron').App, 'on'>, platform?: NodeJS.Platform }} options
+ */
+function attachWindowLife(ctx, { app, platform = process.platform }) {
+  const show = () => showWindow(ctx.win);
+  app.on('before-quit', () => { ctx.quitting = true; });
+  app.on('second-instance', show);
+  if (platform === 'darwin') app.on('activate', show);
+  const win = ctx.win;
+  if (!win || win.isDestroyed()) return;
+  // Windows ends the session without before-quit; a held close would stall the logoff.
+  win.on('session-end', () => { ctx.quitting = true; });
+  win.on('close', (event) => {
+    if (ctx.quitting || !ctx.tray || !ctx.tray.keepRunning) return;
+    event.preventDefault();
+    // macOS would leave a hidden fullscreen window's own space behind, black: leave it first.
+    if (platform === 'darwin' && win.isFullScreen()) {
+      win.once('leave-full-screen', () => win.hide());
+      win.setFullScreen(false);
+    } else {
+      win.hide();
+    }
+  });
+}
+
+module.exports = { createWindow, showWindow, attachWindowLife, RENDERER_ENTRY_URL };

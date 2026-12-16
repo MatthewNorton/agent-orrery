@@ -315,12 +315,24 @@ test('while history shows, no notification is raised and a click on an older one
 
 test('the tray\'s notify choice stops the notifications; with no tray they show', (t) => {
   const { ctx, made } = liveNotifying(t);
-  ctx.tray = { notify: false, dispose() {} };
+  ctx.tray = { notify: false, observe() {}, dispose() {} };
   ctx.tracker.emit('events', comesToNeedYou('Claude-3'));
   assert.equal(made.length, 0);
   ctx.tray = null;
   ctx.tracker.emit('events', comesToNeedYou('Codex-1'));
   assert.deepEqual(made.map((n) => n.options.title), ['Codex-1 needs you']);
+});
+
+test('the tray sees every live batch, after the services before it', (t) => {
+  const { ctx } = liveNotifying(t);
+  const seen = [];
+  ctx.tray = { notify: true, observe: (batch) => seen.push(batch), dispose() {} };
+  const batch = comesToNeedYou();
+  ctx.tracker.emit('events', batch);
+  assert.deepEqual(seen, [batch]);
+  ctx.tray.observe = () => { throw new Error('tray gone'); };
+  ctx.tracker.emit('events', comesToNeedYou('Codex-1'));
+  assert.equal(sentOn(ctx.win, 'au:events').length, 2, 'a failing tray does not stop the window\'s batch');
 });
 
 test('quitting closes the notifications still shown', (t) => {

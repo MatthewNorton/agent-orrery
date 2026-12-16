@@ -19,7 +19,7 @@ const provider = require('./harness/modes/provider');
 const polish = require('./harness/modes/polish');
 const { claimSingleInstance } = require('./single-instance');
 const { createAppContext } = require('./app-context');
-const { createWindow, showWindow } = require('./window');
+const { createWindow, attachWindowLife } = require('./window');
 const { installAppMenu } = require('./menu');
 const { createReplayControl } = require('./replay-control');
 const { createTerminalIpc } = require('./ipc/terminal');
@@ -60,14 +60,11 @@ function startApp() {
   app.whenReady().then(() => {
     installAppMenu();
     ctx.win = createWindow(ctx);
+    attachWindowLife(ctx, { app });
     ctx.start();
     // Test modes stay without a tray so the gates see the same app every run.
     if (!flags.testMode) ctx.tray = createTrayController(ctx);
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => {
-    ctx.quitting = true;
-    ctx.cleanup();
-  });
-  app.on('second-instance', () => showWindow(ctx.win));
+  app.on('before-quit', ctx.cleanup);
 }

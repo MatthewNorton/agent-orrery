@@ -1,9 +1,10 @@
 // @ts-check
 'use strict';
 
-// The tray icon: live counts from the Tracker, the choice to keep running with the window closed,
-// and whether a needs-you notification shows (app-context.js asks `notify`). Built by main.js after
-// ctx.start(), never in a test mode.
+// The tray icon: live counts from the Tracker, and the two choices the app asks the tray about:
+// keep running with the window closed (window.js attachWindowLife) and whether a needs-you
+// notification shows (app-context.js). Built by main.js after ctx.start(), never in a test mode; it
+// takes the live batches from app-context.js and adds no listener to the window or the app.
 
 const path = require('node:path');
 const { SETTINGS_FILE, readTraySettings, writeTraySettings } = require('./settings');
@@ -13,21 +14,18 @@ const { errorText } = require('../shared/values');
 const { showWindow } = require('../window');
 const { createThrottle } = require('../shared/throttle');
 
-/** @import { TraySettings } from './settings' */
+/**
+ * @import { TraySettings } from './settings'
+ * @import { ShownWindow } from '../window'
+ * @import { Attention } from '../../types/contract'
+ * @typedef {{ win: ShownWindow | null,
+ *   tracker: { ships: { values(): Iterable<{ attention?: Attention | null }> } } | null }} TrayContext
+ */
 
 const REFRESH_INTERVAL_MS = 1000;
 
 /**
- * Closing the window hides it only when the owner asked for that and the tray is there to bring it
- * back; a real quit always closes.
- * @param {{ keepRunning: boolean, quitting: boolean, hasTray: boolean }} state
- */
-function shouldHideOnClose({ keepRunning, quitting, hasTray }) {
-  return keepRunning && !quitting && hasTray;
-}
-
-/**
- * @param {any} ctx the app context: win, tracker, quitting
+ * @param {TrayContext} ctx what the tray reads of the app context, at the time it needs it
  * @param {{ electron?: Pick<typeof import('electron'), 'app' | 'Menu' | 'Tray' | 'nativeImage'>,
  *   platform?: NodeJS.Platform, settingsPath?: string }} [options]
  */
@@ -37,7 +35,7 @@ function createTrayController(ctx, options = {}) {
   const settingsPath = options.settingsPath || path.join(app.getPath('userData'), SETTINGS_FILE);
   /** @type {TraySettings} */
   let settings = readTraySettings(settingsPath);
-  const tracker = ctx.tracker;
+  /** @type {Electron.Tray | null} */
   let tray = null;
   let shown = '';
 
@@ -69,15 +67,6 @@ function createTrayController(ctx, options = {}) {
   }
 
   const throttle = createThrottle(refresh, REFRESH_INTERVAL_MS);
-  const onEvents = () => throttle.schedule();
-  /** @param {Electron.Event} event */
-  const onClose = (event) => {
-    if (!shouldHideOnClose({ keepRunning: settings.keepRunning, quitting: ctx.quitting === true, hasTray: Boolean(tray) })) return;
-    event.preventDefault();
-    ctx.win.hide();
-  };
-  // Windows ends the session without before-quit; a held close would stall the logoff.
-  const onSessionEnd = () => { ctx.quitting = true; };
 
   try {
     tray = new Tray(createTrayImage(nativeImage, platform));
@@ -89,29 +78,21 @@ function createTrayController(ctx, options = {}) {
     // macOS opens the menu on a click; Windows and Linux open the window.
     if (platform !== 'darwin') tray.on('click', open);
     refresh();
-    if (tracker) tracker.on('events', onEvents);
   }
-  if (ctx.win && !ctx.win.isDestroyed()) {
-    ctx.win.on('close', onClose);
-    ctx.win.on('session-end', onSessionEnd);
-  }
-  app.on('activate', open);
 
   return {
-    get tray() { return tray; },
-    get settings() { return settings; },
-    /** Whether a needs-you notification may show: the tray's choice, honored only while the tray is there to change it. */
+    /** Whether a close hides the window: the tray's choice, only while the tray is there to bring it back. */
+    get keepRunning() { return Boolean(tray) && settings.keepRunning; },
+    /** Whether a needs-you notification may show: the tray's choice, only while the tray is there to change it. */
     get notify() { return !tray || settings.notify; },
-    refresh,
-    setSetting,
+    /** A live batch came: the counts are read again, at most once a second. */
+    observe() { throttle.schedule(); },
     dispose() {
       throttle.cancel();
-      if (tracker) tracker.off('events', onEvents);
-      app.off('activate', open);
       if (tray && !tray.isDestroyed()) tray.destroy();
       tray = null;
     },
   };
 }
 
-module.exports = { shouldHideOnClose, createTrayController };
+module.exports = { createTrayController };
