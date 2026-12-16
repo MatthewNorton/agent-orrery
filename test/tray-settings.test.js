@@ -39,7 +39,7 @@ test('a field of the wrong type falls back to its default alone', () => {
 test('an oversized file is not read: the defaults, with one warning', (t) => {
   const warn = t.mock.method(console, 'warn', () => {});
   let reads = 0;
-  const fsImpl = { statSync: () => ({ size: 70 * 1024 }), readFileSync: () => { reads++; return JSON.stringify({ keepRunning: true }); } };
+  const fsImpl = { lstatSync: () => ({ size: 70 * 1024, isFile: () => true }), readFileSync: () => { reads++; return JSON.stringify({ keepRunning: true }); } };
   assert.deepEqual(readTraySettings('tray.json', { fsImpl }), DEFAULT_SETTINGS);
   assert.equal(reads, 0);
   assert.equal(warn.mock.callCount(), 1);
@@ -49,7 +49,7 @@ test('an oversized file is not read: the defaults, with one warning', (t) => {
 test('a file that cannot be read gives the defaults, with one warning', (t) => {
   const warn = t.mock.method(console, 'warn', () => {});
   const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
-  const fsImpl = { statSync: () => ({ size: 20 }), readFileSync: () => { throw denied; } };
+  const fsImpl = { lstatSync: () => ({ size: 20, isFile: () => true }), readFileSync: () => { throw denied; } };
   assert.deepEqual(readTraySettings('tray.json', { fsImpl }), DEFAULT_SETTINGS);
   assert.equal(warn.mock.callCount(), 1);
   assert.equal(warn.mock.calls[0].arguments[0], '[tray] could not read the tray settings: EACCES: permission denied');
@@ -70,4 +70,13 @@ test('a written choice reads back, into a folder that did not exist yet', (t) =>
   assert.deepEqual(readTraySettings(file), { keepRunning: true, notify: false });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { keepRunning: true, notify: false });
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ['tray.json'], 'no temp file is left behind');
+});
+
+test('a link, a folder or a device where the file should be is never opened: the defaults, with one warning', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  let reads = 0;
+  const fsImpl = { lstatSync: () => ({ size: 0, isFile: () => false }), readFileSync: () => { reads++; return '{"keepRunning":true}'; } };
+  assert.deepEqual(readTraySettings('tray.json', { fsImpl }), DEFAULT_SETTINGS);
+  assert.deepEqual([reads, warn.mock.callCount()], [0, 1]);
+  assert.equal(warn.mock.calls[0].arguments[0], '[tray] the tray settings are not a plain file: using the defaults');
 });

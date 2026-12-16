@@ -32,15 +32,23 @@ function normalizeSettings(value) {
 }
 
 /**
- * The saved settings, or the defaults when the file is missing, too large or not JSON. Anything
- * but a missing file (the first run) is warned about; an oversized file is never read.
+ * The saved settings, or the defaults when the file is missing, not a plain file (a link, a
+ * folder, a device), too large or not JSON. Anything but a missing file (the first run) is warned
+ * about. The kind and the size are checked before the read, so a file over the cap then is not
+ * read.
  * @param {string} file
- * @param {{ fsImpl?: Pick<typeof fs, 'readFileSync' | 'statSync'> }} [options]
+ * @param {{ fsImpl?: Pick<typeof fs, 'readFileSync' | 'lstatSync'> }} [options]
  * @returns {TraySettings}
  */
 function readTraySettings(file, { fsImpl = fs } = {}) {
   try {
-    const { size } = fsImpl.statSync(file);
+    // lstat: a link is not followed, and a FIFO or a device in the file's place is never opened.
+    const seen = fsImpl.lstatSync(file);
+    if (!seen.isFile()) {
+      console.warn('[tray] the tray settings are not a plain file: using the defaults');
+      return { ...DEFAULT_SETTINGS };
+    }
+    const { size } = seen;
     if (size > MAX_SETTINGS_BYTES) {
       console.warn(`[tray] the tray settings are ${size} bytes, over ${MAX_SETTINGS_BYTES}: using the defaults`);
       return { ...DEFAULT_SETTINGS };

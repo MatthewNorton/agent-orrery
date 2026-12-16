@@ -213,3 +213,14 @@ test('a test mode has no tray: no Tray is built and no settings are read', (t) =
   assert.equal(createTrayController(ctx, { electron, testMode: true, settingsPath: 'tray.json' }), null);
   assert.deepEqual([trays.length, paths.mock.callCount(), stats.mock.callCount(), reads.mock.callCount()], [0, 0, 0, 0]);
 });
+
+test('a refresh that failed is tried again within a second with no batch, and says its cause once', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { trays, menu } = setup(t, { ships: [{ id: 'a', attention: null }], menu: { fails: true } });
+  assert.equal(trays[0].menu, null);
+  t.mock.timers.tick(3000);
+  assert.deepEqual([trays[0].menu, warn.mock.callCount()], [null, 1], 'still failing: retried, said once');
+  menu.fails = false;
+  t.mock.timers.tick(1000);
+  assert.equal(items(trays[0])[0].label, '1 agent running');
+});

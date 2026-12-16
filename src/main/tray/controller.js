@@ -41,6 +41,7 @@ function createTrayController(ctx, options = {}) {
   /** @type {Electron.Tray | null} */
   let tray = null;
   let shown = '';
+  let failure = '';
 
   // Linux indicators may never show the tray, and nothing could then bring a hidden window back or
   // turn notifications on again: the choices are offered, and honored, everywhere else.
@@ -60,8 +61,9 @@ function createTrayController(ctx, options = {}) {
     refresh();
   }
 
-  // Runs from the throttle's timer, a menu click and construction: a failure is logged, never
-  // thrown into Electron, and is not remembered as shown, so the next refresh tries again.
+  // Runs from the throttle's timer, a menu click and construction: a failure is logged (once per
+  // cause), never thrown into Electron, and not remembered as shown; it is tried again within the
+  // interval, batch or no batch, so an idle app is not left without its menu.
   function refresh() {
     try {
       if (!tray || tray.isDestroyed() || !ctx.tracker) return;
@@ -73,8 +75,12 @@ function createTrayController(ctx, options = {}) {
       // the count there, so the menu is rebuilt with it.
       tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate({ counts, settings: offered(), open, setSetting, quit })));
       shown = key;
+      failure = '';
     } catch (error) {
-      console.warn(`[tray] count refresh failed: ${errorText(error)}`);
+      const cause = errorText(error);
+      if (cause !== failure) console.warn(`[tray] count refresh failed: ${cause}`);
+      failure = cause;
+      throttle.schedule();
     }
   }
 
