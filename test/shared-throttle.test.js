@@ -26,3 +26,16 @@ test('the throttle answers a burst with one trailing run, at most once per inter
   t.mock.timers.tick(5000);
   assert.equal(runs, 2, 'a cancelled run never happens');
 });
+
+test('a clock set back an hour delays the next run by one interval at most', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10_000_000 });
+  let runs = 0;
+  const throttle = createThrottle(() => runs++, 1000);
+  throttle.schedule();
+  t.mock.timers.tick(0);
+  assert.equal(runs, 1);
+  t.mock.timers.setTime(10_000_000 - 3_600_000);
+  throttle.schedule();
+  t.mock.timers.tick(1000);
+  assert.equal(runs, 2);
+});

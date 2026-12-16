@@ -14,11 +14,13 @@ function createThrottle(run, intervalMs) {
   return {
     schedule() {
       if (pending) return;
+      // Capped at the interval: a clock set back must not hold the run for as long.
+      const delay = Math.min(intervalMs, Math.max(0, last + intervalMs - Date.now()));
       pending = setTimeout(() => {
         pending = null;
         last = Date.now();
         run();
-      }, Math.max(0, last + intervalMs - Date.now()));
+      }, delay);
       if (typeof pending.unref === 'function') pending.unref();
     },
     cancel() {
