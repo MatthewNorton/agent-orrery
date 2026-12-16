@@ -9,13 +9,16 @@ const {
   DEFAULT_SETTINGS, normalizeSettings, readTraySettings, writeTraySettings,
 } = require('../src/main/tray/settings');
 
-test('a missing settings file gives the defaults: keep running off, notify on', (t) => {
+test('a missing settings file gives the defaults, keep running off and notify on, without a warning', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
   const dir = tempDir(t, 'orrery-tray-');
   assert.deepEqual(readTraySettings(path.join(dir, 'tray.json')), { keepRunning: false, notify: true });
+  assert.equal(warn.mock.callCount(), 0);
   assert.deepEqual(DEFAULT_SETTINGS, { keepRunning: false, notify: true });
 });
 
 test('a file that is not JSON, or not an object, gives the defaults', (t) => {
+  t.mock.method(console, 'warn', () => {});
   const dir = tempDir(t, 'orrery-tray-');
   const file = path.join(dir, 'tray.json');
   for (const text of ['{ keepRunning: true', '', 'null', '[true]', '"keepRunning"', '42']) {
@@ -33,14 +36,27 @@ test('a field of the wrong type falls back to its default alone', () => {
     'a file from before the notify choice keeps notifications on');
 });
 
-test('an oversized file is not parsed', (t) => {
-  const dir = tempDir(t, 'orrery-tray-');
-  const file = path.join(dir, 'tray.json');
-  fs.writeFileSync(file, JSON.stringify({ keepRunning: true, pad: 'x'.repeat(70 * 1024) }));
-  assert.deepEqual(readTraySettings(file), DEFAULT_SETTINGS);
+test('an oversized file is not read: the defaults, with one warning', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  let reads = 0;
+  const fsImpl = { statSync: () => ({ size: 70 * 1024 }), readFileSync: () => { reads++; return JSON.stringify({ keepRunning: true }); } };
+  assert.deepEqual(readTraySettings('tray.json', { fsImpl }), DEFAULT_SETTINGS);
+  assert.equal(reads, 0);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /^\[tray\] the tray settings are 71680 bytes/);
+});
+
+test('a file that cannot be read gives the defaults, with one warning', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+  const fsImpl = { statSync: () => ({ size: 20 }), readFileSync: () => { throw denied; } };
+  assert.deepEqual(readTraySettings('tray.json', { fsImpl }), DEFAULT_SETTINGS);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(warn.mock.calls[0].arguments[0], '[tray] could not read the tray settings: EACCES: permission denied');
 });
 
 test('a folder where the file should be gives the defaults', (t) => {
+  t.mock.method(console, 'warn', () => {});
   const dir = tempDir(t, 'orrery-tray-');
   const file = path.join(dir, 'tray.json');
   fs.mkdirSync(file);

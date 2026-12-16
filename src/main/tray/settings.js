@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { writeFileAtomic } = require('../shared/atomic-write');
 const { plainObject } = require('../transcripts/fields');
+const { errorText } = require('../shared/values');
 
 const SETTINGS_FILE = 'tray.json';
 const MAX_SETTINGS_BYTES = 64 * 1024;
@@ -31,17 +32,22 @@ function normalizeSettings(value) {
 }
 
 /**
- * The saved settings, or the defaults when the file is missing, too large or not JSON.
+ * The saved settings, or the defaults when the file is missing, too large or not JSON. Anything
+ * but a missing file (the first run) is warned about; an oversized file is never read.
  * @param {string} file
- * @param {{ fsImpl?: Pick<typeof fs, 'readFileSync'> }} [options]
+ * @param {{ fsImpl?: Pick<typeof fs, 'readFileSync' | 'statSync'> }} [options]
  * @returns {TraySettings}
  */
 function readTraySettings(file, { fsImpl = fs } = {}) {
   try {
-    const raw = fsImpl.readFileSync(file);
-    if (raw.length > MAX_SETTINGS_BYTES) return { ...DEFAULT_SETTINGS };
-    return normalizeSettings(JSON.parse(raw.toString('utf8')));
-  } catch {
+    const { size } = fsImpl.statSync(file);
+    if (size > MAX_SETTINGS_BYTES) {
+      console.warn(`[tray] the tray settings are ${size} bytes, over ${MAX_SETTINGS_BYTES}: using the defaults`);
+      return { ...DEFAULT_SETTINGS };
+    }
+    return normalizeSettings(JSON.parse(fsImpl.readFileSync(file, 'utf8')));
+  } catch (error) {
+    if (!error || error.code !== 'ENOENT') console.warn(`[tray] could not read the tray settings: ${errorText(error)}`);
     return { ...DEFAULT_SETTINGS };
   }
 }
