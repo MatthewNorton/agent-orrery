@@ -7,28 +7,8 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { focusableWindow, fakeTracker, tempDir } = require('./support/main-wiring');
 const {
-  createThrottle, shouldHideOnClose, createTrayController,
+  shouldHideOnClose, createTrayController,
 } = require('../src/main/tray/controller');
-
-function fakeClock() {
-  const clock = { t: 0, timers: [] };
-  clock.now = () => clock.t;
-  clock.setTimer = (fn, ms) => {
-    const timer = { at: clock.t + ms, fn, cleared: false };
-    clock.timers.push(timer);
-    return timer;
-  };
-  clock.clearTimer = (timer) => { timer.cleared = true; };
-  clock.advance = (ms) => {
-    clock.t += ms;
-    for (const timer of clock.timers.splice(0)) {
-      if (timer.cleared) continue;
-      if (timer.at <= clock.t) timer.fn();
-      else clock.timers.push(timer);
-    }
-  };
-  return clock;
-}
 
 function fakeElectron({ trayThrows = false } = {}) {
   const app = new EventEmitter();
@@ -65,40 +45,24 @@ function windowWithState() {
   return win;
 }
 
+// Node's mock timers, enabled once per test however many controllers it sets up.
+const timed = new WeakSet();
+
 function setup(t, { ships = [], trayThrows = false, platform = 'win32', settings } = {}) {
   const dir = tempDir(t, 'orrery-tray-');
   const settingsPath = path.join(dir, 'tray.json');
   if (settings !== undefined) fs.writeFileSync(settingsPath, settings);
-  const clock = fakeClock();
+  if (!timed.has(t)) t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  timed.add(t);
   const { electron, app, trays } = fakeElectron({ trayThrows });
   const ctx = { win: windowWithState(), tracker: fakeTracker({ ships }), quitting: false };
-  const controller = createTrayController(ctx, { electron, platform, settingsPath, clock });
+  const controller = createTrayController(ctx, { electron, platform, settingsPath });
   t.after(() => controller.dispose());
-  return { ctx, controller, app, trays, clock, settingsPath };
+  return { ctx, controller, app, trays, settingsPath };
 }
 
 const items = (tray) => tray.menu.template.filter((item) => item.type !== 'separator');
 const closeEvent = () => ({ prevented: false, preventDefault() { this.prevented = true; } });
-
-test('the throttle answers a burst with one trailing run, at most once per interval', () => {
-  const clock = fakeClock();
-  let runs = 0;
-  const throttle = createThrottle(() => runs++, 1000, clock);
-  throttle.schedule();
-  throttle.schedule();
-  clock.advance(0);
-  assert.equal(runs, 1, 'the first call runs at once');
-  throttle.schedule();
-  throttle.schedule();
-  clock.advance(500);
-  assert.equal(runs, 1);
-  clock.advance(500);
-  assert.equal(runs, 2);
-  throttle.schedule();
-  throttle.cancel();
-  clock.advance(5000);
-  assert.equal(runs, 2, 'a cancelled run never happens');
-});
 
 test('a close hides only when keep running is on, the tray exists and the app is not quitting', () => {
   assert.equal(shouldHideOnClose({ keepRunning: true, quitting: false, hasTray: true }), true);
@@ -108,24 +72,24 @@ test('a close hides only when keep running is on, the tray exists and the app is
 });
 
 test('the tray shows the live counts, and follows the Tracker at most once a second', (t) => {
-  const { ctx, trays, clock } = setup(t, { ships: [{ id: 'a', attention: null }] });
+  const { ctx, trays } = setup(t, { ships: [{ id: 'a', attention: null }] });
   const [tray] = trays;
   assert.equal(tray.tooltip, 'Agent Orrery: 1 agent running');
   assert.equal(items(tray)[0].label, '1 agent running');
   ctx.tracker.ships.set('b', { id: 'b', attention: 'permission' });
   ctx.tracker.emit('events', []);
-  clock.advance(0);
+  t.mock.timers.tick(0);
   assert.equal(tray.tooltip, 'Agent Orrery: 2 agents running · 1 needs you');
   const menus = tray.menus;
   ctx.tracker.ships.set('c', { id: 'c', attention: null });
   for (let i = 0; i < 20; i++) ctx.tracker.emit('events', []);
-  clock.advance(999);
+  t.mock.timers.tick(999);
   assert.equal(tray.menus, menus, 'nothing new inside the second');
-  clock.advance(1);
+  t.mock.timers.tick(1);
   assert.equal(tray.menus, menus + 1, 'one rebuild for the burst');
   assert.equal(tray.tooltip, 'Agent Orrery: 3 agents running · 1 needs you');
   ctx.tracker.emit('events', []);
-  clock.advance(1000);
+  t.mock.timers.tick(1000);
   assert.equal(tray.menus, menus + 1, 'unchanged counts rebuild nothing');
 });
 
@@ -201,14 +165,16 @@ test('a click after the window is destroyed does nothing', (t) => {
 });
 
 test('dispose removes the tray, its Tracker listener and any pending refresh', (t) => {
-  const { ctx, controller, trays, app, clock } = setup(t);
+  const { ctx, controller, trays, app } = setup(t);
+  const menus = trays[0].menus;
+  ctx.tracker.ships.set('late', { id: 'late', attention: null });
   ctx.tracker.emit('events', []);
   controller.dispose();
-  clock.advance(5000);
+  t.mock.timers.tick(5000);
   assert.equal(trays[0].destroyed, true);
   assert.equal(ctx.tracker.listenerCount('events'), 0);
   assert.equal(app.listenerCount('activate'), 0);
-  assert.equal(clock.timers.length, 0);
+  assert.equal(trays[0].menus, menus, 'the pending refresh never ran');
   controller.dispose();
 });
 

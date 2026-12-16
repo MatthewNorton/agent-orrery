@@ -11,36 +11,11 @@ const { countAgents, tooltipText, trayMenuTemplate } = require('./status');
 const { createTrayImage } = require('./icon');
 const { errorText } = require('../shared/values');
 const { showWindow } = require('../window');
+const { createThrottle } = require('../shared/throttle');
 
 /** @import { TraySettings } from './settings' */
 
 const REFRESH_INTERVAL_MS = 1000;
-
-/**
- * Runs `run` at most once per interval, trailing: a burst of calls is answered by one run.
- * @param {() => void} run
- * @param {number} intervalMs
- * @param {{ now?: () => number, setTimer?: typeof setTimeout, clearTimer?: typeof clearTimeout }} [clock]
- */
-function createThrottle(run, intervalMs, { now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
-  let pending = null;
-  let last = -Infinity;
-  return {
-    schedule() {
-      if (pending) return;
-      pending = setTimer(() => {
-        pending = null;
-        last = now();
-        run();
-      }, Math.max(0, last + intervalMs - now()));
-      if (pending && typeof pending.unref === 'function') pending.unref();
-    },
-    cancel() {
-      if (pending) clearTimer(pending);
-      pending = null;
-    },
-  };
-}
 
 /**
  * Closing the window hides it only when the owner asked for that and the tray is there to bring it
@@ -54,11 +29,10 @@ function shouldHideOnClose({ keepRunning, quitting, hasTray }) {
 /**
  * @param {any} ctx the app context: win, tracker, quitting
  * @param {{ electron?: Pick<typeof import('electron'), 'app' | 'Menu' | 'Tray' | 'nativeImage'>,
- *   platform?: NodeJS.Platform, settingsPath?: string,
- *   clock?: Parameters<typeof createThrottle>[2] }} [options]
+ *   platform?: NodeJS.Platform, settingsPath?: string }} [options]
  */
 function createTrayController(ctx, options = {}) {
-  const { electron = require('electron'), platform = process.platform, clock } = options;
+  const { electron = require('electron'), platform = process.platform } = options;
   const { app, Menu, Tray, nativeImage } = electron;
   const settingsPath = options.settingsPath || path.join(app.getPath('userData'), SETTINGS_FILE);
   /** @type {TraySettings} */
@@ -94,7 +68,7 @@ function createTrayController(ctx, options = {}) {
     tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate({ counts, settings, open, setSetting, quit })));
   }
 
-  const throttle = createThrottle(refresh, REFRESH_INTERVAL_MS, clock);
+  const throttle = createThrottle(refresh, REFRESH_INTERVAL_MS);
   const onEvents = () => throttle.schedule();
   /** @param {Electron.Event} event */
   const onClose = (event) => {
@@ -140,4 +114,4 @@ function createTrayController(ctx, options = {}) {
   };
 }
 
-module.exports = { createThrottle, shouldHideOnClose, createTrayController };
+module.exports = { shouldHideOnClose, createTrayController };
