@@ -178,7 +178,8 @@ especially welcome:
   no file's absolute path (a file is relative to its project, and under the home-folder rule not
   named); each ship, model, drone, file or folder name as one plain line
   with a cap, its control characters and line and paragraph separators turned to spaces and its
-  format characters (bidi marks among them) taken out (`shared/text.js`). File names are days the
+  format characters (bidi marks among them) taken out (`shared/text.js`); the SHIP'S LOG panel
+  (`app/panels/log.js`) sets every word of it as text, never as markup. File names are days the
   app makes; no id or path names a file. The folder is
   checked before the load and before each save that reads or writes it: lstat must find a plain
   folder, and its real path must be the state folder's own `trail` (on Windows lstat takes a

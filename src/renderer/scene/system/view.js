@@ -113,13 +113,26 @@
 
     // ---- interaction ----
     let hovered = null;
+    // The planet a SHIP'S LOG row lights (app/panels/log.js): its label stays up, as on hover.
+    let marked = null;
     // Takes back the hovered planet's label and cursor.
     function leaveHover() {
       const left = hovered && planets.get(hovered);
-      if (left && !left.persistent) left.label.isVisible = false;
+      if (left && !left.persistent && left !== marked) left.label.isVisible = false;
       canvas.style.cursor = 'default';
       hovered = null;
       view.prefetchDetail(null); // a planet the pointer only crossed is not prefetched
+    }
+    // Lights the planet of a log row by its key (and bucket, as a build finds it): its label up and
+    // one pulse, as a build gives it. Null, or a planet not drawn, takes the light back; whether one lit.
+    function markPlanet(key, bucket) {
+      const planet = key == null ? null : AUR.planetOfBuild(planets.values(), { key, bucket });
+      if (marked && marked !== planet && !marked.persistent && marked.name !== hovered) marked.label.isVisible = false;
+      marked = planet || null;
+      if (!marked) return false;
+      Object.assign(marked.label, { isVisible: true, alpha: 0.98 });
+      marked.pulseUntil = performance.now() + 600;
+      return true;
     }
     scene.onPointerObservable.add((pi) => {
       if (view.shipFocus) {
@@ -189,6 +202,7 @@
       },
       setSkyLook: sky.setLook,
       setOrbitRings(on) { ringRoot.setEnabled(on); },
+      markPlanet,
       travelAnchor(route) {
         if (route.view === 'universe') {
           if (anchored) view.sunFx.setGlare(1);

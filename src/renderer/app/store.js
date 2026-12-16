@@ -74,6 +74,9 @@
         }
         break;
       }
+      case 'trail':
+        A.takeShipLogEvent(ev);
+        break;
       default: break;
     }
   };

@@ -33,6 +33,7 @@
     { key: 'agents', name: 'Fleet', rail: 'right', id: 'agents-panel', views: null, where: '', never: '', launch: 'open', minH: 140, letter: 'F' },
     { key: 'galaxies', name: 'Galaxies', rail: 'right', id: 'galaxies-panel', views: null, where: '', never: '', launch: 'hidden', minH: 104, letter: 'G' },
     { key: 'feed', name: 'Event feed', rail: 'right', id: 'feed-panel', views: null, where: '', never: '', launch: 'open', minH: 104, letter: 'E' },
+    { key: 'log', name: "Ship's log", rail: 'right', id: 'log-panel', views: ['system'], where: 'System view', never: '', launch: 'folded', minH: 132, letter: 'O' },
     { key: 'ideas', name: 'Ideas', rail: 'right', id: 'ideas-panel', views: null, where: '', never: '', launch: 'folded', minH: 132, letter: 'I' },
     { key: 'timeline', name: 'Timeline', rail: 'bottom', id: 'history-bar', views: null, where: 'Live and history playback', never: 'folded', neverWhy: 'The timeline does not fold', launch: 'open' },
   ].map((panel) => Object.freeze(panel)));
@@ -59,7 +60,7 @@
     return Boolean(p) && STATES.includes(state) && p.never !== state;
   }
 
-  /** The layout of a first run: Summary and Galaxies hidden, Tasks and Ideas folded. */
+  /** The layout of a first run: Summary and Galaxies hidden, Tasks, the ship's log and Ideas folded. */
   function defaults() {
     return Object.fromEntries(PANELS.map((p) => [p.key, p.launch]));
   }

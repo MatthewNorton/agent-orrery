@@ -90,6 +90,7 @@
       FOCUS: 1 << 10,
       HISTORY: 1 << 11,
       NEEDS_YOU: 1 << 12, // the Needs you rows alone; AGENTS draws them with the Fleet
+      LOG: 1 << 13, // the SHIP'S LOG (app/panels/log.js)
     }),
   };
 
@@ -219,6 +220,20 @@
     // (app/panels/resize.js, panel-layout.js normalizeSizes)
     panels: { hidden: new Set(), sizes: { rails: {}, panels: {} }, feedExpanded: false },
     commandRail: { els: null },
+    // The SHIP'S LOG (app/panels/log.js): the project the system view shows and its log as main
+    // worded it (SystemData.trail), kept current by LIVE `trail` events; the revision each session
+    // was last worded at and the total's; the filter and the row picked; the latest trail events,
+    // for a log fetched before they came.
+    shipLog: {
+      projectId: /** @type {string | null} */ (null),
+      trail: /** @type {import('../../types/trail').TrailView | null} */ (null),
+      revs: /** @type {Map<string, number>} */ (new Map()),
+      totalRev: 0,
+      filter: 'all',
+      picked: /** @type {string | null} */ (null),
+      recent: /** @type {import('../../types/contract').TrailEvent[]} */ ([]),
+      els: /** @type {{ panel: HTMLElement, list: HTMLElement, project: HTMLElement, count: HTMLElement, tools: HTMLElement, compact: HTMLElement | null } | null} */ (null),
+    },
     agentFocus: {
       shipId: null,
       pendingShipId: null,

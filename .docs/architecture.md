@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 118 | 19,006 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 131 | 17,794 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/main/` + `src/preload.js` | 118 | 19,023 lines JS (1,616 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/renderer/` | 133 | 18,046 lines JS + 3,367 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 216 | 37,350 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 217 | 37,570 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -110,7 +110,7 @@ Start here when you want to change something. Paths under "Main process" are rel
 | **Galaxy grouping** | `universe/galaxy.js`: `deriveGalaxy` (live), `historyGalaxy` (history) | in project payload | `galaxy-layout.js`, `scene/universe/galaxies.js` | — | `grade-galaxies.mjs` |
 | **Claude / Codex / Signal / local providers** | `provider-adapters.js`, `live/claude-source.js`, `live/codex-source.js`, `live/codex-startup.js` (what the Codex startup scan could not see), `live/signal-source.js`, `live/ollama-source.js` (models loaded in the loopback Ollama server), `live/claude-records.js`, `live/provider-records.js`, `live/drift.js` (format canary) | push `events`, `snapshot.warnings` | `util.js` (`PROVIDERS`, colours), `app/panels/feed.js` (pinned warnings), `ship-assets*.js` (hulls) | `providers.json` (Signal config, read-only) | `grade-providers.mjs` |
 | **Needs-attention + desktop notifications** | `live/attention.js` `classifyAttention`; `attention-notifier.js` raises the notification and answers its click (`tracker.js` `answerAttention`) | `ship-updated` events, `attention-answer` | `app/boot.js` (passes `attention-answer` on), `app/chrome.js` agent list, `app/chrome-hud.js` Needs you panel and `answerNeedsYouNotification`, halos in scenes | — | `grade-attention.mjs`, `attention-notifier.test.js` |
-| **Ship's log** (each live session's trail of crumbs) | `trail/log.js` (`tracker.trail`): `trail/recorder.js` follows the Tracker's event batches into `trail/store.js`, every crumb through `trail/crumbs.js`; `trail/disk.js` (`trail/format.js`, `trail/watched.js`, `trail/cutoffs.js`, `trail/versioned.js`, `trail/folder.js`, `trail/lock.js`) saves it; shapes in `types/trail.d.ts` | — | — | `trail/YYYY-MM-DD.json`, `trail/forgotten.json`, `trail/trail.lock` (the app only; test modes keep it in memory) | `trail-store.test.js`, `trail-recorder.test.js`, `trail-disk*.test.js`, `trail-cutoffs.test.js`, `trail-lock.test.js`, `trail-format.test.js`, `trail-versioned.test.js`, `trail-watched.test.js` |
+| **Ship's log** (each live session's trail of crumbs) | `trail/log.js` (`tracker.trail`): `trail/recorder.js` follows the Tracker's event batches into `trail/store.js`, every crumb through `trail/crumbs.js`; `trail/disk.js` (`trail/format.js`, `trail/watched.js`, `trail/cutoffs.js`, `trail/versioned.js`, `trail/folder.js`, `trail/lock.js`) saves it; `trail/words.js` words it for the window (`tracker.trailView`, attached in `replay-control.js`); shapes in `types/trail.d.ts` | `system` (`trail`), push `events` (`trail`, LIVE only) | `app/panels/log.js` (SHIP'S LOG), `scene/system/view.js` `markPlanet` | `trail/YYYY-MM-DD.json`, `trail/forgotten.json`, `trail/trail.lock` (the app only; test modes keep it in memory) | `trail-store.test.js`, `trail-recorder.test.js`, `trail-disk*.test.js`, `trail-cutoffs.test.js`, `trail-lock.test.js`, `trail-format.test.js`, `trail-versioned.test.js`, `trail-watched.test.js`, `trail-words.test.js`, `trail-view.test.js`, `app-panels-log.test.js` |
 | **History playback (scrubber)** | `replay-source.js` façade over `history/`, `replay-control.js` | `replay`, push `replay-state` | `app/playback.js` (history bar), `app/replay.js` (epochs, `issueReplay`), `app/history-metrics.js` (test metrics) | nothing (index in memory) | `grade-history.mjs`, `replay-source.test.js` |
 | **Open Terminal** (LIVE only) | `ipc/terminal.js` → `terminal/` (target, focus, launcher), `path-safety.js` | `open-terminal` | `app/project/control.js`, `app/agent-focus.js`, `app/chrome-hud.js` (Needs you rows, Shift N, notification clicks) | — | `grade-control.mjs`, `terminal-*.test.js`, `ipc-terminal.test.js` |
 | **Open folder / GitHub link** | `ipc/register.js` (inline handlers) | `open`, `open-external` | `app/project/control.js` | — | `ipc-register.test.js` |
@@ -309,10 +309,10 @@ in a closure, and anything shared is a field of `ctx`.
 | `ipc/backup.js` | 106 | Universe export / import: the file dialogs, one at a time, and the IDEAS queue's ideas; the format and the merge are `live/backup.js` |
 | `preload.js` | 44 | `window.AU` bridge |
 
-**Test harness** — only runs with a test flag (1,599 lines): `harness/fixtures.js` (207),
+**Test harness** — only runs with a test flag (1,616 lines): `harness/fixtures.js` (207),
 `harness/driver.js` (316), `harness/metrics.js` (195), `harness/asar-check.js` (107, what the main
 process's fs makes of a file named `*.asar`, for gate M7), `harness/modes/{shots,control,history,provider,polish}.js`
-(159 / 157 / 207 / 106 / 145).
+(176 / 157 / 207 / 106 / 145; shots also opens the SHIP'S LOG for `shot-system-log.png`).
 
 **Types** — `src/types/contract.d.ts` declares the shapes that cross the bridge (`AUBridge`, `Project`,
 `Ship`, the event union) and exports again the ones in `calls.d.ts` (every result, tasks, the IDEAS
@@ -529,7 +529,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/universe/labels.js` | 271 | Dirty-driven label layout (`updateLabelLayout`) |
 | `scene/universe/ships.js` | 49 | Ships orbiting their project's glyph |
 | `scene/universe/stats.js` | 165 | Measured metrics for the harness and gates |
-| `scene/system/view.js` | 215 | Solar system + first-person focus camera (`focusShip`) |
+| `scene/system/view.js` | 229 | Solar system + first-person focus camera (`focusShip`); `markPlanet`, the planet a SHIP'S LOG row lights |
 | `scene/system/planets.js` | 67 | `buildPlanet`: a planet's ring, world and label, built whole or not at all |
 | `scene/system/belt.js` | 43 | Asteroid belt (thin instances) |
 | `scene/system/exhaust.js` | 102 | Engine plumes: one ribbon per stern nozzle of a ship's hull (a model's named nozzles, else the glow discs at a hull file's stern, else the end of its hull on its axis), in the ship's tint and trailing its motion; a dart trails from its tail until its hull arrives, and so does a hull that shows no geometry |
@@ -537,9 +537,9 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/system/ships.js` | 218 | Ships: build / remove, patrols, fly-to-planet builds, `refetchPlanets`, the view's `update` |
 | `scene/system/worlds.js` | 100 | The planets' generated worlds, lit from the sun: maps placeholder, then system size, and the hovered planet's detail map fetched ahead for the planet view; the sun's photosphere and billboards |
 | `scene/planet/view.js` | 213 | Planet close-up |
-| `app/state.js` | 257 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
-| `app/store.js` | 106 | `seedStore`, `applyEvent`, `refreshShipHulls`, `workedShipIds` |
-| `app/chrome-queue.js` | 78 | `chromeMaskFor`, `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
+| `app/state.js` | 272 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
+| `app/store.js` | 109 | `seedStore`, `applyEvent` (a `trail` event to the SHIP'S LOG), `refreshShipHulls`, `workedShipIds` |
+| `app/chrome-queue.js` | 80 | `chromeMaskFor`, `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
 | `app/playback.js` | 237 | History bar |
 | `app/replay.js` | 174 | Stream epochs, playback state, `issueReplay` |
 | `app/history-metrics.js` | 94 | `AUR.historyTestMetrics` for the history harness |
@@ -550,7 +550,8 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/route.js` | 146 | Routes: `showUniverse`, `openSystem`, `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
 | `app/travel.js` | 351 | Camera travel between the views (`A.goUniverse`, `A.goSystem`, `A.goPlanet`): the next view is built, drawn and made ready while the picture stays still, then the camera flies and the new scene goes on at the swap; an error or its time limit ends it at rest |
 | `app/travel-controls.js` | 65 | What turns camera travel on or off or ends one from outside the views: the Settings choice (`A.wireTravel`, `A.travelOn`), Esc, a lost graphics context, the test runs' hold (`A.holdTravel`) |
-| `app/boot.js` | 328 | Boot, event routing (an `attention-answer` goes to `answerNeedsYouNotification` once its batch is applied), view switching (`A.setView`) |
+| `app/boot.js` | 331 | Boot, event routing (an `attention-answer` goes to `answerNeedsYouNotification` once its batch is applied), view switching (`A.setView`) |
+| `app/panels/log.js` | 213 | SHIP'S LOG panel (system view): the log a getSystem answer carries, the LIVE `trail` events that word its sessions again, filter chips, a picked row's files and planet |
 | `app/ideas.js` | 155 | IDEAS panel |
 | `app/ideas-list.js` | 266 | IDEAS list rendering |
 | `app/chrome.js` | 260 | Command rail, project-name helpers, agent list, feed, summary, back button |
@@ -559,8 +560,8 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
 | `app/project/tasks.js` | 273 | TASKS panel |
 | `app/project/control.js` | 387 | Project card (its status said in one lasting live region), the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
-| `index.html` | 626 | All panels exist in the HTML up front; modules show / hide them |
-| `styles/*.css` | 2,092 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
+| `index.html` | 645 | All panels exist in the HTML up front; modules show / hide them |
+| `styles/*.css` | 2,145 | All styles, in 14 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
 
 ### 6.3 Shared state and routing
 

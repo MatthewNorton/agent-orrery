@@ -48,7 +48,7 @@ Frozen files: the **Frozen files** bullet in `AGENTS.md` is the one authoritativ
 ## 2. Renderer files
 
 Stylesheets live in `src/renderer/styles/`, one per concern (`tokens`, `base`, `modules`, `topbar`, `settings`,
-`directory`, `rail`, `focus`, `focus-rooms`, `cards`, `hud`, `history`), linked from `index.html`
+`directory`, `rail`, `log`, `focus`, `focus-rooms`, `cards`, `hud`, `history`), linked from `index.html`
 in that order, each under the same 300–400 line guideline as the JS. Gates that grep
 styling read every file in that folder.
 
@@ -82,8 +82,11 @@ view is built. A system or planet view that cannot be built falls back to the un
 that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
 `setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
-`travelAnchor(route)`, `setTravelFade(level)` and `setTravelPose(light, level)`;
+`travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)` and `markPlanet(key, bucket)`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
+`markPlanet` is the system view's light for a SHIP'S LOG row (§8): it finds the planet by key as a
+build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
+once; a null key, or a planet not drawn, takes the light back. It returns whether a planet is lit.
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
@@ -618,6 +621,28 @@ Design tokens (put in `:root`):
     - a "{n} new events" jump back to the top when events arrive while the list is scrolled; a scrolled list keeps its place (rows are kept per event, and `overflow-anchor` holds the view), and a text selection survives new events
     - a click that ends a selection of a row's text does not open the row's system
     - The rail's other panels show folded without changing their own state. Folding or hiding the feed, folding the right rail (Fold every panel too), or opening one of the rail's other panels puts the feed back.
+  - **SHIP'S LOG** (`app/panels/log.js`, `styles/log.css`; right rail, system view only, folded at
+    launch). What each Claude Code and Codex session did in the project shown, in main's words
+    (§3 `SystemData.trail`). The header gives the project and `N sessions` (`N of M sessions` past
+    the 20 main sends). Under it the filter chips All, Edits, Waits and Endings, buttons with
+    `aria-pressed`; a session with no row of the kind picked is left out. One section per session,
+    newest first: its provider's dot, its ship (and `drone of <parent>` for a drone), and how it
+    ended at the right; its span and model, then its stats, in mono; a `WHERE IT LEFT OFF` box when
+    it went quiet, was stopped or has no end seen; then its rows, newest first, each a `<button>`
+    with `aria-pressed`: the time (mono), the sentence, its object (mono, dimmer) and its planet in a
+    chip. Picking a row marks it, lists its files under it (`+ N more` past six) and lights its
+    planet in the scene (the view's `markPlanet`, §2); picking it again, or a row with no planet,
+    takes the light back. A row past the 30 main sends is counted under the session. Empty: `No log
+    yet. Sessions in this project are logged as their agents work.`; a log main could not read:
+    `The ship's log could not be read.`; a filter with no row: `No entries of that kind in these
+    sessions.` When the log is not saved this run it still shows this run's sessions; the warning
+    pinned in the feed says why, and the panel does not say it again. In LIVE each `trail` event
+    (§3) words one session again: it replaces the session held when its `rev` is newer (a session
+    the answer held counts as worded at the answer's `rev`), and the total follows the newest. The
+    last 40 such events are kept, so one that came between main reading the system and the view
+    opening is not lost. A redraw keeps the list's scroll and gives focus back to the same row (by
+    a key of its session, time, kind and planet), or to the list when that row is gone. Everything
+    from main is set as text.
 - Agent rows and feed rows are clickable: clicking one opens the system view
   of that entry's project (no-op if already viewing that system; pointer
   cursor + hover tint signal it).
@@ -681,7 +706,7 @@ Design tokens (put in `:root`):
   cockpit follows that agent, otherwise in a toast that names it.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
-  - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.
+  - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed, Ship's log and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.
   - **Folding.** A panel folds from the chevron at the right of its header. Each rail folds from the chevron at its top: the left rail to a strip, the right rail to its compact section buttons. The top bar's panels button folds or opens both rails at once. Folding is one mechanism: `app/modules.js`, `[data-module]` plus `.is-collapsed`.
   - **Hiding.** A panel hides from the panels menu (the caret beside the panels button, `app/panels/menu.js`). The menu lists the panels the view shows, with a tick each, and actions to fold every panel, start every run with this layout, and open Settings › Panels.
     - A hidden panel takes `.is-dismissed`, apart from the `.hidden` a view sets, and keeps its fold for when it comes back.
@@ -693,11 +718,11 @@ Design tokens (put in `:root`):
     - **Rail width.** A rail's inner edge is a `role=separator` grip. It drags the rail's width (`--rail-l`, `--rail-r`), down to 240 px, with no other limit than stopping 24 px short of the other rail (`fitRails` in `panel-layout.js`). When the two do not fit, the side being dragged or put back gives way, otherwise the left rail. The view title and hint, the directory and the universe labels' clear area follow; the universe map does not move or scale, as it frames to the default rail widths.
     - **Panel height.** The gap under Needs you, Summary, Fleet, Galaxies, the Event feed or Ideas drags that panel's height (`--panel-h` with `.is-sized`). A sized panel keeps its height and gives it up last when its rail runs short, so it never pushes the rail past its end. It folds as usual.
     - **Keys and reset.** Arrow keys step 16 px, Shift 64; Home and End go to the least and greatest size; Enter or a double-click puts one size back; the panels menu's *Reset panel sizes* puts them all back. A hairline shows on hover and turns orange with a size badge while dragged or focused.
-  - **Each run.** Every run starts from the At launch layout in Settings › Panels (`app/panels/launch.js`, stored in localStorage). By default Summary and Galaxies are hidden, Tasks and Ideas folded, and the rest open. The menu, the chevrons and the keys change only the run in progress. The first run with launch layouts carries over the panels folded before.
+  - **Each run.** Every run starts from the At launch layout in Settings › Panels (`app/panels/launch.js`, stored in localStorage). By default Summary and Galaxies are hidden, Tasks, Ship's log and Ideas folded, and the rest open. The menu, the chevrons and the keys change only the run in progress. The first run with launch layouts carries over the panels folded before.
 - **Keyboard shortcuts** (`shortcuts.js`, a UMD table the Node tests share, run by `app/keys.js`). Settings › Shortcuts lists them and turns single keys on or off (`agent-universe.single-keys.v1`, on by default).
   - **Go to and views.** `/` or Ctrl K opens the Go to palette (or returns to its field); Backspace goes back one level; N opens the first agent that needs you, and Shift N that agent's terminal (the first Needs you row's Open Terminal, which names the key in its title); Ctrl , opens Settings and ? opens it on Shortcuts. On macOS ⌘ stands in for Ctrl.
   - **Timeline.** Space plays or pauses history; L returns to live.
-  - **Panels.** `[` and `]` fold or open the left and the right rail, `\` every panel, and Shift E expands the event feed or puts it back. A panel's `letter` in `panel-layout.js` hides or shows it: F Fleet, G Galaxies, E Event feed, I Ideas, S Summary, P Project, T Tasks. In a view without that panel, a toast says where it shows.
+  - **Panels.** `[` and `]` fold or open the left and the right rail, `\` every panel, and Shift E expands the event feed or puts it back. A panel's `letter` in `panel-layout.js` hides or shows it: F Fleet, G Galaxies, E Event feed, O Ship's log, I Ideas, S Summary, P Project, T Tasks. In a view without that panel, a toast says where it shows.
   - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view (with no dialog over it) or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. During a camera travel, an Escape none of the palette, Settings, the panels menu, the directory or such a field takes ends the travel and does nothing else (§2). While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
   - **Hints.** The panels menu and the At launch rows show each panel's key, the menu's actions theirs, the hiding toast says which key shows the panel again, the view hint ends with `? shortcuts`, and the search button, the panels button and the feed's expand button give theirs in their titles and `aria-keyshortcuts` (the title names the first key that works, `aria-keyshortcuts` every one: the search button says `/` and Ctrl K, or Ctrl K alone). Single-key hints go while single keys are off.
 - **Back control** (system + planet views, top-left under the project card or
@@ -1182,6 +1207,11 @@ out. The view and the route take the planet's name from the answer
 - When the requested view has actually rendered (first frame after scene ready —
   e.g. `scene.executeWhenReady` then one `onAfterRenderObservable` tick), call
   `AU.debugReady()`. Main then waits ~1.8s (animations settle) and captures.
+
+On the system view the shots run also opens the SHIP'S LOG (it starts folded), picks its first
+row with a planet (or its first row) and captures `shot-system-log.png` before the asteroid
+preview; `ux-state.json` records what it found as `shipLog` (`shown`, `open`, `sessions`, `rows`,
+`picked`, and each filter chip with its `aria-pressed`).
 
 Also: `app/boot.js` must catch and `console.error` any async boot failure — renderer
 console is forwarded to stdout in shots mode and scanned by the grader.

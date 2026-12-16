@@ -23,6 +23,7 @@
     }
     if (ev.type === 'feed') return CHROME.FEED;
     if (ev.type === 'build') return CHROME.SUMMARY | CHROME.PROJECT | CHROME.PLANET | CHROME.GALAXIES;
+    if (ev.type === 'trail') return ev.project === A.state.shipLog.projectId ? CHROME.LOG : 0;
     return 0;
   };
 
@@ -40,6 +41,7 @@
     [CHROME.FOCUS, 'renderAgentFocus'],
     [CHROME.HISTORY, 'renderHistory'],
     [CHROME.NEEDS_YOU, 'renderNeedsYou'],
+    [CHROME.LOG, 'renderShipLog'],
   ];
 
   /** Renders the panels in `mask` now; a frame already scheduled still renders its own. @param {number} mask */

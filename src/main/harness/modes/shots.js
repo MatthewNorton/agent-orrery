@@ -21,6 +21,7 @@ async function runShotMode(ctx, driver) {
   };
   await wait(4000);
   let leftRailState = null;
+  let shipLogState = null;
   for (const view of ['universe', 'system', 'planet']) {
     const ready = new Promise((resolve) => ipcMain.once('au:debug-ready', resolve));
     ctx.win.webContents.send('au:debug-view', view);
@@ -68,6 +69,21 @@ async function runShotMode(ctx, driver) {
       leftRailState = { ...folded, unfolded, allFolded, allOpen };
     }
     if (view === 'system') {
+      // The ship's log opened (it starts folded), and its first row with a planet picked.
+      shipLogState = await rendererEval(`(() => {
+        const panel = document.getElementById('log-panel');
+        if (!panel || panel.classList.contains('hidden')) return { shown: false };
+        if (panel.classList.contains('is-collapsed')) panel.querySelector('.mod-h .mod-x')?.click();
+        const rows = Array.from(panel.querySelectorAll('.log-row'));
+        (rows.find((row) => row.querySelector('.log-planet')) || rows[0])?.click();
+        return {
+          shown: true, open: !panel.classList.contains('is-collapsed'),
+          sessions: panel.querySelectorAll('.log-session').length, rows: rows.length,
+          picked: panel.querySelectorAll('.log-row[aria-pressed="true"]').length,
+          chips: Array.from(panel.querySelectorAll('.log-tools .chip')).map((chip) => [chip.textContent, chip.getAttribute('aria-pressed')]),
+        };
+      })()`);
+      await capture('shot-system-log', 400);
       const asteroidPreview = await rendererEval(`(() => {
         const scene = BABYLON.EngineStore.LastCreatedScene;
         const camera = scene && scene.activeCamera;
@@ -147,6 +163,7 @@ async function runShotMode(ctx, driver) {
       directorySearch: directorySearchState,
       commandRail: compactRailState,
       leftRail: leftRailState,
+      shipLog: shipLogState,
       // What main.js sets before anything loads, as it stands at the end of the run, and what the
       // main process's fs then makes of a file named *.asar (grade.mjs M7).
       mainProcess: { noAsar: process.noAsar === true, asar },
