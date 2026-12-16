@@ -285,7 +285,7 @@ function createTrailLog({
             const view = word(drone, to);
             if (view !== kept.view) send(drone, view);
           } catch (error) {
-            warn(error);
+            again([drone], error);
           }
         }
       }

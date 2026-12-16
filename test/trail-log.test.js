@@ -171,3 +171,32 @@ test('trail log: a drone whose parent\'s ship name changed is sent again; a pare
   log.store.work(parent, T0 + 2 * SEC, 'Exploring');
   assert.deepEqual(sent(), [['Orion-2', null]]);
 });
+
+test('trail log: a project whose sessions cannot be listed stops no other project\'s updates, and is sent with the next', (t) => {
+  const { log, enter } = logOf(t);
+  t.mock.method(console, 'warn', () => {});
+  enter('s-1');
+  enter('s-9', T0, 'vega-ui');
+  const listed = t.mock.method(words, 'projectSessions');
+  listed.mock.mockImplementationOnce(() => { throw new Error('a list it cannot make'); });
+  const projects = (updates) => updates.map((each) => each.project);
+  assert.deepEqual(projects(log.updates(true, () => idle)), ['vega-ui']);
+  assert.deepEqual(projects(log.updates(true, () => idle)), ['orion-api']);
+});
+
+test('trail log: a drone that cannot be worded again as its parent is renamed stops nothing, and is sent with the next', (t) => {
+  const { log, enter } = logOf(t);
+  t.mock.method(console, 'warn', () => {});
+  enter('s-1');
+  const parent = log.store.session(ref('s-1'));
+  log.store.describe(parent, { alias: 'Orion-1' });
+  log.store.enter(log.store.session({ ...ref('s-2'), kind: 'drone', parent: 's-1' }), T0 + 1 * SEC);
+  log.updates(true, () => idle);
+
+  log.store.describe(parent, { alias: 'Orion-2' });
+  // The parent is worded first, then the drone.
+  words.sessionView.mock.mockImplementationOnce(() => { throw new Error('a crumb it cannot word'); }, words.sessionView.mock.callCount() + 1);
+  const sent = () => log.updates(true, () => idle).map((each) => [each.session.ship, each.session.parent]);
+  assert.deepEqual(sent(), [['Orion-2', null]]);
+  assert.deepEqual(sent(), [['Unnamed ship', 'Orion-2']]);
+});
