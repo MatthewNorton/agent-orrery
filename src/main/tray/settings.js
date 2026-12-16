@@ -42,7 +42,8 @@ function normalizeSettings(value) {
  */
 function readTraySettings(file, { fsImpl = fs } = {}) {
   try {
-    // lstat: a link is not followed, and a FIFO or a device in the file's place is never opened.
+    // lstat: a link, a folder, a FIFO or a device there at the check gives the defaults and is
+    // not opened.
     const seen = fsImpl.lstatSync(file);
     if (!seen.isFile()) {
       console.warn('[tray] the tray settings are not a plain file: using the defaults');
