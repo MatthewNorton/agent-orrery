@@ -173,7 +173,13 @@ especially welcome:
   command or its output, file contents, a full path of a file or a tool's detail. A project id is
   the one `universe-state.json` already keeps: for Claude Code, Claude's own folder name for the
   project, which spells its path. Every crumb, recorded or read back, passes one gate
-  (`trail/crumbs.js`). File names are days the app makes; no id or path names a file. The folder is
+  (`trail/crumbs.js`). The window gets the log only in words (`trail/words.js`), in a getSystem
+  answer and in LIVE `trail` events: no project or session id (a session is named by a hash) and
+  no file's absolute path (a file is relative to its project, and under the home-folder rule not
+  named); each ship, model, drone, file or folder name as one plain line
+  with a cap, its control characters and line and paragraph separators turned to spaces and its
+  format characters (bidi marks among them) taken out (`shared/text.js`). File names are days the
+  app makes; no id or path names a file. The folder is
   checked before the load and before each save that reads or writes it: lstat must find a plain
   folder, and its real path must be the state folder's own `trail` (on Windows lstat takes a
   junction spelled by volume id for a folder); anything else in its place keeps the log in memory

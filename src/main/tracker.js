@@ -20,8 +20,9 @@ const { saveState } = require('./live/state-file');
 const { getSystem, getPlanet } = require('./live/system-view');
 const {
   refreshProjectExistence, preferredProjectPath, ensureProjectForPath,
-  restoreRememberedProjects, unconfirmedPath,
+  restoreRememberedProjects, unconfirmedPath, projectIdAtPath,
 } = require('./live/projects');
+const { canonicalProjectPath } = require('./provider-adapters');
 const { remapProjectPath, forgetProject } = require('./live/project-edits');
 const { createBackup, importProjects } = require('./live/backup');
 const { departIdleShips } = require('./live/ships');
@@ -37,6 +38,7 @@ const { createTrailLog } = require('./trail/log');
 /**
  * @import { BuildHistogram, FeedEntry, PlanetData, Project, RootTaskItem, Ship, SystemData } from '../types/contract'
  * @import { LiveModel, LiveModelOptions } from '../types/live-model'
+ * @import { TrailSession, TrailView } from '../types/trail'
  * @import { ParsedBackup } from './live/backup'
  */
 
@@ -71,6 +73,11 @@ class Tracker extends EventEmitter {
       // The catch-up mark is the log's alone: the page never sees it.
       for (const event of batch) if (event.type === 'ship-updated') delete event.catchup;
       this.emit('events', batch);
+      // The log's sessions the batch changed follow it, worded, so an open SHIP'S LOG keeps up
+      // without asking for the whole log again: apart from the model's batch and its sequence,
+      // which the other listeners read (the chrome orders them by the log's revision).
+      const updates = this.trail.updates(this.trailRunning());
+      if (updates.length) this.emit('trail', updates);
     });
     // Other main-process modules read these: the model's own Maps, never replaced.
     this.projects = this.model.projects;
@@ -177,6 +184,42 @@ class Tracker extends EventEmitter {
    */
   getPlanet(projectId, planetName) {
     return getPlanet(this.model, projectId, planetName);
+  }
+
+  // ---------- the ship's log ----------
+
+  /**
+   * The id under which this Tracker's log keeps a project the window shows: LIVE, its own id;
+   * from history, the live project at its path, since history numbers projects apart
+   * (src/types/trail.d.ts). Null for none.
+   * @param {{ id: string, path: string | null } | null} project
+   * @param {boolean} live
+   * @returns {string | null}
+   */
+  trailProjectId(project, live) {
+    if (!project) return null;
+    if (live) return this.projects.has(project.id) ? project.id : null;
+    return projectIdAtPath(this.model, canonicalProjectPath(project.path));
+  }
+
+  /**
+   * Whether a ship in view flies a session of the log now, in the session's project.
+   * @returns {(session: TrailSession) => boolean}
+   */
+  trailRunning() {
+    const flying = new Set();
+    for (const ship of this.ships.values()) if (ship.session) flying.add(JSON.stringify([ship.provider, ship.project, ship.session]));
+    return (session) => flying.has(JSON.stringify([session.provider, session.project, session.session]));
+  }
+
+  /**
+   * The project's log in words (trail/words.js), as a getSystem answer carries it.
+   * @param {{ id: string, path: string | null } | null} project
+   * @param {boolean} live
+   * @returns {TrailView | null}
+   */
+  trailView(project, live) {
+    return this.trail.view(this.trailProjectId(project, live), this.trailRunning());
   }
 
   // ---------- projects ----------

@@ -12,7 +12,7 @@
 // folder is compared as the transcript spells it. Its build crumbs keep no file, bucket '.' and no
 // key, so they all merge (trail/log.js, `keepsNoFiles`).
 
-import type { Attention, ShipKind, ShipStatus } from './contract';
+import type { Attention, PlanetKey, ShipKind, ShipStatus } from './contract';
 
 export type TrailProvider = 'claude' | 'codex';
 export type TrailWaitReason = Exclude<Attention, 'done'>;
@@ -112,4 +112,76 @@ export interface TrailSession {
   dropped: number;
   /** In time order. */
   crumbs: Crumb[];
+}
+
+// ---- the log as the chrome shows it (src/main/trail/words.js) ----
+// Words only: every outside string (a ship, model, file or folder name) is one plain line with a
+// cap, and no project or session id is in them. Times of day are the machine's local time.
+
+/** edit: a planet's edits in a run of work; work: the run's other tool calls. */
+export type TrailRowKind = 'enter' | 'edit' | 'work' | 'drone' | 'wait' | 'end';
+
+/** done, aborted, quiet: the session's last ends; running, waiting, stuck: a ship flies it now; unknown: neither. */
+export type TrailEnding = 'done' | 'aborted' | 'quiet' | 'running' | 'waiting' | 'stuck' | 'unknown';
+
+export interface TrailRowView {
+  ts: number;
+  /** 14:02 */
+  time: string;
+  kind: TrailRowKind;
+  /** The sentence, up to its object: "Edited 3 files in". */
+  words: string;
+  /** What it is about, shown apart: "docs", "×9", "4 min"; '' for none. */
+  object: string;
+  /** An edit's planet as the edits named it; null for none (and under the home-folder rule). */
+  planet: string | null;
+  /** That planet's key (contract.d.ts PlanetKey), to find it in the view; null when no bucket holds the edits. */
+  key: PlanetKey | null;
+  /** An edit's files, relative to the project, the first few. */
+  files: string[];
+  /** The files past `files`. */
+  more: number;
+}
+
+/** "Last edited" + "src/app.js" at "15:38". */
+export interface TrailLeftOff {
+  time: string;
+  words: string;
+  object: string;
+}
+
+export interface TrailSessionView {
+  /** A key for the session, the same in every answer and event; no id of it. */
+  id: string;
+  ship: string;
+  provider: TrailProvider;
+  kind: ShipKind;
+  /** A drone session's parent's ship name, when the log holds the parent. */
+  parent: string | null;
+  model: string | null;
+  /** Its first crumb's time and the newest time its crumbs reach. */
+  from: number;
+  to: number;
+  /** "Dec 16 · 14:02–15:40" */
+  span: string;
+  ending: TrailEnding;
+  /** "Finished", "Went quiet", "Still running", ... */
+  endingText: string;
+  /** "10 edits · 3 planets · 1 drone" */
+  stats: string;
+  /** Where a session that went quiet, was stopped or has no end seen left off; null otherwise. */
+  leftOff: TrailLeftOff | null;
+  /** The newest rows, newest first. */
+  rows: TrailRowView[];
+  /** How many rows the session has. */
+  rowTotal: number;
+}
+
+/** A project's log in a getSystem answer: the newest sessions, newest first. */
+export interface TrailView {
+  /** The log's revision when it was worded: a `trail` event with a higher one is newer. */
+  rev: number;
+  /** How many sessions the project's log holds. */
+  total: number;
+  sessions: TrailSessionView[];
 }

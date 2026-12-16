@@ -8,6 +8,8 @@ import type {
   TaskSetDoneRequest, TasksChangedPush, TasksSnapshot, UniverseExportResult, UniverseImportResult,
 } from './calls';
 
+import type { TrailSessionView, TrailView } from './trail';
+
 export type * from './calls';
 
 export type Provider = 'claude' | 'codex' | 'generic' | 'local';
@@ -98,6 +100,11 @@ export interface SystemData {
   beltDensity: number;
   /** How many planets the project has, when that is more than `planets` holds. */
   planetTotal?: number;
+  /**
+   * The project's ship's log, LIVE and in history alike (it is the live Tracker's; history finds
+   * it by the project's path). Null when it could not be worded; absent only from a test's fake.
+   */
+  trail?: TrailView | null;
 }
 
 export interface PlanetData {
@@ -246,11 +253,28 @@ export interface AttentionAnswerEvent extends Sequenced {
   name: string;
 }
 
+/**
+ * LIVE only: a session of the ship's log that the last batch changed, worded as in
+ * `SystemData.trail`, in a batch of its own after that one. Ordered by `rev`, not by the model's
+ * sequence: a `trail` event carries no seq.
+ */
+export interface TrailEvent {
+  type: 'trail';
+  seq?: undefined;
+  /** Project id. */
+  project: string;
+  /** The log's revision when the session was worded. */
+  rev: number;
+  /** How many sessions the project's log holds. */
+  total: number;
+  session: TrailSessionView;
+}
+
 /** What `AU.onEvents` delivers. */
 export type AUEvent =
   | ProjectAddedEvent | ProjectUpdatedEvent
   | ShipSpawnedEvent | ShipUpdatedEvent | ShipDepartedEvent
-  | ActivityEvent | BuildEvent | FeedEvent | AttentionAnswerEvent;
+  | ActivityEvent | BuildEvent | FeedEvent | AttentionAnswerEvent | TrailEvent;
 
 /** Synthesized by the renderer when a git status push arrives; never sent by main. */
 export interface ProjectVcsStatusEvent {

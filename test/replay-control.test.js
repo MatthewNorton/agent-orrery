@@ -114,6 +114,25 @@ test('visibleSystem and visibleProject read whichever source is visible', (t) =>
   assert.equal(replay.visibleProject('alpha'), null);
 });
 
+test('a system carries the live Tracker\'s ship\'s log, in history too, on a copy of the source\'s answer', (t) => {
+  const tracker = fakeTracker({ projects: [{ id: 'alpha', name: 'Alpha', path: '/srv/alpha' }] });
+  const cached = { source: 'live', project: tracker.projects.get('alpha'), planets: [] };
+  tracker.getSystem = (id) => (id === 'alpha' ? cached : null);
+  const { ctx, replay, source } = replayCtx(t, { tracker });
+  assert.deepEqual(replay.visibleSystem('alpha').trail.asked, ['alpha', true]);
+  assert.equal('trail' in cached, false, 'the live answer is cached: never written to');
+  assert.equal(replay.visibleSystem('beta'), null);
+
+  ctx.activeSource = source;
+  const then = replay.visibleSystem('alpha');
+  assert.deepEqual([then.source, then.trail.asked], ['replay', ['alpha', false]]);
+
+  ctx.projectVcsStatusController = fakeVcsController();
+  assert.deepEqual([replay.visibleSystem('alpha').enriched, replay.visibleSystem('alpha').trail.asked], [true, ['alpha', false]]);
+  ctx.tracker = null;
+  assert.equal('trail' in replay.visibleSystem('alpha'), false, 'no Tracker, no log');
+});
+
 test('a seek enters replay paused, bumps the epoch once and pushes the new state', async (t) => {
   const { ctx, replay, source } = replayCtx(t);
   const result = await replay.handleReplayCommand({ action: 'seek', ts: 5_000 });

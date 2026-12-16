@@ -2,8 +2,9 @@
 'use strict';
 
 // The ship's log as the Tracker holds it: the store, the recorder that feeds it and, when the
-// Tracker gives it a folder, the day files it is saved in. The log must never break the Tracker:
-// each hook, and each event of a batch, catches its own failure and logs it once per message.
+// Tracker gives it a folder, the day files it is saved in; and the log in words for the chrome
+// (trail/words.js). The log must never break the Tracker: each hook, and each event of a batch,
+// catches its own failure and logs it once per message.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -12,9 +13,14 @@ const { isCanonicalPath, isInsidePath, pathFlavor } = require('../path-safety');
 const { createTrailStore } = require('./store');
 const { createTrailRecorder } = require('./recorder');
 const { createTrailDisk } = require('./disk');
+const { projectLog, sessionUpdate } = require('./words');
 
 /**
+ * @import { TrailEvent } from '../../types/contract'
  * @import { ForgottenProject, LiveEvent, LiveShip } from '../../types/live-model'
+ * @import { TrailSession, TrailView } from '../../types/trail'
+ * @import { TrailStore } from './store'
+ * @import { Running } from './words'
  */
 
 /**
@@ -64,7 +70,29 @@ function createTrailLog({
     console.warn(`[trail] ${message}`);
   };
   const disk = dir === null ? null : createTrailDisk(dir, { forgotten, log: warn, notice, fsImpl });
-  const store = createTrailStore({ now, onChange: disk ? disk.touch : undefined });
+  // The log's revision counts its changes, so the chrome can tell a newer worded session from an
+  // older one; `changed` says whether the store call under way changed anything.
+  let revision = 0;
+  let changed = false;
+  const store = createTrailStore({ now, onChange: (ts) => {
+    revision++;
+    changed = true;
+    if (disk) disk.touch(ts);
+  } });
+  /** @type {Set<TrailSession>} the sessions the recorder changed since `updates` last took them */
+  const touched = new Set();
+  // The store as the recorder sees it: a call that changes a session marks it for the batch's
+  // updates. Each call finds the store's method when it runs, so a test can still stub one.
+  const marked = /** @type {TrailStore} */ (Object.create(store));
+  for (const name of /** @type {const} */ (['describe', 'enter', 'build', 'work', 'drone', 'openWait', 'closeWait', 'end'])) {
+    /** @param {TrailSession} target @param {unknown[]} args */
+    const change = (target, ...args) => {
+      changed = false;
+      /** @type {(target: TrailSession, ...args: unknown[]) => void} */ (store[name])(target, ...args);
+      if (changed) touched.add(target);
+    };
+    Object.defineProperty(marked, name, { value: change });
+  }
   // Security: the home-folder rule (src/types/trail.d.ts). With no home folder in canonical form,
   // no project keeps a file; a project at or above the home folder as spelled, or as its real path
   // (one reached through a link), keeps none.
@@ -80,7 +108,7 @@ function createTrailLog({
     answers.set(projectId, { folder, keepsNone });
     return keepsNone;
   };
-  const recorder = createTrailRecorder(store, shipRecord, keepsNoFiles);
+  const recorder = createTrailRecorder(marked, shipRecord, keepsNoFiles);
   let stopped = false;
 
   /**
@@ -119,6 +147,37 @@ function createTrailLog({
       stopped = true;
       if (disk) disk.save(store, now(), true);
     }),
+    /**
+     * A project's log in words (trail/words.js), or null when it cannot be worded.
+     * @param {string | null} projectId the live Tracker's; null for none
+     * @param {Running} running
+     * @returns {TrailView | null}
+     */
+    view(projectId, running) {
+      try {
+        return projectLog(store.list(), projectId, { running, rev: revision });
+      } catch (error) {
+        warn(error);
+        return null;
+      }
+    },
+    /**
+     * A `trail` event for each session the recorder changed since the last call, worded.
+     * @param {Running} running
+     * @returns {TrailEvent[]}
+     */
+    updates(running) {
+      const sessions = [...touched].filter((session) => session.crumbs.length > 0);
+      touched.clear();
+      if (!sessions.length) return [];
+      try {
+        const all = store.list();
+        return sessions.map((session) => sessionUpdate(all, session, running, revision));
+      } catch (error) {
+        warn(error);
+        return [];
+      }
+    },
   };
 }
 

@@ -187,6 +187,19 @@ test('only the visible source reaches the window, stamped with the stream epoch'
   assert.deepEqual(ctx.win.sent, []);
 });
 
+test('the ship\'s log\'s events reach the window in LIVE only, stamped like a live batch', (t) => {
+  const { ctx } = started(t, { historyTest: true });
+  const changed = [{ type: 'trail', project: 'alpha', rev: 4, total: 1, session: {} }];
+  ctx.win.sent.length = 0;
+  ctx.tracker.emit('trail', changed);
+  assert.deepEqual(sentOn(ctx.win, 'au:events'), [[changed, { streamEpoch: 1, mode: 'live' }]]);
+
+  ctx.win.sent.length = 0;
+  ctx.activeSource = ctx.replaySource;
+  ctx.tracker.emit('trail', changed);
+  assert.deepEqual(sentOn(ctx.win, 'au:events'), [], 'history numbers its projects apart');
+});
+
 test('live batches feed git status and task runs, and revoke tokens of projects that came back', (t) => {
   t.mock.method(console, 'warn', () => {});
   const { ctx, calls } = started(t, { historyTest: true });

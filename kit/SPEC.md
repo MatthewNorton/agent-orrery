@@ -184,13 +184,18 @@ system as it stands, and hands it to a planet it opens.
 `src/types/contract.d.ts` (with `calls.d.ts`, which it exports again) is the type-checked version of
 this section; where they differ, it wins.
 
-The ship's log (`src/main/trail/`, `src/types/trail.d.ts`) is main-process only: no call here
-reads it yet. It holds signals only (times, kinds, project-relative file names, counts per
-status, ship names and models, session and project ids) and only what the live Tracker saw,
-never history playback. What a project id spells, and what a project at or above the home folder
-keeps of its edits: the top of `src/types/trail.d.ts`. The app keeps it in a file
-per UTC day in userData `trail/` (test modes keep it in memory): the newest 180 days with crumbs,
-40,000 crumbs at most.
+The ship's log (`src/main/trail/`, `src/types/trail.d.ts`) is recorded in the main process. It
+holds signals only (times, kinds, project-relative file names, counts per status, ship names and
+models, session and project ids) and only what the live Tracker saw, never history playback. What
+a project id spells, and what a project at or above the home folder keeps of its edits: the top of
+`src/types/trail.d.ts`. The app keeps it in a file per UTC day in userData `trail/` (test modes keep
+it in memory): the newest 180 days with crumbs, 40,000 crumbs at most. The renderer gets it only
+in words (`src/main/trail/words.js`): a getSystem answer's `trail`, and LIVE `trail` events
+(below). Neither carries a project or session id or a file's absolute path (a file is relative to
+its project, and not named under the home-folder rule), and an outside string (a ship, model,
+drone, file or folder name) is one plain line with a cap (`plainLine` in
+`src/main/shared/text.js`: control characters and line or paragraph separators are a space,
+format characters such as bidi marks go).
 
 ```js
 AU.snapshot()  -> Promise<{ projects: Project[], ships: Ship[], feed: FeedEntry[],
@@ -389,9 +394,20 @@ Ship = { id, name, provider, project, kind, status, detail, lastEvent,
 FeedEntry = { kind, text, project, ts }
 // kind: 'discover'|'form'|'build'|'info'|'spawn'|'depart'|'attention'|'done'|'warning'
 
-SystemData = { project: Project, planets: Planet[], beltDensity: number, planetTotal? }
+SystemData = { project: Project, planets: Planet[], beltDensity: number, planetTotal?, trail? }
 // planets: the project's biggest, at most 8, which the system view draws; planetTotal: how many
 //   it has, present only when that is more
+// trail: the project's ship's log in words (TrailView, `src/types/trail.d.ts`), LIVE and in
+//   history alike: the log is the live Tracker's, and history finds it by the project's path
+//   (a project's id there is history's own). Null when it could not be worded.
+//   { rev, total, sessions: TrailSessionView[] }: the newest 20 sessions, newest first, of `total`;
+//   a session { id, ship, provider, kind, parent, model, from, to, span, ending, endingText, stats,
+//   leftOff, rows, rowTotal } with its newest 30 rows, newest first; a row { ts, time, kind, words,
+//   object, planet, key, files, more } with its first 6 files. `id` is a hash, the same in every
+//   answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck (a ship
+//   flies it now), or unknown; `leftOff` { time, words, object } is set when it went quiet, was
+//   stopped or has no end seen. An edit row's `planet`/`key` are the bucket and planet key its
+//   edits named (null under the home-folder rule). Times of day are the machine's local time.
 Planet     = { name, key, files, builds, procedural? }   // name '(root)' possible
 // key: which planet this is, decided by main (`planetKey` in `src/main/build-buckets.js`): one
 //   key for every casing main counts as the folder. A Planet, a PlanetData and a `build` event
@@ -473,9 +489,14 @@ Event batch entries (from `AU.onEvents`):
 { type: 'feed', entry: FeedEntry }
 { type: 'attention-answer', shipId, name }  // LIVE only: the viewer clicked that agent's desktop
    // notification; sent at once (Tracker.answerAttention). `name` is the agent's when it was raised.
+{ type: 'trail', project, rev, total, session: TrailSessionView }
+   // LIVE only, in a batch of its own after the batch that changed the ship's log: one per session
+   // it changed, worded as in SystemData.trail (project is the ID string; total: the sessions its
+   // log holds). No seq: a session is newer when its `rev` is higher. A view or module that does
+   // not know a type ignores it.
 ```
 
-Every event entry also carries additive `seq: number`, monotonically increasing
+Every other event entry also carries additive `seq: number`, monotonically increasing
 within its source stream. The renderer reconciles `(streamEpoch, seq)` with the
 snapshot boundary so live/replay transitions and events racing an invoke are
 neither mixed, lost, nor applied twice.

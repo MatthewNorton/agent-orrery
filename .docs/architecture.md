@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 118 | 18,838 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 118 | 19,006 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 131 | 17,794 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 216 | 37,770 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 216 | 37,350 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -189,7 +189,8 @@ app.on('before-quit', ctx.cleanup);
 ```
 
 `ctx.start()` builds the Tracker, ReplaySource, git / GitHub status, IDEAS queue and launchers,
-then subscribes to Tracker and ReplaySource `events` and forwards the active one as `au:events`.
+then subscribes to Tracker and ReplaySource `events` and forwards the active one as `au:events`
+(the Tracker's `trail` batches too, while LIVE).
 No file under `src/main` keeps mutable state at file scope; each factory keeps its own state
 in a closure, and anything shared is a field of `ctx`.
 
@@ -199,7 +200,7 @@ in a closure, and anything shared is a field of `ctx`.
 
 | File | Lines | Shape | Job | Requires |
 |---|---|---|---|---|
-| `tracker.js` | 260 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs its timers (five, and the Ollama poll), exposes `snapshot` / `getSystem` / `getPlanet`, and sends a notification's click at once (`answerAttention`). `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself; `tracker.trail` is the ship's log, read at `start()` before the first scan and fed every event batch before it goes out | `live/*`, `trail/log`, `universe/galaxy`, `universe/public-shape` |
+| `tracker.js` | 303 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs its timers (five, and the Ollama poll), exposes `snapshot` / `getSystem` / `getPlanet`, and sends a notification's click at once (`answerAttention`). `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself; `tracker.trail` is the ship's log, read at `start()` before the first scan and fed every event batch before it goes out; `trailView` is a project's log in words for a system answer (LIVE by the project's id, from history by its path), and a `trail` event follows each batch that changed the log, with the sessions it changed | `live/*`, `trail/log`, `provider-adapters`, `universe/galaxy`, `universe/public-shape` |
 | `live/model.js` | 111 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
 | `live/events.js` | 69 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep; `warnOnce`, a `warning` feed entry once a run, kept in `snapshot.warnings` (the drift canary's, the providers' and the ship's log's, each tagged for the console) | — |
 | `live/attention.js` | 82 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
@@ -222,7 +223,8 @@ in a closure, and anything shared is a field of `ctx`.
 | `trail/store.js` | 370 | factory | `createTrailStore`: each Claude Code and Codex session's crumbs in time order; repeated edits of one file merge, tool calls count per status; `retain` keeps the newest 180 days that have crumbs and at most 40,000 crumbs (the oldest day goes whole; the newest only loses its oldest crumbs, down to 39,900) and 2,000 a session | `transcripts/model`, `shared/values`, `trail/crumbs` |
 | `trail/recorder.js` | 208 | factory | `createTrailRecorder`: the live event batches as crumbs (enter, build, work, drone, wait, end), each in the trail of the project its event names (a ship that moves ends its visit in the old one); reads no tool name, ship detail or event detail | — |
 | `trail/crumbs.js` | 134 | functions | Security: the one gate for a crumb and a session header (whole times within bounds, known kinds, short plain-text fields, a project-relative file of 512 characters at most) | `shared/ids`, `shared/values`, `transcripts/fields`, `transcripts/model` |
-| `trail/log.js` | 127 | factory | `createTrailLog`: the store, recorder and, when the Tracker gives it a folder (the app's own Tracker only, `trail: true`), the day files as the Tracker holds them; each hook catches and logs its own failure once; once stopped, it writes nothing; a project at or above the home folder keeps nothing of where its edits are; what the viewer should see goes to `notice` (the Tracker's `warnOnce`) | `path-safety`, `trail/store`, `trail/recorder`, `trail/disk` |
+| `trail/log.js` | 186 | factory | `createTrailLog`: the store, recorder and, when the Tracker gives it a folder (the app's own Tracker only, `trail: true`), the day files as the Tracker holds them; each hook catches and logs its own failure once; once stopped, it writes nothing; a project at or above the home folder keeps nothing of where its edits are; what the viewer should see goes to `notice` (the Tracker's `warnOnce`); the log's revision (one per change), `view` (a project's log in words) and `updates` (the sessions the recorder changed since the last call, worded) | `path-safety`, `trail/store`, `trail/recorder`, `trail/disk`, `trail/words` |
+| `trail/words.js` | 301 | functions | The ship's log in words, the one wording for the SHIP'S LOG panel and the export: a session's rows (a run of tool calls and edits is one row for the calls and one per planet, with its files; every other crumb a row), how it ended, where one that did not finish left off, its stats line and span in local time; `projectLog`, a project's newest 20 sessions with their newest 30 rows and a row's first 6 files (the export asks for all), with the total; `sessionUpdate`, a `trail` event; Security: no project or session id (a session is a hash), every outside name one plain line with a cap | `shared/text` |
 | `trail/disk.js` | 396 | factory | `createTrailDisk`: Security: the day files in `trail/` beside the state file, named only by day; reads them newest first (each through `trail/versioned`, at most 16 MB in all), writes a day again only once its crumbs changed, after a forget, when a watched span ended and at the stop (temp file + rename), so a save with no crumb changed writes no day file; a day over 4 MB loses its oldest crumbs; deletes the days the store drops and every older day file, and a day with only spans past the 180 days kept, each only when lstat finds a plain file under a name it makes; reads no day before the forget record (`trail/cutoffs`); sets an unreadable file aside, never writes over a newer version's, a link's or an oversized one; a day file dated after tomorrow at the load is read and merged once its day comes; reads, writes and deletes nothing in the folder until it is the log's own (`trail/folder`) and the lock holds this run's token at that load or save (`trail/lock`), and `notice` says when it does not; a run that takes over a killed run's lock ends that run's span where the lock last moved on; an unreadable forget record is set aside after every day file, a new one starts, and `notice` says so, or how many it set aside when one could not be; a delete that fails is tried again at the next save, the forget record keeping its cutoffs till then | `shared/atomic-write`, `shared/values`, `trail/crumbs`, `trail/format`, `trail/versioned`, `trail/watched`, `trail/cutoffs`, `trail/folder`, `trail/lock` |
 | `trail/cutoffs.js` | 104 | factory | `createCutoffs`: Security: `trail/forgotten.json`, each forgotten project and when, never lifted (the state file's record is, once the project returns), so a day file a forget could not rewrite reads none of it back; read like a day file (`trail/versioned`): an unreadable one is set aside with the day files (`trail/disk`), and one that is a link, over 4 MB or from a later version, whatever its shape, keeps the log in memory; written synced to the disk before its rename; keeps only an id and a time it reads back (a clock before 2000 forgets from 2000); a cutoff goes once no day file kept is as old as it | `shared/atomic-write`, `shared/ids`, `shared/values`, `transcripts/fields`, `trail/crumbs`, `trail/versioned` |
 | `trail/folder.js` | 104 | factory | `createTrailFolder`: Security: whether `trail/` is the log's own plain folder now (lstat, and a real path that is the state folder's own `trail`, against a Windows junction lstat takes for a folder); deletes only a plain file, sets one aside under the first free `.unreadable` name (the forget record over its one copy) and says why not; `dayName`, the names of day files and their copies | `path-safety`, `shared/values`, `trail/crumbs` |
@@ -284,6 +286,7 @@ in a closure, and anything shared is a field of `ctx`.
 | `shared/needs-you.js` | 19 | functions | `needsYou` (also `live/ships.js`) and the notification's words for what an agent waits on (the renderer keeps its own copy in `util.js`) | — |
 | `shared/values.js` | 81 | functions | `MIN_TIMESTAMP_MS` and `MAX_CLOCK_SKEW_MS` (the bounds of a time taken from a transcript or a file), `ACTIVE_WINDOW_MS` (how long a ship stays in view after its last write), `boundedInteger`, `ownString`, `bufferValue`, `errorText` (an error as a log line names it), `plainLine` (outside text as one plain, capped line: a notification's names), `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names), `codeOf` (an error's code, for messages) | `shared/ids` |
 | `shared/ids.js` | 48 | functions | `validProjectId`, `validGoalId`, control-character check, `oneLine` (outside text as one plain line: tabs and line breaks become a space, no control, format or separator characters), `plainCut` (that, cut in characters) | — |
+| `shared/text.js` | 32 | function | Security: `plainLine`, outside text as one plain line with a cap (control characters and line or paragraph separators a space, format characters such as bidi marks gone, never cut inside a surrogate pair) | — |
 | `shared/byte-names.js` | 39 | functions | `opendirBytes`, `opendirBytesSync`: a folder opened with its entries named in bytes, typed `fs.Dirent<Buffer>` (the walks of the git folders, the moved-project search) | — |
 
 **Wiring** — connects the services to the window:
@@ -292,9 +295,9 @@ in a closure, and anything shared is a field of `ctx`.
 |---|---|---|
 | `main.js` | 59 | Bootstrap (§5.1) |
 | `flags.js` | 45 | Parses `argv` into a frozen flags object |
-| `app-context.js` | 274 | Creates `ctx`; `start()` builds and wires every service, the attention notifier among them; `cleanup()` tears down on quit |
+| `app-context.js` | 281 | Creates `ctx`; `start()` builds and wires every service, the attention notifier among them, and forwards the Tracker's `events` and `trail` batches to the window while LIVE; `cleanup()` tears down on quit |
 | `user-data.js` | 52 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
-| `replay-control.js` | 237 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
+| `replay-control.js` | 241 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot; the visible system, with the live Tracker's ship's log (`trail`) added to a copy |
 | `window.js` | 70 | Creates and hardens the `BrowserWindow`, loads `index.html` |
 | `menu.js` | 53 | The hidden application menu: its accelerators, zoom in on the keys people press, Help > About |
 | `ipc/register.js` | 87 | The one table of `ipcMain.handle` registrations; small handlers inline |
@@ -379,7 +382,7 @@ sequenceDiagram
 `project:<fnv1a(key)>`. The renderer seeds all randomness from `fnv1a(project.id)` — the main
 process has it in `shared/hash.js`; `util.js` and `galaxy-layout.js` keep their own copies.
 
-**Event vocabulary** (`au:events` batch; every event has `seq`):
+**Event vocabulary** (`au:events` batch; every event but `trail` has `seq`):
 
 | Type | Payload |
 |---|---|
@@ -389,6 +392,7 @@ process has it in `shared/hash.js`; `util.js` and `galaxy-layout.js` keep their 
 | `activity` | `project, shipId, tool, status, detail, ts` |
 | `build` | `project, bucket, file, shipId, isNew, ts` — a file edit inside a top-level folder |
 | `feed` | `entry{kind, text, project, ts}` |
+| `trail` | `project, rev, total, session` — LIVE only, in a batch of its own after the one that changed the ship's log: a session it changed, in words (`trail/words.js`); ordered by `rev`, no `seq` |
 
 The renderer also injects one type of its own, `project-vcs-status`, which is not in `kit/SPEC.md`.
 

@@ -165,6 +165,13 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     ctx.terminalFocus = ctx.flags.controlTest ? ctx.terminalLauncher : createTerminalFocus();
     ctx.ipc.terminal.reset();
     ctx.activeSource = ctx.tracker;
+    /** @param {AUEvent[]} batch */
+    const sendLive = (batch) => {
+      if (ctx.activeSource === ctx.tracker && ctx.win && !ctx.win.isDestroyed()) {
+        ctx.win.webContents.send('au:events', batch,
+          /** @satisfies {BatchMeta} */ ({ streamEpoch: ctx.streamEpoch, mode: 'live' }));
+      }
+    };
     ctx.attentionNotifier = createAttentionNotifier({
       Notification: ctx.flags.testMode ? undefined : Notification,
       isLive: () => Boolean(ctx.tracker) && ctx.activeSource === ctx.tracker,
@@ -189,11 +196,11 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
           console.warn(`[notify] attention tracking failed: ${errorText(error)}`);
         }
       }
-      if (ctx.activeSource === ctx.tracker && ctx.win && !ctx.win.isDestroyed()) {
-        ctx.win.webContents.send('au:events', batch,
-          /** @satisfies {BatchMeta} */ ({ streamEpoch: ctx.streamEpoch, mode: 'live' }));
-      }
+      sendLive(batch);
     });
+    // The ship's log's changed sessions (tracker.js): to the window in LIVE only, as history
+    // numbers its events and projects apart.
+    ctx.tracker.on('trail', sendLive);
     ctx.replaySource.on('events', (/** @type {AUEvent[]} */ batch) => {
       if (ctx.activeSource === ctx.replaySource && ctx.win && !ctx.win.isDestroyed()) {
         ctx.win.webContents.send('au:events', batch,
