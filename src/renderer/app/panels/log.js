@@ -4,11 +4,12 @@
 // getSystem answer carries (SystemData.trail) as the system view opens, and in LIVE the `trail`
 // events after it, each a session worded again at a newer revision of the log. A row is a button:
 // picking it marks it, lists its files and lights its planet in the scene (the view's markPlanet).
-// Every word from main goes in as text, never as markup.
+// Export .md asks main to save the project's whole log as a file (AU.trailExport). Every word from
+// main goes in as text, never as markup.
 'use strict';
 
 /**
- * @import { TrailEvent } from '../../../types/contract'
+ * @import { TrailEvent, TrailExportResult } from '../../../types/contract'
  * @import { TrailRowView, TrailSessionView, TrailView } from '../../../types/trail'
  */
 
@@ -175,6 +176,7 @@
     els.count.textContent = !trail ? '' : sessions.length < trail.total
       ? `${sessions.length} of ${trail.total} sessions` : plural(trail.total, 'session');
     A.setRailCount('log', trail ? trail.total : 0, sessions.length === 0);
+    els.exportButton.disabled = !trail || trail.total === 0;
 
     const active = /** @type {HTMLElement | null} */ (document.activeElement);
     const focused = active && active !== els.list && els.list.contains(active) ? active.dataset.key || '' : null;
@@ -208,6 +210,38 @@
       A.renderShipLog();
     });
     press(S.shipLog.filter);
-    S.shipLog.els = { panel, list, project, count, tools, compact: document.getElementById('compact-log-button') };
+    const exportButton = /** @type {HTMLButtonElement} */ (tools.appendChild(AUR.button('btn btn--line chip log-export', 'Export .md', exportLog)));
+    exportButton.title = "Save this project's whole log as a Markdown file";
+    S.shipLog.els = { panel, list, project, count, tools, exportButton, compact: document.getElementById('compact-log-button') };
   };
+
+  /** @type {Record<string, string>} what the toast says for each failure; anything else failed */
+  const EXPORT_NOTES = {
+    BUSY: "An export of the ship's log is already open.",
+    UNKNOWN_PROJECT: "The ship's log does not know this project.",
+    EMPTY: "The ship's log has nothing for this project yet.",
+  };
+
+  /**
+   * Export .md: main words the project's whole log, asks where to save it and writes it; the toast
+   * says how it went, and nothing when the viewer canceled.
+   */
+  async function exportLog() {
+    const log = S.shipLog;
+    const projectId = log.projectId;
+    if (!projectId || log.exporting) return;
+    log.exporting = true;
+    /** @type {TrailExportResult} */
+    let result;
+    try {
+      result = await AUR.settle(() => window.AU.trailExport(projectId), (/** @type {any} */ error) => AUR.log('trailExport err', error && error.message));
+    } finally {
+      log.exporting = false;
+    }
+    if (result.ok === true) {
+      A.showToast(typeof result.name === 'string' && result.name ? `Saved the ship's log as ${result.name}.` : "Saved the ship's log.");
+    } else if (result.code !== 'CANCELED') {
+      A.showToast(EXPORT_NOTES[String(result.code)] || "The ship's log could not be exported.");
+    }
+  }
 })();

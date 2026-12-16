@@ -232,7 +232,8 @@
       filter: 'all',
       picked: /** @type {string | null} */ (null),
       recent: /** @type {import('../../types/contract').TrailEvent[]} */ ([]),
-      els: /** @type {{ panel: HTMLElement, list: HTMLElement, project: HTMLElement, count: HTMLElement, tools: HTMLElement, compact: HTMLElement | null } | null} */ (null),
+      exporting: false, // an Export .md out to main
+      els: /** @type {{ panel: HTMLElement, list: HTMLElement, project: HTMLElement, count: HTMLElement, tools: HTMLElement, exportButton: HTMLButtonElement, compact: HTMLElement | null } | null} */ (null),
     },
     agentFocus: {
       shipId: null,

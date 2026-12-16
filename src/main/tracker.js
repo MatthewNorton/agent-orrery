@@ -213,13 +213,15 @@ class Tracker extends EventEmitter {
   }
 
   /**
-   * The project's log in words (trail/words.js), as a getSystem answer carries it.
+   * The project's log in words (trail/words.js), as a getSystem answer carries it, or with `caps`
+   * as the export words it (words.js EXPORT).
    * @param {{ id: string, path: string | null } | null} project
    * @param {boolean} live
+   * @param {{ sessions: number, rows: number, files: number }} [caps]
    * @returns {TrailView | null}
    */
-  trailView(project, live) {
-    return this.trail.view(this.trailProjectId(project, live), this.trailRunning());
+  trailView(project, live, caps) {
+    return this.trail.view(this.trailProjectId(project, live), this.trailRunning(), caps);
   }
 
   // ---------- projects ----------

@@ -271,6 +271,24 @@ AU.projectForget(projectId)            -> Promise<{ok, canceled, playback, strea
    // universe-state.json and stays off the map while its transcripts only hold older work;
    // newer activity brings it back as a new system. History playback still shows it.
 
+// The SHIP'S LOG's Export .md (system view), LIVE and history
+AU.trailExport(projectId)              -> Promise<{ok:true, name} | {ok:false, code}>
+   // code: INVALID (not the app's own page), BUSY (an export's dialog is open), UNKNOWN_PROJECT
+   // (not a project the window shows, or a history project with no live log at its folder),
+   // EMPTY (no session yet), CANCELED, WRITE_FAILED (the log could not be read or the file
+   // written). Main checks the id (`validProjectId`) and finds the project in the active source,
+   // words its whole log (`EXPORT` in `src/main/trail/words.js`: every session and row, 50 files
+   // a row), asks where to save it in a save dialog (`<project>-ships-log-<YYYY-MM-DD>.md` in
+   // Documents, the name in letters, digits, `.`, `_` and `-` only; a `.md` filter), words it
+   // again as it is then and writes it there itself (`writeFileAtomic`). The renderer gets the
+   // file's name only, never its folder. The file (`src/main/trail/markdown.js`): `# Ship's log:
+   // <project>`, an export line, a `## <day>` per day oldest first, a `### <ship> · <provider> ·
+   // <time>` per session started that day (drone of, model, span, ending, stats, where it left
+   // off), then its rows oldest first as `- HH:MM <words> <object>` with its files under it. Times
+   // are local. Every outside string (project, ship, model, drone, folder, file) is one plain line
+   // with a cap in a code span whose fence is longer than any backtick run in it, so none makes a
+   // heading, list, link, image or HTML.
+
 // Universe backup (settings dialog)
 AU.universeExport()                    -> Promise<{ok, canceled, path, projects, ideas}>
 AU.universeImport()                    -> Promise<{ok, canceled, added, merged, ideas}>  // LIVE only
@@ -642,7 +660,13 @@ Design tokens (put in `:root`):
     last 40 such events are kept, so one that came between main reading the system and the view
     opening is not lost. A redraw keeps the list's scroll and gives focus back to the same row (by
     a key of its session, time, kind and planet), or to the list when that row is gone. Everything
-    from main is set as text.
+    from main is set as text. `Export .md`, at the right of the tools row (on a line of its own under
+    the chips when the rail is too narrow for both, as at its default 312 px), saves the project's
+    whole log as a Markdown file (`AU.trailExport`, §3); it waits while the log has no session or could not be
+    read, and a click while an export is out does nothing. The toast says how it went: `Saved the
+    ship's log as <name>.`, `An export of the ship's log is already open.`, `The ship's log does not
+    know this project.`, `The ship's log has nothing for this project yet.` or `The ship's log could
+    not be exported.`; a canceled dialog says nothing.
 - Agent rows and feed rows are clickable: clicking one opens the system view
   of that entry's project (no-op if already viewing that system; pointer
   cursor + hover tint signal it).

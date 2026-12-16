@@ -151,11 +151,12 @@ function createTrailLog({
      * A project's log in words (trail/words.js), or null when it cannot be worded.
      * @param {string | null} projectId the live Tracker's; null for none
      * @param {Running} running
+     * @param {{ sessions: number, rows: number, files: number }} [caps] the panel's (words.js PANEL) unless given
      * @returns {TrailView | null}
      */
-    view(projectId, running) {
+    view(projectId, running, caps) {
       try {
-        return projectLog(store.list(), projectId, { running, rev: revision });
+        return projectLog(store.list(), projectId, { running, rev: revision, ...caps });
       } catch (error) {
         warn(error);
         return null;

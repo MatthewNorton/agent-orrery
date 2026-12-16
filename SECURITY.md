@@ -62,7 +62,10 @@ especially welcome:
   Linux, when neither a file manager nor the desktop portal answers, Electron falls back to
   xdg-open on a folder above the project folder: in Electron 45 the folder two levels up
   (`OpenParentFolderFallback` in its `platform_util_linux.cc`). That fallback is taken from
-  Electron's source, not its documentation.
+  Electron's source, not its documentation. The SHIP'S LOG's Export .md (`au:trail-export`,
+  `src/main/ipc/trail.js`) takes a project id and nothing else, from the app's own page only, one
+  export at a time: main finds the project among those the window shows, writes the file itself
+  where the user chose in the save dialog, and answers with the file's name, never its folder.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
 - Electron web-contents hardening (CSP, navigation, permissions). The page is granted no web
@@ -179,7 +182,11 @@ especially welcome:
   named); each ship, model, drone, file or folder name as one plain line
   with a cap, its control characters and line and paragraph separators turned to spaces and its
   format characters (bidi marks among them) taken out (`shared/text.js`); the SHIP'S LOG panel
-  (`app/panels/log.js`) sets every word of it as text, never as markup. File names are days the
+  (`app/panels/log.js`) sets every word of it as text, never as markup. Export .md writes a
+  project's log as Markdown in the same words (`trail/markdown.js`), so the file holds what the
+  panel shows, and no id or absolute path: each ship, model, drone, file, folder and project name
+  sits in a code span whose fence is longer than any run of backticks in it, so a name makes no
+  heading, list, link, image or HTML in a Markdown reader. File names are days the
   app makes; no id or path names a file. The folder is
   checked before the load and before each save that reads or writes it: lstat must find a plain
   folder, and its real path must be the state folder's own `trail` (on Windows lstat takes a

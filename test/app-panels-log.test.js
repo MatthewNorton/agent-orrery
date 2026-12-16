@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { appLayer, readRenderer, runApp } = require('./support/renderer-source');
+const { appLayer, logsOf, readRenderer, runApp, settled } = require('./support/renderer-source');
 const { fakeDocument, textOf, withClass } = require('./support/fake-dom');
 
 const IDS = ['log-panel', 'log-list', 'log-project', 'log-count', 'log-tools', 'compact-log-button'];
@@ -31,19 +31,25 @@ function loadPanel() {
   app.state.store.projects.set('p', { id: 'p', name: 'orion-api' });
   app.state.current = { view: 'system', projectId: 'p', planetName: null };
   app.state.activeView = { markPlanet: (...args) => { marked.push(args); return true; } };
-  const counts = [];
+  const counts = [], toasts = [], exports = [];
   Object.assign(app, {
     projectName: (id) => (app.state.store.projects.get(id) || { name: id }).name,
     setRailCount: (...args) => counts.push(args),
+    showToast: (text) => toasts.push(text),
   });
-  const AUR = runApp(['app/chrome-queue.js', 'app/store.js', 'app/panels/log.js'], app, { document, window: {} });
+  // The bridge's export: each call's arguments, answered by `bridge.answer`.
+  const bridge = { answer: async () => ({ ok: true, name: 'log.md' }) };
+  const window = { AU: { trailExport: (...args) => { exports.push(args); return bridge.answer(...args); } } };
+  const AUR = runApp(['app/chrome-queue.js', 'app/store.js', 'app/panels/log.js'], app, { document, window });
+  const logs = logsOf({ AUR });
   app.wireShipLog();
   const $ = (id) => document.getElementById(id);
   const rows = () => withClass($('log-list'), 'log-row');
   const chip = (label) => withClass($('log-tools'), 'chip').find((b) => b.textContent === label);
   // A LIVE batch as boot.js takes it: the reducer, then the chrome it dirties, drawn now.
   const live = (ev) => { app.applyEvent(ev); app.renderChromeNow(app.chromeMaskFor(ev)); };
-  return { AUR, app, document, $, rows, chip, marked, counts, live, S: app.state };
+  const exportButton = () => withClass($('log-tools'), 'log-export')[0];
+  return { AUR, app, document, $, rows, chip, marked, counts, live, S: app.state, toasts, exports, bridge, logs, exportButton };
 }
 
 test('ship\'s log: a system\'s answer draws its sessions, newest first, each with its ending, span, stats and rows as buttons', () => {
@@ -170,4 +176,53 @@ test('ship\'s log: events that came before the log was fetched are not lost, and
   // The buffer of recent events is bounded.
   for (let rev = 9; rev < 200; rev++) app.applyEvent(trailEvent(session(), rev));
   assert.equal(S.shipLog.recent.length, 40);
+});
+
+test('ship\'s log: Export .md sends main the project id alone, and the toast says how it went; canceled says nothing', async () => {
+  const { app, exportButton, exports, toasts, bridge, logs } = loadPanel();
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [session()] } } });
+  assert.deepEqual([exportButton().type, exportButton().textContent, exportButton().disabled], ['button', 'Export .md', false]);
+  const answers = [
+    [{ ok: true, name: 'notes.md' }, "Saved the ship's log as notes.md."],
+    [{ ok: false, code: 'CANCELED' }, null],
+    [{ ok: false, code: 'BUSY' }, "An export of the ship's log is already open."],
+    [{ ok: false, code: 'UNKNOWN_PROJECT' }, "The ship's log does not know this project."],
+    [{ ok: false, code: 'EMPTY' }, "The ship's log has nothing for this project yet."],
+    [{ ok: false, code: 'WRITE_FAILED' }, "The ship's log could not be exported."],
+    [{ ok: false, code: 'INVALID' }, "The ship's log could not be exported."],
+    [null, "The ship's log could not be exported."],
+    [{ ok: true }, "Saved the ship's log."],
+  ];
+  for (const [answer, said] of answers) {
+    toasts.length = 0;
+    bridge.answer = async () => answer;
+    assert.deepEqual(await settled(() => exportButton().fire('click')), []);
+    assert.deepEqual(toasts, said ? [said] : [], JSON.stringify(answer));
+  }
+  // A bridge call that throws is logged, and told as a failure.
+  toasts.length = 0;
+  bridge.answer = async () => { throw new Error('gone'); };
+  await settled(() => exportButton().fire('click'));
+  assert.deepEqual([toasts, logs], [["The ship's log could not be exported."], ['trailExport err']]);
+  assert.ok(exports.every((args) => args.length === 1 && args[0] === 'p'), 'main gets the project id and nothing else');
+});
+
+test('ship\'s log: Export .md waits for an empty or unreadable log, and a click while an export is out asks nothing more', async () => {
+  const { app, exportButton, exports, bridge, live } = loadPanel();
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 0, sessions: [] } } });
+  assert.equal(exportButton().disabled, true);
+  live(trailEvent(session(), 2, { total: 1 }));
+  assert.equal(exportButton().disabled, false, 'the first session in LIVE makes the log one to export');
+  app.showShipLog({ projectId: 'p', system: { trail: null } });
+  assert.equal(exportButton().disabled, true);
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 3, total: 1, sessions: [session()] } } });
+  let answer;
+  bridge.answer = () => new Promise((resolve) => { answer = resolve; });
+  exportButton().fire('click');
+  exportButton().fire('click');
+  assert.equal(exports.length, 1);
+  answer({ ok: false, code: 'CANCELED' });
+  await settled(() => {});
+  exportButton().fire('click');
+  assert.equal(exports.length, 2, 'the next click after it asks again');
 });

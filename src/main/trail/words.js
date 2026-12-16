@@ -25,8 +25,10 @@ const { plainLine } = require('../shared/text');
 // What the panel gets: the newest 20 sessions, each one's newest 30 rows and a row's first 6 files.
 // The rail shows two or three sessions at a time, 20 cover more than a busy day in one project, and
 // 30 rows hold the last hour or so of a long session; so one answer stays near 100 KB however long
-// the log is. The export words every session and row, with a row's first 50 files.
+// the log is. The export words every session and row, with a row's first 50 files: the log's own
+// limits (trail/store.js, 40,000 crumbs in all) bound it.
 const PANEL = Object.freeze({ sessions: 20, rows: 30, files: 6 });
+const EXPORT = Object.freeze({ sessions: Infinity, rows: Infinity, files: 50 });
 const NAME_CHARS = 64;
 const FILE_CHARS = 120;
 const MIN = 60 * 1000;
@@ -298,4 +300,4 @@ function sessionUpdate(all, session, running, rev) {
   };
 }
 
-module.exports = { PANEL, NAME_CHARS, clock, dayLabel, isoDay, duration, keyOf, rowsOf, sessionView, projectLog, sessionUpdate };
+module.exports = { PANEL, EXPORT, NAME_CHARS, clock, dayLabel, isoDay, duration, keyOf, rowsOf, sessionView, projectLog, sessionUpdate };

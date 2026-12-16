@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('AU', /** @satisfies {import('./types/contract')
   projectForget: (projectId) => ipcRenderer.invoke('au:project-forget', projectId),
   universeExport: () => ipcRenderer.invoke('au:universe-export'),
   universeImport: () => ipcRenderer.invoke('au:universe-import'),
+  trailExport: (projectId) => ipcRenderer.invoke('au:trail-export', projectId), // Security: an id in; main writes the file
   onProjectVcsStatusChanged: (cb) => (
     ipcRenderer.on('au:project-vcs-status-changed', (e, status, meta) => cb(status, meta))
   ),

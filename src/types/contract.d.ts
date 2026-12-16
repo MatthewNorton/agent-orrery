@@ -5,7 +5,7 @@ import type {
   OpenExternalResult, OpenTerminalResult, ProjectForgetResult, ProjectPathRecoveryResult,
   ProjectPathsScanResult, ReplayCommand, ReplayResult, ReplayStatePush, RootTaskResult,
   RootTasksChangedPush, RootTasksSnapshot, TaskMutationResult, TaskRemoveRequest,
-  TaskSetDoneRequest, TasksChangedPush, TasksSnapshot, UniverseExportResult, UniverseImportResult,
+  TaskSetDoneRequest, TasksChangedPush, TasksSnapshot, TrailExportResult, UniverseExportResult, UniverseImportResult,
 } from './calls';
 
 import type { TrailSessionView, TrailView } from './trail';
@@ -357,6 +357,8 @@ export interface AUBridge {
   universeExport(): Promise<UniverseExportResult>;
   /** LIVE only. */
   universeImport(): Promise<UniverseImportResult>;
+  /** The project's whole ship's log as a Markdown file, where the viewer picks in a save dialog. */
+  trailExport(projectId: string): Promise<TrailExportResult>;
   /** LIVE only. */
   onProjectVcsStatusChanged(cb: (status: ProjectVcsStatus, meta: BatchMeta) => void): void;
 
