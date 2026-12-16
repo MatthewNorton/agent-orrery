@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { writeFileAtomic } = require('../src/main/shared/atomic-write');
+const { writeFileAtomic, tempTarget } = require('../src/main/shared/atomic-write');
 
 function withTempDir(run) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-universe-atomic-write-'));
@@ -46,7 +46,10 @@ test('writes an exclusive UTF-8 temp file beside the target, then renames it', (
 
     const temp = calls[0][1];
     assert.equal(path.dirname(temp), directory);
-    assert.match(path.basename(temp), new RegExp(`^\\.GOALS\\.md\\.${process.pid}\\.\\d+\\.[0-9a-f]+\\.tmp$`));
+    assert.ok(path.basename(temp).startsWith(`.GOALS.md.${process.pid}.`));
+    assert.equal(tempTarget(path.basename(temp)), 'GOALS.md');
+    assert.equal(tempTarget('GOALS.md'), null);
+    assert.equal(tempTarget(`keep${path.basename(temp)}`), null);
     assert.deepEqual(calls, [
       ['write', temp, { encoding: 'utf8', flag: 'wx' }],
       ['rename', temp, target],
@@ -69,6 +72,25 @@ test('beforeRename can abandon the write; the target and directory stay unchange
     assert.equal(tempSeen.length, 1);
     assert.equal(fs.readFileSync(target, 'utf8'), 'original');
     assert.deepEqual(fs.readdirSync(directory), ['GOALS.md']);
+  });
+});
+
+test('a synced write that cannot write all of its text leaves the target as it was', () => {
+  withTempDir((directory) => {
+    const target = path.join(directory, 'forgotten.json');
+    fs.writeFileSync(target, 'old');
+    // A full disk: the text does not all fit. Only a write that checks for that may go on to the rename.
+    const full = Object.assign(new Error('no space'), { code: 'ENOSPC' });
+    const fsImpl = {
+      ...fs,
+      writeSync: () => 1,
+      writeFileSync: (file, ...rest) => {
+        if (typeof file === 'number') throw full;
+        return fs.writeFileSync(file, ...rest);
+      },
+    };
+    assert.throws(() => writeFileAtomic(target, 'new text', { fsImpl, sync: true }), full);
+    assert.deepEqual([fs.readFileSync(target, 'utf8'), fs.readdirSync(directory)], ['old', ['forgotten.json']]);
   });
 });
 

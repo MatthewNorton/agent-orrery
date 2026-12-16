@@ -3,6 +3,12 @@
 
 const { oneLine } = require('./ids');
 
+// A time the app takes from a transcript or a file: from 2000 on, and at most a day past the clock.
+const MIN_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+// A ship stays in view this long after its last write (live/model.js passes it on).
+const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
+
 function boundedInteger(value, fallback, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum ? value : fallback;
 }
@@ -41,15 +47,25 @@ function ownString(value, key) {
     ? descriptor.value.trim() : '';
 }
 
+/** The code a failed system call gives, as a string, or 'UNKNOWN'. @param {unknown} error @returns {string} */
+function codeOf(error) {
+  return error && typeof error === 'object' && 'code' in error ? String(error.code) : 'UNKNOWN';
+}
+
 /**
  * Text from outside as one plain line to show: oneLine (ids.js), at most `limit` characters with
- * an ellipsis past it.
+ * an ellipsis past it; with `keepEnd` the cut is at the start, so a path keeps its file's name.
+ * Counted in characters, so no surrogate pair is split.
  * @param {string} value
  * @param {number} limit
+ * @param {boolean} [keepEnd]
  */
-function plainLine(value, limit) {
+function plainLine(value, limit, keepEnd = false) {
   const chars = Array.from(oneLine(value));
-  return chars.length > limit ? chars.slice(0, limit - 1).join('').trimEnd() + '…' : chars.join('');
+  if (chars.length <= limit) return chars.join('');
+  return keepEnd
+    ? '…' + chars.slice(chars.length - limit + 1).join('').trimStart()
+    : chars.slice(0, limit - 1).join('').trimEnd() + '…';
 }
 
 /** An error as a log line names it: its message, or the thrown value itself. */
@@ -64,4 +80,7 @@ function bufferValue(value) {
   return Buffer.from(String(value), 'utf8');
 }
 
-module.exports = { bareCopy, boundedInteger, errorText, ownString, bufferValue, plainLine, wholeCount };
+module.exports = {
+  MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS, ACTIVE_WINDOW_MS,
+  bareCopy, boundedInteger, errorText, ownString, bufferValue, codeOf, plainLine, wholeCount,
+};

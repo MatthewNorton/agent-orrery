@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { adoptLegacyUserData, LEGACY_FOLDER } = require('../src/main/user-data');
+const { linkTo } = require('./support/system-view');
 
 function profile(t) {
   const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'au-user-data-'));
@@ -77,4 +78,34 @@ test('nothing to copy: no legacy state, or still running under the legacy name',
   seedLegacy(legacy, { 'universe-state.json': '{}' });
   const sameFolder = { getPath: (name) => (name === 'appData' ? appData : legacy) };
   assert.deepEqual(adoptLegacyUserData(sameFolder), []);
+});
+
+test('a legacy file in a link\'s place, too big, or one lstat cannot look at is skipped, and the copy goes on', (t) => {
+  const { appData, legacy, userData, app } = profile(t);
+  seedLegacy(legacy, {
+    'universe-state.json': '{"old":true}', 'task-runs.json': 'x'.repeat(8 * 1024 * 1024 + 1), 'root-tasks.json': '{"ideas":[]}',
+  });
+  fs.mkdirSync(path.join(appData, 'elsewhere'));
+  linkTo(path.join(appData, 'elsewhere'), path.join(legacy, 'providers.json'));
+  const warn = t.mock.method(console, 'warn', () => {});
+  const denied = { ...fs, lstatSync(file, ...rest) {
+    if (path.basename(String(file)) === 'root-tasks.json') throw Object.assign(new Error('denied'), { code: 'EACCES' });
+    return fs.lstatSync(file, ...rest);
+  } };
+
+  assert.deepEqual(adoptLegacyUserData(app, { fsImpl: denied }), ['universe-state.json']);
+  assert.deepEqual(fs.readdirSync(userData), ['universe-state.json']);
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), ['[startup] skipped Agent Universe Lite root-tasks.json: EACCES']);
+});
+
+test('a legacy file lstat finds that then cannot be read stops the copy before universe-state.json marks it complete', (t) => {
+  const { legacy, userData, app } = profile(t);
+  seedLegacy(legacy, { 'universe-state.json': '{"old":true}', 'root-tasks.json': '{"ideas":[]}' });
+  const busy = { ...fs, openSync(file, ...rest) {
+    if (path.basename(String(file)) === 'root-tasks.json') throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return fs.openSync(file, ...rest);
+  } };
+
+  assert.throws(() => adoptLegacyUserData(app, { fsImpl: busy }), /root-tasks\.json could not be read: EBUSY/);
+  assert.equal(fs.existsSync(path.join(userData, 'universe-state.json')), false, 'not marked complete');
 });

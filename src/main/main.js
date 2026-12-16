@@ -26,6 +26,7 @@ const { createTasksIpc } = require('./ipc/tasks');
 const { createRootTasksIpc } = require('./ipc/root-tasks');
 const { createProjectPathsIpc } = require('./ipc/project-paths');
 const { createBackupIpc } = require('./ipc/backup');
+const { createTrailIpc } = require('./ipc/trail');
 const { registerIpc } = require('./ipc/register');
 
 const flags = readFlags(process.argv);
@@ -37,6 +38,7 @@ ctx.ipc = {
   rootTasks: createRootTasksIpc(ctx),
   projectPaths: createProjectPathsIpc(ctx),
   backup: createBackupIpc(ctx),
+  trail: createTrailIpc(ctx),
 };
 registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });
 const driver = createDriver(ctx);

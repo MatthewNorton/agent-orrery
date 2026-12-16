@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="styles/directory.css" />
   <link rel="stylesheet" href="styles/search.css" />
   <link rel="stylesheet" href="styles/rail.css" />
+  <link rel="stylesheet" href="styles/log.css" />
   <link rel="stylesheet" href="styles/focus.css" />
   <link rel="stylesheet" href="styles/focus-rooms.css" />
   <link rel="stylesheet" href="styles/cards.css" />
@@ -330,6 +331,11 @@
         <span class="compact-rail-icon" aria-hidden="true">◉</span>
         <span class="compact-rail-count" id="compact-feed-count">0</span>
       </button>
+      <button class="compact-rail-button hidden" id="compact-log-button" type="button"
+        aria-label="Show the ship's log" title="Ship's log">
+        <span class="compact-rail-icon" aria-hidden="true">≡</span>
+        <span class="compact-rail-count" id="compact-log-count">0</span>
+      </button>
       <button class="compact-rail-button" id="compact-ideas-button" type="button"
         aria-label="Show task ideas" title="Task ideas">
         <span class="compact-rail-icon" aria-hidden="true">✦</span>
@@ -371,6 +377,18 @@
         </span>
       </header>
       <div class="feed-list" id="feed-list"></div>
+    </section>
+    <section class="panel mod command-section log-panel hidden" id="log-panel" data-module="log" aria-label="Ship's log">
+      <header class="mod-h panel-head">
+        <span class="mod-i index" aria-hidden="true"></span>
+        <h2 class="mod-title panel-title">Ship's log</h2>
+        <span class="panel-head-actions">
+          <span class="panel-note log-note"><span class="log-project" id="log-project"></span><span id="log-count"></span></span>
+          <button class="mod-x" type="button" aria-controls="log-list"></button>
+        </span>
+      </header>
+      <div class="log-tools" id="log-tools"></div>
+      <div class="log-list" id="log-list"></div>
     </section>
     <section class="panel mod command-section ideas-panel" id="ideas-panel" data-module="ideas" aria-label="Task ideas">
       <header class="mod-h panel-head">
@@ -615,6 +633,7 @@
   <script src="app/panels/launch.js"></script>
   <script src="app/panels/resize.js"></script>
   <script src="app/panels/feed.js"></script>
+  <script src="app/panels/log.js"></script>
   <script src="app/keys.js"></script>
   <script src="app/settings-tabs.js"></script>
   <script src="app/project/tasks.js"></script>

@@ -17,12 +17,15 @@
         CHROME.GALAXIES | CHROME.SEARCH | CHROME.DIRECTORY | CHROME.FOCUS;
     }
     if (ev.type === 'project-added' || ev.type === 'project-updated') {
+      // The SHIP'S LOG's header names the project.
       const projectChrome = CHROME.AGENTS | CHROME.FEED | CHROME.SUMMARY | CHROME.PROJECT |
-        CHROME.GALAXIES | CHROME.SEARCH | CHROME.SETTINGS | CHROME.DIRECTORY | CHROME.IDEAS;
+        CHROME.GALAXIES | CHROME.SEARCH | CHROME.SETTINGS | CHROME.DIRECTORY | CHROME.IDEAS | CHROME.LOG;
       return ev.type === 'project-added' ? projectChrome | CHROME.HISTORY : projectChrome;
     }
     if (ev.type === 'feed') return CHROME.FEED;
     if (ev.type === 'build') return CHROME.SUMMARY | CHROME.PROJECT | CHROME.PLANET | CHROME.GALAXIES;
+    // The SHIP'S LOG only when the event changed the log it shows.
+    if (ev.type === 'trail') return A.shipLogChanged(ev) ? CHROME.LOG : 0;
     return 0;
   };
 
@@ -40,6 +43,7 @@
     [CHROME.FOCUS, 'renderAgentFocus'],
     [CHROME.HISTORY, 'renderHistory'],
     [CHROME.NEEDS_YOU, 'renderNeedsYou'],
+    [CHROME.LOG, 'renderShipLog'],
   ];
 
   /** Renders the panels in `mask` now; a frame already scheduled still renders its own. @param {number} mask */

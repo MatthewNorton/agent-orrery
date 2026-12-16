@@ -9,6 +9,7 @@
 const { snapshotHistogram } = require('./shared/build-histogram');
 
 const fs = require('fs');
+const path = require('path');
 const { EventEmitter } = require('events');
 const { deriveGalaxy } = require('./universe/galaxy');
 const { liveProject, liveShip } = require('./universe/public-shape');
@@ -19,8 +20,9 @@ const { saveState } = require('./live/state-file');
 const { getSystem, getPlanet } = require('./live/system-view');
 const {
   refreshProjectExistence, preferredProjectPath, ensureProjectForPath,
-  restoreRememberedProjects, unconfirmedPath,
+  restoreRememberedProjects, unconfirmedPath, projectIdAtPath,
 } = require('./live/projects');
+const { canonicalProjectPath } = require('./provider-adapters');
 const { remapProjectPath, forgetProject } = require('./live/project-edits');
 const { createBackup, importProjects } = require('./live/backup');
 const { departIdleShips } = require('./live/ships');
@@ -30,10 +32,14 @@ const { scanClaude, readCwd } = require('./live/claude-source');
 const { scanCodex } = require('./live/codex-source');
 const { scanSignals } = require('./live/signal-source');
 const { pollOllama, stopOllama } = require('./live/ollama-source');
+const { warnOnce } = require('./live/events');
+const { createTrailLog } = require('./trail/log');
+const { keyOf: trailKeyOf } = require('./trail/store');
 
 /**
  * @import { BuildHistogram, FeedEntry, PlanetData, Project, RootTaskItem, Ship, SystemData } from '../types/contract'
  * @import { LiveModel, LiveModelOptions } from '../types/live-model'
+ * @import { TrailSession, TrailView } from '../types/trail'
  * @import { ParsedBackup } from './live/backup'
  */
 
@@ -41,6 +47,7 @@ const SCAN_INTERVAL_MS = 3000;   // discover new projects / session files
 const POLL_INTERVAL_MS = 1000;   // tail active session files
 const TICK_INTERVAL_MS = 5000;   // ship departure sweep
 const SAVE_INTERVAL_MS = 60000;  // write universe-state.json
+const TRAIL_SAVE_INTERVAL_MS = 30000;  // write the ship's log days that changed
 const OLLAMA_POLL_MS = 5000;    // ask the local model server which models are loaded
 
 class Tracker extends EventEmitter {
@@ -51,8 +58,30 @@ class Tracker extends EventEmitter {
   constructor(statePath, options = {}) {
     super();
     this.statePath = statePath;
+    /** Whether the window shows LIVE (app-context.js says): the log words its changes only then. */
+    this.trailShown = options.trailShown || (() => true);
+    // The ship's log is saved in day files beside the state file (trail/disk.js) only when asked:
+    // test runs and other Trackers keep it in memory.
+    this.trail = createTrailLog({
+      dir: options.trail ? path.join(path.dirname(statePath), 'trail') : null,
+      // A ship that came and went inside one batch is read from the records that left in it.
+      shipRecord: (shipId) => this.model.ships.get(shipId) ?? this.model.departed.get(shipId),
+      projectPath: (projectId) => this.model.projects.get(projectId)?.path,
+      forgotten: () => this.model.forgotten,
+      notice: (text) => warnOnce(this.model, text, 'trail'),
+    });
     /** @type {LiveModel} */
-    this.model = createLiveModel(statePath, options, (batch) => this.emit('events', batch));
+    this.model = createLiveModel(statePath, options, (batch) => {
+      this.trail.observe(batch);
+      // The catch-up mark is the log's alone: the page never sees it.
+      for (const event of batch) if (event.type === 'ship-updated') delete event.catchup;
+      this.emit('events', batch);
+      // The log's sessions the batch changed follow it, worded, so an open SHIP'S LOG keeps up
+      // without asking for the whole log again: apart from the model's batch and its sequence,
+      // which the other listeners read (the chrome orders them by the log's revision). Only while
+      // the window shows LIVE.
+      this.sendTrail();
+    });
     // Other main-process modules read these: the model's own Maps, never replaced.
     this.projects = this.model.projects;
     this.ships = this.model.ships;
@@ -62,14 +91,24 @@ class Tracker extends EventEmitter {
     restoreRememberedProjects(this.model);
   }
 
+  /** The sessions the log changed since the last call, worded, as one `trail` batch. */
+  sendTrail() {
+    const updates = this.trail.updates(this.trailShown(), () => this.trailRunning());
+    if (updates.length) this.emit('trail', updates);
+  }
+
   // ---------- lifecycle ----------
 
   start() {
+    // The ship's log is read before the first scan, so the sessions it finds add to their trails.
+    this.trail.load();
     this.scan(true);
     this.timers.push(setInterval(() => this.scan(false), SCAN_INTERVAL_MS));
     this.timers.push(setInterval(() => this.pollFiles(), POLL_INTERVAL_MS));
     this.timers.push(setInterval(() => this.sweepShips(), TICK_INTERVAL_MS));
     this.timers.push(setInterval(() => this.saveState(), SAVE_INTERVAL_MS));
+    // What the log's limits cut on a save goes to an open SHIP'S LOG then, not with the next batch.
+    this.timers.push(setInterval(() => { this.trail.save(); this.sendTrail(); }, TRAIL_SAVE_INTERVAL_MS));
     if (this.model.ollama) {
       this.pollOllama();
       this.timers.push(setInterval(() => this.pollOllama(), OLLAMA_POLL_MS));
@@ -80,6 +119,7 @@ class Tracker extends EventEmitter {
     this.timers.forEach(clearInterval);
     stopOllama(this.model);
     this.saveState();
+    this.trail.stop();
   }
 
   saveState(throwOnError = false) {
@@ -156,6 +196,42 @@ class Tracker extends EventEmitter {
     return getPlanet(this.model, projectId, planetName);
   }
 
+  // ---------- the ship's log ----------
+
+  /**
+   * The id under which this Tracker's log keeps a project the window shows: LIVE, its own id;
+   * from history, the live project at its path, since history numbers projects apart
+   * (src/types/trail.d.ts). Null for none.
+   * @param {{ id: string, path: string | null } | null} project
+   * @param {boolean} live
+   * @returns {string | null}
+   */
+  trailProjectId(project, live) {
+    if (!project) return null;
+    if (live) return this.projects.has(project.id) ? project.id : null;
+    return projectIdAtPath(this.model, canonicalProjectPath(project.path));
+  }
+
+  /**
+   * Whether a ship in view flies a session of the log now, in the session's project.
+   * @returns {(session: TrailSession) => boolean}
+   */
+  trailRunning() {
+    const flying = new Set();
+    for (const ship of this.ships.values()) if (ship.session) flying.add(trailKeyOf(ship));
+    return (session) => flying.has(trailKeyOf(session));
+  }
+
+  /**
+   * The project's log in words (trail/words.js), as a getSystem answer carries it.
+   * @param {{ id: string, path: string | null } | null} project
+   * @param {boolean} live
+   * @returns {TrailView | null}
+   */
+  trailView(project, live) {
+    return this.trail.view(this.trailProjectId(project, live), this.trailRunning());
+  }
+
   // ---------- projects ----------
 
   remapProjectPath(projectId, nextPath) {
@@ -172,6 +248,7 @@ class Tracker extends EventEmitter {
   forgetProject(projectId) {
     flush(this.model);
     forgetProject(this.model, projectId);
+    this.trail.forgetProject(projectId);
   }
 
   /**

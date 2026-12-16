@@ -95,6 +95,9 @@ function fakeTracker({ projects = [], ships = [] } = {}) {
   });
   tracker.getSystem = (id) => ({ source: 'live', project: tracker.projects.get(id) || null, planets: [] });
   tracker.getPlanet = (id, name) => ({ source: 'live', id, name });
+  // The ship's log a getSystem answer carries: which project it was asked for, and from where.
+  tracker.trailView = (project, live) => ({ rev: 0, total: 0, sessions: [], asked: [project && project.id, live] });
+  tracker.trailProjectId = (project, live) => (project && live && tracker.projects.has(project.id) ? project.id : null);
   tracker.hasUnconfirmedPath = () => false;
   tracker.remapProjectPath = (id, projectPath) => {
     tracker.remapped.push({ id, path: projectPath });

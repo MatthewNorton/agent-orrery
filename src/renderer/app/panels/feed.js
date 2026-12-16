@@ -71,8 +71,10 @@
   }
 
   /**
-   * The run's provider warnings (snapshot.warnings, and every warning event since), pinned above the
-   * list in both modes: a transcript format this version does not recognise, or a providers.json error.
+   * The run's warnings (snapshot.warnings, and every warning event since), pinned above the list in
+   * both modes: a transcript format this version does not recognise, a providers.json error, or the
+   * ship's log (its forget record set aside and a new log started, its lock found held, or the log
+   * not saved in this run).
    */
   function renderWarnings() {
     if (!ui) return;

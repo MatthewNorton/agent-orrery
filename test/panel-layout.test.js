@@ -10,7 +10,7 @@ const LAYOUT = require('../src/renderer/panel-layout.js');
 test('the defaults are the approved launch layout', () => {
   assert.deepEqual(LAYOUT.defaults(), {
     'needs-you': 'open', summary: 'hidden', project: 'open', tasks: 'folded', planet: 'open',
-    agents: 'open', galaxies: 'hidden', feed: 'open', ideas: 'folded', timeline: 'open',
+    agents: 'open', galaxies: 'hidden', feed: 'open', log: 'folded', ideas: 'folded', timeline: 'open',
   });
 });
 
@@ -54,7 +54,7 @@ test('every panel names an element in index.html, and every rail module is a pan
 });
 
 test('panelsOn lists the panels on a rail in order, and rail finds a rail by its side', () => {
-  assert.deepEqual(LAYOUT.panelsOn('right').map((p) => p.key), ['agents', 'galaxies', 'feed', 'ideas']);
+  assert.deepEqual(LAYOUT.panelsOn('right').map((p) => p.key), ['agents', 'galaxies', 'feed', 'log', 'ideas']);
   assert.deepEqual(LAYOUT.panelsOn('bottom').map((p) => p.key), ['timeline']);
   assert.equal(LAYOUT.rail('right').module, 'rail-right');
   assert.equal(LAYOUT.rail('top'), null);

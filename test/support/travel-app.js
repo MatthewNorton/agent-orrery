@@ -78,7 +78,7 @@ async function load({ stored, reduced = false, settings = false, compiled = true
     state, const: { CHROME: { PLANET }, TRAVEL_STORAGE_KEY: KEY, TRAVEL_CHOICES: REAL.const.TRAVEL_CHOICES, FRAME_ERRORS: REAL.const.FRAME_ERRORS,
       FRAME_ERROR_CHARS: REAL.const.FRAME_ERROR_CHARS,
       AGENT_FOCUS_ENVIRONMENTS: { exterior: { camera: 'exterior' } } },
-    clearProjectSearch: none, exitAgentFocus: none, stopTasksView: none, startTasksView: none,
+    clearProjectSearch: none, exitAgentFocus: none, stopTasksView: none, startTasksView: none, showShipLog: none, expectShipLog: none,
     refreshProjectSearchFromStore: none, applyEvent: none, chromeMaskFor: () => 0, refreshShipHulls: none, workedShipIds: () => [],
     // The chrome drawn at once: the planet card (app/project/control.js) of each mask with it.
     renderChrome: () => window.AUR.app.renderPlanetCard(),

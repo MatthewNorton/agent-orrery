@@ -5,8 +5,10 @@ import type {
   OpenExternalResult, OpenTerminalResult, ProjectForgetResult, ProjectPathRecoveryResult,
   ProjectPathsScanResult, ReplayCommand, ReplayResult, ReplayStatePush, RootTaskResult,
   RootTasksChangedPush, RootTasksSnapshot, TaskMutationResult, TaskRemoveRequest,
-  TaskSetDoneRequest, TasksChangedPush, TasksSnapshot, UniverseExportResult, UniverseImportResult,
+  TaskSetDoneRequest, TasksChangedPush, TasksSnapshot, TrailExportResult, UniverseExportResult, UniverseImportResult,
 } from './calls';
+
+import type { TrailSessionView, TrailView } from './trail';
 
 export type * from './calls';
 
@@ -98,6 +100,11 @@ export interface SystemData {
   beltDensity: number;
   /** How many planets the project has, when that is more than `planets` holds. */
   planetTotal?: number;
+  /**
+   * The project's ship's log, LIVE and in history alike (it is the live Tracker's; history finds
+   * it by the project's path). Null when it could not be worded; absent only from a test's fake.
+   */
+  trail?: TrailView | null;
 }
 
 export interface PlanetData {
@@ -159,7 +166,7 @@ export interface Snapshot {
   playback: PlaybackStatus;
   /** LIVE only; replay snapshots carry none. */
   buildHistogram?: BuildHistogram;
-  /** LIVE only: provider problems this run, such as a transcript format this version does not recognise or a providers.json error. */
+  /** LIVE only: problems this run, such as a transcript format this version does not recognise, a providers.json error, or the ship's log starting over. */
   warnings?: string[];
 }
 
@@ -246,11 +253,31 @@ export interface AttentionAnswerEvent extends Sequenced {
   name: string;
 }
 
+/**
+ * LIVE only: a session of the ship's log that the last batch changed, worded as in
+ * `SystemData.trail`, in a batch of its own after that one; or, with `session` null, one the log
+ * no longer holds (the log let it go), for the panel to remove. Ordered by `rev`, not by the
+ * model's sequence: a `trail` event carries no seq. Sent only while the window shows LIVE.
+ */
+export interface TrailEvent {
+  type: 'trail';
+  seq?: undefined;
+  /** Project id, as the window holds it for every project. */
+  project: string;
+  /** The log's revision when the session was worded. */
+  rev: number;
+  /** How many sessions the project's log holds. */
+  total: number;
+  /** The session's `TrailSessionView.id`: a hash, no session id. */
+  id: string;
+  session: TrailSessionView | null;
+}
+
 /** What `AU.onEvents` delivers. */
 export type AUEvent =
   | ProjectAddedEvent | ProjectUpdatedEvent
   | ShipSpawnedEvent | ShipUpdatedEvent | ShipDepartedEvent
-  | ActivityEvent | BuildEvent | FeedEvent | AttentionAnswerEvent;
+  | ActivityEvent | BuildEvent | FeedEvent | AttentionAnswerEvent | TrailEvent;
 
 /** Synthesized by the renderer when a git status push arrives; never sent by main. */
 export interface ProjectVcsStatusEvent {
@@ -333,6 +360,8 @@ export interface AUBridge {
   universeExport(): Promise<UniverseExportResult>;
   /** LIVE only. */
   universeImport(): Promise<UniverseImportResult>;
+  /** The project's whole ship's log as a Markdown file, where the viewer picks in a save dialog. */
+  trailExport(projectId: string): Promise<TrailExportResult>;
   /** LIVE only. */
   onProjectVcsStatusChanged(cb: (status: ProjectVcsStatus, meta: BatchMeta) => void): void;
 

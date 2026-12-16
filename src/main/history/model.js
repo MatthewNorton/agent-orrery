@@ -7,7 +7,7 @@
 const path = require('path');
 const { canonicalProjectPath } = require('../provider-adapters');
 const { fnv1a, hex8, mulberry32 } = require('../shared/hash');
-const { bareCopy, wholeCount } = require('../shared/values');
+const { ACTIVE_WINDOW_MS, bareCopy, wholeCount } = require('../shared/values');
 const { isLocalDirectory, relativeInside } = require('../path-safety');
 const { bucketOf, bucketFor, countBuild, planetKey } = require('../build-buckets');
 const { safeId } = require('../transcripts/fields');
@@ -25,7 +25,6 @@ const { applyRecord } = require('./apply-record');
  */
 
 const FEED_LIMIT = 60;
-const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
 const DRONE_WINDOW_MS = 15 * 60 * 1000;
 
 /**

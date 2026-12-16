@@ -90,6 +90,7 @@
       FOCUS: 1 << 10,
       HISTORY: 1 << 11,
       NEEDS_YOU: 1 << 12, // the Needs you rows alone; AGENTS draws them with the Fleet
+      LOG: 1 << 13, // the SHIP'S LOG (app/panels/log.js)
     }),
   };
 
@@ -99,7 +100,7 @@
       projects: new Map(), // id -> Project
       ships: new Map(),    // id -> Ship
       feed: [], buildHistogram: null,            // chronological FeedEntry[], capped
-      warnings: [],                              // provider problems this run (snapshot.warnings), pinned above the feed
+      warnings: [],                              // problems this run (snapshot.warnings), pinned above the feed
     },
 
     // A failure told in an agent's Needs you row (app/chrome-hud.js), until it leaves the panel or any
@@ -219,6 +220,25 @@
     // (app/panels/resize.js, panel-layout.js normalizeSizes)
     panels: { hidden: new Set(), sizes: { rails: {}, panels: {} }, feedExpanded: false },
     commandRail: { els: null },
+    // The SHIP'S LOG (app/panels/log.js): the project the system view shows and its log as main
+    // worded it (SystemData.trail), kept current by LIVE `trail` events; the revision each session
+    // was last worded at; the sessions changed since drawn, and the sections drawn (null: the list
+    // is not built); the filter, the row picked and its file list; the system being opened and its
+    // trail events since, for a log fetched before they came.
+    shipLog: {
+      projectId: /** @type {string | null} */ (null),
+      trail: /** @type {import('../../types/trail').TrailView | null} */ (null),
+      revs: /** @type {Map<string, number>} */ (new Map()),
+      stale: /** @type {Set<string>} */ (new Set()),
+      drawn: /** @type {Map<string, { el: HTMLElement, rows: Map<string, { button: HTMLElement, row: import('../../types/trail').TrailRowView, list: HTMLElement, after: HTMLElement | null }> }> | null} */ (null),
+      filter: 'all',
+      picked: /** @type {string | null} */ (null),
+      filesEl: /** @type {HTMLElement | null} */ (null),
+      opening: /** @type {string | null} */ (null),
+      recent: /** @type {import('../../types/contract').TrailEvent[]} */ ([]),
+      exporting: false, // an Export .md out to main
+      els: /** @type {{ panel: HTMLElement, list: HTMLElement, project: HTMLElement, count: HTMLElement, exportButton: HTMLButtonElement, compact: HTMLElement | null, note: HTMLElement | null } | null} */ (null),
+    },
     agentFocus: {
       shipId: null,
       pendingShipId: null,

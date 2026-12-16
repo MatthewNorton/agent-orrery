@@ -20,7 +20,7 @@ function setup(projects = []) {
   };
   const window = { AU: { debugReady: () => { ready++; } } };
   const AUR = runApp(['app/replay.js', 'app/route.js'], {
-    state, const: { CHROME: {} }, endTravel() {},
+    state, const: { CHROME: {} }, endTravel() {}, expectShipLog() {},
     setView(name, data) {
       shown.push([name, data.system || data.planet || null]);
       Object.assign(state.current, this.viewRoute(name, data));
@@ -28,6 +28,15 @@ function setup(projects = []) {
   }, { window, aur: { log: (...args) => logged.push(args.join(' ')) } });
   return { app: AUR.app, state, window, shown, logged, ready: () => ready };
 }
+
+test('route: a system being opened is told to the SHIP\'S LOG before main is asked for it', async () => {
+  const { app, window } = setup();
+  const order = [];
+  app.expectShipLog = (id) => order.push(['expect', id]);
+  window.AU.getSystem = async (id) => { order.push(['ask', id]); return null; };
+  await app.openSystem('p');
+  assert.deepEqual(order.slice(0, 2), [['expect', 'p'], ['ask', 'p']]);
+});
 
 test('route: a system answer without a list of planets is no system, so the universe is shown', async () => {
   const { app, state, window, shown, logged } = setup();

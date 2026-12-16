@@ -118,7 +118,7 @@
         } else if (r.mode === 'flyto') {
           if (flight(r, f, dt, AUR.MOTION.flyToSeconds, standoffPoint(f), f.planet.mesh.position)) {
             f.beam = beamTo(r, f.planet, fit);
-            f.planet.pulseUntil = now + 600;
+            f.planet.pulseUntil = now + AUR.MOTION.planetPulseMs;
             r.mode = 'hold'; f.hold = now + 2400;
           }
         } else if (r.mode === 'hold') {
@@ -153,7 +153,7 @@
           const sh = ships.get(ev.shipId);
           if (ev.isNew && !pr) refetchPlanets().catch((e) => AUR.log('planets not fetched again', e && e.message));
           if (pr) {
-            pr.pulseUntil = performance.now() + 600;
+            pr.pulseUntil = performance.now() + AUR.MOTION.planetPulseMs;
             if (sh && sh.mode === 'patrol') {
               sh.mode = 'flyto';
               const dir = sh.mesh.position.subtract(pr.mesh.position);

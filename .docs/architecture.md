@@ -23,7 +23,7 @@ draws it as a universe. It never controls the agents (two narrow exceptions in �
   already write to disk, turns them into a model (projects, ships, planets), and pushes small
   **event batches** to the window.
 - The **preload** (`src/preload.js`) is the only door between the two halves: it exposes
-  29 methods on `window.AU`, each a named IPC channel `au:*`.
+  30 methods on `window.AU`, each a named IPC channel `au:*`.
 - The **renderer** (browser, `src/renderer/`) keeps a copy of the model in one shared state
   object and draws it with Babylon.js in one of three views: universe → solar system → planet.
 
@@ -50,7 +50,7 @@ flowchart LR
     SV["services<br/>IDEAS queue · GOALS.md · git/GitHub · launchers"]
     WR["wiring<br/>app-context · replay-control · ipc/* · window"]
   end
-  BR["preload.js<br/>window.AU — 29 methods"]
+  BR["preload.js<br/>window.AU — 30 methods"]
   subgraph Ren["Renderer — src/renderer (browser)"]
     APP["app/boot.js + app/*.js<br/>shared state · panels · routing"]
     VW["scene/universe / system / planet<br/>Babylon.js views"]
@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 104 | 16,471 lines JS (1,599 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 131 | 17,793 lines JS + 3,295 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/main/` + `src/preload.js` | 122 | 19,659 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/renderer/` | 133 | 18,203 lines JS + 3,370 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 201 | 34,178 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 223 | 39,214 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 21 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -110,6 +110,7 @@ Start here when you want to change something. Paths under "Main process" are rel
 | **Galaxy grouping** | `universe/galaxy.js`: `deriveGalaxy` (live), `historyGalaxy` (history) | in project payload | `galaxy-layout.js`, `scene/universe/galaxies.js` | — | `grade-galaxies.mjs` |
 | **Claude / Codex / Signal / local providers** | `provider-adapters.js`, `live/claude-source.js`, `live/codex-source.js`, `live/codex-startup.js` (what the Codex startup scan could not see), `live/signal-source.js`, `live/ollama-source.js` (models loaded in the loopback Ollama server), `live/claude-records.js`, `live/provider-records.js`, `live/drift.js` (format canary) | push `events`, `snapshot.warnings` | `util.js` (`PROVIDERS`, colours), `app/panels/feed.js` (pinned warnings), `ship-assets*.js` (hulls) | `providers.json` (Signal config, read-only) | `grade-providers.mjs` |
 | **Needs-attention + desktop notifications** | `live/attention.js` `classifyAttention`; `attention-notifier.js` raises the notification and answers its click (`tracker.js` `answerAttention`) | `ship-updated` events, `attention-answer` | `app/boot.js` (passes `attention-answer` on), `app/chrome.js` agent list, `app/chrome-hud.js` Needs you panel and `answerNeedsYouNotification`, halos in scenes | — | `grade-attention.mjs`, `attention-notifier.test.js` |
+| **Ship's log** (each live session's trail of crumbs) | `trail/log.js` (`tracker.trail`): `trail/recorder.js` follows the Tracker's event batches into `trail/store.js`, every crumb through `trail/crumbs.js`; `trail/disk.js` (`trail/format.js`, `trail/watched.js`, `trail/cutoffs.js`, `trail/versioned.js`, `trail/folder.js`, `trail/lock.js`) saves it; `trail/words.js` words it for the window (`tracker.trailView`, attached in `replay-control.js`); `ipc/trail.js` saves a project's whole log as Markdown (`trail/markdown.js`); shapes in `types/trail.d.ts` | `system` (`trail`), push `events` (`trail`, LIVE only), `trail-export` | `app/panels/log.js` (SHIP'S LOG, Export .md), `scene/system/view.js` `markPlanet` | `trail/YYYY-MM-DD.json`, `trail/forgotten.json`, `trail/trail.lock` (the app only; test modes keep it in memory); an export writes a `.md` file the owner picks | `trail-store.test.js`, `trail-recorder.test.js`, `trail-disk*.test.js`, `trail-cutoffs.test.js`, `trail-lock.test.js`, `trail-format.test.js`, `trail-versioned.test.js`, `trail-watched.test.js`, `trail-words.test.js`, `trail-log.test.js`, `trail-view.test.js`, `trail-markdown.test.js`, `ipc-trail.test.js`, `app-panels-log.test.js` |
 | **History playback (scrubber)** | `replay-source.js` façade over `history/`, `replay-control.js` | `replay`, push `replay-state` | `app/playback.js` (history bar), `app/replay.js` (epochs, `issueReplay`), `app/history-metrics.js` (test metrics) | nothing (index in memory) | `grade-history.mjs`, `replay-source.test.js` |
 | **Open Terminal** (LIVE only) | `ipc/terminal.js` → `terminal/` (target, focus, launcher), `path-safety.js` | `open-terminal` | `app/project/control.js`, `app/agent-focus.js`, `app/chrome-hud.js` (Needs you rows, Shift N, notification clicks) | — | `grade-control.mjs`, `terminal-*.test.js`, `ipc-terminal.test.js` |
 | **Open folder / GitHub link** | `ipc/register.js` (inline handlers) | `open`, `open-external` | `app/project/control.js` | — | `ipc-register.test.js` |
@@ -146,7 +147,7 @@ Start here when you want to change something. Paths under "Main process" are rel
   pattern or description, which live shows as `detail`), `isLocalProjectPath` rejects UNC /
   device paths before any `stat`, and every spawn uses `shell: false`.
 
-### IPC contract (all 29 bridge methods)
+### IPC contract (all 30 bridge methods)
 
 | `window.AU` method | Channel | Kind | Main-process handler | Used by (renderer) |
 |---|---|---|---|---|
@@ -159,6 +160,7 @@ Start here when you want to change something. Paths under "Main process" are rel
 | `projectPathsScan/Locate/Apply` | `au:project-path*` | invoke | `ipc/project-paths.js` | `app/project/settings.js` |
 | `projectForget` | `au:project-forget` | invoke | `ipc/project-paths.js` | `app/project/forget.js` |
 | `universeExport` / `universeImport` | `au:universe-export` / `au:universe-import` | invoke | `ipc/backup.js` | `app/project/backup.js` |
+| `trailExport` | `au:trail-export` | invoke | `ipc/trail.js` | `app/panels/log.js` |
 | `replay` | `au:replay` | invoke | `replay-control.js` | `app/playback.js` |
 | `onEvents` | `au:events` | push | `app-context.js` | `app/boot.js` |
 | `onReplayState` | `au:replay-state` | push | `replay-control.js` | `app/boot.js` |
@@ -174,21 +176,22 @@ The `on*` wrappers return nothing, so listeners cannot be removed.
 
 ### 5.1 How it starts
 
-`main.js` is 59 lines. Everything shared lives on one plain object, `ctx`:
+`main.js` is 61 lines. Everything shared lives on one plain object, `ctx`:
 
 ```js
 const flags = readFlags(process.argv);                 // flags.js
 const ctx = createAppContext({ flags, fixtures });     // app-context.js: ctx = { win, tracker, replaySource,
                                                        //   activeSource, streamEpoch, services…, harness, start, cleanup }
 ctx.replay = createReplayControl(ctx);                 // replay-control.js
-ctx.ipc = { terminal, tasks, rootTasks, projectPaths, backup } // ipc/*.js factories, each given ctx
-registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });  // ipc/register.js: the 22 ipcMain.handle calls
+ctx.ipc = { terminal, tasks, rootTasks, projectPaths, backup, trail } // ipc/*.js factories, each given ctx
+registerIpc(ctx, { replay: ctx.replay, ...ctx.ipc });  // ipc/register.js: the 23 ipcMain.handle calls
 app.whenReady() → installAppMenu(); ctx.win = createWindow(ctx); ctx.start();   // menu.js, window.js, then build every service
 app.on('before-quit', ctx.cleanup);
 ```
 
 `ctx.start()` builds the Tracker, ReplaySource, git / GitHub status, IDEAS queue and launchers,
-then subscribes to Tracker and ReplaySource `events` and forwards the active one as `au:events`.
+then subscribes to Tracker and ReplaySource `events` and forwards the active one as `au:events`
+(the Tracker's `trail` batches too, while LIVE).
 No file under `src/main` keeps mutable state at file scope; each factory keeps its own state
 in a closure, and anything shared is a field of `ctx`.
 
@@ -198,9 +201,9 @@ in a closure, and anything shared is a field of `ctx`.
 
 | File | Lines | Shape | Job | Requires |
 |---|---|---|---|---|
-| `tracker.js` | 236 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs the four timers, exposes `snapshot` / `getSystem` / `getPlanet`, and sends a notification's click at once (`answerAttention`). `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself | `live/*`, `universe/galaxy`, `universe/public-shape` |
+| `tracker.js` | 313 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs its timers (five, and the Ollama poll), exposes `snapshot` / `getSystem` / `getPlanet`, and sends a notification's click at once (`answerAttention`). `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself; `tracker.trail` is the ship's log, read at `start()` before the first scan and fed every event batch before it goes out; `trailView` is a project's log in words for a system answer (LIVE by the project's id, from history by its path, the id `trailProjectId` finds; the export words the whole log through `trail.view`), and while the window shows LIVE (`trailShown`, which `app-context.js` gives it) a `trail` event follows each batch that changed the log, with the sessions it changed or let go | `live/*`, `trail/log`, `provider-adapters`, `universe/galaxy`, `universe/public-shape` |
 | `live/model.js` | 111 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits) | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
-| `live/events.js` | 53 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep | — |
+| `live/events.js` | 69 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep; `warnOnce`, a `warning` feed entry once a run, kept in `snapshot.warnings` (the drift canary's, the providers' and the ship's log's, each tagged for the console) | — |
 | `live/attention.js` | 82 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
 | `live/state-file.js` | 142 | functions | Load / save `universe-state.json` | `provider-adapters`, `shared/atomic-write`, `shared/values`, `transcripts/fields`, `path-safety`, `path-rule`, `live/saved-project` |
 | `live/saved-project.js` | 73 | functions | `savedProject`, the one reader of a saved project (an entry of `universe-state.json` or of a backup): each field checked once, a plain-text name, whole counts (a total at least the largest bucket), buckets a build could start (`isBucketName`) and whether they were counted under a path (`bucketsCounted`); `validKey` for a key or name from a file | `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields` |
@@ -208,36 +211,49 @@ in a closure, and anything shared is a field of `ctx`.
 | `live/system-view.js` | 296 | functions | `getSystem`, `getPlanet` from the project folder on disk | `universe/planets`, `universe/public-shape`, `build-buckets`, `shared/hash`, `shared/values`, `path-safety` |
 | `live/projects.js` | 287 | functions | Project registry: path → id, display path, folder still exists; `takeProjectPath`, the one way a project takes a path; restores the projects a state file or a backup keeps; a folder a backup gave is not looked at until a transcript, a Signal watch entry's `projectPath` in `providers.json` or Ollama's home folder names it for the project, or the user picks it with Locate or applies a scan match to it (`unconfirmedPath`, `confirmProjectPath`) | `provider-adapters`, `path-rule`, `path-safety`, `build-buckets`, `shared/hash`, `universe/public-shape`, `live/events`, `live/forgotten`, `live/saved-project` |
 | `live/project-edits.js` | 136 | functions | What the owner does to one project by hand: `remapProjectPath` points a missing project at the folder it moved to, `forgetProject` forgets it; each is saved to the state file before it shows | `provider-adapters`, `path-rule`, `universe/public-shape`, `live/events`, `live/state-file`, `live/ships`, `live/projects`, `path-safety` |
-| `live/ships.js` | 205 | functions | Ships and drones: spawn, pending tool calls, departure | `provider-adapters`, `universe/ships`, `universe/public-shape`, `shared/needs-you`, `live/events`, `live/model` |
+| `live/ships.js` | 214 | functions | Ships and drones: spawn, pending tool calls, departure | `provider-adapters`, `universe/ships`, `universe/public-shape`, `shared/needs-you`, `live/events`, `live/model` |
 | `live/builds.js` | 54 | functions | One verified edit → one build in its top-level folder; one that no bucket holds carries no planet key; a Codex build counts the files its session has yet to count (`universe/builds`) | `build-buckets`, `shared/build-histogram`, `shared/values`, `universe/builds`, `live/events` |
 | `live/claude-source.js` | 152 | functions | Finds Claude projects and which transcripts to tail | `provider-adapters`, `path-rule`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/forgotten`, `history/jsonl` |
-| `live/claude-records.js` | 218 | functions | Reads new Claude text, applies each record; counts a startup tail's head for the canary on a poll | `transcripts/claude`, `transcripts/fields`, `shared/ids`, `path-rule`, `path-safety`, `universe/public-shape`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift`, `history/jsonl` |
+| `live/claude-records.js` | 220 | functions | Reads new Claude text, applies each record; counts a startup tail's head for the canary on a poll | `transcripts/claude`, `transcripts/fields`, `shared/ids`, `path-rule`, `path-safety`, `universe/public-shape`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift`, `history/jsonl` |
 | `live/codex-source.js` | 283 | functions | Finds Codex rollouts, one tail per rollout (also across `archived_sessions/`); a thread's rollouts share its ship and its counted builds; at startup every rollout whose session it reads gets a tail at its end (one the startup scan could not see, at the first scan that reads it: `live/codex-startup`), kept while its file exists or a folder it lies under cannot be listed, so live keeps a record of counted builds for each such session on disk, within `universe/builds`' bounds (32,768 builds, the names of 2,048 files; about 400 bytes empty) | `provider-adapters`, `transcripts/codex`, `shared/hash`, `universe/builds`, `live/model`, `live/codex-startup`, `live/projects`, `live/ships`, `live/drift`, `history/jsonl` |
 | `live/codex-startup.js` | 135 | functions | What the startup scan of Codex rollouts could not see: rollouts it could not read (whether it listed them, and their size then when the stat said; kept by file name when the name carries an id, so a mark follows a rollout that moves between session folders, else by path) and folders it could not list. Such a rollout gets, at the first scan that reads it, the tail startup would have given it, with the ship startup gives an active one: one startup listed, from where it ended then when that is known, else at its end; one under a folder startup could not list, at its end, unless it was made after the startup scan (the time in its UUIDv7 id, else its own `session_meta` time), so it was not there then and is read from its start | `path-safety`, `transcripts/fields`, `transcripts/codex` |
-| `live/signal-source.js` | 66 | functions | Signal ships from file stats only | `signal-sources`, `provider-adapters`, `live/projects`, `live/ships` |
-| `live/provider-records.js` | 198 | functions | Codex / Signal bytes → `adaptLine` signals → ships, pending calls, builds | `provider-adapters`, `shared/hash`, `universe/public-shape`, `universe/builds`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift` |
-| `live/drift.js` | 108 | functions | Format canary: lines read vs records the adapter recognises (`claudeRecordFacts`, `codexRecordFacts`) per tail, a tail begun at a file's end counting its head first; one `warning` feed entry per provider, kept in `snapshot.warnings` | `live/events` |
-| `live/ollama-source.js` | 316 | functions | Local model ships, Ollama adapter: one `GET /api/ps` on the loopback server every 5 s (body read under a byte cap); a red ship per loaded model in the `Ollama` system, activity when `expires_at` changes, kept alive while listed past its expiry, "unloaded" and server offline/online in the feed | `provider-adapters`, `path-safety`, `shared/hash`, `shared/ids`, `transcripts/fields`, `transcripts/model`, `universe/public-shape`, `live/events`, `live/projects`, `live/ships`, `live/drift` |
+| `live/signal-source.js` | 65 | functions | Signal ships from file stats only | `signal-sources`, `provider-adapters`, `live/projects`, `live/ships` |
+| `live/provider-records.js` | 209 | functions | Codex / Signal bytes → `adaptLine` signals → ships, pending calls, builds | `provider-adapters`, `shared/hash`, `universe/public-shape`, `universe/builds`, `live/events`, `live/model`, `live/projects`, `live/ships`, `live/builds`, `live/drift` |
+| `live/drift.js` | 95 | functions | Format canary: lines read vs records the adapter recognises (`claudeRecordFacts`, `codexRecordFacts`) per tail, a tail begun at a file's end counting its head first; one `warning` feed entry per provider, named as `PROVIDER_NAMES` names it, through `warnOnce` (`live/events`) | `provider-adapters`, `live/events` |
+| `live/ollama-source.js` | 315 | functions | Local model ships, Ollama adapter: one `GET /api/ps` on the loopback server every 5 s (body read under a byte cap); a red ship per loaded model in the `Ollama` system, activity when `expires_at` changes, kept alive while listed past its expiry, "unloaded" and server offline/online in the feed | `provider-adapters`, `path-safety`, `shared/hash`, `shared/ids`, `transcripts/fields`, `transcripts/model`, `universe/public-shape`, `live/events`, `live/projects`, `live/ships` |
+| `trail/store.js` | 370 | factory | `createTrailStore`: each Claude Code and Codex session's crumbs in time order; repeated edits of one file merge, tool calls count per status; `retain` keeps the newest 180 days that have crumbs and at most 40,000 crumbs (the oldest day goes whole; the newest only loses its oldest crumbs, down to 39,900) and 2,000 a session; `onChange` hears every change with its session (a crumb added, merged or cut, a session dropped); `keyOf`, the key a session is kept by | `transcripts/model`, `shared/values`, `trail/crumbs` |
+| `trail/recorder.js` | 208 | factory | `createTrailRecorder`: the live event batches as crumbs (enter, build, work, drone, wait, end), each in the trail of the project its event names (a ship that moves ends its visit in the old one); reads no tool name, ship detail or event detail | — |
+| `trail/crumbs.js` | 134 | functions | Security: the one gate for a crumb and a session header (whole times within bounds, known kinds, short plain-text fields, a project-relative file of 512 characters at most) | `shared/ids`, `shared/values`, `transcripts/fields`, `transcripts/model` |
+| `trail/log.js` | 299 | factory | `createTrailLog`: the store, recorder and, when the Tracker gives it a folder (the app's own Tracker only, `trail: true`), the day files as the Tracker holds them; each hook catches and logs its own failure once; once stopped, it writes nothing; a project at or above the home folder keeps nothing of where its edits are; what the viewer should see goes to `notice` (the Tracker's `warnOnce`); the log's revision (one per change); the panel's worded sessions kept (at most 1,000), each worded again only when its crumbs, its ship in view or its parent's name changed; `view` (a project's log in words: the panel's from what was kept, the export's every session afresh), `holds` (whether a project's log has a session), `atHome` (the home-folder rule, for the export's name) and `updates` (a `trail` event for each session changed since the last call, worded, or let go: none worded while the window does not show LIVE, and nothing built when nothing changed) | `path-safety`, `trail/store`, `trail/recorder`, `trail/disk`, `trail/words` |
+| `trail/words.js` | 305 | functions | The ship's log in words, the one wording for the SHIP'S LOG panel and the export: a session's rows (a run of tool calls and edits is one row for the calls and one per planet, with its files; every other crumb a row), how it ended, where one that did not finish left off, its stats line and span in local time; `projectSessions`, a project's sessions newest first with their parents' names; `projectLog`, a project's newest 20 sessions with their newest 30 rows and a row's first 6 files (`EXPORT`: every session and row and 50 files, for the export), with the total, each worded by `sessionView` or the log's kept wording; `panelId`, the hash a session is named by; Security: no project or session id, every outside name one plain line with a cap | `shared/values`, `trail/store` |
+| `trail/markdown.js` | 94 | functions | `projectMarkdown`: a project's log in words as the Markdown file Export .md writes (a title, a section per day oldest first, a sub-section per session, its rows as a list with times and files); Security: every outside name one plain line with a cap in a code span (`code`) whose fence outruns its backticks, so it makes no heading, list, link, image or HTML | `provider-adapters`, `shared/values`, `trail/words` |
+| `trail/disk.js` | 396 | factory | `createTrailDisk`: Security: the day files in `trail/` beside the state file, named only by day; reads them newest first (each through `trail/versioned`, at most 16 MB in all), writes a day again only once its crumbs changed, after a forget, when a watched span ended and at the stop (temp file + rename), so a save with no crumb changed writes no day file; a day over 4 MB loses its oldest crumbs; deletes the days the store drops and every older day file, and a day with only spans past the 180 days kept, each only when lstat finds a plain file under a name it makes; reads no day before the forget record (`trail/cutoffs`); sets an unreadable file aside, never writes over a newer version's, a link's or an oversized one; a day file dated after tomorrow at the load is read and merged once its day comes; reads, writes and deletes nothing in the folder until it is the log's own (`trail/folder`) and the lock holds this run's token at that load or save (`trail/lock`), and `notice` says when it does not; a run that takes over a killed run's lock ends that run's span where the lock last moved on; an unreadable forget record is set aside after every day file, a new one starts, and `notice` says so, or how many it set aside when one could not be; a delete that fails is tried again at the next save, the forget record keeping its cutoffs till then | `shared/atomic-write`, `shared/values`, `trail/crumbs`, `trail/format`, `trail/versioned`, `trail/watched`, `trail/cutoffs`, `trail/folder`, `trail/lock` |
+| `trail/cutoffs.js` | 104 | factory | `createCutoffs`: Security: `trail/forgotten.json`, each forgotten project and when, never lifted (the state file's record is, once the project returns), so a day file a forget could not rewrite reads none of it back; read like a day file (`trail/versioned`): an unreadable one is set aside with the day files (`trail/disk`), and one that is a link, over 4 MB or from a later version, whatever its shape, keeps the log in memory; written synced to the disk before its rename; keeps only an id and a time it reads back (a clock before 2000 forgets from 2000); a cutoff goes once no day file kept is as old as it | `shared/atomic-write`, `shared/ids`, `shared/values`, `transcripts/fields`, `trail/crumbs`, `trail/versioned` |
+| `trail/folder.js` | 104 | factory | `createTrailFolder`: Security: whether `trail/` is the log's own plain folder now (lstat, and a real path that is the state folder's own `trail`, against a Windows junction lstat takes for a folder); deletes only a plain file, sets one aside under the first free `.unreadable` name (the forget record over its one copy) and says why not; `dayName`, the names of day files and their copies | `path-safety`, `shared/values`, `trail/crumbs` |
+| `trail/lock.js` | 182 | factory | `createTrailLock`: Security: `trail/trail.lock`, the process id, a token and the span start of the run that uses the folder, made exclusively (a write that fails deletes it), its change time moved on at least every 5 minutes; each load and save reads the token back, and a run that held it and finds another's keeps its log in memory; a run that finds it held before it ever held one looks again at each save and takes it over only if it is still as first found once it counts as left behind; one whose process is gone or is this process's own id, that last changed before the system started or over 15 minutes ago, or with no owner in it a minute after it was made, is taken over, and its span handed to the run that took it; given up at the stop while it is still the run's own | `shared/plain-file`, `shared/values` |
+| `trail/versioned.js` | 48 | function | `readVersionedJson`: Security: a file of the log (a day file, the forget record) read through `readPlainFile` under 4 MB, parsed, of the log's format and a version of 1 or more; one of a later version is answered as such before any shape check | `shared/plain-file`, `transcripts/fields` |
+| `trail/format.js` | 114 | functions | A day file: `readDay` (through the gate in `trail/crumbs`; a session listed more than once is read as one), `dayText`, `fitDay` (a day over 4 MB drops its oldest crumbs), `sessionsByDay` | `transcripts/fields`, `trail/crumbs`, `trail/versioned` |
+| `trail/watched.js` | 163 | factory | `createWatched`: when the app watched, per day; this run's span ends at a save more than 2 minutes after the last (the computer slept) or before it (the clock was set back); its days are written when it ends and at the stop, not as it goes; `close` ends a killed run's span where its lock last moved on | `trail/crumbs` |
 | `replay-source.js` | 359 | `class ReplaySource extends EventEmitter` | Façade over `history/`: indexes all history once at startup; rebuilds the universe at any timestamp, from the nearest seek checkpoint | `history/*` |
 | `history/options.js` | 107 | functions | Source roots and limits | — |
 | `history/index-builder.js` | 295 | functions | Finds every transcript and records its time range from bounded head / tail reads | `provider-adapters`, `transcripts/*`, `shared/hash`, `history/jsonl`, `history/order` |
 | `history/record-reader.js` | 265 | functions | Per-source cursors over the indexed byte ranges; 256 KB chunks, a read index into the cursor buffer, a shared pool of open handles; a record is ordered by its source's running time, and its signal keeps its own | `provider-adapters`, `history/jsonl`, `history/historical-line` |
-| `history/jsonl.js` | 98 | functions | Line helpers, the bounded head read, and `HEAD_BLOCK_BYTES`, the head in which both models look for a Codex rollout's own `session_meta`; shared by the index, the reader and the live sources | — |
+| `history/jsonl.js` | 97 | functions | Line helpers, the bounded head read, and `HEAD_BLOCK_BYTES`, the head in which both models look for a Codex rollout's own `session_meta`; shared by the index, the reader and the live sources | `shared/values` |
 | `history/historical-line.js` | 138 | functions | One line → history signals (Codex through `adaptLine`, parsed once; Claude read by history's own rules); a Codex record dropped for its timestamp still moves the adapter state | `provider-adapters`, `transcripts/*`, `shared/hash`, `history/jsonl` |
 | `history/order.js` | 74 | functions | Deterministic record order: compare function and heap | — |
 | `history/merge.js` | 78 | functions | k-way merge of the cursors | `history/order`, `history/record-reader` |
 | `history/apply-record.js` | 167 | functions | Reduces one merged record into the historical model; a Codex build counts the files its session has yet to count (`universe/builds`), a Claude build once per tool call | `provider-adapters`, `transcripts/fields`, `shared/hash`, `universe/public-shape`, `universe/ships`, `universe/builds` |
-| `history/model.js` | 317 | factory | The historical universe, its event batches, `getSystem` / `getPlanet` | `history/apply-record`, `universe/*`, `transcripts/fields`, `provider-adapters`, `build-buckets`, `path-safety`, `shared/hash`, `shared/values` |
+| `history/model.js` | 316 | factory | The historical universe, its event batches, `getSystem` / `getPlanet` | `history/apply-record`, `universe/*`, `transcripts/fields`, `provider-adapters`, `build-buckets`, `path-safety`, `shared/hash`, `shared/values` |
 | `history/checkpoint-plan.js` | 82 | function | Up to 32 checkpoint times that split the indexed bytes evenly | — |
 | `history/checkpoints.js` | 292 | factory | In-memory seek checkpoints: capture, restore, a 64 MB budget, and a guard that redoes a seek cold when a checkpoint is stale | `history/checkpoint-plan`, `shared/values`, `universe/builds`, `path-safety` |
 | `universe/galaxy.js` | 157 | functions | `deriveGalaxy` (live), `historyGalaxy` (history) | `provider-adapters`, `shared/hash` |
 | `universe/planets.js` | 49 | functions | `systemData`, a system's public shape in live and history alike: its eight biggest planets, each with its key (`planetKey`), and `planetTotal` when it has more; `proceduralSystem`, the stand-ins of a project with no folders, and `isStandInName` | `build-buckets`, `shared/hash` |
-| `universe/ships.js` | 52 | functions | `createShipRecord`; `assignModel`, a ship's model facts from any carrier of them | — |
+| `universe/ships.js` | 55 | functions | `createShipRecord`; `assignModel`, a ship's model facts from any carrier of them | — |
 | `universe/builds.js` | 106 | functions | `buildFilePath`: the string a value in a build's files names, for every Codex build in both models and every Claude build in history; `uncountedBuildFiles`: which files of a Codex build a session's record has yet to count, returned as project-relative paths, the rule live and history share (each file once per build id, or per time with no id; known by its project-relative path; up to `MAX_BUILD_FILES` per record; a failed build counts none); the record, a `CountedBuilds`, keeps the names of 2,048 files and 32,768 builds: past the first, the builds named longest ago forget their files' names and count no further file in it; past the second, the build named longest ago is dropped | `path-safety`, `build-buckets`, `transcripts/fields`, `transcripts/codex` |
 | `universe/public-shape.js` | 83 | functions | `liveProject` / `liveShip`, `historyProject` / `historyShip`: the shapes the renderer receives | `universe/galaxy`, `provider-adapters`, `shared/hash` |
 | `build-buckets.js` | 318 | functions | Build counts per top-level folder; one bucket and one planet key (`planetKey`) per folder where the project's names ignore case (`namesIgnoreCase`, the one rule for it: a path in Windows syntax, as containment has it), found through an index of lower-cased keys kept on each buckets object (`setBucket` is the only write); a planet's name is one plain path segment (`isPlanetSegment`) and a bucket's one a build can start (`isBucketName`), 10,000 buckets at most; `countBuild` answers the planet key a build is counted under (none when no bucket holds it) and whether it is new; `setProjectPath` is the only write of a project's path and folds its buckets by it (`foldBuckets`: casings added up when they were counted under a path, `bucketsCounted`, never past the project's builds); `mergeBuckets` joins a backup's buckets into a project's | `path-safety`, `shared/ids`, `shared/values` |
 | `signal-sources.js` | 83 | functions | Which files a `providers.json` watch entry covers (listings and stats only) | `provider-adapters`, `shared/hash` |
-| `provider-adapters.js` | 331 | pure functions | Provider names, the cross-provider tool vocabulary (`classifyTool`), Signal config, `adaptLine`; re-exports the local-path rule (`path-rule.js`) | `transcripts/codex`, `transcripts/fields`, `path-rule` |
+| `provider-adapters.js` | 334 | pure functions | Provider names (and `PROVIDER_NAMES`, the names a person knows them by, for the warnings and the export), the cross-provider tool vocabulary (`classifyTool`), Signal config, `adaptLine`; re-exports the local-path rule (`path-rule.js`) | `transcripts/codex`, `transcripts/fields`, `path-rule` |
 | `transcripts/codex.js` | 378 | pure functions | One Codex record → structural signals; the session a rollout's name gives and the key both models tell a rollout file apart by (`codexRolloutName`: from a name that gives an id alone, else from the leaf and the session the file's own session_meta names) and a rollout's own UUIDv7 id; rollout ownership and which session_meta is a rollout's own (`codexOwnMeta`, both models' head read); parent thread id; a UUID session id in lower case; `MAX_BUILD_FILES`, the most files one record of a build gives and live and history count | `transcripts/fields`, `transcripts/model`, `transcripts/codex-fork` |
 | `transcripts/codex-fork.js` | 52 | pure functions | A forked Codex rollout's copied prefix: which CLI versions close it with an event naming the fork (`codexMarksForks`), and whether one is open after a record (`copiedPrefixAfter`), which the adapter in `transcripts/codex.js` asks | `transcripts/fields` |
 | `transcripts/claude.js` | 185 | pure functions | One Claude Code record → structural facts for both models, a tool's file path checked there once (`safePath`); Claude's own tool vocabulary (`claudeTool`) | `shared/ids`, `transcripts/fields`, `transcripts/model` |
@@ -266,10 +282,12 @@ in a closure, and anything shared is a field of `ctx`.
 | `attention-notifier.js` | 163 | factory | Desktop notifications from the live batches: an agent whose attention goes from none to one that needs you, at most one per agent per 30 s and one per 10 s, live only, never in a test mode, no timeout; closed when that agent no longer needs you or departs; the latest 20 kept referenced; a click restores, shows and focuses the window and, in live, sends `attention-answer` | `shared/needs-you`, `shared/values` |
 | `window-security.js` | 46 | functions | Navigation / pop-up / permission lockdown (every web permission denied), trusted-frame check | — |
 | `shared/bounded-process.js` | 100 | function | One child-process runner with a timeout and output cap (git and gh) | `shared/values` |
-| `shared/atomic-write.js` | 28 | function | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`) | — |
+| `shared/atomic-write.js` | 48 | functions | Temp file + rename write (`GOALS.md`, IDEAS and run stores, `universe-state.json`); `tempTarget` names the file a leftover temp file was for; `sync` (the ship's log's forget record) puts the text on the disk before the rename; the ship's log's Export .md writes through it too | — |
+| `shared/plain-file.js` | 50 | function | Security: `readPlainFile`, a file of the app's own read only when it is a plain file under a size cap, through the descriptor it checked (opened without following a link or waiting on a FIFO), refused from the size that descriptor gives before any byte is read; the text comes back with its size on disk, or why not (absent, not a file, too big, or the error code) | `shared/values` |
+| `shared/build-histogram.js` | 55 | functions | Builds per half hour of the current local day: 48 bins that start over at midnight, counted by the live model and drawn under the timeline | — |
 | `shared/hash.js` | 47 | functions | `fnv1a`, `hex8`, `mulberry32` (the renderer keeps its own copies) | — |
 | `shared/needs-you.js` | 19 | functions | `needsYou` (also `live/ships.js`) and the notification's words for what an agent waits on (the renderer keeps its own copy in `util.js`) | — |
-| `shared/values.js` | 67 | functions | `boundedInteger`, `ownString`, `bufferValue`, `errorText` (an error as a log line names it), `plainLine` (outside text as one plain, capped line: a notification's names), `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names) | `shared/ids` |
+| `shared/values.js` | 86 | functions | `MIN_TIMESTAMP_MS` and `MAX_CLOCK_SKEW_MS` (the bounds of a time taken from a transcript or a file), `ACTIVE_WINDOW_MS` (how long a ship stays in view after its last write), `boundedInteger`, `ownString`, `bufferValue`, `errorText` (an error as a log line names it), `plainLine` (Security: outside text as one plain, capped line, cut at its end or, with `keepEnd`, at its start so a path keeps its file name; never inside a surrogate pair: a notification's names, the ship's log's words), `wholeCount` (the one rule for a count from a file and a sum of counts), `bareCopy` (a prototype-less copy for maps keyed by outside names), `codeOf` (an error's code, for messages) | `shared/ids` |
 | `shared/ids.js` | 48 | functions | `validProjectId`, `validGoalId`, control-character check, `oneLine` (outside text as one plain line: tabs and line breaks become a space, no control, format or separator characters), `plainCut` (that, cut in characters) | — |
 | `shared/byte-names.js` | 39 | functions | `opendirBytes`, `opendirBytesSync`: a folder opened with its entries named in bytes, typed `fs.Dirent<Buffer>` (the walks of the git folders, the moved-project search) | — |
 
@@ -277,26 +295,28 @@ in a closure, and anything shared is a field of `ctx`.
 
 | File | Lines | Job |
 |---|---|---|
-| `main.js` | 59 | Bootstrap (§5.1) |
+| `main.js` | 61 | Bootstrap (§5.1) |
 | `flags.js` | 45 | Parses `argv` into a frozen flags object |
-| `app-context.js` | 273 | Creates `ctx`; `start()` builds and wires every service, the attention notifier among them; `cleanup()` tears down on quit |
-| `user-data.js` | 43 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
-| `replay-control.js` | 237 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot |
+| `app-context.js` | 282 | Creates `ctx`; `start()` builds and wires every service, the attention notifier among them, and forwards each source's batches to the window while it is the active one (the Tracker's `events` and `trail`, the replay's `events`), and tells the Tracker whether LIVE is shown; `cleanup()` tears down on quit |
+| `user-data.js` | 52 | First run under the Agent Orrery name: copies the state files from the old `agent-universe-lite` folder |
+| `replay-control.js` | 241 | LIVE ↔ REPLAY switching, `au:replay` commands, `streamEpoch`, replay-state and git-status pushes, visible snapshot; the visible system, with the live Tracker's ship's log (`trail`) added to a copy |
 | `window.js` | 70 | Creates and hardens the `BrowserWindow`, loads `index.html` |
 | `menu.js` | 53 | The hidden application menu: its accelerators, zoom in on the keys people press, Help > About |
-| `ipc/register.js` | 87 | The one table of `ipcMain.handle` registrations; small handlers inline |
+| `ipc/register.js` | 91 | The one table of `ipcMain.handle` registrations; small handlers inline |
 | `ipc/guards.js` | 17 | `validProjectId`, `trustedMainFrame` |
 | `ipc/terminal.js` | 79 | Open Terminal checks, `liveProjectCwd` (also used by tasks and IDEAS) |
 | `ipc/tasks.js` | 87 | `GOALS.md` handlers |
 | `ipc/root-tasks.js` | 110 | IDEAS handlers, `root-tasks-changed` push |
 | `ipc/project-paths.js` | 287 | Moved-project scan / locate / apply, one-time tokens, folder dialog; forgetting a project |
-| `ipc/backup.js` | 106 | Universe export / import: the file dialogs, one at a time, and the IDEAS queue's ideas; the format and the merge are `live/backup.js` |
-| `preload.js` | 44 | `window.AU` bridge |
+| `ipc/backup.js` | 110 | Universe export / import: the file dialogs, one at a time (`ipc/dialog-flight.js`), and the IDEAS queue's ideas; the format and the merge are `live/backup.js` |
+| `ipc/trail.js` | 113 | The SHIP'S LOG's Export .md: Security: the app's own page only, one export at a time (`ipc/dialog-flight.js`), a project the window shows (`validProjectId`, the active source; history by the live log at its path) whose log holds a session, a save dialog in Documents with a name of plain characters (`ships-log-<name>-<day>.md`), the project named only when it has a folder and its name is not its id (else `a project`, the home folder `Home folder`); after the dialog, the same source and project still, the log worded once, the file written by main (`writeFileAtomic`) and only its name answered |
+| `ipc/dialog-flight.js` | 29 | One file dialog at a time for a handler factory (`ipc/backup.js`, `ipc/trail.js`), each with its own and its own busy answer |
+| `preload.js` | 45 | `window.AU` bridge |
 
-**Test harness** — only runs with a test flag (1,599 lines): `harness/fixtures.js` (207),
+**Test harness** — only runs with a test flag (1,616 lines): `harness/fixtures.js` (207),
 `harness/driver.js` (316), `harness/metrics.js` (195), `harness/asar-check.js` (107, what the main
 process's fs makes of a file named `*.asar`, for gate M7), `harness/modes/{shots,control,history,provider,polish}.js`
-(159 / 157 / 207 / 106 / 145).
+(176 / 157 / 207 / 106 / 145; shots also opens the SHIP'S LOG for `shot-system-log.png`).
 
 **Types** — `src/types/contract.d.ts` declares the shapes that cross the bridge (`AUBridge`, `Project`,
 `Ship`, the event union) and exports again the ones in `calls.d.ts` (every result, tasks, the IDEAS
@@ -332,12 +352,13 @@ to find that code today.
 
 Everything is **polling**; nothing uses `fs.watch`.
 
-| Timer (`tracker.js` 33–36, 60–63) | Interval | Does |
+| Timer (`tracker.js` `start`) | Interval | Does |
 |---|---|---|
 | `scan` | 3 s | Find project folders and session files; stat everything |
 | `pollFiles` | 1 s | Read new bytes from "hot" files (modified in the last **15 min**), ≤ 8 MiB per poll |
 | `sweepShips` | 5 s | Re-evaluate attention, depart idle ships |
 | `saveState` | 60 s | Write `universe-state.json` (temp file + rename) |
+| `trail.save` | 30 s | Apply the ship's log limits; write its days that changed (temp file + rename) |
 
 At startup a Claude file is read from its **end** — history is never replayed into the live
 view; that is what playback is for.
@@ -365,7 +386,7 @@ sequenceDiagram
 `project:<fnv1a(key)>`. The renderer seeds all randomness from `fnv1a(project.id)` — the main
 process has it in `shared/hash.js`; `util.js` and `galaxy-layout.js` keep their own copies.
 
-**Event vocabulary** (`au:events` batch; every event has `seq`):
+**Event vocabulary** (`au:events` batch; every event but `trail` has `seq`):
 
 | Type | Payload |
 |---|---|
@@ -375,6 +396,7 @@ process has it in `shared/hash.js`; `util.js` and `galaxy-layout.js` keep their 
 | `activity` | `project, shipId, tool, status, detail, ts` |
 | `build` | `project, bucket, file, shipId, isNew, ts` — a file edit inside a top-level folder |
 | `feed` | `entry{kind, text, project, ts}` |
+| `trail` | `project, rev, total, id, session` — LIVE only, in a batch of its own after the one that changed the ship's log: a session it changed, in words (`trail/words.js`), under `id` (a hash); `session` is null for one the log let go; ordered by `rev`, no `seq` |
 
 The renderer also injects one type of its own, `project-vcs-status`, which is not in `kit/SPEC.md`.
 
@@ -486,7 +508,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 
 | File | Lines | Job |
 |---|---|---|
-| `util.js` | 394 | Creates `AUR`; hashes, colours, provider metadata, motion tuning, asset paths, DOM helpers; bridge calls that fail soft (`AUR.settle`, `AUR.settleBusy` with a busy flag up meanwhile, `AUR.fetchSystem`) |
+| `util.js` | 396 | Creates `AUR`; hashes, colours, provider metadata, motion tuning, asset paths, DOM helpers; bridge calls that fail soft (`AUR.settle`, `AUR.settleBusy` with a busy flag up meanwhile, `AUR.fetchSystem`) |
 | `util-scene.js` | 389 | Babylon helpers on `AUR`: skybox (PhotoDome), starfield, orbit rings, ship and signal markers, GUI labels |
 | `procedural-worlds.js` | 130 | Planet and asteroid surfaces (authored textures + generated normal maps) |
 | `ships/modules.js` | 33 | The registry the converted ship models load into: a module registers a factory with `AUR.shipModule` and runs the first time `AUR.useShipModule` asks for it, so loading the page builds no ship and the modules' script order does not matter; an adapter may read a module's constants as it loads, so its tag comes after them |
@@ -511,7 +533,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/universe/labels.js` | 271 | Dirty-driven label layout (`updateLabelLayout`) |
 | `scene/universe/ships.js` | 49 | Ships orbiting their project's glyph |
 | `scene/universe/stats.js` | 165 | Measured metrics for the harness and gates |
-| `scene/system/view.js` | 215 | Solar system + first-person focus camera (`focusShip`) |
+| `scene/system/view.js` | 230 | Solar system + first-person focus camera (`focusShip`); `markPlanet`, the planet a SHIP'S LOG row lights |
 | `scene/system/planets.js` | 67 | `buildPlanet`: a planet's ring, world and label, built whole or not at all |
 | `scene/system/belt.js` | 43 | Asteroid belt (thin instances) |
 | `scene/system/exhaust.js` | 102 | Engine plumes: one ribbon per stern nozzle of a ship's hull (a model's named nozzles, else the glow discs at a hull file's stern, else the end of its hull on its axis), in the ship's tint and trailing its motion; a dart trails from its tail until its hull arrives, and so does a hull that shows no geometry |
@@ -519,9 +541,9 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/system/ships.js` | 218 | Ships: build / remove, patrols, fly-to-planet builds, `refetchPlanets`, the view's `update` |
 | `scene/system/worlds.js` | 100 | The planets' generated worlds, lit from the sun: maps placeholder, then system size, and the hovered planet's detail map fetched ahead for the planet view; the sun's photosphere and billboards |
 | `scene/planet/view.js` | 213 | Planet close-up |
-| `app/state.js` | 257 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
-| `app/store.js` | 106 | `seedStore`, `applyEvent`, `refreshShipHulls`, `workedShipIds` |
-| `app/chrome-queue.js` | 78 | `chromeMaskFor`, `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
+| `app/state.js` | 277 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
+| `app/store.js` | 109 | `seedStore`, `applyEvent` (a `trail` event to the SHIP'S LOG), `refreshShipHulls`, `workedShipIds` |
+| `app/chrome-queue.js` | 82 | `chromeMaskFor` (a `trail` event only when it changed the SHIP'S LOG shown), `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
 | `app/playback.js` | 237 | History bar |
 | `app/replay.js` | 174 | Stream epochs, playback state, `issueReplay` |
 | `app/history-metrics.js` | 94 | `AUR.historyTestMetrics` for the history harness |
@@ -529,10 +551,11 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/project/search-rows.js` | 161 | A Go to row: the name's matched characters, the path's telling tail, the kind; a project's line in the IDEAS picker |
 | `app/project/listbox.js` | 181 | The listbox the Go to palette and ALL PROJECTS share: debounce, keys, clicks by pressed entry, selection, rows kept across a refresh |
 | `app/project/directory.js` | 195 | ALL PROJECTS dialog, its rows on the shared listbox |
-| `app/route.js` | 146 | Routes: `showUniverse`, `openSystem`, `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
+| `app/route.js` | 147 | Routes: `showUniverse`, `openSystem` (which tells the SHIP'S LOG the system it opens), `openPlanet`, `jumpToProject`, the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
 | `app/travel.js` | 351 | Camera travel between the views (`A.goUniverse`, `A.goSystem`, `A.goPlanet`): the next view is built, drawn and made ready while the picture stays still, then the camera flies and the new scene goes on at the swap; an error or its time limit ends it at rest |
 | `app/travel-controls.js` | 65 | What turns camera travel on or off or ends one from outside the views: the Settings choice (`A.wireTravel`, `A.travelOn`), Esc, a lost graphics context, the test runs' hold (`A.holdTravel`) |
-| `app/boot.js` | 328 | Boot, event routing (an `attention-answer` goes to `answerNeedsYouNotification` once its batch is applied), view switching (`A.setView`) |
+| `app/boot.js` | 331 | Boot, event routing (an `attention-answer` goes to `answerNeedsYouNotification` once its batch is applied), view switching (`A.setView`) |
+| `app/panels/log.js` | 356 | SHIP'S LOG panel (system view): the log a getSystem answer carries, the LIVE `trail` events that word its sessions again or take them away (each redraws its own section; those for a system being opened are kept until it shows), filter chips, a picked row's files and planet (marked in place, let go when no longer shown); the list built only while the panel is open; Export .md (`AU.trailExport`) and its toast |
 | `app/ideas.js` | 155 | IDEAS panel |
 | `app/ideas-list.js` | 266 | IDEAS list rendering |
 | `app/chrome.js` | 260 | Command rail, project-name helpers, agent list, feed, summary, back button |
@@ -541,8 +564,8 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
 | `app/project/tasks.js` | 273 | TASKS panel |
 | `app/project/control.js` | 387 | Project card (its status said in one lasting live region), the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
-| `index.html` | 626 | All panels exist in the HTML up front; modules show / hide them |
-| `styles/*.css` | 2,092 | All styles, in 13 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
+| `index.html` | 645 | All panels exist in the HTML up front; modules show / hide them |
+| `styles/*.css` | 2,148 | All styles, in 14 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
 
 ### 6.3 Shared state and routing
 
@@ -595,7 +618,11 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | userData | `root-tasks.json` | `root-tasks.js` | IDEAS queue (cap 1,000 records) |
 | userData | `task-runs.json` | `task-runs.js` | Codex run ↔ ship bindings |
 | userData | `providers.json` | you (read-only to the app) | Signal folders to watch |
+| userData | `trail/YYYY-MM-DD.json` | `trail/disk.js` (Tracker timer every 30 s, a forget, the stop) | The ship's log for one UTC day: each session's crumbs (times, kinds, project-relative files, counts per status, ship names, models) and when the app watched; the newest 180 days with crumbs, 40,000 crumbs at most |
+| userData | `trail/forgotten.json` | `trail/cutoffs.js` (a forget, before its days are rewritten) | The projects forgotten and when, so no older crumb of theirs is read back |
+| userData | `trail/trail.lock` | `trail/lock.js` (the load, which makes `trail/` when there is none; removed at the stop) | The process id of the run that uses the log's folder, a token of its own and when its watched span began; its change time is when the run last went to the folder |
 | each project | `GOALS.md` | `goals.js` | Task checkboxes (TASKS panel and IDEAS) |
+| where you choose (Documents first) | `ships-log-<name>-<YYYY-MM-DD>.md` | `ipc/trail.js` (the SHIP'S LOG's Export .md) | A project's whole ship's log in words, as Markdown |
 | browser | `localStorage` | renderer | Rail collapsed, cockpit environment / vantage |
 | repo | `.shots/` | test modes | Screenshots, `state.json`, gate run folders |
 

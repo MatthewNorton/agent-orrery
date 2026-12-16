@@ -40,7 +40,13 @@ function openSystem(planets, failing = []) {
   };
   // What util.js does not define (the Babylon-facing helpers) accepts anything.
   window.AUR = new Proxy(real, accepting);
-  const scene = new Proxy({ activeCamera: camera, onBeforeRenderObservable: { add: (fn) => frames.push(fn) } }, accepting);
+  // The pointer over the planet `pointed` at, or none.
+  let pointed = null;
+  const pointers = [];
+  const scene = new Proxy({
+    activeCamera: camera, onBeforeRenderObservable: { add: (fn) => frames.push(fn) }, onPointerObservable: { add: (fn) => pointers.push(fn) },
+    pick: () => (pointed ? { hit: true, pickedMesh: { metadata: { planetName: pointed, isPlanet: true } } } : null),
+  }, accepting);
   const BABYLON = new Proxy({
     Scene: function Scene() { return scene; },
     MeshBuilder: { CreateSphere: () => new Proxy({ rotation: { y: 0 } }, accepting) }, // the sun, which spins
@@ -53,7 +59,11 @@ function openSystem(planets, failing = []) {
   const ctx = { store: { ships: new Map() }, quality: { sky: 1 }, orbitRings: true, shown: () => '1', openPlanet() {} };
   const view = real.views.system(engine, data, ctx);
   const frame = () => { for (const fn of frames) fn(); };
-  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, planets: shared.planets };
+  const hover = (name) => {
+    pointed = name;
+    for (const fn of pointers) fn({ type: BABYLON.PointerEventTypes.POINTERMOVE });
+  };
+  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, planets: shared.planets };
 }
 
 test('system view: a planet that cannot be built at first does not stop the view or the planets after it', () => {
@@ -117,6 +127,39 @@ test('system view: a planet a travel flies at is at its full size from the ask, 
     assert.deepEqual([before !== 1, asked, held.every((scale) => scale === 1), others > 1, after],
       [true, [1, ...fields], true, true, true], start);
   }
+});
+
+test('system view: a ship\'s log row lights its planet by key, label up and one pulse, and gives the light back when let go', () => {
+  // The three heaviest planets keep their labels up anyway; web and test show theirs on hover alone.
+  const { view, planets, hover } = openSystem(['src', 'docs', 'lib', 'web', 'test']);
+  const shown = () => [...planets.values()].filter((p) => p.label.isVisible).map((p) => p.name);
+  const before = shown();
+  const lit = view.markPlanet('web', 'web');
+  const web = planets.get('web');
+  const pulsing = web.pulseUntil > performance.now();
+  const onWeb = shown();
+  // The pointer crossing the lit planet leaves its label up; crossing another takes that one's back.
+  hover('web');
+  hover('test');
+  hover(null);
+  const afterHover = shown();
+  // Another planet takes the light; one that is up anyway keeps its label as the light moves on.
+  view.markPlanet('test', 'test');
+  const onTest = shown();
+  view.markPlanet('src', 'src');
+  const onSrc = shown();
+  const missing = view.markPlanet('gone', 'gone');
+  const afterMissing = shown();
+  // A planet under the pointer keeps its label as the light leaves it.
+  view.markPlanet('test', 'test');
+  hover('test');
+  view.markPlanet(null);
+  const underPointer = shown();
+  hover(null);
+  assert.deepEqual([before, lit, pulsing, onWeb, afterHover, onTest, onSrc, missing, afterMissing, underPointer, shown()], [
+    ['src', 'docs', 'lib'], true, true, ['src', 'docs', 'lib', 'web'], ['src', 'docs', 'lib', 'web'], ['src', 'docs', 'lib', 'test'],
+    ['src', 'docs', 'lib'], false, ['src', 'docs', 'lib'], ['src', 'docs', 'lib', 'test'], ['src', 'docs', 'lib'],
+  ]);
 });
 
 test('system view: a planet asked about for a travel that then cuts keeps its pulse and its growing in', () => {

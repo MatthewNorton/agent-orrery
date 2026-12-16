@@ -28,7 +28,7 @@ function loadApp() {
     state, const: { CHROME: {} },
     clearProjectSearch: note('clearProjectSearch'), exitAgentFocus: note('exitAgentFocus'), stopTasksView: note('stopTasksView'),
     renderChrome: note('renderChrome'), startTasksView: note('startTasksView'), refreshProjectSearchFromStore: note('refreshProjectSearch'),
-    requestPlanetSystem: async () => null, planetSystemOpened() {}, endTravel() {},
+    showShipLog: note('showShipLog'), expectShipLog() {}, requestPlanetSystem: async () => null, planetSystemOpened() {}, endTravel() {},
   };
   for (const file of ['app/replay.js', 'app/route.js']) runRenderer(file, { window, document });
   runRenderer('app/boot.js', { window, document }, withoutBoot);
@@ -88,6 +88,9 @@ test('setView: a view that is built takes the place of the one shown, and only t
   assert.deepEqual(state.current, { view: 'planet', projectId: 'q', planetName: 'Src' });
   app.showUniverse();
   assert.deepEqual([state.current, document.body.dataset.view], [{ view: 'universe', projectId: null, planetName: null }, 'universe']);
+  // The ship's log is handed the system shown, with main's answer, and nothing for any other view.
+  assert.deepEqual(calls.filter(([name]) => name === 'showShipLog').map(([, data]) => data && [data.projectId, data.system.project.id]),
+    [['q', 'q'], null, null]);
   assert.deepEqual(routes, [
     { view: 'system', projectId: 'p', planetName: null },
     { view: 'system', projectId: 'q', planetName: null },
