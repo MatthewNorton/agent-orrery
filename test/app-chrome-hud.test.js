@@ -2,11 +2,12 @@
 
 // src/renderer/app/chrome-hud.js: the Needs you panel. Each row follows its agent on a click and has
 // its own Open Terminal, which asks main for that exact agent's terminal (app/project/control.js).
-// Where a row's failure is told is in app-chrome-hud-told.test.js, focus in app-chrome-hud-focus.test.js.
+// Where a row's failure is told is in app-chrome-hud-told.test.js, focus in app-chrome-hud-focus.test.js,
+// and a click on an agent's desktop notification in app-chrome-hud-notification.test.js.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
+const { agent, needsYouPage, TERMINAL_NOT_FOUND: NOT_FOUND, TERMINAL_FAILED } = require('./support/needs-you-page');
 const { turns } = require('./support/renderer-source');
 const { withClass } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
@@ -106,7 +107,7 @@ test('needs you: a row\'s note goes when its agent stops needing you, and with t
   assert.equal(page.rows()[0].note, '', 'a new request clears it');
   page.asked[1].held.resolve({ ok: false, code: 'FAILED' });
   await turns();
-  assert.equal(page.rows()[0].note, 'Could not open the terminal. Try again.');
+  assert.equal(page.rows()[0].note, TERMINAL_FAILED);
   page.state.store.ships.set('Claude-3', agent('Claude-3', 'p', null));
   page.draw();
   page.state.store.ships.set('Claude-3', agent('Claude-3', 'p'));

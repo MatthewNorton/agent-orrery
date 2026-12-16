@@ -1,10 +1,12 @@
 'use strict';
 
-// src/renderer/app/store.js: what a build event changes for the open planet.
+// src/renderer/app/store.js: what a build event changes for the open planet, and that an agent which
+// comes to need you raises no notification in the page (main raises them).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp } = require('./support/renderer-source');
+const { agent, needsYouPage } = require('./support/needs-you-page');
 
 // The open planet is `key`; build(key) sends a build that main gave that key.
 function setup(key) {
@@ -62,4 +64,16 @@ test('store: a build adds nothing to a count that is already the largest main ke
   state.store.ships.set('s', { id: 's' });
   build('docs');
   assert.equal(state.store.ships.get('s').builds, 1, 'a ship with no count yet has its first');
+});
+
+// ---------- desktop notifications: main raises them (src/main/attention-notifier.js) ----------
+
+const answerPage = () => needsYouPage({ files: ['app/store.js'] });
+
+test('store: a ship-updated that comes to need you raises no notification in the page any more', () => {
+  const page = answerPage();
+  let made = 0;
+  page.window.Notification = class { constructor() { made++; } };
+  page.app.applyEvent({ type: 'ship-updated', ship: agent('Claude-3', 'p') });
+  assert.deepEqual([made, page.state.store.ships.get('Claude-3').attention], [0, 'permission']);
 });

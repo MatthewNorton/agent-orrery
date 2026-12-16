@@ -230,6 +230,12 @@
     if (chromeMask & C.CHROME.HISTORY) A.renderHistory();
     A.scheduleChrome(chromeMask);
     if (recoveredRoute) queueMicrotask(() => A.rebuildRoute(recoveredRoute));
+    // A click on main's desktop notification, answered with the whole batch applied.
+    for (const ev of batch) {
+      if (ev.type !== 'attention-answer') continue;
+      A.answerNeedsYouNotification({ id: ev.shipId, name: ev.name }).then(undefined,
+        (error) => AUR.log('attention-answer handler failed:', AUR.errorText(error)));
+    }
   }
 
   // ---------- view switching ----------

@@ -6,6 +6,7 @@
 const { normalizeProvider } = require('../provider-adapters');
 const { liveShip } = require('../universe/public-shape');
 const { createShipRecord, assignModel } = require('../universe/ships');
+const { needsYou } = require('../shared/needs-you');
 const { queue, pushFeed } = require('./events');
 const { ACTIVE_WINDOW_MS } = require('./model');
 
@@ -162,8 +163,7 @@ function clearPending(model, pendingId, ts) {
  */
 function departIdleShips(model, now) {
   for (const [id, ship] of model.ships) {
-    const needsAttention = ship.attention === 'question' || ship.attention === 'permission';
-    if (ship.kind !== 'drone' && needsAttention && now - ship.lastEvent <= ATTENTION_LINGER_MS) {
+    if (ship.kind !== 'drone' && needsYou(ship.attention) && now - ship.lastEvent <= ATTENTION_LINGER_MS) {
       continue;
     }
     const timeout = ship.kind === 'drone' ? DRONE_TIMEOUT_MS : ACTIVE_WINDOW_MS;

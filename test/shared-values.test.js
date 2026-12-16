@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bareCopy, boundedInteger, ownString, bufferValue, wholeCount } = require('../src/main/shared/values');
+const { bareCopy, boundedInteger, errorText, ownString, bufferValue, plainLine, wholeCount } = require('../src/main/shared/values');
 
 test('wholeCount is a whole number from 0 to the largest safe one, and 0 for anything that is no count', () => {
   const MAX = Number.MAX_SAFE_INTEGER;
@@ -56,4 +56,18 @@ test('bufferValue turns chunks into buffers without copying existing ones', () =
   assert.equal(bufferValue(null).length, 0);
   assert.equal(bufferValue(undefined).length, 0);
   assert.equal(bufferValue(42).toString(), '42');
+});
+
+test('plainLine keeps one plain line: line breaks become a space, no control or bidi characters, trimmed, capped with an ellipsis', () => {
+  const bidi = ['\u200e', '\u200f', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069'];
+  assert.equal(plainLine(' a\nb\r\tc\u0000\u007f\u0085\u2028\u2029' + bidi.join('') + 'd ', 80), 'a b c d');
+  assert.equal(plainLine('x'.repeat(80), 80), 'x'.repeat(80));
+  assert.equal(plainLine('x'.repeat(81), 80), 'x'.repeat(79) + '…');
+  assert.equal(plainLine('x'.repeat(78) + ' tail', 80), 'x'.repeat(78) + '…', 'no space left before the ellipsis');
+  assert.equal(plainLine('\u{1F680}'.repeat(81), 80), '\u{1F680}'.repeat(79) + '…', 'counted in characters, no pair split');
+});
+
+test('errorText names an error by its message, and anything else thrown by itself', () => {
+  assert.deepEqual([new Error('no session'), 'plain', null, undefined, 7, { message: '' }].map(errorText),
+    ['no session', 'plain', 'null', 'undefined', '7', '[object Object]']);
 });

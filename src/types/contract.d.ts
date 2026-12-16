@@ -235,11 +235,22 @@ export interface FeedEvent extends Sequenced {
   entry: FeedEntry;
 }
 
+/**
+ * LIVE only: the viewer clicked the desktop notification main raised for this agent, and main
+ * brought the window forward. `name` is the agent's name when it was raised, for a toast if the
+ * agent has left since.
+ */
+export interface AttentionAnswerEvent extends Sequenced {
+  type: 'attention-answer';
+  shipId: string;
+  name: string;
+}
+
 /** What `AU.onEvents` delivers. */
 export type AUEvent =
   | ProjectAddedEvent | ProjectUpdatedEvent
   | ShipSpawnedEvent | ShipUpdatedEvent | ShipDepartedEvent
-  | ActivityEvent | BuildEvent | FeedEvent;
+  | ActivityEvent | BuildEvent | FeedEvent | AttentionAnswerEvent;
 
 /** Synthesized by the renderer when a git status push arrives; never sent by main. */
 export interface ProjectVcsStatusEvent {

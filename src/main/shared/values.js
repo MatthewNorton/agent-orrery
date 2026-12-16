@@ -1,6 +1,8 @@
 // @ts-check
 'use strict';
 
+const { oneLine } = require('./ids');
+
 // A time the app takes from a transcript or a file: from 2000 on, and at most a day past the clock.
 const MIN_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
 const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
@@ -50,6 +52,22 @@ function codeOf(error) {
   return error && typeof error === 'object' && 'code' in error ? String(error.code) : 'UNKNOWN';
 }
 
+/**
+ * Text from outside as one plain line to show: oneLine (ids.js), at most `limit` characters with
+ * an ellipsis past it.
+ * @param {string} value
+ * @param {number} limit
+ */
+function plainLine(value, limit) {
+  const chars = Array.from(oneLine(value));
+  return chars.length > limit ? chars.slice(0, limit - 1).join('').trimEnd() + '…' : chars.join('');
+}
+
+/** An error as a log line names it: its message, or the thrown value itself. */
+function errorText(error) {
+  return String(error && error.message ? error.message : error);
+}
+
 function bufferValue(value) {
   if (Buffer.isBuffer(value)) return value;
   if (typeof value === 'string') return Buffer.from(value, 'utf8');
@@ -57,4 +75,7 @@ function bufferValue(value) {
   return Buffer.from(String(value), 'utf8');
 }
 
-module.exports = { MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS, ACTIVE_WINDOW_MS, bareCopy, boundedInteger, ownString, bufferValue, codeOf, wholeCount };
+module.exports = {
+  MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS, ACTIVE_WINDOW_MS,
+  bareCopy, boundedInteger, errorText, ownString, bufferValue, codeOf, plainLine, wholeCount,
+};

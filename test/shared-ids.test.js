@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { hasControlChars, validProjectId, validGoalId } = require('../src/main/shared/ids');
+const { hasControlChars, oneLine, plainCut, validProjectId, validGoalId } = require('../src/main/shared/ids');
 const goals = require('../src/main/goals');
 
 test('hasControlChars covers C0, DEL and C1 but not ordinary text', () => {
@@ -13,6 +13,12 @@ test('hasControlChars covers C0, DEL and C1 but not ordinary text', () => {
   for (const text of ['plain', 'tab-free text', 'é ü \u00a0 \u2028', '']) {
     assert.equal(hasControlChars(text), false, JSON.stringify(text));
   }
+});
+
+test('oneLine keeps words apart on one plain line, and plainCut cuts it in characters', () => {
+  assert.deepEqual(['a\tb', 'a\vb\fc', 'a\r\n\u0085\u2028\u2029b', 'a \u202e b', '  a  ', '\u0000a\u200fb', '\u202e'].map(oneLine),
+    ['a b', 'a b c', 'a b', 'a b', 'a', 'ab', '']);
+  assert.deepEqual([plainCut(' a\tb ', 2), plainCut('ab\u{1F680}c', 3)], ['a', 'ab\u{1F680}']);
 });
 
 test('validProjectId accepts 1 to 256 characters with something besides whitespace', () => {

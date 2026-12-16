@@ -1,8 +1,8 @@
 'use strict';
 
 // Fakes for the main-process wiring tests: a window that records pushes, IPC events
-// from trusted and untrusted frames, and tracker / replay sources that carry only the
-// fields and methods the wiring touches.
+// from trusted and untrusted frames, Electron's Notification, and tracker / replay
+// sources that carry only the fields and methods the wiring touches.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -27,6 +27,44 @@ function fakeWindow() {
   win.isDestroyed = () => win.destroyed;
   webContents.send = (channel, ...args) => { win.sent.push({ channel, args }); };
   return win;
+}
+
+/** A fakeWindow that records restore, show and focus; isMinimized() says `minimized` until restore(). */
+function focusableWindow() {
+  const win = fakeWindow();
+  Object.assign(win, { minimized: false, calls: [] });
+  win.isMinimized = () => win.minimized;
+  win.restore = () => { win.calls.push('restore'); win.minimized = false; };
+  win.show = () => { win.calls.push('show'); };
+  win.focus = () => { win.calls.push('focus'); };
+  return win;
+}
+
+/**
+ * Electron's Notification as src/main/attention-notifier.js uses it; each one made goes in `made`.
+ * isSupported() says `supported`, show() throws while the returned `showThrows` is true, and close()
+ * emits close.
+ */
+function fakeNotifications({ supported = true, showThrows = false } = {}) {
+  const made = [];
+  const fakes = { made, showThrows };
+  class Notification extends EventEmitter {
+    static isSupported() { return typeof supported === 'function' ? supported() : supported; }
+    constructor(options) {
+      super();
+      Object.assign(this, { options, shown: false, closed: false });
+      made.push(this);
+    }
+    show() {
+      if (fakes.showThrows) throw new Error('no notification server');
+      this.shown = true;
+    }
+    close() {
+      this.closed = true;
+      this.emit('close');
+    }
+  }
+  return Object.assign(fakes, { Notification });
 }
 
 function sentOn(win, channel) {
@@ -172,6 +210,8 @@ module.exports = {
   RENDERER_ENTRY_URL,
   deferred,
   fakeWindow,
+  focusableWindow,
+  fakeNotifications,
   sentOn,
   trustedEvent,
   untrustedEvent,

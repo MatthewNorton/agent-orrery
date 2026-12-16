@@ -471,6 +471,8 @@ Event batch entries (from `AU.onEvents`):
    // live and in history alike; its tool shows all the same.
 { type: 'activity', project, shipId, tool, status, detail, ts }
 { type: 'feed', entry: FeedEntry }
+{ type: 'attention-answer', shipId, name }  // LIVE only: the viewer clicked that agent's desktop
+   // notification; sent at once (Tracker.answerAttention). `name` is the agent's when it was raised.
 ```
 
 Every event entry also carries additive `seq: number`, monotonically increasing
@@ -643,6 +645,19 @@ Design tokens (put in `:root`):
   with a screen reader. The toast is seen and heard in one element, so a toast told behind a dialog
   shows as it closes, its time starting then; only the latest one waits, the viewer's dismissal
   drops it, and the toast on screen running out does not.
+- **Desktop notifications** are raised by the main process (`src/main/attention-notifier.js`), never
+  by the page and never in a test mode. In live, an agent that comes to need you (a question or a
+  permission) raises `<agent> needs you` / `<what it waits on> · <project>`, throttled per agent
+  and overall. It asks for no timeout (the owner's call; macOS shows it by its own banner setting,
+  then keeps it in Notification Center): it stays until clicked or dismissed, or until
+  main closes it once that agent no longer needs you or departs, or the app quits. A click brings
+  the window forward and, in live only, sends `attention-answer` at once; in history it only brings
+  the window forward. Once its batch is applied (`app/boot.js`), the page (`app/chrome-hud.js`)
+  follows that agent unless it is already followed, a modal dialog is open, or a follow is opening
+  (one of another agent makes the click do nothing), then asks for its terminal as Shift N does,
+  also when the follow fails. A refusal (the agent left, its ID now names another agent, a request
+  pending) is a toast that names the agent; a failure is told in the cockpit's own status when the
+  cockpit follows that agent, otherwise in a toast that names it.
 - **Summary card** (left rail, hidden at launch by default): 3–4 big-number stats per view (below).
 - **Panels.** Every panel is open, folded to its header, or hidden.
   - **Which panels.** The panels are Needs you, Summary, Project, Tasks and Planet on the left rail; Fleet, Galaxies, Event feed and Ideas on the right; and the Timeline at the bottom. The tables of rails and panels are `panel-layout.js`, a UMD helper the Node tests share; the menu, Settings, folding and the compact rail read them.
@@ -1047,7 +1062,7 @@ route logs that and shows the universe instead (`app/route.js`).
   button → `AU.openTerminal(id)` (both hidden when `exists` is false). History
   replay keeps the terminal action visible but disabled. The renderer supplies
   only the project ID, or the exact ship ID from the agent-focus overlay, a Needs
-  you row or Shift N; main
+  you row, Shift N or a notification; main
   resolves and revalidates the live working directory and session. A project with
   one live agent focuses that session, several agents require selecting a ship,
   and a dormant project opens a new shell. Unavailable session terminals report

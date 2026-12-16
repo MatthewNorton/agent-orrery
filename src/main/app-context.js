@@ -17,16 +17,19 @@ const { createGitHubMetadataProvider } = require('./vcs-status/github-metadata-p
 const { createProjectVcsStatusService } = require('./vcs-status/service');
 const { createProjectVcsStatusController } = require('./vcs-status/controller');
 const { adoptLegacyUserData } = require('./user-data');
+const { createAttentionNotifier } = require('./attention-notifier');
+const { errorText } = require('./shared/values');
 
 /** @import { AUEvent, BatchMeta, TasksChangedPush } from '../types/contract' */
 
 /**
  * @param {{ flags: ReturnType<typeof import('./flags').readFlags>,
  *   fixtures: typeof import('./harness/fixtures') }} options
- * @param {Pick<typeof import('electron'), 'app'>} [electron]
+ * @param {Pick<typeof import('electron'), 'app'> & Partial<Pick<typeof import('electron'), 'Notification'>>} [electron]
+ *   with no Notification, no desktop notification is raised
  */
 function createAppContext({ flags, fixtures }, electron = require('electron')) {
-  const { app } = electron;
+  const { app, Notification } = electron;
   let providerFixtureRoot = null;
   let historyFixtureRoot = null;
   const ctx = {
@@ -42,6 +45,7 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     rootTaskCoordinator: null,
     projectVcsStatusController: null,
     taskRunSweepTimer: null,
+    attentionNotifier: null,
     streamEpoch: 1,
     harness: {
       rendererTestErrors: [],
@@ -80,7 +84,7 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     const fixture = ctx.harness.historyFixture || providerFixture;
     if (!ctx.flags.testMode) {
       try { adoptLegacyUserData(app); } catch (error) {
-        console.warn(`[startup] could not copy Agent Universe Lite data: ${error && error.message ? error.message : error}`);
+        console.warn(`[startup] could not copy Agent Universe Lite data: ${errorText(error)}`);
       }
     }
     const trackerOptions = ctx.harness.historyFixture ? ctx.harness.historyFixture.trackerOptions : providerFixture?.options;
@@ -98,7 +102,7 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
       tracker: ctx.tracker,
       service: projectVcsStatusService,
       onError(error) {
-        console.warn(`[git] project status refresh failed: ${error && error.message ? error.message : error}`);
+        console.warn(`[git] project status refresh failed: ${errorText(error)}`);
       },
     });
     const workflowStateDirectory = fixture
@@ -142,7 +146,7 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     ctx.taskRunSweepTimer = setInterval(() => {
       if (!ctx.taskRuns) return;
       try { ctx.taskRuns.expire(); } catch (error) {
-        console.warn(`[tasks] stale-run cleanup failed: ${error && error.message ? error.message : error}`);
+        console.warn(`[tasks] stale-run cleanup failed: ${errorText(error)}`);
       }
     }, 30_000);
     if (typeof ctx.taskRunSweepTimer.unref === 'function') ctx.taskRunSweepTimer.unref();
@@ -161,6 +165,13 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     ctx.terminalFocus = ctx.flags.controlTest ? ctx.terminalLauncher : createTerminalFocus();
     ctx.ipc.terminal.reset();
     ctx.activeSource = ctx.tracker;
+    ctx.attentionNotifier = createAttentionNotifier({
+      Notification: ctx.flags.testMode ? undefined : Notification,
+      isLive: () => Boolean(ctx.tracker) && ctx.activeSource === ctx.tracker,
+      getWindow: () => ctx.win,
+      projectName: (id) => ctx.tracker?.projects.get(id)?.name ?? id,
+      answer: (shown) => { if (ctx.tracker) ctx.tracker.answerAttention(shown.id, shown.name); },
+    });
     ctx.tracker.on('events', (/** @type {AUEvent[]} */ batch) => {
       if (ctx.projectVcsStatusController) ctx.projectVcsStatusController.observeEvents(batch);
       for (const event of Array.isArray(batch) ? batch : []) {
@@ -170,7 +181,12 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
       }
       if (ctx.taskRuns) {
         try { ctx.taskRuns.observe(batch); } catch (error) {
-          console.warn(`[tasks] completion tracking failed: ${error && error.message ? error.message : error}`);
+          console.warn(`[tasks] completion tracking failed: ${errorText(error)}`);
+        }
+      }
+      if (ctx.attentionNotifier) {
+        try { ctx.attentionNotifier.observe(batch); } catch (error) {
+          console.warn(`[notify] attention tracking failed: ${errorText(error)}`);
         }
       }
       if (ctx.activeSource === ctx.tracker && ctx.win && !ctx.win.isDestroyed()) {
@@ -192,7 +208,7 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     });
     if (ctx.flags.historyTest || ctx.flags.controlTest || !ctx.flags.testMode) {
       ctx.replay.ensureReplayIndex(false).catch((error) => {
-        console.warn(`[history] index unavailable: ${error && error.message ? error.message : error}`);
+        console.warn(`[history] index unavailable: ${errorText(error)}`);
       });
     }
     if (ctx.flags.providerTest) {
@@ -219,6 +235,8 @@ function createAppContext({ flags, fixtures }, electron = require('electron')) {
     ctx.taskRunSweepTimer = null;
     if (ctx.projectVcsStatusController) ctx.projectVcsStatusController.stop();
     ctx.projectVcsStatusController = null;
+    if (ctx.attentionNotifier) ctx.attentionNotifier.clear();
+    ctx.attentionNotifier = null;
     if (ctx.replaySource) {
       ctx.replaySource.stop();
       ctx.replaySource = null;

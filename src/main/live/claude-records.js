@@ -9,6 +9,7 @@ const path = require('path');
 const { keyedProjectPath } = require('../path-rule');
 const { claudeRecordToSignals, claudeRecordFacts, claudeTool } = require('../transcripts/claude');
 const { plainObject } = require('../transcripts/fields');
+const { oneLine } = require('../shared/ids');
 const { relativeInside } = require('../path-safety');
 const { liveShip } = require('../universe/public-shape');
 const { queue, pushFeed } = require('./events');
@@ -176,7 +177,8 @@ function onToolUse(model, project, ship, signal, ts, catchup) {
   ship.status = status;
   const { filePath } = signal;
   const rel = filePath && relativeInside(project.path, filePath);
-  ship.detail = filePath === null ? signal.detail : rel || path.basename(filePath);
+  // Security: a file's name is a transcript's text too; the detail is shown as one plain line.
+  ship.detail = filePath === null ? signal.detail : oneLine(rel || path.basename(filePath)) || null;
   queue(model, { type: 'ship-updated', ship: liveShip(ship) });
 
   if (build && rel) {

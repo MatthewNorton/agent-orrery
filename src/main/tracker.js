@@ -14,7 +14,7 @@ const { EventEmitter } = require('events');
 const { deriveGalaxy } = require('./universe/galaxy');
 const { liveProject, liveShip } = require('./universe/public-shape');
 const { HOT_WINDOW_MS, createLiveModel } = require('./live/model');
-const { flush, recentFeed } = require('./live/events');
+const { queue, flush, recentFeed } = require('./live/events');
 const { classifyAttention, evaluateAttention } = require('./live/attention');
 const { saveState } = require('./live/state-file');
 const { getSystem, getPlanet } = require('./live/system-view');
@@ -196,6 +196,16 @@ class Tracker extends EventEmitter {
     flush(this.model);
     forgetProject(this.model, projectId);
     this.trail.forgetProject(projectId);
+  }
+
+  /**
+   * The viewer clicked the notification raised for this agent (attention-notifier.js). It goes out
+   * now, with whatever was queued before it, not at the next poll.
+   * @param {string} shipId @param {string} name
+   */
+  answerAttention(shipId, name) {
+    queue(this.model, { type: 'attention-answer', shipId, name });
+    flush(this.model);
   }
 
   /** @param {RootTaskItem[]} ideas */

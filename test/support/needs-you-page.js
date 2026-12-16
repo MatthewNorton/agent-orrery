@@ -2,8 +2,9 @@
 
 // A page with the Needs you panel (app/chrome-hud.js), the terminal action and the project card
 // (app/project/control.js), the real chrome queue (app/chrome-queue.js) and the replay commands
-// (app/replay.js), for the tests of the ways to an agent's terminal: a row's Open Terminal and Shift N.
-// Main holds each terminal request in `asked` until the test answers it.
+// (app/replay.js), for the tests of the ways to an agent's terminal: a row's Open Terminal, Shift N and
+// a click on the desktop notification main raised. Main holds each terminal request in `asked` until the
+// test answers it.
 
 const { appLayer, runApp, runRenderer } = require('./renderer-source');
 const { fakeDocument, fakeTimers, withClass } = require('./fake-dom');
@@ -18,6 +19,7 @@ function fleetOrder(state) {
 }
 
 const TERMINAL_NOT_FOUND = 'The agent’s existing terminal could not be found. It may be closed or running without a terminal.';
+const TERMINAL_FAILED = 'Could not open the terminal. Try again.';
 
 /** A live agent in project `project`, waiting on a permission unless `attention` says otherwise. */
 const agent = (id, project, attention = 'permission') =>
@@ -64,7 +66,7 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     playback: { mode: 'live' }, replayTransitionPending: false, replayBusy: false, replayRequest: 0,
     historyPreviewTs: null, transitionEventQueue: [], streamEpoch: 1,
     needsYouNote: { shipId: null, text: '' }, needsYouFocusBack: null, windowFocusReturn: null, unheard: new Map(),
-    agentFocus: { shipId: null },
+    agentFocus: { shipId: null, pendingShipId: null },
     ...more.state,
   };
   const none = () => {};
@@ -139,7 +141,10 @@ function needsYouPage({ ships = [], view = 'universe', projectId = null, files =
     const button = withClass(document.getElementById('project-card'), 'project-terminal')[0];
     return [button.textContent, button.disabled];
   };
-  return { app, state, document, window, AU: window.AU, asked, toasts, followed, logged, keyTitled, drawn, rows, draw, terminalOf, followOf, card };
+  /** What the cockpit's own status says. */
+  const cockpit = () => document.getElementById('agent-focus-action-status').textContent;
+  return { app, state, document, window, AU: window.AU, asked, toasts, followed, logged, keyTitled, drawn,
+    rows, draw, terminalOf, followOf, card, cockpit };
 }
 
-module.exports = { agent, needsYouPage, TERMINAL_NOT_FOUND };
+module.exports = { agent, needsYouPage, TERMINAL_NOT_FOUND, TERMINAL_FAILED };

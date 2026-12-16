@@ -23,6 +23,10 @@ test('claude adapter: a file path is trimmed and checked; one it refuses names n
   // Only a tool that names no file at all shows its pattern or description.
   assert.deepEqual([toolStart({ pattern: 'needle' }, 'Grep').detail, toolStart({ description: 'Survey' }, 'Task').detail,
     toolStart({ file_path: 7, pattern: 'needle' }, 'Grep').detail], ['needle', 'Survey', 'needle']);
+  assert.equal(toolStart({ pattern: 'a\u2028b\u202e' + 'c'.repeat(56) + '\u{1F680}x' }, 'Grep').detail,
+    'a b' + 'c'.repeat(56) + '\u{1F680}', 'one plain line, cut at 60 characters with no pair split');
+  assert.equal(toolStart({ description: ' Survey\nthe\u2029 code ' }, 'Task').detail, 'Survey the code');
+  assert.deepEqual([' ', '\u202e', ' \r\n '].map((pattern) => toolStart({ pattern }, 'Grep').detail), [null, null, null]);
 });
 
 test('claude adapter: both models build the same from paths it keeps, trimmed, and nothing from those it refuses', async (t) => {

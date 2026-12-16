@@ -5,6 +5,8 @@ const path = require('node:path');
 const { isLocalProjectPath } = require('../provider-adapters');
 const { codexRolloutV7Id, codexSessionIdFromFilename } = require('../transcripts/codex');
 
+/** @import { LiveModel, LiveTail } from '../../types/live-model' */
+
 // How far past this machine's clock a rollout id may be dated and still rank by its time.
 const FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
 
@@ -36,18 +38,24 @@ function resolveTerminalTarget(tracker, targetId) {
   let found = null;
   /** @type {[number, string, string] | null} */
   let foundRank = null;
-  for (const [transcriptPath, tail] of tracker.files || []) {
-    const provider = tail.provider || 'claude';
-    const id = provider === 'claude' ? `ship:${tail.project}:${tail.session}` : `ship:${provider}:${tail.session}`;
-    if (id !== ship.id || tail.project !== projectId) continue;
-    // Security: never let transcript data turn a local focus lookup into a network probe.
-    if (!['claude', 'codex'].includes(provider) || !isLocalProjectPath(transcriptPath) ||
-        !path.isAbsolute(transcriptPath)) continue;
-    const rank = rolloutRank(provider, transcriptPath, latestMadeAt);
-    if (!foundRank || outranks(rank, foundRank)) {
-      found = { provider, sessionId: tail.session, transcriptPath };
-      foundRank = rank;
+  // The polled tails first; when none is the ship's, every tail the live model keeps for the run. An
+  // agent waiting on the user writes nothing, so its transcripts go cold while its ship is shown.
+  // Security: kept tails are tracker-owned too, match only a ship the app shows, and get the same checks.
+  for (const tails of [tracker.files || [], keptTails(tracker.model)]) {
+    for (const [transcriptPath, tail] of tails) {
+      const provider = tail.provider || 'claude';
+      const id = provider === 'claude' ? `ship:${tail.project}:${tail.session}` : `ship:${provider}:${tail.session}`;
+      if (id !== ship.id || tail.project !== projectId) continue;
+      // Security: never let transcript data turn a local focus lookup into a network probe.
+      if (!['claude', 'codex'].includes(provider) || !isLocalProjectPath(transcriptPath) ||
+          !path.isAbsolute(transcriptPath)) continue;
+      const rank = rolloutRank(provider, transcriptPath, latestMadeAt);
+      if (!foundRank || outranks(rank, foundRank)) {
+        found = { provider, sessionId: tail.session, transcriptPath };
+        foundRank = rank;
+      }
     }
+    if (found) break;
   }
   if (!found) return { code: 'TERMINAL_NOT_FOUND' };
   return {
@@ -58,6 +66,17 @@ function resolveTerminalTarget(tracker, targetId) {
         ? path.join(path.dirname(tracker.model.claudeProjectsDir), 'sessions') : null,
     },
   };
+}
+
+/**
+ * Each tail the live model keeps for the run, cold ones too, with its transcript's path: a Claude
+ * tail is kept by that path, a Codex tail by its rollout key and holds the path it was last found at.
+ * @param {Partial<Pick<LiveModel, 'claudeTails' | 'codexTailsByRollout'>> | undefined} model
+ * @returns {Generator<[string, LiveTail]>}
+ */
+function* keptTails(model) {
+  yield* model?.claudeTails || [];
+  for (const tail of model?.codexTailsByRollout?.values() || []) if (tail.path) yield [tail.path, tail];
 }
 
 /**

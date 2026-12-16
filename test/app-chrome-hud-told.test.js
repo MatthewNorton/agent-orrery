@@ -280,8 +280,7 @@ async function failedUnderCockpit(followed) {
   await turns();
   page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
   await turns();
-  const cockpit = page.document.getElementById('agent-focus-action-status').textContent;
-  return { page, cockpit, note: page.state.needsYouNote.text, region: page.document.getElementById('needs-you-status').textContent };
+  return { page, cockpit: page.cockpit(), note: page.state.needsYouNote.text, region: page.document.getElementById('needs-you-status').textContent };
 }
 
 test('needs you: a row\'s failure that comes back while the cockpit follows another agent is a toast: the rail is faded out', async () => {
@@ -312,6 +311,6 @@ test('needs you: Shift N\'s failure for the agent the cockpit follows is told on
   const pressed = page.app.openFirstNeedsYouTerminal();
   page.asked[0].held.resolve({ ok: false, code: 'TERMINAL_NOT_FOUND' });
   await pressed;
-  assert.deepEqual([page.asked.map((a) => a.id), page.document.getElementById('agent-focus-action-status').textContent, page.toasts],
+  assert.deepEqual([page.asked.map((a) => a.id), page.cockpit(), page.toasts],
     [['Codex-1'], NOT_FOUND, []]);
 });

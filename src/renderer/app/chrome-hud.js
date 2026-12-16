@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 // HUD chrome: the view's name over the universe, the live clock, and the needs-you alarm and module,
-// whose rows and key (Shift N) open an agent's terminal.
+// whose rows, key (Shift N) and desktop notifications open an agent's terminal.
 (function () {
   const A = AUR.app;
   if (!A) throw new Error('app/state.js must load before app/chrome-hud.js');
@@ -189,12 +189,13 @@
    * Asks main for the terminal of the agent `shown` names, by the ship's own ID: main focuses that
    * session's terminal and never opens a new shell for it. A refusal or a failure is told in the
    * agent's Needs you row when the row asked and still shows in live; otherwise in a toast that names it.
-   * @param {{ id: string, name: string }} shown the agent as the row or the key knew it
+   * @param {{ id: string, name: string }} shown the agent as the row, the key or the notification knew it
    * @param {'row' | 'toast'} via
    */
   A.openShipTerminal = async function openShipTerminal(shown, via) {
     const ship = S.store.ships.get(shown.id);
-    if (!ship || !hasFolder(ship)) return tell(shown, via, A.terminalFailureText('NOT_FOUND'));
+    // An ID can come back for another agent (a drone's is its tool call's); names are never reused.
+    if (!ship || ship.name !== shown.name || !hasFolder(ship)) return tell(shown, via, A.terminalFailureText('NOT_FOUND'));
     const presentation = A.terminalPresentation(ship.project, ship.id);
     // A row's control shows itself disabled; the key says why.
     if (presentation.disabled) return via === 'row' ? undefined : tell(shown, via, presentation.note);
@@ -234,6 +235,30 @@
       return Promise.resolve();
     }
     return A.openShipTerminal(first, 'toast');
+  };
+
+  /**
+   * A click on the desktop notification main raised for an agent (src/main/attention-notifier.js,
+   * which brought the window forward; app/boot.js passes it on once its batch is applied): the app
+   * follows the agent and asks
+   * for its terminal. Main sends it in live only; history refuses it all the same.
+   * @param {{ id: string, name: string }} shown
+   */
+  A.answerNeedsYouNotification = async function answerNeedsYouNotification(shown) {
+    // The replayed store does not say whether a live agent is still there.
+    if (S.playback.mode !== 'live') return void A.showToast(shown.name + ' · ' + A.terminalFailureText('REPLAY'));
+    // A follow still opening is an earlier choice, the viewer's or an earlier click's: it stands.
+    const opening = S.agentFocus.pendingShipId;
+    if (opening && opening !== shown.id) return;
+    // Agent focus toggles: a second follow would leave the cockpit. None opens under a modal dialog,
+    // and none for an agent gone or whose ID now names another (openShipTerminal then says so).
+    const follow = !opening && S.store.ships.get(shown.id)?.name === shown.name &&
+      S.agentFocus.shipId !== shown.id && !document.querySelector('dialog:modal');
+    try {
+      if (follow) await A.enterAgentFocus(shown.id);
+    } finally {
+      await A.openShipTerminal(shown, 'toast');
+    }
   };
 
   // ---------- galaxies: one row per group, with its systems, agents and builds ----------

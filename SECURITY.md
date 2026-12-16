@@ -65,7 +65,10 @@ especially welcome:
   Electron's source, not its documentation.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
-- Electron web-contents hardening (CSP, navigation, permissions).
+- Electron web-contents hardening (CSP, navigation, permissions). The page is granted no web
+  permission, notifications included: the main process raises the desktop notification for an
+  agent that comes to need you (`src/main/attention-notifier.js`), and a click on it brings the
+  app's own window forward and, in live, tells the page that agent's ID on the event stream.
 - Reads of a project folder by the main process. Before it stats, lists, realpaths or opens a
   project root, or lists a Signal folder `providers.json` watches, or starts a terminal, an agent
   or git in a project root, it walks the root's own path
