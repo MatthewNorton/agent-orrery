@@ -9,8 +9,6 @@
   const C = {
     FEED_CAP: 60,
     FEED_SHOW: 30,
-    NOTIFICATION_SHIP_THROTTLE_MS: 30_000,
-    NOTIFICATION_GLOBAL_THROTTLE_MS: 10_000,
     REPLAY_SPEEDS: [1, 10, 100, 1000],
     HISTORY_SLIDER_MAX: 10_000,
     HISTORY_MARKER_LIMIT: 24,
@@ -104,7 +102,6 @@
       warnings: [],                              // provider problems this run (snapshot.warnings), pinned above the feed
     },
 
-    notificationByShip: new Map(),
     // A failure told in an agent's Needs you row (app/chrome-hud.js), until it leaves the panel or any
     // control's next terminal request (app/project/control.js), or history.
     needsYouNote: { shipId: null, text: '' },
@@ -125,7 +122,6 @@
     orbitRings: true,
     panelOpacity: C.PANEL_OPACITY_DEFAULT, // percent
     textSize: 1,         // one of C.TEXT_SIZES
-    lastNotificationAt: -Infinity,
 
     // ---------- runtime ----------
     engine: null,

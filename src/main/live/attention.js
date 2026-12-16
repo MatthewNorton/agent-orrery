@@ -2,7 +2,8 @@
 'use strict';
 
 // Needs-attention: a ship waiting on the user (question, permission), one that may be stuck,
-// and one that finished its turn. The renderer raises the desktop notifications.
+// and one that finished its turn. The desktop notification for one that comes to need you is
+// raised outside live/, from the batches this queues (src/main/attention-notifier.js).
 
 const { liveShip } = require('../universe/public-shape');
 const { queue, pushFeed } = require('./events');

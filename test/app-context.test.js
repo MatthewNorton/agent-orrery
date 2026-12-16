@@ -8,7 +8,8 @@ const path = require('node:path');
 const { createAppContext } = require('../src/main/app-context');
 const { Tracker } = require('../src/main/tracker');
 const { ReplaySource } = require('../src/main/replay-source');
-const { fakeWindow, sentOn } = require('./support/main-wiring');
+const { readFlags } = require('../src/main/flags');
+const { fakeNotifications, fakeWindow, focusableWindow, sentOn } = require('./support/main-wiring');
 
 const TASK_ID = '123e4567-e89b-42d3-a456-426614174000';
 
@@ -76,10 +77,10 @@ function namesOf(calls) {
   return calls.map(([name]) => name);
 }
 
-function started(t, flags) {
+function started(t, flags, electron = NO_USER_DATA) {
   const fixture = emptyFixture(t);
   const fixtures = fakeFixtures(fixture);
-  const ctx = createAppContext({ flags: { testMode: true, ...flags }, fixtures }, NO_USER_DATA);
+  const ctx = createAppContext({ flags: { testMode: true, ...flags }, fixtures }, electron);
   ctx.win = fakeWindow();
   const calls = attachWiring(ctx);
   ctx.start();
@@ -100,7 +101,7 @@ test('a new context holds no services until start()', () => {
   const ctx = createAppContext({ flags: {}, fixtures: {} }, NO_USER_DATA);
   assert.equal(ctx.streamEpoch, 1);
   for (const key of ['win', 'tracker', 'replaySource', 'activeSource', 'terminalLauncher', 'taskRuns',
-    'rootTasks', 'rootTaskCoordinator', 'projectVcsStatusController', 'taskRunSweepTimer']) {
+    'rootTasks', 'rootTaskCoordinator', 'projectVcsStatusController', 'taskRunSweepTimer', 'attentionNotifier']) {
     assert.equal(ctx[key], null, key);
   }
   assert.deepEqual(ctx.harness, { rendererTestErrors: [], openedProjects: [], controlFixture: null, historyFixture: null });
@@ -233,7 +234,7 @@ test('cleanup stops every service, resets the wiring and removes the temp fixtur
     'replay.reset', 'projectPaths.reset', 'terminal.reset',
   ]);
   for (const key of ['tracker', 'replaySource', 'activeSource', 'terminalLauncher', 'taskRuns', 'rootTasks',
-    'rootTaskCoordinator', 'projectVcsStatusController', 'taskRunSweepTimer']) {
+    'rootTaskCoordinator', 'projectVcsStatusController', 'taskRunSweepTimer', 'attentionNotifier']) {
     assert.equal(ctx[key], null, key);
   }
   assert.equal(ctx.harness.historyFixture, null);
@@ -256,4 +257,65 @@ test('a control run reuses its fixture as history and records terminal launches'
   assert.equal(ctx.harness.historyFixture, fixture);
   assert.equal(ctx.terminalLauncher.controlFixture, fixture);
   assert.ok(namesOf(calls).includes('replay.ensureReplayIndex'));
+});
+
+// ---------- desktop notifications (src/main/attention-notifier.js) ----------
+
+/** Claude-3 comes to need you in a live batch. */
+const comesToNeedYou = (id = 'Claude-3') => [
+  { type: 'ship-updated', seq: 1, ship: { id, name: id, project: 'p', attention: null } },
+  { type: 'ship-updated', seq: 2, ship: { id, name: id, project: 'p', attention: 'permission' } },
+];
+
+test('no test mode raises a desktop notification: the gates launch the app many times', (t) => {
+  for (const arg of ['--shots', '--polish-test']) assert.equal(readFlags([arg]).testMode, true, arg);
+  for (const arg of ['--provider-test', '--history-test', '--control-test']) {
+    const { Notification, made } = fakeNotifications();
+    const { ctx } = started(t, readFlags([arg]), { ...NO_USER_DATA, Notification });
+    ctx.tracker.emit('events', comesToNeedYou());
+    assert.equal(made.length, 0, arg);
+    ctx.cleanup();
+  }
+});
+
+/** A started context outside every test mode, its live stream from fixtures, with fake notifications and window. */
+function liveNotifying(t) {
+  t.mock.method(console, 'warn', () => {}); // no Agent Universe Lite folder to adopt here
+  const { Notification, made } = fakeNotifications();
+  const { ctx } = started(t, { historyTest: true, testMode: false }, { ...NO_USER_DATA, Notification });
+  ctx.win = focusableWindow();
+  return { ctx, made };
+}
+
+test('outside a test mode, live raises one; its click brings the window forward and tells the page at once', (t) => {
+  const { ctx, made } = liveNotifying(t);
+  ctx.win.minimized = true;
+  ctx.tracker.emit('events', comesToNeedYou());
+  assert.deepEqual(made.map((n) => n.options.title), ['Claude-3 needs you']);
+
+  ctx.win.sent.length = 0;
+  made[0].emit('click');
+  assert.deepEqual(ctx.win.calls, ['restore', 'show', 'focus']);
+  const [[batch, meta]] = sentOn(ctx.win, 'au:events');
+  assert.deepEqual(batch.map(({ type, shipId, name }) => [type, shipId, name]), [['attention-answer', 'Claude-3', 'Claude-3']],
+    'sent in the click\'s own turn, not at the next poll');
+  assert.deepEqual([Number.isFinite(batch[0].seq), meta.mode], [true, 'live']);
+});
+
+test('while history shows, no notification is raised and a click on an older one tells the page nothing', (t) => {
+  const { ctx, made } = liveNotifying(t);
+  ctx.tracker.emit('events', comesToNeedYou('Claude-3'));
+  ctx.activeSource = ctx.replaySource;
+  ctx.tracker.emit('events', comesToNeedYou('Codex-1'));
+  assert.equal(made.length, 1);
+  ctx.win.sent.length = 0;
+  made[0].emit('click');
+  assert.deepEqual([ctx.win.calls, ctx.win.sent], [['show', 'focus'], []]);
+});
+
+test('quitting closes the notifications still shown', (t) => {
+  const { ctx, made } = liveNotifying(t);
+  ctx.tracker.emit('events', comesToNeedYou());
+  ctx.cleanup();
+  assert.deepEqual(made.map((n) => n.closed), [true]);
 });

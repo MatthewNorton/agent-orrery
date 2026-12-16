@@ -39,6 +39,24 @@ function ownString(value, key) {
     ? descriptor.value.trim() : '';
 }
 
+/**
+ * Security: text from outside (a folder's name) as one plain line to show: no control or format
+ * characters (`\p{C}`: line breaks and the bidi overrides among them) and no line or paragraph
+ * separator (U+2028, U+2029, which `\p{C}` leaves out), trimmed, at most `limit`
+ * characters with an ellipsis past it.
+ * @param {string} value
+ * @param {number} limit
+ */
+function plainLine(value, limit) {
+  const chars = Array.from(String(value).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim());
+  return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
+}
+
+/** An error as a log line names it: its message, or the thrown value itself. */
+function errorText(error) {
+  return String(error && error.message ? error.message : error);
+}
+
 function bufferValue(value) {
   if (Buffer.isBuffer(value)) return value;
   if (typeof value === 'string') return Buffer.from(value, 'utf8');
@@ -46,4 +64,4 @@ function bufferValue(value) {
   return Buffer.from(String(value), 'utf8');
 }
 
-module.exports = { bareCopy, boundedInteger, ownString, bufferValue, wholeCount };
+module.exports = { bareCopy, boundedInteger, errorText, ownString, bufferValue, plainLine, wholeCount };

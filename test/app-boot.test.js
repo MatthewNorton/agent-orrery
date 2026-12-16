@@ -3,7 +3,8 @@
 // src/renderer/app/boot.js A.setView, under the routes of app/route.js: a view takes the place of
 // the one shown, and its route becomes the app's, once it is built. A system or planet view that
 // cannot be built falls back to the universe; a universe that cannot be built leaves the view
-// shown, its route and the page as they were.
+// shown, its route and the page as they were. And the event routing's answer to a click on a
+// desktop notification.
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -92,4 +93,25 @@ test('setView: a view that is built takes the place of the one shown, and only t
     { view: 'system', projectId: 'q', planetName: null },
     { view: 'planet', projectId: 'q', planetName: 'Src' },
   ]);
+});
+
+test('events: a notification\'s click is answered with its whole batch applied, and a failed answer is logged', async () => {
+  const { app, state, logged } = loadApp();
+  Object.assign(state, { store: { projects: new Map(), ships: new Map() }, activeView: null, lastEventSequence: -Infinity, playback: { mode: 'live' } });
+  const answered = [];
+  Object.assign(app, {
+    applyEvent: (ev) => { if (ev.type === 'ship-spawned') state.store.ships.set(ev.ship.id, ev.ship); },
+    chromeMaskFor: () => 0, refreshShipHulls() {}, workedShipIds: () => new Set(), scheduleChrome() {},
+    answerNeedsYouNotification: async (shown) => {
+      answered.push([shown, state.store.ships.has(shown.id)]);
+      throw new Error('no scene');
+    },
+  });
+  app.handleSequencedEvents([
+    { type: 'attention-answer', seq: 1, shipId: 'Claude-3', name: 'Claude-3' },
+    { type: 'ship-spawned', seq: 2, ship: { id: 'Claude-3', name: 'Claude-3' } },
+  ], { streamEpoch: 1, mode: 'live' });
+  assert.deepEqual(answered, [[{ id: 'Claude-3', name: 'Claude-3' }, true]], 'the agent spawned later in the batch is there');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(logged, ['attention-answer handler failed: Error: no scene']);
 });

@@ -1,5 +1,5 @@
 // @ts-check
-// Renderer store: snapshot seeding, event reducer, attention alerts, hull promotions.
+// Renderer store: snapshot seeding, event reducer, hull promotions.
 'use strict';
 
 /** @import { AUEvent, Snapshot } from '../../types/contract' */
@@ -44,15 +44,11 @@
       case 'ship-spawned':
         S.store.ships.set(ev.ship.id, ev.ship);
         break;
-      case 'ship-updated': {
-        const previous = S.store.ships.get(ev.ship.id);
-        maybeNotifyAttention(previous ? previous.attention : null, ev.ship);
+      case 'ship-updated':
         S.store.ships.set(ev.ship.id, ev.ship);
         break;
-      }
       case 'ship-departed':
         S.store.ships.delete(ev.shipId);
-        S.notificationByShip.delete(ev.shipId);
         break;
       case 'feed':
         S.store.feed.push(ev.entry);
@@ -107,25 +103,4 @@
       if (ship) AUR.ships.refresh(scene, ship);
     }
   };
-
-  function maybeNotifyAttention(previousAttention, ship) {
-    const entered = ship && AUR.needsYou(ship.attention);
-    if (S.playback.mode !== 'live' || previousAttention != null || !entered ||
-        typeof window.Notification !== 'function') return;
-
-    const now = Date.now();
-    const lastForShip = S.notificationByShip.get(ship.id) ?? -Infinity;
-    if (now - lastForShip < C.NOTIFICATION_SHIP_THROTTLE_MS ||
-        now - S.lastNotificationAt < C.NOTIFICATION_GLOBAL_THROTTLE_MS) return;
-
-    const meta = AUR.attentionMeta(ship.attention);
-    if (!meta) return;
-    try {
-      new window.Notification(ship.name + ' needs you', {
-        body: meta.label + ' · ' + A.projectName(ship.project),
-      });
-      S.notificationByShip.set(ship.id, now);
-      S.lastNotificationAt = now;
-    } catch (e) { /* notifications are best-effort */ }
-  }
 })();

@@ -313,8 +313,8 @@ function streamSetup(streamEpoch) {
     system: systemOf(1), streamEpoch,
     more: {
       booting: false, replayRequest: 0, replayTransitionPending: false, replayBusy: false, historyPreviewTs: null,
-      retiredEpochs: new Set(), deferredEpochBatches: [], transitionEventQueue: [], notificationByShip: new Map(),
-      lastNotificationAt: -Infinity, lastEventSequence: -Infinity,
+      retiredEpochs: new Set(), deferredEpochBatches: [], transitionEventQueue: [],
+      lastEventSequence: -Infinity,
       playback: { mode: 'live', available: true, indexing: false, minTs: 1, maxTs: 9, cursorTs: 9, playing: false, speed: 1, truncated: false },
     },
     app: { renderChromeNow() {}, renderChrome() {}, seedStore() {}, handleSequencedEvents() {} },
