@@ -53,7 +53,12 @@ function run(feed = feedFixture(), startedAt = NOW) {
     while (timer && timer.at <= until) { const t = timer; timer = null; now = t.at; t.fn(); }
     now = until;
   };
-  return { bridge, sent, advance, events: () => sent.flatMap((s) => s.batch) };
+  /** The page sleeps: the clock moves and no timer fires until it wakes, then those due do. */
+  const sleep = (ms) => {
+    now += ms;
+    while (timer && timer.at <= now) { const t = timer; timer = null; t.fn(); }
+  };
+  return { bridge, sent, advance, sleep, events: () => sent.flatMap((s) => s.batch) };
 }
 
 test('shiftTimes moves only timestamp fields, deeply, and copies', () => {
@@ -187,9 +192,11 @@ test('a log session recorded in UTC and moved in time reads as main would word i
   const view = worded(t0);
   assert.equal(view.leftOff.time, '23:50');
   assert.deepEqual(shiftSession(view, 0), view);
-  for (const zone of ['UTC', 'Asia/Kathmandu', 'America/St_Johns', 'Pacific/Kiritimati']) {
+  // The last shift ends the session in New York's first hour of standard time, its last edit in daylight time.
+  const acrossTheChange = Date.UTC(2026, 10, 1, 5, 45, 30) - t0;
+  for (const zone of ['UTC', 'Asia/Kathmandu', 'America/St_Johns', 'Pacific/Kiritimati', 'America/New_York']) {
     process.env.TZ = zone;
-    for (const shift of [0, 7 * MIN, 3 * 24 * HOUR + 7 * HOUR + 13 * MIN, -(5 * HOUR + 50 * MIN)]) {
+    for (const shift of [0, 7 * MIN, 3 * 24 * HOUR + 7 * HOUR + 13 * MIN, -(5 * HOUR + 50 * MIN), acrossTheChange]) {
       assert.deepEqual(shiftSession(view, shift), worded(t0 + shift), zone + ' ' + shift);
     }
   }
@@ -261,4 +268,21 @@ test('a feed that cannot be loaded says so on the page, once', async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(errors, ['demo feed: demo feed 404']);
   assert.deepEqual(body.map((el) => [el.className, el.textContent]), [['demo-failed', "The demo's data could not be loaded. Reload the page to try again."]]);
+});
+
+test('a page that slept goes on from now: the loops it missed are not replayed', () => {
+  const { bridge, advance, sleep, events } = run();
+  bridge.start();
+  advance(4000); // loop 0's two batches
+  const before = events().length;
+  sleep(96_500); // to half a second into the tenth cycle after, with no timer fired
+  const woke = events().slice(before);
+  assert.deepEqual(woke.map((ev) => ev.type).sort(), ['ship-departed', 'ship-spawned'], 'one loop starts, no batch of a missed one');
+  advance(500);
+  const [updated, build] = events().slice(-2);
+  assert.equal(build.ts, NOW + 10 * 10_000 + 1000, 'the loop of this moment');
+  assert.equal(updated.ship.builds, 4 + 2, 'counts go on from the one loop replayed');
+  assert.equal(build.isNew, false);
+  const seqs = events().map((ev) => ev.seq);
+  assert.deepEqual(seqs, [...seqs].sort((a, b) => a - b));
 });

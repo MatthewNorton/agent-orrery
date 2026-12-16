@@ -9,6 +9,11 @@
 // Loaded before the app's scripts: every app module reads window.AU once, when it loads.
 'use strict';
 
+/**
+ * @import { AUBridge, AUEvent, PlanetData, Snapshot, SystemData } from '../src/types/contract'
+ * @import { TrailSessionView } from '../src/types/trail'
+ */
+
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -17,28 +22,55 @@
   /** The fields that hold a time, wherever they are in what main sends (the ship's log apart). */
   const TIME_KEYS = new Set(['ts', 'firstSeen', 'lastActivity', 'lastEvent', 'attentionSince']);
   const MINUTE = 60_000;
-  const DAY_MINUTES = 1440;
+  const DAY = 1440 * MINUTE;
   // As src/main/shared/build-histogram.js has them.
   const HALF_HOUR = 30 * MINUTE;
   const BINS = 48;
   /** The sessions a log holds at most (PANEL.sessions in src/main/trail/words.js). */
   const LOG_SESSIONS = 20;
 
-  /** A deep copy of `value` with every timestamp field moved by `delta` ms. */
+  /**
+   * web-demo/feed.json, as scripts/capture-web-demo.mjs records it.
+   * @typedef {object} DemoFeed
+   * @property {number} capturedAt
+   * @property {number} cycleMs a whole number of minutes
+   * @property {Snapshot} snapshot
+   * @property {Record<string, SystemData>} systems
+   * @property {Record<string, Record<string, Omit<PlanetData, 'project'>>>} planets by project, then name
+   * @property {{ at: number, events: AUEvent[] }[]} batches one cycle, each `at` ms into it
+   */
+
+  /**
+   * What the bridge uses of the page's window.
+   * @typedef {Pick<Window, 'fetch' | 'setTimeout' | 'document' | 'location'> & { console: Pick<Console, 'error'>, AU?: AUBridge }} DemoPage
+   */
+
+  /**
+   * A deep copy of `value` with every timestamp field moved by `delta` ms.
+   * @template T
+   * @param {T} value
+   * @param {number} delta
+   * @returns {T}
+   */
   function shiftTimes(value, delta) {
-    if (Array.isArray(value)) return value.map((v) => shiftTimes(v, delta));
-    if (!value || typeof value !== 'object') return value;
-    const out = {};
-    for (const [key, v] of Object.entries(value)) {
-      out[key] = TIME_KEYS.has(key) && Number.isFinite(v) ? v + delta : shiftTimes(v, delta);
-    }
-    return out;
+    /** @param {unknown} v @returns {unknown} */
+    const moved = (v) => {
+      if (Array.isArray(v)) return v.map(moved);
+      if (!v || typeof v !== 'object') return v;
+      return Object.fromEntries(Object.entries(v).map(([key, inner]) =>
+        [key, TIME_KEYS.has(key) && typeof inner === 'number' && Number.isFinite(inner) ? inner + delta : moved(inner)]));
+    };
+    // The copy has the shape of what it copies.
+    return /** @type {T} */ (moved(value));
   }
 
   /**
    * The recorded builds-per-half-hour moved onto today's bins. A bin's builds came before its end
    * and none after the recording's own moment, so each bin goes where the earlier of the two falls
    * now: the newest builds stay in the bar of the current half hour.
+   * @param {Snapshot['buildHistogram']} histogram
+   * @param {number} delta
+   * @param {number} now
    */
   function shiftHistogram(histogram, delta, now) {
     if (!histogram || !Array.isArray(histogram.bins)) return histogram;
@@ -69,15 +101,19 @@
   /**
    * One worded session of the ship's log moved by `shift` ms, a whole number of minutes: its times,
    * and the words made of them. The one clock time that comes with no timestamp (where the session
-   * left off) was worded in UTC, as the capture records, and is turned to the viewer's time zone.
+   * left off) was worded in UTC, as the capture records: it stands for the last such minute at or
+   * before the session's end, and that minute is worded again where it moves to.
+   * @param {TrailSessionView} session
+   * @param {number} shift
+   * @returns {TrailSessionView}
    */
   function shiftSession(session, shift) {
     const from = session.from + shift, to = session.to + shift;
-    const turn = Math.round(shift / MINUTE) - new Date(to).getTimezoneOffset();
     const moved = (time) => {
       const [hours, minutes] = String(time).split(':').map(Number);
-      const at = (((hours * 60 + minutes + turn) % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
-      return pad(Math.floor(at / 60)) + ':' + pad(at % 60);
+      let at = Math.floor(session.to / DAY) * DAY + (hours * 60 + minutes) * MINUTE;
+      if (at > session.to) at -= DAY;
+      return clock(at + shift);
     };
     return {
       ...session, from, to, span: spanOf(from, to),
@@ -90,7 +126,7 @@
   const planetKey = (projectId, key) => projectId + '\u0000' + key;
 
   /**
-   * @param {any} feed web-demo/feed.json; its cycle is a whole number of minutes
+   * @param {DemoFeed} feed
    * @param {{ now?: () => number, setTimer?: (fn: () => void, ms: number) => any,
    *   listeners?: ((events: any[], meta: any) => void)[] }} [page] the page's clock, timer and
    *   event listeners
@@ -133,7 +169,9 @@
     const ships = new Map([...firstShips].map(([id, s]) => [id, shiftTimes(s, delta)]));
     const planetBuilds = new Map();
     let seq = feed.snapshot.eventSequence;
-    let loop = 0, next = 0, running = false;
+    // `loop` counts the cycles since the page opened, for the times; `played` the ones replayed,
+    // for the counts: a page that slept goes on from now, with the counts it had.
+    let loop = 0, played = 0, next = 0, running = false;
 
     /** One recorded event as loop `loop` sends it: moved in time, renumbered, its counts carried on. */
     function replayed(ev) {
@@ -144,10 +182,10 @@
       const out = shiftTimes(ev, delta + loop * cycleMs);
       out.seq = ++seq;
       if (out.project && typeof out.project === 'object') {
-        out.project = { ...out.project, totalBuilds: out.project.totalBuilds + loop * (cycleProjectBuilds.get(out.project.id) || 0) };
+        out.project = { ...out.project, totalBuilds: out.project.totalBuilds + played * (cycleProjectBuilds.get(out.project.id) || 0) };
       }
-      if (out.ship) out.ship = { ...out.ship, builds: out.ship.builds + loop * (cycleShipBuilds.get(out.ship.id) || 0) };
-      if (out.type === 'build' && loop > 0) out.isNew = false; // a planet forms once
+      if (out.ship) out.ship = { ...out.ship, builds: out.ship.builds + played * (cycleShipBuilds.get(out.ship.id) || 0) };
+      if (out.type === 'build' && played > 0) out.isNew = false; // a planet forms once
       return out;
     }
 
@@ -181,7 +219,7 @@
       for (const [id, ship] of firstShips) {
         if (ships.has(id)) continue;
         const back = shiftTimes(ship, delta + loop * cycleMs);
-        back.builds += loop * (cycleShipBuilds.get(id) || 0);
+        back.builds += played * (cycleShipBuilds.get(id) || 0);
         events.push({ type: 'ship-spawned', ship: back, seq: ++seq });
       }
       for (const id of ships.keys()) {
@@ -192,15 +230,25 @@
 
     function tick() {
       if (!running) return;
-      if (next < feed.batches.length) {
+      const late = now() - (startedAt + loop * cycleMs);
+      if (late >= 2 * cycleMs) {
+        // The page slept, or its timers were held back in a background tab: the loop of this
+        // moment starts, and the ones missed are not replayed one after the other.
+        startLoop(Math.floor((now() - startedAt) / cycleMs));
+      } else if (next < feed.batches.length) {
         send(feed.batches[next].events.map(replayed));
         next++;
-      } else { // the loop's end: the next starts
-        next = 0;
-        loop++;
-        reconcileShips();
+      } else {
+        startLoop(loop + 1);
       }
       schedule();
+    }
+
+    function startLoop(at) {
+      loop = at;
+      played++;
+      next = 0;
+      reconcileShips();
     }
 
     function schedule() {
@@ -257,8 +305,8 @@
 
   /**
    * The `window.AU` object: answers wait for the feed, which loads beside this file.
-   * @param {any} root the page's window
-   * @param {{ load?: (url: string) => Promise<any> }} [options]
+   * @param {DemoPage} root the page's window
+   * @param {{ load?: (url: string) => Promise<DemoFeed> }} [options]
    */
   function createWindowBridge(root, options = {}) {
     const load = options.load || ((url) => root.fetch(url).then((r) => {
@@ -326,6 +374,7 @@
     });
   }
 
+  /** @param {DemoPage} root */
   function install(root) {
     if (root.AU) return; // inside the app, the real bridge stays
     root.AU = createWindowBridge(root);

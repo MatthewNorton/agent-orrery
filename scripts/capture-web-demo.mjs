@@ -44,7 +44,7 @@ const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * path in forward slashes, so the invented universe reads as one POSIX home folder (a Windows
  * galaxy key becomes a POSIX one). The synthetic profile writes no backslash of its own. Keys are
  * rewritten too: systems and planets are keyed by project id.
- * @param {any} value @param {string} root
+ * @param {unknown} value @param {string} root
  */
 export function scrubPaths(value, root) {
   const forms = rootForms(root).map((f) => ({ re: new RegExp(escapeRe(f.from), 'gi'), to: f.to }));
