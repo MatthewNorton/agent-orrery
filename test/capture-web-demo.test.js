@@ -38,7 +38,7 @@ test('feedLeaks catches the capturing user, the home folder and the profile name
   assert.deepEqual(feedLeaks('{"path":"/home/you/work"}', where), []);
   assert.ok(feedLeaks('{"n":"RealPerson"}', where).length > 0);
   assert.ok(feedLeaks('{"n":"agent-orrery-web-demo-abc123"}', where).length > 0);
-  // The folder's name is found whichever system's separators the path has, on any system.
+  // A POSIX root is found too (the profile above is Windows-shaped, on every system).
   assert.ok(feedLeaks('{"n":"agent-orrery-web-demo-xyz789"}', { root: '/tmp/agent-orrery-web-demo-xyz789' }).length > 0);
   assert.ok(feedLeaks('{"p":"/' + 'home/someoneelse/x"}', where).some((f) => f.startsWith('home-path')));
 });
