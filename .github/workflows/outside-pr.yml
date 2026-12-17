@@ -4,6 +4,12 @@ name: outside PR guard
 # checkout is that one script from the base branch, and the changed files come from the API.
 # pull_request_target runs before an outside contributor's CI is approved, with a token that can
 # post the check; issue_comment runs it again when the owner approves a commit or takes that back.
+#
+# GitHub refuses pull_request_target on a public repository unless an Actions policy allows it.
+# This repository's policy is "outside PR guard: allow its two triggers" (Settings > Actions >
+# Policies). It names this file by its path and lists the events that may start it, so a new
+# trigger or a new file name needs the policy changed too. Without the policy, every
+# pull_request_target run fails at startup and posts no check.
 on:
   pull_request_target:
     branches: [main]
