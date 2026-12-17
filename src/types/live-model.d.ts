@@ -68,6 +68,12 @@ export interface LiveShip {
   seenAt?: number;
   taskId?: string;
   turnOutcome?: string;
+  /**
+   * Live, a Claude transcript's ship: the session's newest title, the name the person gave it
+   * before Claude's own, as one plain line (transcripts/claude.js claudeTitle). Never in the public
+   * shape; the ship's log keeps it only while it records words (trail/settings.js).
+   */
+  title?: string | null;
 }
 
 /** One project as universe-state.json keeps it; files before version 2 lack path, name and lastActivity. */
@@ -160,6 +166,8 @@ export interface LiveTail {
   drift?: DriftCount;
   /** Bytes of a startup Claude tail's head the canary has still to count, on a poll (live/claude-records.js). */
   headBytes?: number;
+  /** Claude: the newest title of each kind the transcript gave since the tail began (live/claude-records.js). */
+  titles?: { ai: string | null; custom: string | null };
 }
 
 /** One model the local server lists as loaded. */

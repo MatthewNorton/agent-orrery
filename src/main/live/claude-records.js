@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { keyedProjectPath } = require('../path-rule');
-const { claudeRecordToSignals, claudeRecordFacts, claudeTool } = require('../transcripts/claude');
+const { claudeRecordToSignals, claudeRecordFacts, claudeTitle, claudeTool } = require('../transcripts/claude');
 const { plainObject } = require('../transcripts/fields');
 const { oneLine } = require('../shared/ids');
 const { relativeInside } = require('../path-safety');
@@ -100,12 +100,19 @@ function countHead(tail, file) {
 /**
  * @param {LiveModel} model
  * @param {string} line
- * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'drift'>} tail
+ * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'drift' | 'titles'>} tail
  */
 function parseLine(model, line, tail) {
   const record = noteRecord(tail, line, claudeRecordFacts);
   // Only a JSON object is a record; the canary has counted any other line.
   if (!plainObject(record)) return;
+  // A title is undated, and its ship may not be made yet: the tail keeps it for the next record
+  // that shows work.
+  const title = claudeTitle(record);
+  if (title) {
+    (tail.titles || (tail.titles = { ai: null, custom: null }))[title.kind] = title.text;
+    return;
+  }
   const project = model.projects.get(tail.project);
   if (!project) return;
   // A record is applied only when history's own test dates it, with the clock for history's index
@@ -143,7 +150,7 @@ function parseLine(model, line, tail) {
 /**
  * @param {LiveModel} model
  * @param {LiveProject} project
- * @param {{ project: string, session: string, catchup?: boolean }} tail
+ * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'titles'>} tail
  * @param {ClaudeSession} session
  * @param {number} ts
  * @returns {LiveShip}
@@ -160,6 +167,8 @@ function applyClaudeSession(model, project, tail, session, ts) {
   if (ts > project.lastActivity) project.lastActivity = ts;
   const ship = ensureShip(model, tail.project, tail.session, session.kind === 'drone', ts, tail.catchup === true);
   ship.lastEvent = Math.max(ship.lastEvent, ts);
+  // The name the person gave the session beats Claude's own; the ship's log reads it here.
+  if (tail.titles) ship.title = tail.titles.custom || tail.titles.ai;
   return ship;
 }
 

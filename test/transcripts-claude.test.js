@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { claudeRecordToSignals, claudeRecordFacts } = require('../src/main/transcripts/claude');
+const { TITLE_CHARS, claudeRecordToSignals, claudeRecordFacts, claudeTitle } = require('../src/main/transcripts/claude');
 const { SEC, T0, ofType, posixPath, claude, iso } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
@@ -76,6 +76,32 @@ test('claude adapter: a message is read from a user or assistant record only; th
     .map((signal) => [signal.user, signal.assistant]), [[true, false]], 'the record kind, not the role, says who wrote it');
   assert.deepEqual([call, { ...call, type: 'assistant-copy' }, claude.blob(call), { type: 'user' }, { type: 'system' }]
     .map((record) => claudeRecordFacts(record).known), [true, false, true, false, true]);
+});
+
+test('claude adapter: a session\'s title is read from its two title records only, as one plain line with a cap', () => {
+  const ai = (aiTitle) => claudeTitle({ type: 'ai-title', aiTitle, sessionId: 's' });
+  const custom = (customTitle) => claudeTitle({ type: 'custom-title', customTitle, sessionId: 's' });
+  assert.deepEqual(ai('Add a CSV export'), { kind: 'ai', text: 'Add a CSV export' });
+  assert.deepEqual(custom(' Invoices\r\n\tsprint‮ '), { kind: 'custom', text: 'Invoices sprint' });
+  // Not text, or nothing left once made plain: no title.
+  for (const bad of [undefined, null, 42, ['a'], { text: 'a' }, '', ' \r\n ', '\u0000‮']) {
+    assert.deepEqual([ai(bad), custom(bad)], [null, null], JSON.stringify(bad));
+  }
+  // The field of the other kind, a record of another kind, or no record at all: no title.
+  assert.equal(claudeTitle({ type: 'ai-title', customTitle: 'x' }), null);
+  assert.equal(claudeTitle({ type: 'custom-title', aiTitle: 'x' }), null);
+  for (const record of [{ type: 'summary', summary: 'x' }, { type: 'toString', aiTitle: 'x' }, { aiTitle: 'x' }, null, 'ai-title', ['ai-title']]) {
+    assert.equal(claudeTitle(record), null, JSON.stringify(record));
+  }
+  const long = ai('\u{1F680}' + 'a'.repeat(5_000_000));
+  assert.equal(Array.from(long.text).length, TITLE_CHARS);
+  assert.ok(long.text.startsWith('\u{1F680}a') && long.text.endsWith('…'));
+  // Line breaks inside a long title are made spaces before the cut.
+  assert.equal(ai('a\nb c'.repeat(100)).text.includes('\n'), false);
+  // The title records stay ones the canary knows, and give no signal.
+  for (const record of [{ type: 'ai-title', aiTitle: 'x' }, { type: 'custom-title', customTitle: 'x' }]) {
+    assert.deepEqual([claudeRecordFacts(record).known, claudeRecordToSignals(record)], [true, []]);
+  }
 });
 
 test('claude adapter: a record gives facts only when it shows work: it ends a turn, is an assistant message, a prompt or text from the user, or a tool result with an id', () => {

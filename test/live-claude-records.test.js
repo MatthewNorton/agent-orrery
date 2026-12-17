@@ -315,3 +315,23 @@ test('claude: a record that names a folder confirms it for a project with none w
   const project = live.tracker.model.projects.get(SLUG);
   assert.deepEqual([project.path, project.exists, { ...live.tracker.model.unconfirmedPaths }], [world.projectDir, true, {}]);
 });
+
+test('claude: a session\'s title rides on its ship, the name the person gave it before Claude\'s own, the newest of each; never in what the window gets', (t) => {
+  const session = startClaude(t);
+  const { dir, tracker } = session;
+  const ai = (aiTitle) => ({ type: 'ai-title', aiTitle, sessionId: 's' });
+  const custom = (customTitle) => ({ type: 'custom-title', customTitle, sessionId: 's' });
+  const title = () => tracker.ships.get(SHIP_ID).title;
+  // Undated, alone they change nothing and say nothing; the next record that shows work carries them.
+  assert.deepEqual(appendAndPoll(session, [ai('First words'), ai('Canary title')], T0 + SEC), []);
+  assert.equal(title(), undefined);
+  appendAndPoll(session, [claude.prompt(dir, T0 + 2 * SEC)], T0 + 2 * SEC);
+  assert.equal(title(), 'Canary title');
+  appendAndPoll(session, [custom('Named canary'), ai('Later canary'), claude.prompt(dir, T0 + 3 * SEC)], T0 + 3 * SEC);
+  assert.equal(title(), 'Named canary');
+  // A title that is not text is not one, and leaves the last in place.
+  const events = appendAndPoll(session, [custom(42), ai({ x: 1 }), claude.tool(dir, T0 + 4 * SEC, 'toolu_r1', 'Read', { pattern: 'p' })], T0 + 4 * SEC);
+  assert.equal(title(), 'Named canary');
+  assert.doesNotMatch(JSON.stringify([events, tracker.snapshot()]), /canary/i);
+  assert.equal(Object.hasOwn(shipOf(tracker, SHIP_ID), 'title'), false);
+});
