@@ -67,3 +67,15 @@ test('Fleet: the row keeps the classes and data the selectors read; the glyph sa
     ['Exit agent focus for Alpha', 'Exit agent focus', 'true']);
   assert.equal(page.glyph('b').getAttribute('aria-busy'), 'true');
 });
+
+test('Fleet: the body button stretches its lines to its width, so the model tag ends at the right and a long status ellipsizes', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'styles', 'rail.css'), 'utf8');
+  const rule = (selector) => {
+    const found = css.match(new RegExp('(?:^|\\}|\\*/)\\s*' + selector.replace('.', '\\.') + '\\s*\\{([^}]*)\\}'));
+    return found ? found[1].replace(/\s+/g, ' ') : '';
+  };
+  assert.match(rule('.agent-body'), /display: flex; flex-direction: column;.*align-items: stretch;/);
+  assert.match(rule('.agent-model-tag'), /margin-left: auto;/);
+  assert.match(rule('.agent-sub-text'), /min-width: 0; overflow: hidden; text-overflow: ellipsis;/);
+});

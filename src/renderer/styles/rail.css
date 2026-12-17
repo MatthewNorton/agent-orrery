@@ -88,8 +88,9 @@ body:has(#sidebar.is-collapsed) { --sidebar-effective-w: var(--sidebar-compact-w
   flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
   width: calc(28px + 12px + var(--space-2) / 2); padding-left: 12px; padding-right: calc(var(--space-2) / 2);
 }
+/* stretch: the lines fill the button, so the model tag ends at its right edge and a long status ellipsizes */
 .agent-body {
-  flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; min-width: 0;
+  flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; align-items: stretch; min-width: 0;
   padding-left: calc(var(--space-2) / 2); padding-right: 12px;
 }
 .agent-name-line { display: flex; align-items: center; gap: 6px; }
