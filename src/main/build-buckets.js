@@ -47,6 +47,26 @@ function bucketOf(rel, separator) {
 }
 
 /**
+ * The file a build counts as, live and in history: a project-relative path inside one of the
+ * project's Claude Code worktrees (`.claude/worktrees/<name>/`, folded as the project's folders
+ * are) is the same path in the project; any other path is itself.
+ * @param {{ path: string | null }} project
+ * @param {string} rel
+ * @param {string} separator
+ */
+function projectFileOf(project, rel, separator) {
+  const parts = rel.split(separator);
+  const named = (/** @type {number} */ at, /** @type {string} */ name) =>
+    (namesIgnoreCase(project) ? fold(parts[at]) : parts[at]) === name;
+  const inner = parts.slice(3).join(separator);
+  // Security: only a whole path inside a named worktree loses its prefix, so what is left stays a
+  // relative path inside the project: not empty, no drive, no empty, '.' or '..' segment.
+  if (parts.length < 4 || !named(0, '.claude') || !named(1, 'worktrees') || !isPlanetSegment(parts[2]) ||
+    /^[A-Za-z]:/.test(inner) || inner.split(/[\\/]/).some((part) => part === '' || part === '.' || part === '..')) return rel;
+  return inner;
+}
+
+/**
  * Whether `value` can name a planet: one plain path segment, so a planet read stays inside its
  * project's folder. '(root)' is one.
  * @param {unknown} value
@@ -314,5 +334,5 @@ function bucketBuilds(project, name) {
 
 module.exports = {
   MAX_BUCKETS, addBuckets, bucketOf, bucketKey, bucketFor, countBuild, bucketBuilds, foldBuckets, isBucketName, isPlanetSegment,
-  matchingEntry, mergeBuckets, namesIgnoreCase, planetKey, setBucket, setProjectPath,
+  matchingEntry, mergeBuckets, namesIgnoreCase, planetKey, projectFileOf, setBucket, setProjectPath,
 };

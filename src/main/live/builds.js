@@ -4,7 +4,7 @@
 // A verified edit grows its project: one build in the edited file's top-level folder.
 
 const path = require('path');
-const { bucketOf, countBuild } = require('../build-buckets');
+const { bucketOf, countBuild, projectFileOf } = require('../build-buckets');
 const { queue, pushFeed } = require('./events');
 const { countBuild: countHistogramBuild } = require('../shared/build-histogram');
 const { wholeCount } = require('../shared/values');
@@ -17,11 +17,12 @@ const { uncountedBuildFiles } = require('../universe/builds');
  * @param {LiveModel} model
  * @param {LiveProject} project
  * @param {LiveShip} ship
- * @param {string} rel
+ * @param {string} edited the file's path inside the project
  * @param {number} ts
  * @param {boolean} catchup
  */
-function addBuild(model, project, ship, rel, ts, catchup) {
+function addBuild(model, project, ship, edited, ts, catchup) {
+  const rel = projectFileOf(project, edited, path.sep);
   const bucket = bucketOf(rel, path.sep);
   const { key, isNew } = countBuild(project, bucket);
   project.totalBuilds = wholeCount(project.totalBuilds + 1);

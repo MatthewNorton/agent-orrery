@@ -533,7 +533,12 @@ Event batch entries (from `AU.onEvents`):
 { type: 'ship-departed',  shipId, ts }
 { type: 'build', project, bucket, key, file, shipId, isNew, ts }
    // project is the ID string; bucket = the edit's top-level folder as the edit wrote it, or
-   // '(root)'; isNew => planet formation. A folder whose name can be no bucket (`isBucketName`),
+   // '(root)'; file = the edited file's path inside the project. An edit inside one of the
+   // project's Claude Code worktrees (`.claude/worktrees/<name>/…`, the two folder names in any
+   // casing under a Windows path) counts as the same path in the project, for bucket, file and
+   // the feed alike (`projectFileOf` in `src/main/build-buckets.js`): `.claude/worktrees/fix-x/
+   // src/a.js` is file `src/a.js`, bucket `src`; one at the worktree's top is a '(root)' file.
+   // Any other path under `.claude/` stays in `.claude`. isNew => planet formation. A folder whose name can be no bucket (`isBucketName`),
    // or a new one in a project that has 10,000, starts none: the build counts in the project's
    // and the ship's builds only, with isNew false and key null, so it is on no planet and no
    // planet card counts it. Under a Windows path main keeps one bucket for a folder's casings, so

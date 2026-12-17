@@ -9,7 +9,7 @@ const { canonicalProjectPath } = require('../provider-adapters');
 const { fnv1a, hex8, mulberry32 } = require('../shared/hash');
 const { ACTIVE_WINDOW_MS, bareCopy, wholeCount } = require('../shared/values');
 const { isLocalDirectory, relativeInside } = require('../path-safety');
-const { bucketOf, bucketFor, countBuild, planetKey } = require('../build-buckets');
+const { bucketOf, bucketFor, countBuild, planetKey, projectFileOf } = require('../build-buckets');
 const { safeId } = require('../transcripts/fields');
 const { proceduralSystem, systemData } = require('../universe/planets');
 const { historyProject, historyShip } = require('../universe/public-shape');
@@ -188,7 +188,8 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
   }
 
   /** One build of a file, by its '/'-separated path inside the project. */
-  function applyBuild(project, ship, relative, ts, emit) {
+  function applyBuild(project, ship, edited, ts, emit) {
+    const relative = projectFileOf(project, edited, '/');
     const bucket = bucketOf(relative, '/');
     const { key, isNew } = countBuild(project, bucket);
     project.totalBuilds = wholeCount(project.totalBuilds + 1);
