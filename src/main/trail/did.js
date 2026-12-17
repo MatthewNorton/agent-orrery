@@ -14,7 +14,7 @@ const { plural, duration, fileName, planetName } = require('./plain');
 
 /**
  * @import { PlanetKey, ShipStatus } from '../../types/contract'
- * @import { TrailDid, TrailDidPlanet, TrailSession } from '../../types/trail'
+ * @import { TrailDid, TrailDidPlanet, TrailEnding, TrailSession } from '../../types/trail'
  * @typedef {{ key: PlanetKey | null, bucket: string, files: Map<string, number>, edits: number, formed: boolean }} PlanetEdits
  *   a planet's edits across the session: each file with its newest edit's time
  * @typedef {{ closed: number, ms: number, open: number }} WaitSum
@@ -51,19 +51,28 @@ function planetLine({ key, bucket, files, edits, formed }, fileCap) {
   };
 }
 
-/** @param {WaitSum} sum @param {string} past @param {string} now @returns {string} */
-function waitPart({ closed, ms, open }, past, now) {
-  if (!closed) return open ? now : '';
-  const said = `${past} ${TIMES[closed] || `${closed} times`}, ${duration(ms)}${closed > 1 ? ' in all' : ''}`;
-  return open ? `${said}; ${now}` : said;
+/**
+ * Waits of one kind: those over, timed, and those whose end the log did not see; one still open is
+ * said as now only while a ship flies the session waiting so (its ending, trail/words.js).
+ * @param {WaitSum} sum @param {string} past @param {string} now @param {boolean} isNow
+ * @returns {string}
+ */
+function waitPart({ closed, ms, open }, past, now, isNow) {
+  const current = isNow && open ? 1 : 0;
+  const unseen = open - current, times = closed + unseen;
+  const timed = closed ? `, ${duration(ms)}${closed > 1 ? ' in all' : ''}` : '';
+  const tail = !unseen ? '' : unseen === times ? ', no end seen' : `, ${unseen} with no end seen`;
+  const said = times ? `${past} ${TIMES[times] || `${times} times`}${timed}${tail}` : '';
+  return [said, current ? now : ''].filter(Boolean).join('; ');
 }
 
 /**
  * @param {TrailSession} session
  * @param {{ files: number, planets: number }} caps a planet's first files, and the first planets
+ * @param {TrailEnding} ending how the session ended, as its view says (trail/words.js endingOf)
  * @returns {TrailDid}
  */
-function didOf(session, { files: fileCap, planets: planetCap }) {
+function didOf(session, { files: fileCap, planets: planetCap }, ending) {
   /** @type {Map<string, PlanetEdits>} */
   const planets = new Map();
   /** @type {PlanetEdits | null} */
@@ -100,9 +109,14 @@ function didOf(session, { files: fileCap, planets: planetCap }) {
     }
   }
   const listed = [...planets.values()].slice(0, planetCap).map((group) => planetLine(group, fileCap));
+  // A Claude Code Task or Agent call is a drone the drones line counts: only the delegations past them are said here.
+  tools.set('Delegating', Math.max(0, (tools.get('Delegating') || 0) - drones.launched));
   const toolParts = TOOLS.filter(([status]) => tools.get(status)).sort((a, b) => (tools.get(b[0]) || 0) - (tools.get(a[0]) || 0))
     .map(([status, words]) => `${status === 'Building' ? EDIT_CALLS[session.provider] : words} ×${tools.get(status)}`);
-  const waitParts = [waitPart(waits.owner, 'waited on you', 'waiting on you now'), waitPart(waits.stalled, 'seemed stuck', 'seems stuck now')];
+  const waitParts = [
+    waitPart(waits.owner, 'waited on you', 'waiting on you now', ending === 'waiting'),
+    waitPart(waits.stalled, 'seemed stuck', 'seems stuck now', ending === 'stuck'),
+  ];
   const droneParts = [[drones.launched, 'sent'], [drones.returned, 'came back'], [drones['timed-out'], 'timed out']]
     .filter(([n]) => n).map(([n, words]) => `${n} ${words}`);
   return {

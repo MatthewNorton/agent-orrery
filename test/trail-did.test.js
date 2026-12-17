@@ -10,7 +10,7 @@ const { didOf } = require('../src/main/trail/did');
 const { local: L, crumb: { enter, work, build, drone, wait, end }, trailOf: trail } = require('./support/trail');
 
 const ch = (...points) => String.fromCodePoint(...points);
-const did = (crumbs, caps = PANEL) => didOf(trail(crumbs), caps);
+const did = (crumbs, caps = PANEL, ending = 'done') => didOf(trail(crumbs), caps, ending);
 const lines = (shown) => shown.planets.map((p) => [p.planet, p.key, p.words, p.files, p.more, p.edits, p.formed]);
 const nothing = { morePlanets: 0, noEdits: '', tools: '', waits: '', drones: '' };
 // Edits no planet holds: under the home-folder rule (no file), or in no bucket (a file, no key).
@@ -76,20 +76,30 @@ test('did: the other tool calls are one line, commonest first, however many work
   assert.equal(shown.tools,
     'Read or searched files ×7, ran commands ×5, delegated ×2, used other tools ×2, used the web ×1, planned ×1, made other edits ×1');
   assert.equal(did([work(L(9, 0), { Planning: 2 })]).tools, 'Planned ×2');
+  // A Claude Code Task or Agent call is a drone too: only the delegations past the drones are said.
+  const delegated = (n, launched, provider = 'claude') => didOf(trail([work(L(9, 0), { Delegating: n, Exploring: 1 }),
+    ...Array.from({ length: launched }, (_, i) => drone(L(9, 1 + i), 'launched', `Claude-${i + 5}`))], { provider }), PANEL, 'done').tools;
+  assert.deepEqual([delegated(3, 2), delegated(2, 2), delegated(2, 0, 'codex')],
+    ['Read or searched files ×1, delegated ×1', 'Read or searched files ×1', 'Delegated ×2, read or searched files ×1']);
   // A Codex patch is a work crumb as well as build crumbs: its calls are counted as calls, not as other edits.
-  assert.equal(didOf(trail([work(L(9, 0), { Building: 4 }), build(L(9, 1), 'src/a.js')], { provider: 'codex' }), PANEL).tools, 'Made edit calls ×4');
+  assert.equal(didOf(trail([work(L(9, 0), { Building: 4 }), build(L(9, 1), 'src/a.js')], { provider: 'codex' }), PANEL, 'done').tools, 'Made edit calls ×4');
 });
 
-test('did: waits on the owner summed with their time, a stall counted apart, an open wait said and not timed', () => {
+test('did: waits on the owner summed with their time, a stall counted apart; an open one said as now only while the ship waits so', () => {
   assert.equal(did([wait(L(9, 0), 'permission', L(9, 4))]).waits, 'Waited on you once, 4 min');
   assert.equal(did([wait(L(9, 0), 'permission', L(9, 4)), wait(L(9, 10), 'question', L(9, 11)), wait(L(9, 20), 'question', L(9, 50))]).waits,
     'Waited on you 3 times, 35 min in all');
   assert.equal(did([wait(L(9, 0), 'question', L(9, 2)), wait(L(9, 5), 'stalled', L(9, 33)), wait(L(9, 40), 'stalled', L(9, 41))]).waits,
     'Waited on you once, 2 min · seemed stuck twice, 29 min in all');
-  assert.equal(did([wait(L(9, 0), 'question', L(9, 2)), wait(L(9, 5), 'permission')]).waits, 'Waited on you once, 2 min; waiting on you now');
-  assert.equal(did([wait(L(9, 0), 'question')]).waits, 'Waiting on you now');
-  assert.equal(did([wait(L(9, 0), 'stalled')]).waits, 'Seems stuck now');
-  assert.equal(did([wait(L(9, 0), 'stalled', L(9, 9)), wait(L(9, 10), 'stalled')]).waits, 'Seemed stuck once, 9 min; seems stuck now');
+  const open = [wait(L(9, 0), 'question', L(9, 2)), wait(L(9, 5), 'permission')];
+  assert.equal(did(open, PANEL, 'waiting').waits, 'Waited on you once, 2 min; waiting on you now');
+  assert.equal(did([wait(L(9, 0), 'question')], PANEL, 'waiting').waits, 'Waiting on you now');
+  assert.equal(did([wait(L(9, 0), 'stalled')], PANEL, 'stuck').waits, 'Seems stuck now');
+  assert.equal(did([wait(L(9, 0), 'stalled', L(9, 9)), wait(L(9, 10), 'stalled')], PANEL, 'stuck').waits, 'Seemed stuck once, 9 min; seems stuck now');
+  // No ship flies it waiting (the app stopped, or the log was read back): the wait is counted, its end not seen, never timed.
+  assert.equal(did(open, PANEL, 'unknown').waits, 'Waited on you twice, 2 min, 1 with no end seen');
+  assert.equal(did([wait(L(9, 0), 'question')], PANEL, 'unknown').waits, 'Waited on you once, no end seen');
+  assert.equal(did([wait(L(9, 0), 'stalled')], PANEL, 'waiting').waits, 'Seemed stuck once, no end seen', 'stuck is not waiting on you');
 });
 
 test('did: drones summed: sent, came back, timed out', () => {
@@ -104,6 +114,13 @@ test('did: drones summed: sent, came back, timed out', () => {
 test('did: a session with nothing but its coming and going says it made no edits, and nothing else', () => {
   assert.deepEqual(did([enter(L(9, 0)), end(L(9, 5), 'done')]), { planets: [], ...nothing, noEdits: 'Made no edits' });
   assert.equal(did([homeEdit(L(9, 0))]).noEdits, '', 'edits no planet holds are edits');
+});
+
+test('did: a session view words an open wait by its ending: now while a ship flies it waiting, else with no end seen', () => {
+  const crumbs = [enter(L(8, 0)), wait(L(8, 2), 'question')];
+  const shown = (running) => sessionView(trail(crumbs), { running, parent: null, ...PANEL });
+  assert.deepEqual([shown(true).endingText, shown(true).did.waits], ['Waiting on you', 'Waiting on you now']);
+  assert.deepEqual([shown(false).endingText, shown(false).did.waits], ['No end seen', 'Waited on you once, no end seen']);
 });
 
 test('did: a session view carries it, worded from all its crumbs, not only the rows sent', () => {

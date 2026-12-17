@@ -520,10 +520,12 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   calls, one line commonest first by kind with counts (`Read or searched files ×40, ran commands
 //   ×12`; a work crumb holds only a count per ship status, so a read and a search are one kind
 //   and no file, command or search is named; a Codex patch, also counted on its planets, is `made
-//   edit calls`); `waits` the waits on the user and the stalls apart, closed ones counted and
-//   timed (`Waited on you twice, 5 min in all · seemed stuck once, 28 min`), an open one said as
-//   `waiting on you now` or `seems stuck now`, never timed; `drones` `Drones: 3 sent, 2 came back,
-//   1 timed out`. No clock time is in it.
+//   edit calls`; a Claude Code Task or Agent call, also a drone, is left to the drones line, and
+//   only the delegations past the drones sent are `delegated`); `waits` the waits on the user and
+//   the stalls apart, closed ones counted and timed (`Waited on you twice, 5 min in all · seemed
+//   stuck once, 28 min`); an open one is `waiting on you now` or `seems stuck now` only while its
+//   `ending` is waiting or stuck, else counted with `no end seen`, never timed; `drones` `Drones: 3
+//   sent, 2 came back, 1 timed out`. No clock time is in it.
 Planet     = { name, key, files, builds, procedural? }   // name '(root)' possible
 // key: which planet this is, decided by main (`planetKey` in `src/main/build-buckets.js`): one
 //   key for every casing main counts as the folder. A Planet, a PlanetData and a `build` event

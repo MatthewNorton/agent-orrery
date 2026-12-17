@@ -201,9 +201,12 @@ export interface TrailDid {
   morePlanets: number;
   /** "Made no edits" when it made none. */
   noEdits: string;
-  /** Its other tool calls, commonest first, counted by kind: "Read or searched files ×40, ran commands ×12". */
+  /** Its other tool calls, commonest first, counted by kind, delegations past its drones only: "Read or searched files ×40, ran commands ×12". */
   tools: string;
-  /** Its waits summed, closed ones timed: "Waited on you twice, 5 min in all · seemed stuck once, 28 min". */
+  /**
+   * Its waits summed, closed ones timed: "Waited on you twice, 5 min in all · seemed stuck once, 28 min"; an open one
+   * "waiting on you now" or "seems stuck now" only while its ending is waiting or stuck, else "no end seen".
+   */
   waits: string;
   /** "Drones: 3 sent, 2 came back, 1 timed out" */
   drones: string;

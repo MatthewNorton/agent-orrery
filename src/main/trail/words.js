@@ -277,7 +277,7 @@ function sessionView(session, { running, parent, rows: rowCap, files: fileCap, p
     })),
     rowTotal: rows.length,
     route: routeOf(session),
-    did: didOf(session, { files: fileCap, planets }),
+    did: didOf(session, { files: fileCap, planets }, ending),
   };
 }
 
