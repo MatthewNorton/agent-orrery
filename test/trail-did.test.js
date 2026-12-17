@@ -84,7 +84,7 @@ test('did: the other tool calls are one line, commonest first, however many work
     work(L(9, 4), { Planning: 1, Working: 2, Building: 1 }),
   ]);
   assert.equal(said(shown, 'tools'),
-    'Read or searched files ×7, ran commands ×5, delegated ×2, used other tools ×2, used the web ×1, planned ×1, edited outside the project ×1');
+    'Read or searched files ×7, ran commands ×5, delegated ×2, used other tools ×2, used the web ×1, planned ×1, edited other files ×1');
   assert.equal(said(did([work(L(9, 0), { Planning: 2 })]), 'tools'), 'Planned ×2');
   // A Claude Code Task or Agent call is a drone too: only the delegations past the drones are said.
   const delegated = (n, launched, provider = 'claude') => didOf(trail([work(L(9, 0), { Delegating: n, Exploring: 1 }),
@@ -94,9 +94,10 @@ test('did: the other tool calls are one line, commonest first, however many work
   // A Codex patch is a work crumb as well as build crumbs: its calls are counted as calls, not as edits.
   assert.equal(said(didOf(trail([work(L(9, 0), { Building: 4 }), build(L(9, 1), 'src/a.js')], { provider: 'codex' }), PANEL, 'done'), 'tools'),
     'Applied patches ×4');
-  // A Claude Code edit outside the project is a work crumb only: the tool line says so, and nothing says it made no edits.
+  // A Claude Code edit call with no file of the project placed for it (one outside it, or a call that names none) is a work
+  // crumb only: the tool line words it without saying where, and nothing says it made no edits.
   const outside = did([enter(L(9, 0)), work(L(9, 1), { Building: 1 }), end(L(9, 2), 'done')]);
-  assert.deepEqual(outside, { planets: [], morePlanets: 0, lines: [{ kind: 'tools', words: 'Edited outside the project ×1' }] });
+  assert.deepEqual(outside, { planets: [], morePlanets: 0, lines: [{ kind: 'tools', words: 'Edited other files ×1' }] });
 });
 
 test('did: waits on the owner summed with their time, a stall counted apart; an open one said as now only while the ship waits so', () => {

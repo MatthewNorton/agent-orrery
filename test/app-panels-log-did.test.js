@@ -130,3 +130,18 @@ test('did: a long file path wraps, so the file name at its end stays in view', (
   assert.match(rule[1], /overflow-wrap: anywhere/);
   assert.doesNotMatch(rule[1], /nowrap|ellipsis/);
 });
+
+test('did: the two lines no planet holds, one naming files and one only counting, are picked apart', () => {
+  const { app, $ } = loadPanel();
+  const planets = [
+    didPlanet({ key: null, planet: null, words: '1 edit to 1 file off the map', files: ['notes/plan.md'] }),
+    didPlanet({ key: null, planet: null, words: 'Made 3 edits', files: [] }),
+  ];
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [session({ did: did({ planets }) })] } } });
+  const pressed = () => planetLines($).map((line) => line.getAttribute('aria-pressed'));
+  assert.notEqual(planetLines($)[0].dataset.key, planetLines($)[1].dataset.key);
+  planetLines($)[0].fire('click');
+  assert.deepEqual(pressed(), ['true', 'false'], 'the line clicked is the one marked');
+  planetLines($)[1].fire('click');
+  assert.deepEqual(pressed(), ['false', 'true']);
+});

@@ -236,7 +236,7 @@ function createTrailLog({
      * the kept wordings, or with `caps` (words.js EXPORT) every session worded afresh.
      * @param {string | null} projectId the live Tracker's; null for none
      * @param {Running} running
-     * @param {{ sessions: number, rows: number, files: number }} [caps]
+     * @param {{ sessions: number, rows: number, files: number, planets: number }} [caps]
      * @returns {TrailView | null}
      */
     view(projectId, running, caps) {

@@ -527,7 +527,8 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   files ×40, ran commands ×12`), worded as the Timeline's work rows word them
 //   (`src/main/trail/plain.js` callWords); a work crumb holds only a count per ship status, so a
 //   read and a search are one kind and no file, command or search is named; an edit call counted
-//   as work is `edited outside the project` for Claude Code and `applied patches` for Codex (its
+//   as work is `edited other files` for Claude Code (no file of the project placed for it: one
+//   outside it, or a call naming none the log reads) and `applied patches` for Codex (its
 //   files also counted on its planets); a Claude Code Task or Agent call, also a drone, is left
 //   to the drones line, and only the delegations past the drones sent are `delegated`. `waits`:
 //   the waits on the user and the stalls apart, closed ones counted and timed (`Waited on you

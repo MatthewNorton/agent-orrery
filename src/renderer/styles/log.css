@@ -48,7 +48,7 @@
 .log-left-off-line { margin-top: 2px; color: var(--ink-2); font-size: 12.5px; line-height: 16px; overflow-wrap: anywhere; }
 
 /* What it did (app/panels/log/did.js): a button per planet, its chip and counts, with its files
-   under it in mono, one a line and cut short (the whole path on hover); then its other lines in
+   under it in mono, one a line and wrapped so the name at its end stays in view; then its other lines in
    plain words; then the Timeline button, its chevron pointing down while open. */
 .log-did { margin-top: 4px; }
 .log-row, .log-did-planet, .log-timeline {

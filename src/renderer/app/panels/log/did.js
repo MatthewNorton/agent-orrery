@@ -15,8 +15,13 @@
   const A = AUR.app;
   if (!A) throw new Error('app/state.js must load before app/panels/log/did.js');
 
-  /** A planet line's key, the same in each wording of its session. @param {TrailSessionView} session @param {TrailDidPlanet} planet */
-  A.shipLogDidKey = (session, planet) => JSON.stringify([session.id, 'did', planet.key, planet.planet]);
+  /**
+   * A planet line's key, the same in each wording of its session. Of the two lines no planet holds,
+   * the one that names files is told from the one that only counts.
+   * @param {TrailSessionView} session @param {TrailDidPlanet} planet
+   */
+  A.shipLogDidKey = (session, planet) => JSON.stringify([session.id, 'did', planet.key, planet.planet,
+    planet.key === null && (planet.files.length > 0 || planet.more > 0)]);
 
   /**
    * Files as a list, each path whole in its title, and "+ N more" past them: a planet line's, and a

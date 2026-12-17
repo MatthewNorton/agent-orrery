@@ -19,10 +19,11 @@ const CALLS = {
   Exploring: 'read or searched files', 'Gathering Resources': 'ran commands', Scanning: 'used the web',
   Delegating: 'delegated', Planning: 'planned', Working: 'used other tools',
 };
-// An edit call counted as work, not as a build: Claude Code's edits a file outside the project (one
-// inside is a build crumb); a Codex patch is one each time, its files build crumbs as well.
+// An edit call counted as work, not as a build: Claude Code's when no file of the project could be
+// placed for it (a file outside it, or a call that names none the log reads); a Codex patch is one
+// each time, its files build crumbs as well.
 /** @type {Record<TrailProvider, string>} */
-const EDIT_CALLS = { claude: 'edited outside the project', codex: 'applied patches' };
+const EDIT_CALLS = { claude: 'edited other files', codex: 'applied patches' };
 
 const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
 /** @param {number} ts @returns {string} the time of day, 14:02 */
