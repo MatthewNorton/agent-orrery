@@ -104,8 +104,8 @@ its disc (measured in the GUI layer's pixels, the display's), a badge (Babylon G
 planet, shown once the GUI has measured it): a filled rectangle in `color` with dark numerals (13
 CSS px, mono, medium) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet
 visited twice, up to three in full, past that the first, the last and how many: `1 – 29 ×15`;
-`Start · 1` on the session's first stop, only when the route is `whole`: no cap of the log dropped
-any of its crumbs), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
+`Start · 1` on the session's first stop, only when the route is `whole`: the log still keeps the
+session from its first crumb on), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
 labels are, the name with their outline, and no part of it takes the pointer. It is left out while the
 planet's own label is up (hover, the heaviest planets). Unlike the scene's labels, whose sizes are
 GUI pixels, the badge (text, padding, gap) is sized in CSS pixels on any display: scaled by the GUI
@@ -494,8 +494,9 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   stats, leftOff, rows, rowTotal, route } with its newest 30 rows, newest first; a row { ts, time, kind,
 //   words, object, planet, key, files, more } with its first 6 files. `route` { stops, earlier, whole }:
 //   where its edits went, across all its crumbs (not only the rows sent), its newest 30 stops oldest
-//   first, how many earlier ones are left out, and whether it is whole: no cap of the log (per
-//   session, a day file's size, the total) dropped any of the session's crumbs (`dropped` 0); a stop { key, planet } is a run of edits on one
+//   first, how many earlier ones are left out, and whether it is whole: the log still keeps the
+//   session from its first crumb on (the day it first came into view has not been dropped) and no cap (per
+//   session, a day file's size, the total) dropped any of its crumbs (`dropped` 0); a stop { key, planet } is a run of edits on one
 //   planet (key and folder), which crumbs of other kinds and edits no planet holds do not split,
 //   its `planet` as a row's. `id` is a hash, the same in
 //   every answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck

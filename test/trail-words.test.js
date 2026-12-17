@@ -233,8 +233,11 @@ test('trail words: a session\'s route is its runs of edits on one planet, in tim
 });
 
 test('trail words: a route whose session lost its oldest crumbs to the log\'s cap says it is not whole', () => {
-  const crumbs = [build(L(9, 1), 'src/a.js'), build(L(9, 2), 'docs/b.md')];
+  const crumbs = [enter(L(9, 0)), build(L(9, 1), 'src/a.js'), build(L(9, 2), 'docs/b.md')];
   assert.equal(view(trail(crumbs)).route.whole, true);
+  // A day dropped for age, or for the total, takes the session's first crumb and counts nothing dropped.
+  assert.equal(view(trail(crumbs.slice(1))).route.whole, false, 'its first crumb is gone');
+  assert.equal(view(trail([enter(L(9, 0), true), ...crumbs.slice(1)])).route.whole, false, 'a coming back is not its first crumb');
   // Fewer than ROUTE_STOPS kept, so nothing is counted earlier: only `whole` says its start is gone.
   assert.deepEqual(view(trail(crumbs, { dropped: 40 })).route, { stops: [{ key: 'src', planet: 'src' }, { key: 'docs', planet: 'docs' }], earlier: 0, whole: false });
 });

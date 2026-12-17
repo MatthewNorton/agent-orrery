@@ -163,7 +163,8 @@ export interface TrailRouteStop {
 
 /**
  * A session's route: its newest stops, oldest first, how many earlier ones are left out, and whether
- * it is whole (no cap of the log dropped any of the session's crumbs: `dropped` is 0).
+ * it is whole: the log still keeps the session from its first crumb on, and no cap dropped any of its
+ * crumbs (`dropped` is 0).
  */
 export interface TrailRoute {
   stops: TrailRouteStop[];
