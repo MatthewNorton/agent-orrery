@@ -5,7 +5,8 @@
 // getSystem answer's `trail`, and the `trail` events that keep it current) and for the Markdown
 // export. A session's crumbs become rows. A run of edits and other tool calls, up to the next
 // arrival, wait, drone or end, is one row for its tool calls and one per planet it edited, with that
-// planet's files; every other crumb is a row of its own. Times are this machine's local time.
+// planet's files; every other crumb is a row of its own. Above the rows, what the session did
+// (trail/did.js). Times are this machine's local time.
 // Security: only what the crumbs hold, and they passed the log's gate (trail/crumbs.js). No
 // project or session id is worded (a Claude Code project id spells the project's path; a session is
 // named by a hash), and a ship, model, file or folder name leaves as one plain line with a cap
@@ -14,6 +15,8 @@
 const crypto = require('node:crypto');
 const { plainLine } = require('../shared/values');
 const { TITLE_CHARS } = require('../transcripts/claude');
+const { didOf } = require('./did');
+const { NAME_CHARS, clock, dayLabel, isoDay, plural, duration, fileName, planetName } = require('./plain');
 const { keyOf } = require('./store');
 
 /**
@@ -25,27 +28,27 @@ const { keyOf } = require('./store');
  *   key: PlanetKey | null, files: string[] }} Row a row with all of its files
  * @typedef {{ ts: number, bucket: string, key: PlanetKey | null, files: string[], seen: Set<string>,
  *   edits: number, isNew: boolean, named: boolean }} EditGroup one planet's edits in a run
- * @typedef {{ running: boolean, parent: string | null, rows: number, files: number, to?: number }} WordOptions
- *   `parent`: the ship name of a drone's parent session, when the log holds it; `to`: the newest
- *   time the session reaches, when the caller has it
+ * @typedef {{ running: boolean, parent: string | null, rows: number, files: number, planets: number, to?: number }} WordOptions
+ *   `files`: a row's and a DID planet's first files; `planets`: the DID's first planets; `parent`:
+ *   the ship name of a drone's parent session, when the log holds it; `to`: the newest time the
+ *   session reaches, when the caller has it
  */
 
-// What the panel gets: the newest 20 sessions, each one's newest 30 rows and a row's first 6 files.
-// The rail shows two or three sessions at a time, 20 cover more than a busy day in one project, and
-// 30 rows hold the last hour or so of a long session. At worst an answer's file names are
+// What the panel gets: the newest 20 sessions, each one's newest 30 rows and a row's first 6 files,
+// and what it did (trail/did.js) on its first 12 planets, a planet's first 6 files. The rail shows
+// two or three sessions at a time, 20 cover more than a busy day in one project, and 30 rows hold
+// the last hour or so of a long session. At worst an answer's file names are
 // 20 × 30 × 6 × 120 = 432,000 characters, about 1.7 MB in UTF-8 at 4 bytes a character, and a
 // row's object and planet (64 characters each) add about 0.3 MB; a session's route, its newest 30
 // stops, each only a planet key (at most 256 characters, the log's gate) and name (64), adds at
-// most 20 × 30 × 320 × 4 bytes, about 0.8 MB: near 2.8 MB however long the log is, and an event
-// (one session) about a twentieth of that, near 140 KB. The export words every session and row, with a
-// row's first 50 files: the log's own limits (trail/store.js, 40,000 crumbs in all) bound it.
-const PANEL = Object.freeze({ sessions: 20, rows: 30, files: 6 });
-const EXPORT = Object.freeze({ sessions: Infinity, rows: Infinity, files: 50 });
+// most 20 × 30 × 320 × 4 bytes, about 0.8 MB; its DID, 12 planets of a key, a name and 6 files
+// (256 + 64 + 720 characters) and its few lines of fixed words, about 20 × 12 × 1,100 × 4 bytes,
+// 1.1 MB: near 3.9 MB however long the log is, and an event (one session) about a twentieth of
+// that, near 200 KB. The export words every session, row and planet, with a row's and a planet's
+// first 50 files: the log's own limits (trail/store.js, 40,000 crumbs in all) bound it.
+const PANEL = Object.freeze({ sessions: 20, rows: 30, files: 6, planets: 12 });
+const EXPORT = Object.freeze({ sessions: Infinity, rows: Infinity, files: 50, planets: Infinity });
 const ROUTE_STOPS = 30;
-const NAME_CHARS = 64;
-const FILE_CHARS = 120;
-const MIN = 60 * 1000;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** @type {Record<ShipStatus, string>} a tool call that is not an edit, by its status */
 const WORK = {
   Exploring: 'read files', 'Gathering Resources': 'ran commands', Scanning: 'searched the web',
@@ -63,31 +66,8 @@ const ENDINGS = {
   stuck: 'Maybe stuck', unknown: 'No end seen',
 };
 
-const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
-/** @param {number} ts @returns {string} the time of day, 14:02 */
-const clock = (ts) => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-/** @param {number} ts @returns {string} the day, Dec 16 */
-const dayLabel = (ts) => { const d = new Date(ts); return `${MONTHS[d.getMonth()]} ${d.getDate()}`; };
-/** @param {number} ts @returns {string} the day, 2026-12-16 */
-const isoDay = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const plural = (/** @type {number} */ n, /** @type {string} */ one) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
-/** @param {number} ms @returns {string} how long, as 4 min or 2 h 5 min */
-function duration(ms) {
-  const minutes = Math.floor(Math.max(0, ms) / MIN);
-  if (minutes < 1) return 'under a minute';
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
-  return hours % 24 ? `${Math.floor(hours / 24)} d ${hours % 24} h` : `${Math.floor(hours / 24)} d`;
-}
-
 /** @param {TrailSession} session @returns {string} the id the chrome keeps a session by: a hash, no id of it */
 const panelId = (session) => crypto.createHash('sha256').update(keyOf(session)).digest('hex').slice(0, 16);
-/** @param {string} name */
-const fileName = (name) => plainLine(name, FILE_CHARS, true);
-/** @param {string} bucket a planet's folder, as a row and a route stop name it */
-const planetName = (bucket) => plainLine(bucket, NAME_CHARS);
 
 /** @param {Crumb} crumb @returns {number} the newest time a crumb reaches */
 const reach = (crumb) => ('until' in crumb && crumb.until !== null ? Math.max(crumb.ts, crumb.until) : crumb.ts);
@@ -272,12 +252,12 @@ function spanOf(from, to) {
 
 /**
  * One session as the chrome and the export word it, with its newest `rows` rows (newest first) and
- * a row's first `files` files.
+ * a row's first `files` files, and what it did across all its crumbs (trail/did.js).
  * @param {TrailSession} session with at least one crumb
  * @param {WordOptions} options
  * @returns {TrailSessionView}
  */
-function sessionView(session, { running, parent, rows: rowCap, files: fileCap, to = lastReach(session) }) {
+function sessionView(session, { running, parent, rows: rowCap, files: fileCap, planets, to = lastReach(session) }) {
   const rows = rowsOf(session);
   const from = session.crumbs[0].ts;
   const ending = endingOf(session, running);
@@ -297,6 +277,7 @@ function sessionView(session, { running, parent, rows: rowCap, files: fileCap, t
     })),
     rowTotal: rows.length,
     route: routeOf(session),
+    did: didOf(session, { files: fileCap, planets }),
   };
 }
 
@@ -323,16 +304,18 @@ function projectSessions(all, projectId) {
  * `word` words a session (sessionView unless given: the log keeps the panel's worded sessions).
  * @param {TrailSession[]} all every session the log holds
  * @param {string | null} projectId the live Tracker's; null for none
- * @param {{ running: Running, rev: number, sessions?: number, rows?: number, files?: number,
+ * @param {{ running: Running, rev: number, sessions?: number, rows?: number, files?: number, planets?: number,
  *   word?: (session: TrailSession, options: WordOptions) => TrailSessionView }} options
  * @returns {TrailView}
  */
-function projectLog(all, projectId, { running, rev, sessions = PANEL.sessions, rows = PANEL.rows, files = PANEL.files, word = sessionView }) {
+function projectLog(all, projectId, {
+  running, rev, sessions = PANEL.sessions, rows = PANEL.rows, files = PANEL.files, planets = PANEL.planets, word = sessionView,
+}) {
   const { mine, parentOf } = projectSessions(all, projectId);
   return {
     rev,
     total: mine.length,
-    sessions: mine.slice(0, sessions).map(({ session, to }) => word(session, { running: running(session), parent: parentOf(session), rows, files, to })),
+    sessions: mine.slice(0, sessions).map(({ session, to }) => word(session, { running: running(session), parent: parentOf(session), rows, files, planets, to })),
   };
 }
 

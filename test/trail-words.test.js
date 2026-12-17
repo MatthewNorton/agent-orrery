@@ -10,7 +10,7 @@ const {
 const { local: L, crumb: { enter, work, build, drone, wait, end }, trailOf: trail } = require('./support/trail');
 
 const ch = (...points) => String.fromCodePoint(...points);
-const view =(session, running = false) => sessionView(session, { running, parent: null, rows: PANEL.rows, files: PANEL.files });
+const view =(session, running = false) => sessionView(session, { running, parent: null, ...PANEL });
 const said = (row) => [row.time, row.kind, row.words, row.object];
 
 test('trail words: a run of work and edits is one row for its tool calls and one per planet; other crumbs a row each', () => {
@@ -192,8 +192,8 @@ test('trail words: a project\'s sessions with the time each reaches, and the par
   const log = projectLog(sessions, 'orion-api', { running: () => true, rev: 3, word });
   assert.deepEqual(log, { rev: 3, total: 2, sessions: [{ id: 'long' }, { id: 'child' }] });
   assert.deepEqual(asked, [
-    ['long', { running: true, parent: null, rows: PANEL.rows, files: PANEL.files, to: L(11, 0) }],
-    ['child', { running: true, parent: 'Codex-1', rows: PANEL.rows, files: PANEL.files, to: L(10, 0) }],
+    ['long', { running: true, parent: null, rows: PANEL.rows, files: PANEL.files, planets: PANEL.planets, to: L(11, 0) }],
+    ['child', { running: true, parent: 'Codex-1', rows: PANEL.rows, files: PANEL.files, planets: PANEL.planets, to: L(10, 0) }],
   ]);
 });
 

@@ -199,14 +199,14 @@ especially welcome:
   the one `universe-state.json` already keeps: for Claude Code, Claude's own folder name for the
   project, which spells its path. Every crumb, recorded or read back, passes one gate
   (`trail/crumbs.js`). The window gets the log only in words (`trail/words.js`), in a getSystem
-  answer and in LIVE `trail` events: a `trail` event names its project by the id the window already
+  answer and in LIVE `trail` events (what a session did, `trail/did.js`, in the same words): a `trail` event names its project by the id the window already
   holds for every project, and no session id crosses (a session is named by a hash), nor a file's
   absolute path (a file is relative to its project, and under the home-folder rule not named);
   each ship, model, drone, file or folder name and a session's title as one plain line with a
   cap, its tabs and line breaks turned to spaces and its other control characters, its format
   characters (bidi marks among them) and its line and paragraph separators taken out
   (`plainLine`, `shared/values.js`); the SHIP'S LOG panel
-  (`app/panels/log/panel.js`) sets every word of it as text, never as markup. Export .md writes a
+  (`app/panels/log/panel.js`, `app/panels/log/did.js`) sets every word of it as text, never as markup. Export .md writes a
   project's log as Markdown in the same words (`trail/markdown.js`), so the file holds what the
   panel shows, and no id or absolute path: each ship, model, drone, file, folder and project name,
   and a session's title, sits in a code span whose fence is longer than any run of backticks in

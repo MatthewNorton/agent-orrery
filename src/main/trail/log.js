@@ -322,7 +322,7 @@ function createTrailLog({
         const reaches = new Map(mine.map(({ session, to }) => [session, to]));
         /** @param {TrailSession} session @param {number} to */
         const word = (session, to) => wordFor(session, {
-          running: isRunning(session), parent: parentOf(session), rows: words.PANEL.rows, files: words.PANEL.files, to,
+          running: isRunning(session), parent: parentOf(session), rows: words.PANEL.rows, files: words.PANEL.files, planets: words.PANEL.planets, to,
         });
         /** @param {TrailSession} session @param {TrailSessionView | null} view */
         const send = (session, view) => events.push({

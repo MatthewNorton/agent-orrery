@@ -16,11 +16,17 @@ const row = (over = {}) => ({
 });
 /** A route stop as main words it. */
 const stop = (planet) => ({ key: planet.toLowerCase(), planet });
+/** What a session did, as main words it: nothing to say unless the test says. */
+const did = (over = {}) => ({ planets: [], morePlanets: 0, noEdits: '', tools: '', waits: '', drones: '', ...over });
+/** A planet line of it. */
+const didPlanet = (over = {}) => ({
+  key: 'docs', planet: 'docs', words: '2 edits to 2 files', files: ['docs/b.md', 'docs/a.md'], more: 0, edits: 2, formed: false, ...over,
+});
 /** A session as main words it. */
 const session = (over = {}) => ({
   id: 'a1', ship: 'Orion-1', provider: 'claude', kind: 'main', parent: null, model: 'opus', from: 0, to: 2000,
   span: 'Dec 16 · 14:02–14:40', ending: 'done', endingText: 'Finished', stats: '2 edits · 1 planet · 0 drones',
-  leftOff: null, rows: [row()], rowTotal: 1, route: { stops: [], earlier: 0, whole: true }, ...over,
+  leftOff: null, rows: [row()], rowTotal: 1, route: { stops: [], earlier: 0, whole: true }, did: did(), ...over,
 });
 const trailEvent = (s, rev, over = {}) => ({ type: 'trail', project: 'p', rev, total: 2, id: s ? s.id : 'a1', session: s, ...over });
 
@@ -58,7 +64,7 @@ function loadPanel({ layout = false } = {}) {
   const window = { AU: { trailExport: (...args) => { exports.push(args); return bridge.answer(...args); } } };
   if (layout) window.AUR_PANEL_LAYOUT = require('../../src/renderer/panel-layout.js');
   const files = [...(layout ? ['app/modules.js', 'app/panels/layout.js'] : []), 'app/chrome-queue.js', 'app/store.js',
-    'app/panels/log/panel.js', 'app/panels/log/route.js'];
+    'app/panels/log/panel.js', 'app/panels/log/route.js', 'app/panels/log/did.js'];
   const AUR = runApp(files, app, { document, window });
   const logs = logsOf({ AUR });
   app.wireShipLog();
@@ -75,4 +81,4 @@ function loadPanel({ layout = false } = {}) {
   };
 }
 
-module.exports = { loadPanel, row, session, stop, trailEvent };
+module.exports = { loadPanel, row, session, stop, trailEvent, did, didPlanet };

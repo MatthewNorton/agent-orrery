@@ -4,8 +4,9 @@
 // The ship's log of one project as a Markdown file (the SHIP'S LOG's Export .md, ipc/trail.js):
 // a title, a section per day, oldest first, a sub-section per session that started that day, with
 // its ship, provider, what it was asked (its title, while the log records words), model, span,
-// ending and stats and where it left off, then its rows as a list with their times and files. The
-// words are trail/words.js's, the panel's.
+// ending and stats and where it left off, then what it did (its planets with their files, and its
+// tool, wait and drone lines), then its rows as a list with their times and files. The words are
+// trail/words.js's and trail/did.js's, the panel's.
 // Security: every name from outside (the project, a ship, model, drone, folder or file, and a
 // session's title) is one plain line with a cap (`plainLine`, shared/values.js; trail/crumbs.js
 // titleOf) set in a code span whose fence is longer than any run of backticks in it, so no name
@@ -17,7 +18,7 @@ const { PROVIDER_NAMES } = require('../provider-adapters');
 const { plainLine } = require('../shared/values');
 const { NAME_CHARS, clock, dayLabel, isoDay, plural } = require('./words');
 
-/** @import { TrailRowView, TrailSessionView, TrailView } from '../../types/trail' */
+/** @import { TrailDid, TrailRowView, TrailSessionView, TrailView } from '../../types/trail' */
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -39,12 +40,19 @@ const fullDay = (ts) => `${dayLabel(ts)}, ${new Date(ts).getFullYear()}`;
 /** @param {string} words @param {string} object @returns {string} a sentence and what it is about */
 const phrase = (words, object) => [words, code(object)].filter(Boolean).join(' ');
 
+/** @param {string[]} files @param {number} more @returns {string[]} files as list items under an item */
+const fileLines = (files, more) => [...files.map((file) => `  - ${code(file)}`), ...(more ? [`  - and ${more} more`] : [])];
+
 /** @param {TrailRowView} row @returns {string[]} the row as a list item, its files under it */
-function rowLines(row) {
-  const lines = [`- ${row.time} ${phrase(row.words, row.object)}`];
-  for (const file of row.files) lines.push(`  - ${code(file)}`);
-  if (row.more) lines.push(`  - and ${row.more} more`);
-  return lines;
+const rowLines = (row) => [`- ${row.time} ${phrase(row.words, row.object)}`, ...fileLines(row.files, row.more)];
+
+/** @param {TrailDid} did @returns {string[]} what the session did: a list item per planet, its files under it, then its lines */
+function didLines(did) {
+  const lines = ['What it did:', ''];
+  for (const planet of did.planets) lines.push(`- ${[code(planet.planet || ''), planet.words].filter(Boolean).join(': ')}`, ...fileLines(planet.files, planet.more));
+  if (did.morePlanets) lines.push(`- and ${plural(did.morePlanets, 'more planet')}`);
+  for (const line of [did.noEdits, did.tools, did.waits, did.drones]) if (line) lines.push(`- ${line}`);
+  return [...lines, '', 'Timeline:', ''];
 }
 
 /** @param {TrailSessionView} session @returns {string[]} */
@@ -58,7 +66,7 @@ function sessionLines(session) {
     const { time, words, object } = session.leftOff;
     lines.push(`- Where it left off: ${time} ${phrase(words, object)}`);
   }
-  lines.push('');
+  lines.push('', ...didLines(session.did));
   // Oldest first, as the day reads; the view holds them newest first.
   for (const row of [...session.rows].reverse()) lines.push(...rowLines(row));
   return [...lines, ''];

@@ -75,6 +75,15 @@ test('the committed feed is the shape the stand-in bridge replays, and leaks not
   for (const session of sessions) for (const stop of session.route.stops) assert.deepEqual(Object.keys(stop).sort(), ['key', 'planet'], session.ship);
   assert.ok(sessions.some((session) => session.route.stops.length > 0), 'a session with a route');
   for (const session of sessions) assert.equal(typeof session.route.whole, 'boolean', session.ship);
+  // And what it did, the panel's summary: no clock time in it, so the bridge moves nothing there.
+  for (const session of sessions) {
+    assert.deepEqual(Object.keys(session.did).sort(), ['drones', 'morePlanets', 'noEdits', 'planets', 'tools', 'waits'], session.ship);
+    for (const planet of session.did.planets) {
+      assert.deepEqual(Object.keys(planet).sort(), ['edits', 'files', 'formed', 'key', 'more', 'planet', 'words'], session.ship);
+    }
+    assert.doesNotMatch(JSON.stringify(session.did), /\b\d\d:\d\d\b/, session.ship);
+  }
+  assert.ok(sessions.some((session) => session.did.planets.length > 0), 'a session that edited a planet');
 });
 
 test('a recording the bridge could not replay is refused, with the reason', async () => {

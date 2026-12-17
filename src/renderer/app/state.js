@@ -223,16 +223,18 @@
     // The SHIP'S LOG (app/panels/log/panel.js): the project the system view shows and its log as main
     // worded it (SystemData.trail), kept current by LIVE `trail` events; the revision each session
     // was last worded at; the sessions changed since drawn, and the sections drawn (null: the list
-    // is not built); the filter, the row picked and its file list; the system being opened and its
+    // is not built); the filter, the row or planet line picked and its file list, the Timelines opened or closed; the system being opened and its
     // trail events since, for a log fetched before they came.
     shipLog: {
       projectId: /** @type {string | null} */ (null),
       trail: /** @type {import('../../types/trail').TrailView | null} */ (null),
       revs: /** @type {Map<string, number>} */ (new Map()),
       stale: /** @type {Set<string>} */ (new Set()),
-      drawn: /** @type {Map<string, { el: HTMLElement, rows: Map<string, { button: HTMLElement, row: import('../../types/trail').TrailRowView, list: HTMLElement, after: HTMLElement | null }>, route: import('./panels/log/route.js').RouteControl | null }> | null} */ (null),
+      drawn: /** @type {Map<string, { el: HTMLElement, rows: Map<string, import('./panels/log/did.js').DrawnRow>, lines: Map<string, import('./panels/log/did.js').DrawnRow>, route: import('./panels/log/route.js').RouteControl | null, timeline: HTMLElement }> | null} */ (null),
       filter: 'all',
       picked: /** @type {string | null} */ (null),
+      // Each session's Timeline the viewer opened (true) or closed (false) since the view or the filter changed (app/panels/log/did.js).
+      timelines: /** @type {Map<string, boolean>} */ (new Map()),
       // The session whose route the map shows (app/panels/log/route.js): the wording drawn, and how many of its stops are on the map.
       route: /** @type {{ session: import('../../types/trail').TrailSessionView, drawn: number } | null} */ (null),
       filesEl: /** @type {HTMLElement | null} */ (null),

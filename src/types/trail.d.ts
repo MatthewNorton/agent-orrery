@@ -172,6 +172,43 @@ export interface TrailRoute {
   whole: boolean;
 }
 
+/** A planet the session edited, in what it did (TrailDid). */
+export interface TrailDidPlanet {
+  /** The planet's key, as a row's; null for the edits no planet holds (the home-folder rule, or no bucket holds them). */
+  key: PlanetKey | null;
+  /** The planet as a row names it; null with `key`. */
+  planet: string | null;
+  /** Fixed words with counts, no name in them: "Formed it with 7 edits to 3 files", "4 edits off the map". */
+  words: string;
+  /** Its distinct files, relative to the project, newest edit first, the first few; none under the home-folder rule. */
+  files: string[];
+  /** The files past `files`. */
+  more: number;
+  /** Its edits in all. */
+  edits: number;
+  /** The session formed the planet. */
+  formed: boolean;
+}
+
+/**
+ * What a session did, across all its crumbs (src/main/trail/did.js). Each line is fixed words with
+ * counts, '' when it has nothing to say; no clock time, so a moved feed (web-demo/bridge.js) keeps it.
+ */
+export interface TrailDid {
+  /** Its edits by planet, in the order it first edited each, its first 12 (the export: all); the edits no planet holds last. */
+  planets: TrailDidPlanet[];
+  /** The planets past those listed. */
+  morePlanets: number;
+  /** "Made no edits" when it made none. */
+  noEdits: string;
+  /** Its other tool calls, commonest first, counted by kind: "Read or searched files ×40, ran commands ×12". */
+  tools: string;
+  /** Its waits summed, closed ones timed: "Waited on you twice, 5 min in all · seemed stuck once, 28 min". */
+  waits: string;
+  /** "Drones: 3 sent, 2 came back, 1 timed out" */
+  drones: string;
+}
+
 /** "Last edited" + "src/app.js" at "15:38". */
 export interface TrailLeftOff {
   time: string;
@@ -208,6 +245,8 @@ export interface TrailSessionView {
   rowTotal: number;
   /** Where its edits went, across all its crumbs, for the system map (its newest 30 stops). */
   route: TrailRoute;
+  /** What it did, across all its crumbs: the summary the panel and the export lead with. */
+  did: TrailDid;
 }
 
 /** A project's log in a getSystem answer: the newest sessions, newest first. */
