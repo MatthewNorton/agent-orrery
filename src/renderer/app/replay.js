@@ -128,8 +128,10 @@
     if (!route || route.view === 'universe' || !route.projectId ||
         !S.store.projects.has(route.projectId)) {
       A.showUniverse();
-      // In a task of its own, as after a rebuild that lands: the caller finishes first.
-      if (after) queueMicrotask(after);
+      // In a task of its own, as after a rebuild that lands: the caller finishes first, and a route
+      // begun meanwhile drops it.
+      const request = S.routeRequestGeneration;
+      if (after) queueMicrotask(() => { if (request === S.routeRequestGeneration) after(); });
       return;
     }
     const opening = route.view === 'planet' && route.planetName

@@ -305,4 +305,9 @@ test('route: what waited on a rebuild runs in a task of its own when the next re
   assert.deepEqual([ran, tasks.length], [0, 1], 'not inside the seek that called it');
   tasks[0]();
   assert.equal(ran, 1);
+  // A route begun before that task runs (an event applied by the caller opened one) drops it.
+  app.rebuildRoute({ view: 'universe', projectId: null, planetName: null }, () => { ran++; });
+  app.beginRoute();
+  tasks[1]();
+  assert.equal(ran, 1, 'the newer route wins');
 });
