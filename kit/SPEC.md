@@ -326,7 +326,8 @@ AU.trailExport(projectId)              -> Promise<{ok:true, name} | {ok:false, c
    // (`src/main/trail/markdown.js`): `# Ship's log: <project>`, an export line, a `## <day>` per day oldest first, a `### <ship> · <provider> ·
    // <time>` per session started that day (drone of, model, span, ending, stats, where it left
    // off), then `What it did:` (its `did`: a `- <planet>: <words>` item per planet with its files
-   // under it, `- and N more planets`, then its lines), then `Timeline:` and its rows oldest first
+   // under it, `- and N more planets` before the edits no planet holds, then its lines; left out
+   // when it has none), then `Timeline:` and its rows oldest first
    // as `- HH:MM <words> <object>` with its files under it. Times
    // are local. Every outside string (project, ship, model, drone, folder, file) is one plain line
    // with a cap in a code span whose fence is longer than any backtick run in it, so none makes a
@@ -489,9 +490,12 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   (a project's id there is history's own). Null when it could not be worded. Every answer
 //   carries it, also for a caller that reads only the planets: main keeps each session worded
 //   until it changes, so an unchanged log costs well under a millisecond and about 50 KB on a busy
-//   day (about 0.5 MB at the caps with plain names, 2 MB at the very worst; the routes' stops add
-//   up to 0.8 MB more and what the sessions did up to 1.1 MB, src/main/trail/words.js), measured; a fetch of
-//   its own would be a new bridge call.
+//   day (about 0.5 MB at the caps with plain names), measured. At the very worst (every name at its
+//   cap in 4-byte characters, a name's cap counting code points; every planet key at the gate's 256
+//   UTF-16 units, each at most 3 bytes in UTF-8) one session is under 215 KB: its rows' names 125
+//   KB, its route's 31 KB, what it did 50 KB (12 planets and the files of the edits off the map),
+//   its own 2 KB; so a `trail` event is under 215 KB and an answer of 20 sessions under 4.3 MB
+//   (src/main/trail/words.js). A fetch of its own would be a new bridge call.
 //   { rev, total, sessions: TrailSessionView[] }: the newest 20 sessions, newest first, of `total`;
 //   a session { id, ship, provider, kind, parent, model, title, from, to, span, ending, endingText,
 //   stats, leftOff, rows, rowTotal, route, did } with its newest 30 rows, newest first; a row { ts, time, kind,
@@ -507,25 +511,32 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   null; `leftOff` { time, words, object } is set when it went quiet, was stopped or has no end
 //   seen. An edit row's `planet`/`key` are the bucket and planet key its edits named (null under
 //   the home-folder rule). Times of day are the machine's local time.
-//   `did` { planets, morePlanets, noEdits, tools, waits, drones } (`src/main/trail/did.js`): what
-//   the session did, across all its crumbs (not only the rows sent), which the panel and the
-//   export both draw. `planets`: its first 12 planets (the export: all) in the order it first
-//   edited each, a planet { key, planet, words, files, more, edits, formed } named as a row names
-//   it, `words` fixed text with counts and no name in it (`Formed it with 7 edits to 3 files`),
-//   its distinct files newest edit first, the first 6 (the export: 50) and how many more, its
-//   edits in all, and whether the session formed it; the edits no planet holds (the home-folder
-//   rule, or no bucket) are one last planet with `key` and `planet` null (`4 edits off the map`,
-//   its files named unless the rule kept none). `morePlanets`: the planets past those listed.
-//   Each line is '' when it has nothing to say: `noEdits` `Made no edits`; `tools` the other tool
-//   calls, one line commonest first by kind with counts (`Read or searched files ×40, ran commands
-//   ×12`; a work crumb holds only a count per ship status, so a read and a search are one kind
-//   and no file, command or search is named; a Codex patch, also counted on its planets, is `made
-//   edit calls`; a Claude Code Task or Agent call, also a drone, is left to the drones line, and
-//   only the delegations past the drones sent are `delegated`); `waits` the waits on the user and
-//   the stalls apart, closed ones counted and timed (`Waited on you twice, 5 min in all · seemed
-//   stuck once, 28 min`); an open one is `waiting on you now` or `seems stuck now` only while its
-//   `ending` is waiting or stuck, else counted with `no end seen`, never timed; `drones` `Drones: 3
-//   sent, 2 came back, 1 timed out`. No clock time is in it.
+//   `did` { planets, morePlanets, lines } (`src/main/trail/did.js`): what the session did, across
+//   all its crumbs (not only the rows sent), which the panel and the export both draw in one
+//   order: the planets with a key, `+ N more planets` when `morePlanets`, the planets with key
+//   null, then `lines`. `planets`: its first 12 planets (the export: all) in the order it first
+//   edited each, a planet { key, planet, words, files, more } named as a row names it, `words`
+//   fixed text with counts and no name in it (`Formed it with 7 edits to 3 files`), its distinct
+//   files newest edit first, the first 6 (the export: 50) and how many more; then at most two with
+//   `key` and `planet` null: the edits that name a file but no planet (`4 edits to 2 files off the
+//   map`), and those the home-folder rule kept no file for, a planet grew but the log does not
+//   know which (`Made 3 edits`, no files). `morePlanets`: the planets with a key past those listed.
+//   `lines` [{ kind: 'tools' | 'waits' | 'drones', words }], only those with something to say, in
+//   the order to show them; a renderer shows `words` and classes it by `kind`, never naming a
+//   line. `tools`: the other tool calls, commonest first by kind with counts (`Read or searched
+//   files ×40, ran commands ×12`), worded as the Timeline's work rows word them
+//   (`src/main/trail/plain.js` callWords); a work crumb holds only a count per ship status, so a
+//   read and a search are one kind and no file, command or search is named; an edit call counted
+//   as work is `edited outside the project` for Claude Code and `applied patches` for Codex (its
+//   files also counted on its planets); a Claude Code Task or Agent call, also a drone, is left
+//   to the drones line, and only the delegations past the drones sent are `delegated`. `waits`:
+//   the waits on the user and the stalls apart, closed ones counted and timed (`Waited on you
+//   twice, 5 min in all · seemed stuck once, 28 min`); an open one is `waiting on you now` or
+//   `seems stuck now` only while its `ending` is waiting or stuck, else counted with `no end
+//   seen`, never timed. `drones`: `Drones: 3 sent, 2 came back, 1 timed out`. A session with
+//   none of these has no line: its stats already say `No edits`. No clock time is in it. A
+//   folder or file named only by characters a plain line takes out is `unnamed folder` or
+//   `unnamed file`, in the summary, the rows, the route and the export.
 Planet     = { name, key, files, builds, procedural? }   // name '(root)' possible
 // key: which planet this is, decided by main (`planetKey` in `src/main/build-buckets.js`): one
 //   key for every casing main counts as the folder. A Planet, a PlanetData and a `build` event
@@ -780,14 +791,16 @@ Design tokens (put in `:root`):
     in mono; a `WHERE IT LEFT OFF` box when
     it went quiet, was stopped or has no end seen; then what it did (`app/panels/log/did.js`, its
     `did`, §3): a line per planet, a `<button>` with `aria-pressed` holding the planet in a chip and
-    its words (`Formed it with 7 edits to 3 files`; the edits no planet holds, no chip, `4 edits off
-    the map`), its files under it in mono, one a line, cut with an ellipsis and whole on hover, and
-    `+ N more` past six; `+ N more planets` past twelve; then `Made no edits`, the tool calls, the
-    waits and the drones, each a plain line only when main says one. Picking a planet line marks it
-    and lights its planet as a row does (no file list: its files show). Then its Timeline, a
-    `<button>` with `aria-expanded` (`TIMELINE` and how many rows the session has, or under a filter
-    the rows it lets through, a chevron that points down while open), closed by default, holding its
-    rows, newest first, each a `<button>`
+    its words (`Formed it with 7 edits to 3 files`), its files under it; `+ N more planets` past
+    twelve; then the edits no planet holds, no chip (`4 edits to 2 files off the map`, `Made 3
+    edits`); then main's lines in main's order, each a plain line classed by its `kind`. A file
+    list, a planet line's or a picked row's, is one markup: a `<ul>` named `Files`, a file a line
+    in mono, cut with an ellipsis and whole on hover, and `+ N more` past six. Picking a planet line
+    marks it and lights its planet as a row does (no file list: its files show). Then its Timeline
+    (`app/panels/log/timeline.js`), a `<button>` with `aria-expanded` (`TIMELINE` and how many rows
+    the session has, or under a filter the rows it lets through, a chevron that points down while
+    open), closed by default, open for every session while a filter other than All is chosen (the
+    panel says which, the Timeline knows no filter), holding its rows, newest first, each a `<button>`
     with `aria-pressed`: the time (mono), the sentence, its object (mono, dimmer) and its planet in a
     chip. Picking a row marks it, lists its files under it (`+ N more` past six) and lights its
     planet in the scene (the view's `markPlanet`, §2); picking it again, or a row with no planet,
@@ -806,8 +819,8 @@ Design tokens (put in `:root`):
     newest first); a pick marks its row and lists its files in place.
     While the panel itself is folded or hidden it builds no rows and keeps its header line current,
     and builds them as it opens (with the whole right rail folded, or another panel expanded over it, a
-    change still redraws its session's section). A picked row or planet line no longer shown (its session changed or let go, or the filter left it
-    out) is let go and its planet's light taken back. The events for a system being opened (up to
+    change still redraws its session's section). A picked row or planet line no longer shown (its session changed or let go, the filter left it
+    out, or a row's Timeline closed, by the viewer or by a chip) is let go, no longer pressed, and its planet's light taken back. The events for a system being opened (up to
     40) are kept until it shows, so one that came between main reading the system and the view
     opening is not lost. A row that had focus in a redrawn section gets it back (by a key of its
     session, time, kind and planet), as do a planet line (by its session, key and planet) and the
@@ -1387,10 +1400,11 @@ out. The view and the route take the planet's name from the answer
   e.g. `scene.executeWhenReady` then one `onAfterRenderObservable` tick), call
   `AU.debugReady()`. Main then waits ~1.8s (animations settle) and captures.
 
-On the system view the shots run also opens the SHIP'S LOG (it starts folded), picks its first
-row with a planet (or its first row; it sits in its session's Timeline, closed, so the capture shows what the sessions did) and captures `shot-system-log.png` before the asteroid
-preview; `ux-state.json` records what it found as `shipLog` (`shown`, `open`, `sessions`, `rows`,
-`picked`, and each filter chip with its `aria-pressed`).
+On the system view the shots run also opens the SHIP'S LOG (it starts folded), picks the first
+planet line that holds a planet chip (what a viewer sees: the rows wait in closed Timelines) and
+captures `shot-system-log.png` before the asteroid preview, then lets it go; `ux-state.json`
+records what it found as `shipLog` (`shown`, `open`, `sessions`, `rows`, `planetLines`, `picked`,
+the rows and planet lines pressed, and each filter chip with its `aria-pressed`).
 
 Also: `app/boot.js` must catch and `console.error` any async boot failure — renderer
 console is forwarded to stdout in shots mode and scanned by the grader.

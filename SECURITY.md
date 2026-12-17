@@ -206,7 +206,8 @@ especially welcome:
   cap, its tabs and line breaks turned to spaces and its other control characters, its format
   characters (bidi marks among them) and its line and paragraph separators taken out
   (`plainLine`, `shared/values.js`); the SHIP'S LOG panel
-  (`app/panels/log/panel.js`, `app/panels/log/did.js`) sets every word of it as text, never as markup. Export .md writes a
+  (`app/panels/log/panel.js`, `did.js`, `timeline.js`) sets every word of it as text, never as markup; a
+  name made only of characters a plain line takes out is `unnamed folder` or `unnamed file`. Export .md writes a
   project's log as Markdown in the same words (`trail/markdown.js`), so the file holds what the
   panel shows, and no id or absolute path: each ship, model, drone, file, folder and project name,
   and a session's title, sits in a code span whose fence is longer than any run of backticks in
