@@ -144,19 +144,14 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now, ke
     // The title held has been through the gate already.
     const named = title !== target.title && target.crumbs.length && keepsTitles() ? titleOf(title) : null;
     if (named) { target.title = named; changed = true; }
-    if (!changed || !target.crumbs.length) return;
     if (named) titleChanged(target);
-    else onChange(target.crumbs[target.crumbs.length - 1].ts, target);
+    else if (changed && target.crumbs.length) onChange(target.crumbs[target.crumbs.length - 1].ts, target);
   }
 
   /** A title is in the file of every day its session has a crumb on: each of those days changed. @param {TrailSession} target */
   function titleChanged(target) {
-    let day = NaN;
-    for (const { ts } of target.crumbs) {
-      if (Math.floor(ts / DAY_MS) === day) continue;
-      day = Math.floor(ts / DAY_MS);
-      onChange(ts, target);
-    }
+    const days = new Map(target.crumbs.map(({ ts }) => [Math.floor(ts / DAY_MS), ts]));
+    for (const ts of days.values()) onChange(ts, target);
   }
 
   /** @param {TrailSession} target @param {Crumb} crumb */
