@@ -268,6 +268,16 @@ test('claude: a file tool call names its file on the ship as one plain line', (t
     [{ tool: 'Read', detail: path.join('docs', 'reportgnp .js') }, { tool: 'Read', detail: null }]);
 });
 
+test('claude: a file in a worktree of the project is named on the ship as the same file in the project', (t) => {
+  const session = startClaude(t);
+  const worktree = path.join(session.dir, '.claude', 'worktrees', 'fix-x');
+  const events = appendAndPoll(session, [
+    claude.tool(session.dir, T0 + 1 * SEC, 'toolu_r', 'Read', { file_path: path.join(worktree, 'src', 'a.js') }),
+    claude.tool(session.dir, T0 + 2 * SEC, 'toolu_e', 'Edit', { file_path: path.join(worktree, 'README.md') }),
+  ], T0 + 2 * SEC);
+  assert.deepEqual(ofType(events, 'ship-updated').map((event) => event.ship.detail), [path.join('src', 'a.js'), 'README.md']);
+});
+
 test('claude: an edit whose path holds a NUL, CR or LF, or is too long, counts no build and names no folder', (t) => {
   const session = startClaude(t);
   const { dir, tracker } = session;
