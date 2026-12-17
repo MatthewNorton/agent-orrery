@@ -129,6 +129,21 @@
     A.renderShipLog();
   };
 
+  /**
+   * Reads the shown project's log again from main and draws it: for a change main sends no `trail`
+   * event for, which is every change while the window is not on LIVE (app/panels/log-level.js).
+   */
+  A.reloadShipLog = async function reloadShipLog() {
+    const log = S.shipLog;
+    const projectId = log.projectId;
+    if (!projectId) return;
+    const system = await AUR.fetchSystem(projectId);
+    if (!system || log.projectId !== projectId) return;
+    const trail = /** @type {{ trail?: unknown }} */ (system).trail;
+    Object.assign(log, { trail: isLog(trail) ? { ...trail, sessions: trail.sessions.slice() } : null, revs: new Map(), stale: new Set(), drawn: null });
+    A.renderShipLog();
+  };
+
   /** The drawn row of a key, in any section drawn. @param {string} key */
   function drawnRow(key) {
     for (const section of S.shipLog.drawn?.values() || []) {
@@ -175,8 +190,9 @@
   }
 
   /**
-   * One session: its provider's mark, its ship and how it ended; its span, model and stats; where it
-   * left off; then its rows the filter lets through. Null when the filter lets none through.
+   * One session: its provider's mark, its ship and how it ended; what it was asked (its title, which
+   * main sends only while the log records words); its span, model and stats; where it left off; then
+   * its rows the filter lets through. Null when the filter lets none through.
    * @param {TrailSessionView} session @returns {DrawnSession | null}
    */
   function sessionEl(session) {
@@ -189,6 +205,11 @@
     head.appendChild(AUR.el('span', 'log-ship', session.ship));
     if (session.kind === 'drone') head.appendChild(AUR.el('span', 'log-drone', session.parent ? `drone of ${session.parent}` : 'drone'));
     head.appendChild(AUR.el('span', `log-ending is-${session.ending}`, session.endingText));
+    if (session.title) {
+      const asked = el.appendChild(AUR.el('div', 'log-asked'));
+      asked.title = session.title;
+      asked.append(AUR.el('span', 'log-asked-label', 'Asked:'), ' ', AUR.el('span', 'log-asked-title', `"${session.title}"`));
+    }
     el.appendChild(AUR.el('div', 'log-meta', [session.span, session.model].filter(Boolean).join(' · ')));
     el.appendChild(AUR.el('div', 'log-meta', session.stats));
     if (session.leftOff) {

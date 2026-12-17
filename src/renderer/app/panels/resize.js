@@ -37,9 +37,9 @@
     return el.classList.contains('is-collapsed') ? 'compact' : 'open';
   }
 
-  // While the event feed is expanded the right rail keeps a width of its own (app/panels/feed.js).
+  // While one of its panels is expanded a rail keeps a width of its own (app/panels/expand.js).
   /** @param {string} side */
-  const sizeKey = (side) => (side === 'right' && S.panels.feedExpanded ? 'rightExpanded' : side);
+  const sizeKey = (side) => (S.panels.expanded && L.panel(S.panels.expanded).rail === side ? `${side}Expanded` : side);
   /** The width a rail asks for. @param {string} side */
   function wantWidth(side) {
     const own = S.panels.sizes.rails[side] || DEFAULT_WIDTH[side], key = sizeKey(side);
@@ -90,8 +90,9 @@
    * or y and -1 when it shrinks; sizes are CSS px. How far it can go is measured as a drag or a key
    * press starts, and each step then shows the size it set rather than measuring the layout again.
    * @param {string} className @param {string} label @param {'x' | 'y'} axis
+   * A drag ends when what `key` names changes under it: the size it started from is another's.
    * @param {{ grows: number, min: number, size: () => number, max: () => number,
-   *   set: (value: number) => void, reset: () => void }} spec
+   *   set: (value: number) => void, reset: () => void, key?: () => string }} spec
    */
   function separator(className, label, axis, spec) {
     const grip = AUR.el('div', className);
@@ -127,12 +128,15 @@
     grip.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       event.preventDefault();
-      const from = measure(), start = at(event), scale = zoom();
+      const from = measure(), start = at(event), scale = zoom(), sized = spec.key?.();
       grip.setPointerCapture(event.pointerId);
       root.classList.add('is-resizing');
       grip.classList.add('is-dragging');
       /** @param {PointerEvent} e */
-      const move = (e) => to(from + spec.grows * (at(e) - start) / scale);
+      const move = (e) => {
+        if (spec.key?.() !== sized) grip.releasePointerCapture(e.pointerId);
+        else to(from + spec.grows * (at(e) - start) / scale);
+      };
       grip.addEventListener('pointermove', move);
       grip.addEventListener('lostpointercapture', () => {
         grip.removeEventListener('pointermove', move);
@@ -169,6 +173,7 @@
       max: () => fit(rail.side, { [rail.side]: Infinity })[rail.side],
       set: (width) => { S.panels.sizes.rails[sizeKey(rail.side)] = width; A.fitRails(rail.side); },
       reset: () => { delete S.panels.sizes.rails[sizeKey(rail.side)]; A.fitRails(rail.side); },
+      key: () => sizeKey(rail.side),
     }));
   }
 

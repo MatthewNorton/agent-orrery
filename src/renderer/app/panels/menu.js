@@ -96,7 +96,7 @@
     }
     m.appendChild(AUR.el('div', 'panels-menu-sep')).setAttribute('role', 'separator');
     m.appendChild(action(A.foldAllLabel(), A.toggleAllRails, 'rails'));
-    m.appendChild(action(A.feedExpandLabel(), A.toggleFeedExpanded, 'feed'));
+    m.appendChild(action(A.expandLabel('feed'), () => A.toggleExpanded('feed'), 'feed'));
     m.appendChild(action('Reset panel sizes', A.resetPanelSizes));
     m.appendChild(action('Start every run with this layout', () => {
       A.saveLaunchLayout(A.currentPanelLayout());

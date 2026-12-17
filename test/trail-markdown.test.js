@@ -39,7 +39,7 @@ function outsideCode(line) {
 
 test('trail markdown: a title, a section per day and a sub-section per session, oldest first, rows with their times and files', () => {
   const monday = trail([enter(L(9, 0, 15)), build(L(9, 5, 15), 'docs/a.md'), build(L(9, 6, 15), 'docs/b.md'), end(L(9, 30, 15), 'done')],
-    { session: 's-0', model: 'claude-model-x' });
+    { session: 's-0', model: 'claude-model-x', title: 'Add a CSV export to the invoices page' });
   const tuesday = trail([enter(L(14, 0)), work(L(14, 1), { Exploring: 3 }), build(L(14, 2), 'src/app.js')], { session: 's-1', alias: 'Claude-2' });
   const helper = trail([drone(L(14, 10), 'launched', 'Codex-3')], { provider: 'codex', session: 's-2', kind: 'drone', parent: 's-1', alias: 'Codex-3' });
   const parent = trail([enter(L(14, 9))], { provider: 'codex', session: 's-1', alias: 'Codex-1' });
@@ -52,6 +52,7 @@ test('trail markdown: a title, a section per day and a sub-section per session, 
     '',
     '### `Claude-1` · Claude Code · 09:00',
     '',
+    '- Asked: `Add a CSV export to the invoices page`',
     '- Model: `claude-model-x`',
     '- Span: Dec 15 · 09:00–09:30',
     '- Ending: Finished',
@@ -125,7 +126,7 @@ test('trail markdown: a name from outside is text in a code span, never a headin
   ];
   const sessions = hostile.map((name, i) => trail([
     enter(L(10, i)), drone(L(10, i), 'launched', name), build(L(10, i), `${name}/${name}`, { bucket: name }),
-  ], { session: `s-${i}`, alias: name, model: name }));
+  ], { session: `s-${i}`, alias: name, model: name, title: name }));
   const text = exported(sessions, `<b>orion</b> [x](javascript:alert(1))${ch(0x0a)}# injected ${'x'.repeat(100)}`);
   const lines = text.split('\n');
   // Each line is the app's own: a heading, a list item, the export line, or blank.

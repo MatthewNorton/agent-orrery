@@ -187,9 +187,13 @@ system as it stands, and hands it to a planet it opens.
 `src/types/contract.d.ts` (with `calls.d.ts`, which it exports again) is the type-checked version of
 this section; where they differ, it wins.
 
-The ship's log (`src/main/trail/`, `src/types/trail.d.ts`) is recorded in the main process. It
-holds signals only (times, kinds, project-relative file names, counts per status, ship names and
-models, session and project ids) and only what the live Tracker saw, never history playback. What
+The ship's log (`src/main/trail/`, `src/types/trail.d.ts`) is recorded in the main process. At
+recording level 1, the default, it holds signals only (times, kinds, project-relative file names,
+counts per status, ship names and models, session and project ids); at level 2, which the user
+turns on in Settings (`AU.trailSettings`, below), also each Claude Code session's title, the
+newest `custom-title` record of its transcript or else `ai-title`, as one plain line of at most 120
+characters (Codex transcripts carry no session title). It holds only what the live Tracker saw,
+never history playback. What
 a project id spells, and what a project at or above the home folder keeps of its edits: the top of
 `src/types/trail.d.ts`. The app keeps it in a file per UTC day in userData `trail/` (test modes keep
 it in memory): the newest 180 days with crumbs, 40,000 crumbs at most. The renderer gets it only
@@ -197,7 +201,7 @@ in words (`src/main/trail/words.js`): a getSystem answer's `trail`, and LIVE `tr
 (below). A `trail` event names its project by the id the window already holds for every project;
 no session id crosses (a session is named by a hash), and no file's absolute path (a file is
 relative to its project, and not named under the home-folder rule). An outside string (a ship,
-model, drone, file or folder name) is one plain line with a cap (`plainLine` in
+model, drone, file or folder name, a session's title) is one plain line with a cap (`plainLine` in
 `src/main/shared/values.js`: tabs and line breaks are a space; other control characters, format
 characters such as bidi marks, and the line and paragraph separators go).
 
@@ -293,7 +297,30 @@ AU.trailExport(projectId)              -> Promise<{ok:true, name} | {ok:false, c
    // off), then its rows oldest first as `- HH:MM <words> <object>` with its files under it. Times
    // are local. Every outside string (project, ship, model, drone, folder, file) is one plain line
    // with a cap in a code span whose fence is longer than any backtick run in it, so none makes a
-   // heading, list, link, image or HTML.
+   // heading, list, link, image or HTML. A session's title, kept at level 2, is its `- Asked:` line.
+
+// The SHIP'S LOG's recording level (Settings > Ship's log), LIVE and history
+AU.trailSettings(change?)              -> Promise<{ok:true, level} | {ok:false, code}>
+   // No argument answers the level main holds; { level: 1 | 2 } saves it and applies it, and
+   // answers the level then held. code: INVALID (not the app's own page, or a change that is
+   // not exactly { level: 1 } or { level: 2 }), UNAVAILABLE (no live Tracker), WRITE_FAILED (the
+   // file could not be written: a move to level 2 has then changed nothing, and a move to level 1
+   // holds all the same until the app closes, so the page asks again for the level held). Main
+   // keeps the level in `trail-settings.json` beside `universe-state.json` (test modes keep it in
+   // memory), a versioned file like the log's own; one that is missing, unreadable, from a later
+   // version or holds anything but level 2 reads as level 1. While one could not be read when the
+   // app started the log records signals only, and the day files wait, unread and unwritten, until it can be
+   // read or a level is chosen; while they wait the answer holds no level (`{ok:true}` alone),
+   // so the pane shows no choice and either can be chosen. A new title changes every day file
+   // that names its session, and a day file read back whose title is not its session's
+   // now (another, or none) is written again, for a session with a crumb left in it. Level 1 records signals only; level
+   // 2 also a Claude Code session's title. Back at level 1 main takes every title from the log
+   // and writes the days that held one at once. A day file read at level 1 loses its titles at
+   // the next save. Turning level 2 on titles the sessions of ships still followed at once.
+   // Either way each session the change retitled or untitled is sent as a `trail` event while
+   // the window shows LIVE; in history, where main sends none, the page reads the open system's
+   // log again (`A.reloadShipLog`). A title a day file holds that the read does not keep goes
+   // from the file at the next save, at either level.
 
 // Universe backup (settings dialog)
 AU.universeExport()                    -> Promise<{ok, canceled, path, projects, ideas}>
@@ -432,13 +459,14 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   day (about 0.5 MB at the caps with plain names, 2 MB at the very worst), measured; a fetch of
 //   its own would be a new bridge call.
 //   { rev, total, sessions: TrailSessionView[] }: the newest 20 sessions, newest first, of `total`;
-//   a session { id, ship, provider, kind, parent, model, from, to, span, ending, endingText, stats,
-//   leftOff, rows, rowTotal } with its newest 30 rows, newest first; a row { ts, time, kind, words,
-//   object, planet, key, files, more } with its first 6 files. `id` is a hash, the same in every
-//   answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck (a ship
-//   flies it now), or unknown; `leftOff` { time, words, object } is set when it went quiet, was
-//   stopped or has no end seen. An edit row's `planet`/`key` are the bucket and planet key its
-//   edits named (null under the home-folder rule). Times of day are the machine's local time.
+//   a session { id, ship, provider, kind, parent, model, title, from, to, span, ending, endingText,
+//   stats, leftOff, rows, rowTotal } with its newest 30 rows, newest first; a row { ts, time, kind,
+//   words, object, planet, key, files, more } with its first 6 files. `id` is a hash, the same in
+//   every answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck
+//   (a ship flies it now), or unknown; `title` is the session's title at recording level 2, else
+//   null; `leftOff` { time, words, object } is set when it went quiet, was stopped or has no end
+//   seen. An edit row's `planet`/`key` are the bucket and planet key its edits named (null under
+//   the home-folder rule). Times of day are the machine's local time.
 Planet     = { name, key, files, builds, procedural? }   // name '(root)' possible
 // key: which planet this is, decided by main (`planetKey` in `src/main/build-buckets.js`): one
 //   key for every casing main counts as the folder. A Planet, a PlanetData and a `build` event
@@ -604,9 +632,9 @@ Design tokens (put in `:root`):
   gives way to an ellipsis, then the name), so the controls on the right stay on screen. The
   chrome's other width rules count the text size too: PROJECTS opens at the window's edge, not
   beside the right rail, once the chrome has 1040 layout px or fewer across.
-  A persistent gear opens Settings, one tab at a time: Graphics · Panels · Shortcuts · Projects · Backup
-  (`app/settings-tabs.js`; arrow keys, Home and End move between the tabs, the last tab chosen
-  stays chosen while the app runs, and Settings opens on Projects while a project folder is
+  A persistent gear opens Settings, one tab at a time: Graphics · Panels · Shortcuts · Projects ·
+  Backup · Ship's log (`app/settings-tabs.js`; arrow keys, Home and End move between the tabs the page shows, the
+  last tab chosen stays chosen while the app runs, and Settings opens on Projects while a project folder is
   missing). On Graphics, quality is a
   stepped slider over `AUR.app.const.RENDER_QUALITIES` (Low · Balanced · High), kept per
   viewer in localStorage; High is the default and the look every gate grades (§9). Below it,
@@ -630,7 +658,18 @@ Design tokens (put in `:root`):
   can be recovered with a bounded scan beneath a user-chosen parent or a
   native `Locate…` picker. Scan matches require explicit confirmation, remaps
   keep the original project ID/history, and path changes are LIVE-only. Backup exports the
-  universe to one file and merges one back in (`app/project/backup.js`).
+  universe to one file and merges one back in (`app/project/backup.js`). Ship's log
+  (`app/panels/log-level.js`) picks what the log records, as main keeps it (`AU.trailSettings`,
+  §3), with two native radio choices: `1 · Signals only` (Default) and `2 · Plus words from the
+  conversation` (Opt in), the second with a caution that a title can hold anything the user typed
+  and is written to the log's files and to exports. The choice shown is the level main holds, asked each time Settings opens, and none while main
+  has not said. The choices hold still while a save is out (`aria-disabled`, so the keyboard keeps its place); a
+  choice main could not save says `The ship's log setting could not be saved. Nothing changed.`
+  and the one before stays chosen; a move to level 1 it could not save holds all the same, is
+  shown chosen, and says it may record words again the next time the app starts; when main cannot say
+  which level it holds then, the pane says so, shows no choice, and either can be chosen again. The message
+  goes when Settings closes. The panel's titles come and go with the `trail` events main sends; in history the pane has
+  the open system's log read again after a change.
 - **Right sidebar** (fixed ~330px, full height under top bar, panel style):
   - `ACTIVE AGENTS` header with right-aligned `N Running`.
     Rows: small ship glyph (inline SVG, tinted from the provider palette), name
@@ -648,20 +687,23 @@ Design tokens (put in `:root`):
     left behind is taken over within 15 minutes); or the log not saved in this run (another copy
     used its lock while this one ran, something else is in the lock's place, or a forget record it
     could not set aside).
-  - **Expanded feed** (`app/panels/feed.js`). The feed header's expand button, or *Expand the event feed* in the panels menu, widens the right rail to 46% of the window, up to 640 px and never narrower than the rail was. A width dragged while expanded is kept apart (`rightExpanded`). The feed takes the rail's height and lists every event it keeps (60):
+  - **Expanded panel** (`app/panels/expand.js`). Tasks, Fleet, Galaxies, the Event feed and Ideas each have an expand button left of the fold chevron in their header: a `<button>` whose label names the panel and says which way it goes (*Expand the fleet*, *Put the fleet back*; no `aria-pressed`, the label carries the state). The fold chevron beside it reads *Fold Fleet* or *Open Fleet*, so the two never share a verb. Expanded, a panel widens its rail to 46% of the window, up to 640 px and never narrower than the rail was; a width dragged while expanded is kept apart (`leftExpanded`, `rightExpanded`). A drag of the rail's width ends when a panel of that rail is expanded or put back under it, so neither width is written with the other's. It takes the rail's height, and the rail's other panels show folded without changing their own state; the Needs you alert is the exception and stays open above it, since it never hides while an agent waits. One panel is expanded at a time: expanding another puts it back, and so do Escape, folding or hiding it, folding its rail (Fold every panel too), opening one of its rail's other panels (the Needs you alert excepted), and a view hiding it (Tasks outside the system view). Above an expanded panel the alert keeps the height the viewer gave it (its rows' own height if they gave none) up to 40% of the rail, however long the expanded panel's list is; its rows scroll, and its height grip is hidden until the panel is put back. Fleet, Galaxies, Ideas and Tasks show the same list with more room.
+  - **Expanded feed** (`app/panels/feed.js`). The feed also expands from *Expand the event feed* in the panels menu and from Shift E, and lists every event it keeps (60):
     - each event's time of day and its whole sentence
     - a search by agent, project or file, and filter chips with counts: All, Builds, Ships, Attention, Systems (`AUR.feedGroup`: build and form are Builds, attention, done and warning Attention, discover Systems, the rest Ships)
     - "{n} of {total} shown" below
     - a "{n} new events" jump back to the top when events arrive while the list is scrolled; a scrolled list keeps its place (rows are kept per event, and `overflow-anchor` holds the view), and a text selection survives new events
     - a click that ends a selection of a row's text does not open the row's system
-    - The rail's other panels show folded without changing their own state. Folding or hiding the feed, folding the right rail (Fold every panel too), or opening one of the rail's other panels puts the feed back.
+    - Put back, it lists its newest events again, from the top.
   - **SHIP'S LOG** (`app/panels/log.js`, `styles/log.css`; right rail, system view only, folded at
     launch). What each Claude Code and Codex session did in the project shown, in main's words
     (§3 `SystemData.trail`). The header gives the project and `N sessions` (`N of M sessions` past
     the 20 main sends). Under it the filter chips All, Edits, Waits and Endings, buttons with
     `aria-pressed`; a session with no row of the kind picked is left out. One section per session,
     newest first: its provider's dot, its ship (and `drone of <parent>` for a drone), and how it
-    ended at the right; its span and model, then its stats, in mono; a `WHERE IT LEFT OFF` box when
+    ended at the right; when main sends its title (recording level 2), one line `ASKED: "<title>"`,
+    the label as the box's below and the whole title on hover; its span and model, then its stats,
+    in mono; a `WHERE IT LEFT OFF` box when
     it went quiet, was stopped or has no end seen; then its rows, newest first, each a `<button>`
     with `aria-pressed`: the time (mono), the sentence, its object (mono, dimmer) and its planet in a
     chip. Picking a row marks it, lists its files under it (`+ N more` past six) and lights its
@@ -678,7 +720,7 @@ Design tokens (put in `:root`):
     section (several changed at once are placed from the bottom of the list up, so the list stays
     newest first); a pick marks its row and lists its files in place.
     While the panel itself is folded or hidden it builds no rows and keeps its header line current,
-    and builds them as it opens (with the whole right rail folded, or the feed expanded over it, a
+    and builds them as it opens (with the whole right rail folded, or another panel expanded over it, a
     change still redraws its session's section). A picked row no longer shown (its session changed or let go, or the filter left it
     out) is let go and its planet's light taken back. The events for a system being opened (up to
     40) are kept until it shows, so one that came between main reading the system and the view
@@ -774,7 +816,7 @@ Design tokens (put in `:root`):
   - **Go to and views.** `/` or Ctrl K opens the Go to palette (or returns to its field); Backspace goes back one level; N opens the first agent that needs you, and Shift N that agent's terminal (the first Needs you row's Open Terminal, which names the key in its title); Ctrl , opens Settings and ? opens it on Shortcuts. On macOS ⌘ stands in for Ctrl.
   - **Timeline.** Space plays or pauses history; L returns to live.
   - **Panels.** `[` and `]` fold or open the left and the right rail, `\` every panel, and Shift E expands the event feed or puts it back. A panel's `letter` in `panel-layout.js` hides or shows it: F Fleet, G Galaxies, E Event feed, O Ship's log, I Ideas, S Summary, P Project, T Tasks. In a view without that panel, a toast says where it shows.
-  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then the expanded feed, then the toast, unless the Go to palette, the agent view (with no dialog over it) or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. During a camera travel, an Escape none of the palette, Settings, the panels menu, the directory or such a field takes ends the travel and does nothing else (§2). While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
+  - **When a key is not a shortcut.** Single keys wait while a text field has focus, while Settings is open, with Alt held, and while they are off; Space on a focused button presses the button. Ctrl shortcuts always work, except behind the Go to palette: while it is open only `/` and Ctrl K act, putting the caret back in its field. Escape closes the panels menu, then Settings, then puts back the expanded panel, then the toast, unless the Go to palette, the agent view (with no dialog over it) or the directory took it first (the palette closes and nothing else does), or a text field with text has focus. During a camera travel, an Escape none of the palette, Settings, the panels menu, the directory or such a field takes ends the travel and does nothing else (§2). While Settings is open, or agent focus has made the top bar inert, `/` and Ctrl K leave the palette shut.
   - **Hints.** The panels menu and the At launch rows show each panel's key, the menu's actions theirs, the hiding toast says which key shows the panel again, the view hint ends with `? shortcuts`, and the search button, the panels button and the feed's expand button give theirs in their titles and `aria-keyshortcuts` (the title names the first key that works, `aria-keyshortcuts` every one: the search button says `/` and Ctrl K, or Ctrl K alone). Single-key hints go while single keys are off.
 - **Back control** (system + planet views, top-left under the project card or
   above it): `← Universe` / `← Orion System` style button.

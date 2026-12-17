@@ -16,6 +16,9 @@ const DRONE_TIMEOUT_MS = 15 * 60 * 1000;
 const ATTENTION_LINGER_MS = 60 * 60 * 1000;
 const PENDING_LIMIT = 12;
 
+/** The id of a Claude transcript's ship. @param {string} projectId @param {string} session */
+const claudeShipId = (projectId, session) => `ship:${projectId}:${session}`;
+
 /**
  * The ship of a Claude transcript. Claude ships and drones share one name counter.
  * @param {LiveModel} model
@@ -27,7 +30,7 @@ const PENDING_LIMIT = 12;
  * @returns {LiveShip}
  */
 function ensureShip(model, projectId, session, sidechain, ts, catchup = false) {
-  const id = `ship:${projectId}:${session}`;
+  const id = claudeShipId(projectId, session);
   let ship = model.ships.get(id);
   if (!ship) {
     const project = model.projects.get(projectId);
@@ -203,6 +206,7 @@ function projectHasShips(ships, projectId) {
 
 module.exports = {
   ensureShip,
+  claudeShipId,
   spawnDrone,
   setModel,
   ensureProviderShip,

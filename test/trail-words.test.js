@@ -121,8 +121,8 @@ test('trail words: outside names leave as one plain line with a cap', () => {
     enter(L(15, 0)),
     build(L(15, 1), `src/${'deep/'.repeat(40)}evil${ch(0x200b)}\r\nname.js`, { bucket: `src${ch(0x2066)}\n## x` }),
     drone(L(15, 2), 'launched', `drone\r\n${ch(0x202e)}`),
-  ], { alias: hostile, model: `model\n${ch(0x200f)}${'m'.repeat(100)}` }));
-  for (const text of [shown.ship, shown.model, ...shown.rows.flatMap((row) => [row.object, row.planet ?? '', ...row.files])]) {
+  ], { alias: hostile, model: `model\n${ch(0x200f)}${'m'.repeat(100)}`, title: hostile }));
+  for (const text of [shown.ship, shown.model, shown.title, ...shown.rows.flatMap((row) => [row.object, row.planet ?? '', ...row.files])]) {
     assert.doesNotMatch(text, /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u, JSON.stringify(text));
   }
   // Markdown and HTML characters stay text here (the export escapes them; the panel sets textContent).
@@ -138,6 +138,9 @@ test('trail words: outside names leave as one plain line with a cap', () => {
   assert.equal(view(trail([enter(L(15, 0))], { alias: `\n${ch(0x202e)}` })).ship, 'Unnamed ship');
   // A session with no model named has none, not the word "null".
   assert.equal(view(trail([enter(L(15, 0))], { model: null })).model, null);
+  // A title is capped as the adapter caps one; a session with none, or none left once plain, has none.
+  assert.equal(Array.from(shown.title).length, 120);
+  assert.deepEqual([undefined, '', `\n${ch(0x202e)}`].map((title) => view(trail([enter(L(15, 0))], { title })).title), [null, null, null]);
 });
 
 test('trail words: a file edited again in a run is listed once, in the order first edited', () => {

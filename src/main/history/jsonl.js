@@ -40,23 +40,32 @@ function completeLines(buffer, dropFirst) {
 }
 
 /**
- * The first `bytes` of a transcript, or the whole of a shorter one; null when it cannot be read.
+ * Up to `bytes` of a transcript from `from`, fewer where it ends sooner; null when it cannot be read.
  * @param {string} file
+ * @param {number} from
  * @param {number} bytes
  * @returns {Buffer | null}
  */
-function readHead(file, bytes) {
+function readSpan(file, from, bytes) {
   let fd = null;
   try {
     fd = fs.openSync(file, 'r');
-    const buf = Buffer.allocUnsafe(Math.min(fs.fstatSync(fd).size, bytes)); // only the bytes read are returned
-    return buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, 0));
+    // Only the bytes read are returned.
+    const buf = Buffer.allocUnsafe(Math.max(0, Math.min(fs.fstatSync(fd).size - from, bytes)));
+    return buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, from));
   } catch {
     return null;
   } finally {
     if (fd !== null) try { fs.closeSync(fd); } catch { /* fails only for an fd already invalid */ }
   }
 }
+
+/**
+ * The first `bytes` of a transcript, or the whole of a shorter one; null when it cannot be read.
+ * @param {string} file
+ * @param {number} bytes
+ */
+const readHead = (file, bytes) => readSpan(file, 0, bytes);
 
 /**
  * @param {Buffer | string} line
@@ -94,4 +103,4 @@ function safeTimestamp(value, indexNow) {
   return ts !== null && ts >= MIN_TIMESTAMP_MS && ts <= upper ? ts : null;
 }
 
-module.exports = { MAX_LINE_BYTES, HEAD_BLOCK_BYTES, completeLines, readHead, parseJsonLine, parseTimestamp, safeTimestamp };
+module.exports = { MAX_LINE_BYTES, HEAD_BLOCK_BYTES, completeLines, readHead, readSpan, parseJsonLine, parseTimestamp, safeTimestamp };

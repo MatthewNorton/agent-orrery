@@ -2,6 +2,7 @@
 'use strict';
 
 const { plainCut } = require('../shared/ids');
+const { plainLine } = require('../shared/values');
 const { plainObject, safePath } = require('./fields');
 const { claudeModel } = require('./model');
 
@@ -21,6 +22,7 @@ const SPAWN_TOOLS = new Set(['Agent', 'Task']);
 // recognised. Seen in Claude Code 2.1 transcripts (November 2026), where about half of the records
 // are of these kinds. Only api-request-blob carries a message: a copy of one message of an API
 // request, tool calls included, which the adapter never reads (it reads user and assistant only).
+// Of the rest only the two titles are read (claudeTitle).
 const BOOKKEEPING_KINDS = new Set([
   'agent-name', 'ai-title', 'api-request', 'api-request-blob', 'api-request-shape', 'artifact-autoreact-ledger',
   'artifact-comment-monitor', 'atis-latch', 'attachment', 'continued-in', 'cost-state', 'custom-title',
@@ -28,6 +30,12 @@ const BOOKKEEPING_KINDS = new Set([
   'permission-mode', 'pr-link', 'progress', 'queue-operation', 'relocated', 'session-owner', 'summary',
   'tools-used', 'worktree-state',
 ]);
+// A session's title as the ship's log keeps it, in characters; and how much of a title is looked at
+// before it is cut, since a transcript line can hold a megabyte.
+const TITLE_CHARS = 120;
+const TITLE_SCAN = 4096;
+/** @type {Record<string, ['ai' | 'custom', string]>} a title record's kind and the field it is in */
+const TITLE_RECORDS = { 'ai-title': ['ai', 'aiTitle'], 'custom-title': ['custom', 'customTitle'] };
 
 /**
  * @typedef {object} ClaudeSession Every record restates its session envelope.
@@ -135,6 +143,26 @@ function claudeRecordFacts(value) {
   };
 }
 
+/** Whether a transcript line can be a title record: it names one of their kinds. @param {Buffer | string} line */
+const mayBeClaudeTitle = (line) => Object.keys(TITLE_RECORDS).some((type) => line.includes(`"${type}"`));
+
+/**
+ * A session's title, from a record Claude Code writes beside its messages, undated and many times
+ * over: `ai-title` (Claude's own words for the session) or `custom-title` (the name the person
+ * gave it). Null for any other record, and for a title that is not text or leaves nothing.
+ * Security: whatever the person typed can be in it: a transcript's text, kept as one plain line
+ * with a cap (`plainLine`).
+ * @param {unknown} value
+ * @returns {{ kind: 'ai' | 'custom', text: string } | null}
+ */
+function claudeTitle(value) {
+  if (!plainObject(value) || typeof value.type !== 'string' || !Object.hasOwn(TITLE_RECORDS, value.type)) return null;
+  const [kind, field] = TITLE_RECORDS[value.type];
+  const title = value[field];
+  const text = typeof title === 'string' ? plainLine(title.slice(0, TITLE_SCAN), TITLE_CHARS) : '';
+  return text ? { kind, text } : null;
+}
+
 /**
  * Whether a record shows work, from its facts: a turn end, an assistant message, a prompt or text
  * from the user, or a user's tool result with an id.
@@ -182,4 +210,4 @@ function claudeTool(tool) {
   return { status: TOOL_STATUS[tool] || 'Working', build: BUILD_TOOLS.has(tool), spawn: SPAWN_TOOLS.has(tool) };
 }
 
-module.exports = { claudeRecordToSignals, claudeRecordFacts, claudeTool };
+module.exports = { TITLE_CHARS, claudeRecordToSignals, claudeRecordFacts, claudeTitle, claudeTool, mayBeClaudeTitle };

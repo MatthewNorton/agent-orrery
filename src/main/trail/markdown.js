@@ -3,11 +3,13 @@
 
 // The ship's log of one project as a Markdown file (the SHIP'S LOG's Export .md, ipc/trail.js):
 // a title, a section per day, oldest first, a sub-section per session that started that day, with
-// its ship, provider, model, span, ending and stats and where it left off, then its rows as a list
-// with their times and files. The words are trail/words.js's, the panel's.
-// Security: every name from outside (the project, a ship, model, drone, folder or file) is one
-// plain line with a cap (`plainLine`, shared/values.js) set in a code span whose fence is longer than any run of
-// backticks in it, so no name can make a heading, a list, a link, an image or HTML, and no
+// its ship, provider, what it was asked (its title, while the log records words), model, span,
+// ending and stats and where it left off, then its rows as a list with their times and files. The
+// words are trail/words.js's, the panel's.
+// Security: every name from outside (the project, a ship, model, drone, folder or file, and a
+// session's title) is one plain line with a cap (`plainLine`, shared/values.js; trail/crumbs.js
+// titleOf) set in a code span whose fence is longer than any run of backticks in it, so no name
+// can make a heading, a list, a link, an image or HTML, and no
 // Markdown reader turns a name that reads as a web address into a link. The rest is the app's
 // own fixed text.
 
@@ -49,6 +51,7 @@ function rowLines(row) {
 function sessionLines(session) {
   const lines = [`### ${code(session.ship)} · ${PROVIDER_NAMES[session.provider] || 'Agent'} · ${clock(session.from)}`, ''];
   if (session.kind === 'drone') lines.push(session.parent ? `- Drone of: ${code(session.parent)}` : '- A drone');
+  if (session.title) lines.push(`- Asked: ${code(session.title)}`);
   if (session.model) lines.push(`- Model: ${code(session.model)}`);
   lines.push(`- Span: ${session.span}`, `- Ending: ${session.endingText}`, `- Stats: ${session.stats}`);
   if (session.leftOff) {

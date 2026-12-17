@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('AU', /** @satisfies {import('./types/contract')
   universeExport: () => ipcRenderer.invoke('au:universe-export'),
   universeImport: () => ipcRenderer.invoke('au:universe-import'),
   trailExport: (projectId) => ipcRenderer.invoke('au:trail-export', projectId), // Security: an id in; main writes the file
+  trailSettings: (change) => ipcRenderer.invoke('au:trail-settings', change), // Security: main checks the shape and saves the file
   onProjectVcsStatusChanged: (cb) => (
     ipcRenderer.on('au:project-vcs-status-changed', (e, status, meta) => cb(status, meta))
   ),
