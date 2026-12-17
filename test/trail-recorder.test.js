@@ -585,3 +585,14 @@ test('trail log: a home folder reached through a link counts at its real path to
   assert.deepEqual(['/usr/home', '/home'].map((folder) => kept(broken, folder)), ['alice/notes.md', null]);
   assert.deepEqual(['/usr/home', '/home'].map((folder) => kept(() => 'home/alice', folder)), ['alice/notes.md', null]);
 });
+
+test('trail recorder: an edit in a worktree of the project leaves a build crumb for the same file in the project', (t) => {
+  const session = startClaude(t);
+  const { dir, tracker } = session;
+  appendAndPoll(session, [
+    claude.tool(dir, T0 + 1 * SEC, 'toolu_w1', 'Edit', { file_path: path.join(dir, '.claude', 'worktrees', 'fix-x', 'src', 'renderer', 'a.js') }),
+    claude.result(dir, T0 + 2 * SEC, 'toolu_w1'),
+  ], T0 + 2 * SEC);
+  const [crumb] = trailOf(tracker, CLAUDE_SESSION).crumbs.filter((each) => each.kind === 'build');
+  assert.deepEqual([crumb.file, crumb.bucket, crumb.key], [path.join('src', 'renderer', 'a.js'), 'src', 'src']);
+});

@@ -17,6 +17,7 @@ const { READ_LIMIT_BYTES, LINE_LIMIT_BYTES, TITLE_SEEK_BYTES } = require('./mode
 const { adoptProjectPath, confirmProjectPath } = require('./projects');
 const { ensureShip, claudeShipId, spawnDrone, setModel, addPending, departShip } = require('./ships');
 const { addBuild } = require('./builds');
+const { projectFileOf } = require('../build-buckets');
 const { noteRecord, noteHead, checkDrift } = require('./drift');
 const { completeLines, parseJsonLine, readHead, readSpan, safeTimestamp } = require('../history/jsonl');
 
@@ -227,7 +228,8 @@ function onToolUse(model, project, ship, signal, ts, catchup) {
   const { filePath } = signal;
   const rel = filePath && relativeInside(project.path, filePath);
   // Security: a file's name is a transcript's text too; the detail is shown as one plain line.
-  ship.detail = filePath === null ? signal.detail : oneLine(rel || path.basename(filePath)) || null;
+  ship.detail = filePath === null ? signal.detail
+    : oneLine(rel ? projectFileOf(project, rel, path.sep) : path.basename(filePath)) || null;
   queue(model, { type: 'ship-updated', ship: liveShip(ship) });
 
   if (build && rel) {
