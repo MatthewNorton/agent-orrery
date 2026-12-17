@@ -16,8 +16,9 @@
   const A = AUR.app;
   if (!A) throw new Error('app/state.js must load before app/panels/log-route.js');
   const S = A.state;
-  const ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12.5 L7 4.5 L13 9.5"></path>' +
-    '<circle cx="3" cy="12.5" r="1.4"></circle><circle cx="7" cy="4.5" r="1.4"></circle><circle cx="13" cy="9.5" r="1.4"></circle></svg>';
+  const ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 12.5 L6.5 5 L10 10.5 L13.5 3.5"></path>' +
+    '<circle cx="2.5" cy="12.5" r="1.7"></circle><circle cx="6.5" cy="5" r="1.7"></circle>' +
+    '<circle cx="10" cy="10.5" r="1.7"></circle><circle cx="13.5" cy="3.5" r="1.7"></circle></svg>';
 
   /** @param {TrailSessionView} session @returns {TrailRouteStop[]} */
   const stopsOf = (session) => (session.route && Array.isArray(session.route.stops) ? session.route.stops : []);
