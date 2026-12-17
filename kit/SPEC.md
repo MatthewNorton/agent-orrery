@@ -95,7 +95,8 @@ centers each frame after they orbit (one updatable mesh, one array, nothing made
 label under each planet (Babylon GUI, the scene labels' fonts, mono, in `color`) with the numbers of
 its stops, the first numbered `first`: `2 · 5` for a planet visited twice, `Start · 1` on the
 session's first stop. A stop whose planet is not drawn is skipped and keeps its number; a route of
-fewer than two drawn stops has labels and no line. Nothing of it animates. It returns how many stops
+fewer than two drawn stops has labels and no line. Nothing of it animates; on a camera travel out
+of the view its line fades with the labels (`setTravelFade`). It returns how many stops
 are drawn. `clearRoute` takes it away; disposing the view does too.
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks

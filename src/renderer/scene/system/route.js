@@ -38,6 +38,7 @@
     const { scene, gui, glow, planets } = view;
     /** @type {{ path: any[], positions: Float32Array, line: BABYLON.LinesMesh | null, labels: BABYLON.GUI.TextBlock[] } | null} */
     let shown = null;
+    let fade = 0; // a camera travel's, as the GUI's labels fade with it
 
     function clearRoute() {
       if (!shown) return;
@@ -60,7 +61,7 @@
       if (path.length >= 2) {
         line = BABYLON.MeshBuilder.CreateLines('log-route', { points: path.map((planet) => planet.mesh.position.clone()), updatable: true }, scene);
         line.color = AUR.color3(color);
-        line.alpha = LINE_ALPHA;
+        line.alpha = LINE_ALPHA * (1 - fade);
         line.isPickable = false;
         line.alwaysSelectAsActiveMesh = true; // its bounds are the first frame's; the planets move on
         glow.addExcludedMesh(line);
@@ -85,7 +86,13 @@
       line.updateVerticesData(BABYLON.VertexBuffer.PositionKind, positions);
     }
 
-    return { showRoute, clearRoute, animateRoute };
+    // Leaving the view on a camera travel, the line fades with the labels. @param {number} level
+    function fadeRoute(level) {
+      fade = level;
+      if (shown && shown.line) shown.line.alpha = LINE_ALPHA * (1 - level);
+    }
+
+    return { showRoute, clearRoute, animateRoute, fadeRoute };
   };
   AUR.sceneParts.system.route.plan = routePlan;
 })();

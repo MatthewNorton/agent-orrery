@@ -222,6 +222,7 @@
       // Flying at a planet, the sun and its glare dim with the travel: the planet view draws neither.
       setTravelFade(level) {
         gui.rootContainer.alpha = 1 - level;
+        view.fadeRoute(level);
         if (anchored) view.sunFx.setGlare(1 - level);
       },
       dispose() {

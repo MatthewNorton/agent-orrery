@@ -194,7 +194,15 @@ test('system view: a ship\'s log route is drawn through its planets, follows the
   assert.deepEqual(lines[0].frames, [[docs.a, 0, docs.r, src.a, 0, src.r].map(Math.fround)],'the planets\' places this frame, after they moved');
   view.showRoute([{ key: 'src', planet: 'src' }, { key: 'docs', planet: 'docs' }], '#d97757', 1);
   assert.deepEqual([lines.length, lines[0].disposed], [2, true], 'one route at a time');
+  // Left on a camera travel, the line fades with the labels, and a route drawn then is as faded.
+  view.setTravelFade(0.75);
+  assert.equal(lines[1].alpha, 0.55 * 0.25);
+  view.setTravelFade(0);
+  assert.equal(lines[1].alpha, 0.55);
   view.clearRoute();
   frame();
   assert.deepEqual([lines[1].disposed, lines[1].frames], [true, []]);
+  view.setTravelFade(0.5);
+  view.showRoute([{ key: 'src', planet: 'src' }, { key: 'docs', planet: 'docs' }], '#d97757', 1);
+  assert.equal(lines[2].alpha, 0.55 * 0.5);
 });
