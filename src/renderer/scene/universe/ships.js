@@ -9,6 +9,10 @@
   AUR.sceneParts.universe.ships = function (view) {
     const { scene, glyphs, ships } = view;
     const SIZE = AUR.SHIP_SIZE.universe;
+    // The ship a Fleet row shows on the map. The repository markers are page elements over the map,
+    // which no GUI control can draw above, so they step aside while its mark is up.
+    const { markShip, dropShip } = AUR.shipMarker(view, (mesh, fits) => view.frameCameraIf(mesh, fits),
+      (r, up) => view.vcsLayer.classList.toggle('under-ship-mark', up));
 
     function buildShip(s) {
       const g = glyphs.get(s.project);
@@ -22,6 +26,8 @@
         bob: rand() * Math.PI * 2, born: performance.now(),
       };
       mesh.parent = g.root;
+      // On its orbit from the start: a Fleet row can mark it (markShip) before the first frame.
+      AUR.orbitPoint(rec.a, rec.r, 0, mesh.position);
       ships.set(s.id, rec);
       return rec;
     }
@@ -29,6 +35,7 @@
     function removeShip(id) {
       const r = ships.get(id);
       if (!r) return;
+      dropShip(id);
       if (r.mesh) disposeMeshAndMaterial(r.mesh);
       ships.delete(id);
     }
@@ -44,6 +51,6 @@
       }
     }
 
-    return { buildShip, removeShip, animateShips };
+    return { buildShip, removeShip, animateShips, markShip };
   };
 })();

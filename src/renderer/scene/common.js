@@ -9,6 +9,12 @@
 
   // The px the scene keeps clear of the chrome's edges.
   const GAP = 8;
+  // The fixed chrome over the canvas: the top bar, the two rails and the timeline.
+  const CHROME = ['topbar', 'rail-left', 'sidebar', 'history-bar'];
+  const shownRect = (id) => {
+    const el = document.getElementById(id);
+    return AUR.isShown(el) ? el.getBoundingClientRect() : null;
+  };
 
   // The part of the canvas not covered by the fixed chrome: below the top bar, between the rails,
   // above the timeline. Labels and the chrome-occlusion stats both lay out inside it. Given `room`
@@ -16,8 +22,8 @@
   // in for the rails and the timeline, and only the top bar is measured.
   AUR.chromeBounds = function (canvas, room) {
     const edge = (id, side, fallback) => {
-      const el = document.getElementById(id);
-      return AUR.isShown(el) ? el.getBoundingClientRect()[side] : fallback;
+      const rect = shownRect(id);
+      return rect ? rect[side] : fallback;
     };
     const width = canvas.clientWidth, height = canvas.clientHeight;
     const top = edge('topbar', 'bottom', 0) + GAP;
@@ -95,6 +101,151 @@
     });
     AUR.shipModels.lights(scene); // the ships built in code bring their own
   };
+
+  // Where `mesh` stands as the view's own `camera` frames it, also while a travel's camera draws
+  // the scene: its point on the canvas in CSS px, or null behind the camera.
+  function meshPoint(camera, canvas, mesh) {
+    const engine = camera.getScene().getEngine();
+    const [renderWidth, renderHeight] = [engine.getRenderWidth(), engine.getRenderHeight()];
+    const transform = camera.getViewMatrix(true).multiply(camera.getProjectionMatrix(true));
+    const at = BABYLON.Vector3.Project(mesh.computeWorldMatrix(true).getTranslation(), BABYLON.Matrix.IdentityReadOnly,
+      transform, camera.viewport.toGlobal(renderWidth, renderHeight));
+    if (at.z < 0 || at.z > 1) return null;
+    return { x: at.x * canvas.clientWidth / renderWidth, y: at.y * canvas.clientHeight / renderHeight };
+  }
+
+  // Whether `mesh` stands in the part of the map the chrome leaves clear (AUR.chromeBounds), `inset`
+  // px in from its edges (by default more than half a ship mark).
+  AUR.meshInView = function (camera, canvas, mesh, inset = 24) {
+    const at = meshPoint(camera, canvas, mesh);
+    const b = AUR.chromeBounds(canvas);
+    return Boolean(at) && at.x >= b.x + inset && at.x <= b.x + b.width - inset &&
+      at.y >= b.y + inset && at.y <= b.y + b.height - inset;
+  };
+
+  // Whether `mesh` stands under a piece of the chrome shown (CHROME).
+  AUR.meshUnderChrome = function (camera, canvas, mesh) {
+    const at = meshPoint(camera, canvas, mesh);
+    return Boolean(at) && CHROME.map(shownRect).some((r) => r && at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom);
+  };
+
+  // The mark a Fleet row's "show on the map" puts on a ship (a view's markShip): four corner
+  // brackets around `mesh` on the view's GUI layer and its name on a pill under them, both in the
+  // ship's provider `tint` (the pill the only filled, colored label on a map) and above every other
+  // control on the layer. Sized in CSS pixels: the layer counts device pixels. It shows from the
+  // first frame the view's own camera draws (not a travel's), closes in from far out once so the
+  // motion leads the eye, holds, then fades; reduced motion keeps it still and takes it away without
+  // the fade. It goes with its mesh. `onUp(true)` runs as it is made and `onUp(false)` as it goes,
+  // however it goes. Returns its dispose.
+  const SHIP_MARK = AUR.SHIP_MARK = Object.freeze({
+    size: 44, arm: 12, line: 2, from: 8, closeMs: 700, holdMs: 5000, fadeMs: 800,
+    plateY: 40, fontSize: 13, padX: 8, padY: 3, // CSS px; the pill's middle below the ship's
+    zIndex: 10, // above the layer's other controls (0)
+  });
+  const DARK_INK = '#04060b'; // the page's --space: the name on the pill
+
+  function namePlate(gui, mesh, name, tint, k) {
+    const { Rectangle, TextBlock } = BABYLON.GUI;
+    const plate = new Rectangle('ship-mark-plate');
+    Object.assign(plate, {
+      thickness: 0, background: tint, cornerRadius: (SHIP_MARK.fontSize * 0.6 + SHIP_MARK.padY) * k,
+      adaptWidthToChildren: true, adaptHeightToChildren: true, alpha: 0, isHitTestVisible: false, zIndex: SHIP_MARK.zIndex,
+    });
+    const text = new TextBlock('ship-mark-name', name);
+    const padX = `${SHIP_MARK.padX * k}px`, padY = `${SHIP_MARK.padY * k}px`;
+    Object.assign(text, {
+      color: DARK_INK, fontSize: SHIP_MARK.fontSize * k, fontFamily: AUR.LABEL_FONTS.mono, fontWeight: '500', resizeToFit: true,
+      paddingLeft: padX, paddingRight: padX, paddingTop: padY, paddingBottom: padY,
+    });
+    plate.addControl(text);
+    gui.addControl(plate); // first: a control links to a mesh only once it is in the layer
+    plate.linkWithMesh(mesh);
+    plate.linkOffsetY = SHIP_MARK.plateY * k;
+    return plate;
+  }
+
+  AUR.shipMark = function (scene, gui, mesh, { name, tint, onUp = null }) {
+    const { Control, Rectangle } = BABYLON.GUI;
+    const k = window.devicePixelRatio || 1; // device pixels to a CSS pixel
+    const frame = new Rectangle('ship-mark');
+    Object.assign(frame, { thickness: 0, alpha: 0, isHitTestVisible: false, zIndex: SHIP_MARK.zIndex });
+    for (const horizontalAlignment of [Control.HORIZONTAL_ALIGNMENT_LEFT, Control.HORIZONTAL_ALIGNMENT_RIGHT]) {
+      for (const verticalAlignment of [Control.VERTICAL_ALIGNMENT_TOP, Control.VERTICAL_ALIGNMENT_BOTTOM]) {
+        for (const [width, height] of [[SHIP_MARK.arm, SHIP_MARK.line], [SHIP_MARK.line, SHIP_MARK.arm]]) {
+          const arm = new Rectangle();
+          Object.assign(arm, { thickness: 0, background: tint, horizontalAlignment, verticalAlignment, isHitTestVisible: false });
+          arm.widthInPixels = width * k;
+          arm.heightInPixels = height * k;
+          frame.addControl(arm);
+        }
+      }
+    }
+    gui.addControl(frame); // first: a control links to a mesh only once it is in the layer
+    frame.linkWithMesh(mesh);
+    const label = namePlate(gui, mesh, name, tint, k);
+    const still = AUR.reducedMotion();
+    const size = (n) => { frame.widthInPixels = frame.heightInPixels = SHIP_MARK.size * n * k; };
+    size(still ? 1 : SHIP_MARK.from);
+    if (onUp) onUp(true);
+    let start = null, gone = false;
+    const observer = scene.onBeforeRenderObservable.add(() => {
+      if (AUR.isNodeDisposed(mesh)) return dispose();
+      const now = performance.now();
+      if (start === null) {
+        if (AUR.travelDraws(scene)) return;
+        start = now;
+      }
+      const t = now - start;
+      if (t >= SHIP_MARK.holdMs + (still ? 0 : SHIP_MARK.fadeMs)) return dispose();
+      if (!still) size(1 + (SHIP_MARK.from - 1) * (1 - Math.min(1, t / SHIP_MARK.closeMs)) ** 3); // ease-out
+      const alpha = Math.min(1, 1 - (t - SHIP_MARK.holdMs) / SHIP_MARK.fadeMs);
+      frame.alpha = alpha;
+      label.alpha = alpha;
+    });
+    function dispose() {
+      if (gone) return;
+      gone = true;
+      scene.onBeforeRenderObservable.remove(observer);
+      frame.dispose();
+      label.dispose();
+      if (onUp) onUp(false);
+    }
+    return dispose;
+  };
+
+  // A view's markShip over its `view.ships` records (`mesh`, `tint`): marks ship `id` as `name`
+  // (AUR.shipMark), taking the mark off the one before; null only takes it off. A ship out of view
+  // asks `frameIf(mesh, fits)` for a framing that puts it in view; one in view leaves the camera
+  // where it is. `onUp(record, up)` runs as its mark comes and goes. markShip answers true once
+  // marked, false for a ship the view does not draw; for one no framing puts in view, 'covered'
+  // when the last framing tried drew it under the chrome, else 'away'. dropShip(id) takes
+  // the mark off a ship that leaves.
+  AUR.shipMarker = function (view, frameIf, onUp) {
+    let marked = null; // { id, dispose }
+    function markShip(id, name) {
+      if (marked) marked.dispose();
+      marked = null;
+      const r = id == null ? null : view.ships.get(id);
+      if (!r) return false;
+      let covered = false;
+      const inView = () => {
+        const clear = AUR.meshInView(view.camera, view.canvas, r.mesh);
+        covered = !clear && AUR.meshUnderChrome(view.camera, view.canvas, r.mesh);
+        return clear;
+      };
+      if (!inView() && !frameIf(r.mesh, inView)) return covered ? 'covered' : 'away';
+      const shown = (up) => onUp(r, up);
+      marked = { id, dispose: AUR.shipMark(view.scene, view.gui, r.mesh, { name, tint: r.tint, onUp: shown }) };
+      return true;
+    }
+    const dropShip = (id) => { if (marked && marked.id === id) markShip(null); };
+    return { markShip, dropShip };
+  };
+
+  // Stops what a drag or the wheel left an orbit camera still doing: its turn, tilt, zoom and pan.
+  AUR.stillCamera = (camera) => Object.assign(camera, {
+    inertialAlphaOffset: 0, inertialBetaOffset: 0, inertialRadiusOffset: 0, inertialPanningX: 0, inertialPanningY: 0,
+  });
 
   // Every view's orbit camera; settings are properties set on it, such as its radius and beta limits.
   AUR.viewCamera = function (scene, name, beta, radius, settings) {

@@ -13,7 +13,8 @@ const { accepting, anything, travelCamera } = require('./support/scene-fakes');
 // frame on `frame()`, and has its own camera until a test gives it another.
 function openSystem(planets, failing = []) {
   const window = { AUR_POLISH: anything() }, logged = [], asked = [], disposed = [], globes = {}, frames = [], glare = [], lines = [];
-  const camera = { name: 'scam' };
+  const marked = []; // what the ships part's markShip and the focus part's focusShip were asked, in order
+  const camera = { name: 'scam', alpha: -1.57, beta: 0.92, radius: 50 }; // as the view opens it
   const light = { x: 0, y: 0, z: 0 };
   let shared = null; // the view's state its parts share
   runRenderer('util.js', { window, document: {} });
@@ -22,11 +23,16 @@ function openSystem(planets, failing = []) {
   const common = { AUR: new Proxy({}, accepting) };
   runRenderer('scene/common.js', { window: common, document: {}, BABYLON: anything() });
   real.travelDraws = common.AUR.travelDraws;
+  real.stillCamera = common.AUR.stillCamera;
   real.unitsPerPixel = common.AUR.unitsPerPixel;
   real.sceneParts = {
     system: {
-      exhaust: none, focus: none, belt: () => ({ rotation: { y: 0 } }),
-      ships: (view) => { shared = view; return { buildShip() {}, animateShips() {}, update() {} }; },
+      exhaust: none, belt: () => ({ rotation: { y: 0 } }),
+      focus: () => ({ focusShip: (id) => marked.push(['focus', id]) > 0 }),
+      ships: (view) => {
+        shared = view;
+        return { buildShip() {}, animateShips() {}, update() {}, markShip: (id) => marked.push(['mark', id]) > 0 };
+      },
       worlds: () => ({
         makeWorld(name) {
           asked.push(name);
@@ -80,8 +86,34 @@ function openSystem(planets, failing = []) {
     pointed = name;
     for (const fn of pointers) fn({ type: BABYLON.PointerEventTypes.POINTERMOVE });
   };
-  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, lines, planets: shared.planets };
+  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, marked, shared, lines, planets: shared.planets };
 }
+
+test('system view: its opening distance and tilt come back at once, at the opening angle or turned about a point, with no drift left over', () => {
+  const { camera, shared } = openSystem(['src']);
+  const moved = { alpha: 2, beta: 0.3, radius: 19, inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3, inertialPanningX: 2, inertialPanningY: -1 };
+  const pose = () => Object.keys(moved).map((k) => Math.round(camera[k] * 1000) / 1000);
+  Object.assign(camera, moved);
+  const tried = [];
+  // A point on the +z side (1.571 from +x): the opening angle, the point beyond the sun, then before it, which holds.
+  assert.equal(shared.frameHomeIf({ getAbsolutePosition: () => ({ x: 0, z: 5 }) }, () => tried.push(pose().slice(0, 3)) === 3), true);
+  assert.deepEqual([tried, pose()], [[[-1.57, 0.92, 50], [4.712, 0.92, 50], [1.571, 0.92, 50]], [1.571, 0.92, 50, 0, 0, 0, 0, 0]]);
+});
+
+test('system view: a framing that leaves the point out of view is not kept: the camera goes back where it was', () => {
+  const { camera, shared } = openSystem(['src']);
+  const moved = { alpha: 2, beta: 0.3, radius: 19, inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3 };
+  Object.assign(camera, moved);
+  assert.equal(shared.frameHomeIf({ getAbsolutePosition: () => ({ x: 5, z: 0 }) }, () => false), false);
+  assert.deepEqual(Object.keys(moved).map((k) => camera[k]), Object.values(moved));
+});
+
+test('system view: a Fleet row\'s mark is the ships part\'s, and following a ship takes it off first', () => {
+  const { view, marked } = openSystem(['src']);
+  assert.equal(view.markShip('s'), true);
+  assert.equal(view.focusShip('s', { exterior: true }), true);
+  assert.deepEqual(marked, [['mark', 's'], ['mark', null], ['focus', 's']]);
+});
 
 test('system view: a planet that cannot be built at first does not stop the view or the planets after it', () => {
   const { view, logged, asked, disposed } = openSystem(['src', 'bad', 'docs'], ['bad']);

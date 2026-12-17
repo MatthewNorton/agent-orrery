@@ -136,6 +136,8 @@
     // planet of project `awaited` was opening (`missed`) (app/project/control.js).
     planetSystem: { data: null, loading: false, stale: false, awaited: null, missed: false },
     routeRequestGeneration: 0,
+    // The rebuild of the view shown on its way (A.rebuildRoute): its route, and what to run once it lands.
+    rebuild: /** @type {{ request: number, after: (() => void) | null } | null} */ (null),
     // Camera travel (app/travel.js, app/travel-controls.js): the Settings choice, the test runs' hold, and the travel under way.
     travel: { mode: 'system', testHold: false, trip: null, streak: null },
     booting: true,
@@ -246,6 +248,7 @@
     agentFocus: {
       shipId: null,
       pendingShipId: null,
+      entry: /** @type {number | null} */ (null), // the route generation of the system an entry is opening
       previousFocus: null,
       lastFlightUpdate: 0,
       environment: 'exterior',

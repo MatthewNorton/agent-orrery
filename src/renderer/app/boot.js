@@ -231,7 +231,13 @@
     // wait behind a busy scene/chrome animation frame.
     if (chromeMask & C.CHROME.HISTORY) A.renderHistory();
     A.scheduleChrome(chromeMask);
-    if (recoveredRoute) queueMicrotask(() => A.rebuildRoute(recoveredRoute));
+    // What waited on a rebuild on its way (a Fleet row's click) goes on to this one.
+    if (recoveredRoute) {
+      queueMicrotask(() => {
+        const waiting = A.rebuildOnItsWay();
+        A.rebuildRoute(recoveredRoute, waiting && waiting.after);
+      });
+    }
     // A click on main's desktop notification, answered with the whole batch applied.
     for (const ev of batch) {
       if (ev.type !== 'attention-answer') continue;
@@ -245,7 +251,7 @@
   const VIEW_DEFAULTS = {
     resize() {}, setQuality() {}, setSkyLook() {}, setOrbitRings() {}, setSearchMatches() {}, setShipFocus() {},
     focusShip: () => false, shipFocusState: () => null, travelAnchor: () => null, setTravelFade() {}, setTravelPose() {},
-    markPlanet: () => false, showRoute: () => 0, clearRoute() {},
+    markPlanet: () => false, markShip: () => false, showRoute: () => 0, clearRoute() {},
   };
 
   function makeCtx() {
@@ -267,7 +273,7 @@
     const factory = AUR.views[name];
     if (typeof factory !== 'function') {
       AUR.log('view factory missing:', name);
-      if (name !== 'universe') return A.showUniverse();
+      if (name !== 'universe') return A.fallBack(() => A.showUniverse());
       return;
     }
     let next;
@@ -276,7 +282,7 @@
     } catch (e) {
       AUR.log('view build failed:', name, e && e.message);
       A.endTravel();
-      if (name !== 'universe') return A.showUniverse();
+      if (name !== 'universe') return A.fallBack(() => A.showUniverse());
       return;
     }
     for (const [key, fallback] of Object.entries(VIEW_DEFAULTS)) {
