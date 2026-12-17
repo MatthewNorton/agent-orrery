@@ -85,9 +85,9 @@ or the record of how the app was built.
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
 | `src/main/` + `src/preload.js` | 129 | 20,170 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 133 | 18,203 lines JS + 3,370 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/renderer/` | 134 | 18,275 lines JS + 3,373 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 232 | 40,386 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 233 | 40,684 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 23 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab, the browser demo's build and its feed's capture | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -575,9 +575,9 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/agent-focus.js` | 326 | Cockpit overlay, hologram mini-map |
 | `app/project/settings.js` | 348 | Moved-project dialog |
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
-| `app/project/tasks.js` | 273 | TASKS panel |
+| `app/project/tasks.js` | 279 | TASKS panel |
 | `app/project/control.js` | 387 | Project card (its status said in one lasting live region), the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
-| `index.html` | 645 | All panels exist in the HTML up front; modules show / hide them |
+| `index.html` | 646 | All panels exist in the HTML up front; modules show / hide them |
 | `styles/*.css` | 2,148 | All styles, in 14 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
 
 ### 6.3 Shared state and routing
