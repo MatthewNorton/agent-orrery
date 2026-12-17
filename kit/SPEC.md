@@ -103,7 +103,7 @@ buffers again each call. Beside each planet, on the side away from the sun on sc
 its disc (measured in the GUI layer's pixels, the display's), a badge (Babylon GUI, linked to the
 planet, shown once the GUI has measured it): a filled rectangle in `color` with dark numerals (13
 px, mono, bold) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet
-visited twice, up to three in full, past that the first, the last and how many: `1 … 29 ×15`;
+visited twice, up to three in full, past that the first, the last and how many: `1 – 29 ×15`;
 `Start · 1` on the session's first stop), and under it the planet's name (13 px, the scene labels'
 face and outline), left out while the planet's own label is up (hover, the heaviest planets). Like
 the scene's labels, its sizes are GUI pixels, so on a display above 100 % they are smaller in CSS

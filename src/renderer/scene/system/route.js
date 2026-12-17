@@ -2,7 +2,7 @@
 // A SHIP'S LOG session's route on the system map (app/panels/log-route.js): a 2 px line in the
 // session's tint through the planets it edited, in order, each leg a curve that bends around the
 // sun, following the planets round their orbits; and beside each planet it stopped at, a badge in
-// the tint with the numbers of its stops ("1 · 4" for a planet visited twice, "1 … 29 ×15" past
+// the tint with the numbers of its stops ("1 · 4" for a planet visited twice, "1 – 29 ×15" past
 // three visits, "Start · 1" on the session's first stop) over the planet's name. A stop whose planet
 // is not drawn is left out and keeps its number, and the route is planned again when the view draws
 // a planet. Nothing of it moves on its own, so reduced motion asks nothing more.
@@ -48,11 +48,12 @@
 
   /**
    * A badge's numbers: all of them up to MARK_NUMBERS, past that the first, the last and how many
-   * ("1 … 29 ×15"), so a badge stays short whatever the route; "Start" on the session's first stop.
+   * ("1 – 29 ×15"; an ellipsis sits on the baseline in the mono face and reads as "_"), so a badge
+   * stays short whatever the route; "Start" on the session's first stop.
    * @param {number[]} list
    */
   function markText(list) {
-    const numbers = list.length <= MARK_NUMBERS ? list.join(' · ') : `${list[0]} … ${list[list.length - 1]} ×${list.length}`;
+    const numbers = list.length <= MARK_NUMBERS ? list.join(' · ') : `${list[0]} – ${list[list.length - 1]} ×${list.length}`;
     return (list[0] === 1 ? 'Start · ' : '') + numbers;
   }
 

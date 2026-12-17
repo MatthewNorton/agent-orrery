@@ -85,8 +85,8 @@ test('route plan: the planets in order, a mark per planet with all its numbers, 
   // the last and how many, as for a session back and forth between two folders.
   assert.deepEqual(route.plan(['src', 'docs', 'src', 'docs', 'src'].map(stop), find, 1).marks.map((m) => m.text), ['Start · 1 · 3 · 5', '2 · 4']);
   const alternating = Array.from({ length: 30 }, (_, i) => stop(i % 2 ? 'test' : 'src'));
-  assert.deepEqual(route.plan(alternating, find, 1).marks.map((m) => m.text), ['Start · 1 … 29 ×15', '2 … 30 ×15']);
-  assert.deepEqual(route.plan(alternating, find, 91).marks.map((m) => m.text), ['91 … 119 ×15', '92 … 120 ×15']);
+  assert.deepEqual(route.plan(alternating, find, 1).marks.map((m) => m.text), ['Start · 1 – 29 ×15', '2 – 30 ×15']);
+  assert.deepEqual(route.plan(alternating, find, 91).marks.map((m) => m.text), ['91 – 119 ×15', '92 – 120 ×15']);
 });
 
 test('route legs: a leg across the sun bends around it; one wide of it stays straight; each leg is sampled whole', () => {
