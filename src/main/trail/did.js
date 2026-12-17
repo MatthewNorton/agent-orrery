@@ -33,7 +33,7 @@ const TIMES = ['', 'once', 'twice'];
 function planetLine({ key, bucket, files, edits, formed }, fileCap) {
   // Newest edit first; of two at one time, the one edited later in the session.
   const names = [...files].reverse().sort((a, b) => b[1] - a[1]).map(([file]) => file);
-  const where = ` to ${plural(names.length, 'file')}`;
+  const where = names.length ? ` to ${plural(names.length, 'file')}` : '';
   const words = key !== null ? `${formed ? 'Formed it with ' : ''}${plural(edits, 'edit')}${where}`
     : names.length ? `${plural(edits, 'edit')}${where} off the map` : `made ${plural(edits, 'edit')}`;
   return {

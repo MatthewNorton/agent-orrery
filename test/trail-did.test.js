@@ -63,6 +63,9 @@ test('did: edits no planet holds come last: those naming a file off the map, tho
   ]);
   const loose = did([looseEdit(L(9, 0), 'notes/a.md'), looseEdit(L(9, 1), 'other/b.md'), { ...looseEdit(L(9, 2), 'notes/c.md'), isNew: true }]);
   assert.deepEqual(lines(loose), [[null, null, '3 edits to 3 files off the map', ['notes/c.md', 'other/b.md', 'notes/a.md'], 0]]);
+  // A planet's edits whose file the log does not hold (the gate lets a keyed build crumb name none) are counted, never "to 0 files".
+  const unnamed = did([{ ...homeEdit(L(9, 0), 3), bucket: 'src', key: 'src', isNew: true }]);
+  assert.deepEqual(lines(unnamed), [['src', 'src', 'Formed it with 3 edits', [], 0]]);
   const both = did([homeEdit(L(9, 0)), looseEdit(L(9, 1), 'notes/a.md')]);
   assert.deepEqual(both.planets.map((p) => p.words), ['1 edit to 1 file off the map', 'Made 1 edit'], 'the named ones first, whichever came first');
 });
