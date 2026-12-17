@@ -49,17 +49,23 @@ function openSystem(planets, failing = []) {
   }, accepting);
   const BABYLON = new Proxy({
     Scene: function Scene() { return scene; },
+    // A route's line: the strip it is given each frame, and whether it was disposed.
+    Mesh: function Mesh() {
+      return lines[lines.push({ frames: [], dispose() { this.disposed = true; },
+        updateVerticesData(kind, data) { this.frames.push(Array.from(data)); } }) - 1];
+    },
+    VertexData: function VertexData() { return { applyToMesh() {} }; },
+    // A route's badges, laid out as Babylon GUI does: with a width.
+    GUI: new Proxy({}, { get: () => function Control() { return new Proxy({ widthInPixels: 30 }, accepting); } }),
     MeshBuilder: {
       CreateSphere: () => new Proxy({ rotation: { y: 0 } }, accepting), // the sun, which spins
-      // A route's line: the points it is given each frame, and whether it was disposed.
-      CreateLines: () => lines[lines.push({ frames: [], dispose() { this.disposed = true; },
-        updateVerticesData(kind, data) { this.frames.push(Array.from(data)); } }) - 1],
     },
   }, accepting);
   real.viewCamera = () => camera;
   // A planet's place on its orbit is its angle, so a frame's motion shows.
   real.orbitPoint = (angle, radius, y, out) => Object.assign(out, { x: angle, y, z: radius });
   runRenderer('scene/system/planets.js', { window, BABYLON });
+  real.unlitMaterial = (scene, name, color, alpha) => ({ name, alpha });
   runRenderer('scene/system/route.js', { window, BABYLON });
   runRenderer('scene/system/view.js', { window, BABYLON });
   const engine = { getRenderingCanvas: () => ({ style: {} }), getDeltaTime: () => 1000 / 60 };
@@ -186,23 +192,28 @@ test('system view: a planet asked about for a travel that then cuts keeps its pu
 });
 
 test('system view: a ship\'s log route is drawn through its planets, follows them after they move each frame, and goes when cleared', () => {
-  const { view, frame, lines, planets } = openSystem(['src', 'docs']);
-  for (const planet of planets.values()) planet.mesh.position.clone = function () { return { ...this }; };
+  const { view, frame, lines, planets, camera } = openSystem(['src', 'docs']);
+  Object.assign(camera, { globalPosition: { x: 0, y: 40, z: -60 }, fov: 0.8, getDirectionToRef: (axis, ref) => Object.assign(ref, { x: 1, y: 0, z: 0 }) });
   assert.equal(view.showRoute([{ key: 'docs', planet: 'docs' }, { key: 'lib', planet: 'lib' }, { key: 'src', planet: 'src' }], '#d97757', 1), 2);
   frame();
   const [docs, src] = [planets.get('docs'), planets.get('src')];
-  assert.deepEqual(lines[0].frames, [[docs.a, 0, docs.r, src.a, 0, src.r].map(Math.fround)],'the planets\' places this frame, after they moved');
+  // The strip's two vertices at each end straddle the planet, where it is this frame, after it moved.
+  const strip = lines[0].frames[0];
+  const middle = (at) => [0, 1, 2].map((k) => (strip[at + k] + strip[at + 3 + k]) / 2);
+  const near = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < 1e-3);
+  assert.equal(lines[0].frames.length, 1);
+  assert.ok(near(middle(0), [docs.a, 0, docs.r]) && near(middle(strip.length - 6), [src.a, 0, src.r]), 'from docs to src');
   view.showRoute([{ key: 'src', planet: 'src' }, { key: 'docs', planet: 'docs' }], '#d97757', 1);
   assert.deepEqual([lines.length, lines[0].disposed], [2, true], 'one route at a time');
-  // Left on a camera travel, the line fades with the labels, and a route drawn then is as faded.
+  // Left on a camera travel, the line fades with the badges, and a route drawn then is as faded.
   view.setTravelFade(0.75);
-  assert.equal(lines[1].alpha, 0.55 * 0.25);
+  assert.equal(lines[1].material.alpha, 0.9 * 0.25);
   view.setTravelFade(0);
-  assert.equal(lines[1].alpha, 0.55);
+  assert.equal(lines[1].material.alpha, 0.9);
   view.clearRoute();
   frame();
   assert.deepEqual([lines[1].disposed, lines[1].frames], [true, []]);
   view.setTravelFade(0.5);
   view.showRoute([{ key: 'src', planet: 'src' }, { key: 'docs', planet: 'docs' }], '#d97757', 1);
-  assert.equal(lines[2].alpha, 0.55 * 0.5);
+  assert.equal(lines[2].material.alpha, 0.9 * 0.5);
 });

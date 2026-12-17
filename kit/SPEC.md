@@ -89,15 +89,23 @@ the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
 once; a null key, or a planet not drawn, takes the light back. It returns whether a planet is lit.
 `showRoute` draws a SHIP'S LOG session's route (§8; `scene/system/route.js`), in place of any other:
-one thin line (alpha 0.55, out of the glow pass) in `color` through the planets of its `stops`
-(`{ key, planet }`, found as `markPlanet` finds one) in order, its points moved to the planets'
-centers each frame after they orbit (one updatable mesh, one array, nothing made per frame), and a
-label under each planet (Babylon GUI, the scene labels' fonts, mono, in `color`) with the numbers of
-its stops, the first numbered `first`: `2 · 5` for a planet visited twice, `Start · 1` on the
-session's first stop. A stop whose planet is not drawn is skipped and keeps its number; a route of
-fewer than two drawn stops has labels and no line. Nothing of it animates; on a camera travel out
-of the view its line fades with the labels (`setTravelFade`). It returns how many stops
-are drawn. `clearRoute` takes it away; disposing the view does too.
+a 2 px line (a strip of its own turned to the camera each frame, alpha 0.9, unlit, out of the glow
+pass) in `color` through the planets of its `stops` (`{ key, planet }`, found as `markPlanet` finds
+one) in order. Each leg is a quadratic curve sampled at 16 points; where the straight leg would come
+within `sunDia × 0.75 + 1.5` of the sun, its control point is pushed out from the sun so the curve
+keeps that far away, and a leg wide of the sun stays straight. Its points follow the planets' centers
+each frame after they orbit (one updatable mesh and preallocated arrays, nothing made per frame).
+GreasedLine is not used: moving its points means `setPoints`, which builds its buffers again each
+call. Beside each planet, on the side away from the sun on screen and clear of its disc, a badge
+(Babylon GUI, linked to the planet): a filled rectangle in `color` with dark numerals (13 px, mono,
+bold) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet visited
+twice, `Start · 1` on the session's first stop), and under it the planet's name (13 px, the scene
+labels' face and outline), left out while the planet's own label is up (hover, the heaviest planets).
+The view's own planet labels, hover and `markPlanet` are not changed. A stop whose planet is not
+drawn is skipped and keeps its number; a route of fewer than two drawn stops has badges and no line.
+Nothing of it animates; on a camera travel out of the view its line fades with the badges
+(`setTravelFade`). It returns how many stops are drawn. `clearRoute` takes it away; disposing the
+view does too.
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
