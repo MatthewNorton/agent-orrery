@@ -81,7 +81,9 @@
       if (!r) return false;
       const inView = () => AUR.meshInView(view.camera, view.canvas, r.mesh);
       if (!inView() && !view.frameHomeIf(r.mesh.getAbsolutePosition(), inView)) return null;
-      marked = { id, dispose: AUR.shipMark(scene, gui, r.mesh, r.label.text) };
+      // The ship's own small label and suffix step aside while the pill names it.
+      const onUp = (up) => { r.label.alpha = r.suffix.alpha = up ? 0 : 1; };
+      marked = { id, dispose: AUR.shipMark(scene, gui, r.mesh, { name: r.label.text, tint: r.tint, onUp }) };
       return true;
     }
 

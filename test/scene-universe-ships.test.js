@@ -5,31 +5,37 @@
 // puts on a ship (markShip), drawn by AUR.shipMark, which records here what it is asked to mark.
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const { runRenderer } = require('./support/renderer-source');
 
 /**
  * The part over ships a and b, drawn, and c, in the store only; the meshes in `outside` are out of
  * view until the map is framed whole, those in `stuck` even then. `steps` are the marks made and the framings, in order; a
- * mark records whether it is still up.
+ * mark records whether it is still up. `tints` are the tints marks were made in; `layer` is the
+ * repository marker layer, with whether it steps aside for the mark.
  */
 function loadPart(outside = [], stuck = []) {
-  const window = {}, steps = [], camera = { name: 'ucam' }, canvas = { name: 'canvas' };
+  const window = {}, steps = [], tints = [], camera = { name: 'ucam' }, canvas = { name: 'canvas' };
+  const layer = { aside: false, classList: { toggle: (name, on) => { if (name === 'under-ship-mark') layer.aside = on; } } };
   let framed = false;
   runRenderer('util.js', { window, document: {} });
   Object.assign(window.AUR, {
     sceneParts: { universe: {} }, SHIP_SIZE: { universe: 1 }, disposeMeshAndMaterial() {},
     meshInView: (on, at, mesh) => on === camera && at === canvas && !stuck.includes(mesh.name) && (framed || !outside.includes(mesh.name)),
-    shipMark: (scene, gui, mesh, name) => {
+    shipMark: (scene, gui, mesh, { name, tint, onUp }) => {
       const mark = { mesh: mesh.name, name, up: true };
       steps.push(mark);
-      return () => { mark.up = false; };
+      tints.push(tint);
+      onUp(true);
+      return () => { mark.up = false; onUp(false); };
     },
   });
   runRenderer('scene/universe/ships.js', { window });
-  const ship = (id) => ({ id, project: 'p', mesh: { name: 'mesh-' + id } });
+  const ship = (id) => ({ id, project: 'p', mesh: { name: 'mesh-' + id }, tint: 'tint-' + id });
   const view = {
-    scene: {}, gui: {}, glyphs: new Map(), camera, canvas,
+    scene: {}, gui: {}, glyphs: new Map(), camera, canvas, vcsLayer: layer,
     frameCameraIf(fits) {
       framed = true;
       steps.push('framed');
@@ -42,7 +48,7 @@ function loadPart(outside = [], stuck = []) {
     store: { ships: new Map([['a', { name: 'Alpha' }], ['b', { name: 'Beta' }], ['c', { name: 'Gamma' }]]) },
   };
   const marks = steps; // when nothing is framed, every step is a mark
-  return { part: window.AUR.sceneParts.universe.ships(view), marks, steps };
+  return { part: window.AUR.sceneParts.universe.ships(view), marks, steps, tints, layer };
 }
 
 test('universe ships: a ship out of view brings back the framing of the whole map, then is marked', () => {
@@ -82,4 +88,22 @@ test('universe ships: a ship no framing puts in view is not marked, and the came
   const { part, steps } = loadPart(['mesh-a'], ['mesh-a']);
   assert.equal(part.markShip('a'), null);
   assert.deepEqual(steps, ['framed', 'put back']);
+});
+
+test('universe ships: the mark is in the ship\'s own tint, and the repository markers step aside while it is up', () => {
+  const { part, tints, layer } = loadPart();
+  part.markShip('a');
+  assert.deepEqual([tints, layer.aside], [['tint-a'], true]);
+  part.markShip('b');
+  assert.equal(layer.aside, true, 'still aside for the next mark');
+  part.removeShip('b');
+  assert.equal(layer.aside, false, 'back once the mark goes with its ship');
+  part.markShip('a');
+  part.markShip(null);
+  assert.equal(layer.aside, false, 'back once the mark is taken off');
+});
+
+test('universe ships: the repository markers, page elements over the canvas, are hidden while their layer steps aside', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'styles', 'topbar.css'), 'utf8');
+  assert.match(css, /\.universe-vcs-layer\.under-ship-mark\s*\{\s*visibility: hidden;\s*\}/);
 });

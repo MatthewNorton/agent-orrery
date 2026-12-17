@@ -111,57 +111,63 @@
   };
 
   // The mark a Fleet row's "show on the map" puts on a ship (a view's markShip): four corner
-  // brackets around `mesh` on the view's GUI layer, and its `name` on a dark plate under them when
-  // given, both above every other control on the layer. It shows from the first frame the view's
-  // own camera draws (not a travel's), closes in from far out once so the motion leads the eye,
-  // holds, then fades; reduced motion keeps it still and takes it away without the fade. It goes
-  // with its mesh. Returns its dispose.
+  // brackets around `mesh` on the view's GUI layer and its name on a pill under them, both in the
+  // ship's provider `tint` (the pill the only filled, colored label on a map) and above every other
+  // control on the layer. Sized in CSS pixels: the layer counts device pixels. It shows from the
+  // first frame the view's own camera draws (not a travel's), closes in from far out once so the
+  // motion leads the eye, holds, then fades; reduced motion keeps it still and takes it away without
+  // the fade. It goes with its mesh. `onUp(true)` runs as it is made and `onUp(false)` as it goes,
+  // however it goes. Returns its dispose.
   const SHIP_MARK = AUR.SHIP_MARK = Object.freeze({
     size: 44, arm: 12, line: 2, from: 8, closeMs: 700, holdMs: 5000, fadeMs: 800, alpha: 1,
-    plateY: 39, zIndex: 10, // the plate's middle below the ship's; above the layer's other controls (0)
+    plateY: 40, fontSize: 13, padX: 8, padY: 3, // CSS px; the pill's middle below the ship's
+    zIndex: 10, // above the layer's other controls (0)
   });
-  const INK = '#eeece6';
+  const DARK_INK = '#04060b'; // the page's --space: the name on the pill
 
-  function namePlate(gui, mesh, name) {
+  function namePlate(gui, mesh, name, tint, k) {
     const { Rectangle, TextBlock } = BABYLON.GUI;
     const plate = new Rectangle('ship-mark-plate');
     Object.assign(plate, {
-      thickness: 1, color: 'rgba(238,236,230,0.35)', background: 'rgba(5,7,11,0.92)',
+      thickness: 0, background: tint, cornerRadius: (SHIP_MARK.fontSize * 0.6 + SHIP_MARK.padY) * k,
       adaptWidthToChildren: true, adaptHeightToChildren: true, alpha: 0, isHitTestVisible: false, zIndex: SHIP_MARK.zIndex,
     });
     const text = new TextBlock('ship-mark-name', name);
+    const padX = `${SHIP_MARK.padX * k}px`, padY = `${SHIP_MARK.padY * k}px`;
     Object.assign(text, {
-      color: INK, fontSize: 12, fontFamily: AUR.LABEL_FONTS.mono, resizeToFit: true,
-      paddingLeft: '7px', paddingRight: '7px', paddingTop: '3px', paddingBottom: '3px',
+      color: DARK_INK, fontSize: SHIP_MARK.fontSize * k, fontFamily: AUR.LABEL_FONTS.mono, fontWeight: '500', resizeToFit: true,
+      paddingLeft: padX, paddingRight: padX, paddingTop: padY, paddingBottom: padY,
     });
     plate.addControl(text);
     gui.addControl(plate); // first: a control links to a mesh only once it is in the layer
     plate.linkWithMesh(mesh);
-    plate.linkOffsetY = SHIP_MARK.plateY;
+    plate.linkOffsetY = SHIP_MARK.plateY * k;
     return plate;
   }
 
-  AUR.shipMark = function (scene, gui, mesh, name) {
+  AUR.shipMark = function (scene, gui, mesh, { name, tint, onUp = null }) {
     const { Control, Rectangle } = BABYLON.GUI;
+    const k = window.devicePixelRatio || 1; // device pixels to a CSS pixel
     const frame = new Rectangle('ship-mark');
     Object.assign(frame, { thickness: 0, alpha: 0, isHitTestVisible: false, zIndex: SHIP_MARK.zIndex });
     for (const horizontalAlignment of [Control.HORIZONTAL_ALIGNMENT_LEFT, Control.HORIZONTAL_ALIGNMENT_RIGHT]) {
       for (const verticalAlignment of [Control.VERTICAL_ALIGNMENT_TOP, Control.VERTICAL_ALIGNMENT_BOTTOM]) {
         for (const [width, height] of [[SHIP_MARK.arm, SHIP_MARK.line], [SHIP_MARK.line, SHIP_MARK.arm]]) {
           const arm = new Rectangle();
-          Object.assign(arm, { thickness: 0, background: INK, horizontalAlignment, verticalAlignment, isHitTestVisible: false });
-          arm.widthInPixels = width;
-          arm.heightInPixels = height;
+          Object.assign(arm, { thickness: 0, background: tint, horizontalAlignment, verticalAlignment, isHitTestVisible: false });
+          arm.widthInPixels = width * k;
+          arm.heightInPixels = height * k;
           frame.addControl(arm);
         }
       }
     }
     gui.addControl(frame); // first: a control links to a mesh only once it is in the layer
     frame.linkWithMesh(mesh);
-    const label = name ? namePlate(gui, mesh, name) : null;
+    const label = namePlate(gui, mesh, name, tint, k);
     const still = AUR.reducedMotion();
-    const size = (k) => { frame.widthInPixels = frame.heightInPixels = SHIP_MARK.size * k; };
+    const size = (n) => { frame.widthInPixels = frame.heightInPixels = SHIP_MARK.size * n * k; };
     size(still ? 1 : SHIP_MARK.from);
+    if (onUp) onUp(true);
     let start = null, gone = false;
     const observer = scene.onBeforeRenderObservable.add(() => {
       if (AUR.isNodeDisposed(mesh)) return dispose();
@@ -175,14 +181,15 @@
       if (!still) size(1 + (SHIP_MARK.from - 1) * (1 - Math.min(1, t / SHIP_MARK.closeMs)) ** 3); // ease-out
       const alpha = SHIP_MARK.alpha * Math.min(1, 1 - (t - SHIP_MARK.holdMs) / SHIP_MARK.fadeMs);
       frame.alpha = alpha;
-      if (label) label.alpha = alpha;
+      label.alpha = alpha;
     });
     function dispose() {
       if (gone) return;
       gone = true;
       scene.onBeforeRenderObservable.remove(observer);
       frame.dispose();
-      if (label) label.dispose();
+      label.dispose();
+      if (onUp) onUp(false);
     }
     return dispose;
   };

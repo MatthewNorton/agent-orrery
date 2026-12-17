@@ -47,7 +47,9 @@
       const inView = () => AUR.meshInView(view.camera, view.canvas, r.mesh);
       if (!inView() && !view.frameCameraIf(inView)) return null;
       const ship = store.ships.get(id);
-      marked = { id, dispose: AUR.shipMark(scene, gui, r.mesh, ship ? ship.name : null) };
+      // The repository markers are page elements over the map, which no GUI control can draw above.
+      const onUp = (up) => view.vcsLayer.classList.toggle('under-ship-mark', up);
+      marked = { id, dispose: AUR.shipMark(scene, gui, r.mesh, { name: ship ? ship.name : id, tint: r.tint, onUp }) };
       return true;
     }
 

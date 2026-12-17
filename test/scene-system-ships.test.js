@@ -231,24 +231,29 @@ test('system ships: a view the app cannot place is not left fetching', async () 
 // The part over ships a and b of project p, with AUR.shipMark recording each mark and whether it is
 // still up, in `marks`, with each turn of the camera to face a ship ('home', and 'put back' when not
 // kept); the meshes in `outside` are out of view until the camera faces them, those in `stuck` even then.
+// `ends` ends each mark as its own time would; `tints` are the tints marks were made in.
 function markablePart(outside = [], stuck = []) {
-  const window = {}, marks = [], camera = { name: 'scam' }, canvas = { name: 'canvas' };
+  const window = {}, marks = [], ends = [], tints = [], camera = { name: 'scam' }, canvas = { name: 'canvas' };
   let facing = null;
   runRenderer('util.js', { window, document: {} });
   Object.assign(window.AUR, {
     sceneParts: { system: {} }, SHIP_SIZE: { system: 1 }, disposeMeshAndMaterial() {},
     meshInView: (on, at, mesh) => on === camera && at === canvas && !stuck.includes(mesh.name) &&
       (facing === mesh.name || !outside.includes(mesh.name)),
-    shipMark: (scene, gui, mesh, name) => {
+    shipMark: (scene, gui, mesh, { name, tint, onUp }) => {
       const mark = { mesh: mesh.name, name, up: true };
       marks.push(mark);
-      return () => { mark.up = false; };
+      tints.push(tint);
+      onUp(true);
+      const end = () => { if (mark.up) { mark.up = false; onUp(false); } };
+      ends.push(end);
+      return end;
     },
   });
   runRenderer('scene/system/ships.js', { window, BABYLON: { Vector3: function Vector3() {} } });
   const ship = (id) => {
     const mesh = { name: 'mesh-' + id, getAbsolutePosition: () => ({ name: mesh.name }) };
-    return { id, mesh, label: { text: 'Ship-' + id, dispose() {} }, suffix: { dispose() {} } };
+    return { id, mesh, tint: 'tint-' + id, label: { text: 'Ship-' + id, alpha: 1, dispose() {} }, suffix: { alpha: 1, dispose() {} } };
   };
   const view = {
     scene: {}, gui: {}, projectId: 'p', outer: 10, beltR: 6, beltWidth: 3, planets: new Map(), shipFocus: null,
@@ -263,7 +268,7 @@ function markablePart(outside = [], stuck = []) {
       return false;
     },
   };
-  return { part: window.AUR.sceneParts.system.ships(view), marks };
+  return { part: window.AUR.sceneParts.system.ships(view), marks, ends, tints, view };
 }
 
 test('system ships: a ship out of view turns the opening framing to face it, then is marked; one in view leaves the camera be', () => {
@@ -292,4 +297,22 @@ test('system ships: the mark goes with its ship as it departs, and stays as anot
   assert.equal(marks[0].up, true);
   part.update([{ type: 'ship-departed', shipId: 'a' }]);
   assert.equal(marks[0].up, false);
+});
+
+test('system ships: the marked ship\'s own label and suffix step aside while the mark is up, and come back however it ends', () => {
+  const { part, ends, tints, view } = markablePart();
+  const shown = (id) => [view.ships.get(id).label.alpha, view.ships.get(id).suffix.alpha];
+  part.markShip('a');
+  assert.deepEqual([shown('a'), shown('b'), tints], [[0, 0], [1, 1], ['tint-a']]);
+  part.markShip('b');
+  assert.deepEqual([shown('a'), shown('b')], [[1, 1], [0, 0]], 'another ship marked');
+  ends[1]();
+  assert.deepEqual(shown('b'), [1, 1], 'its time up');
+  part.markShip('a');
+  part.markShip(null);
+  assert.deepEqual(shown('a'), [1, 1], 'taken off');
+  part.markShip('b');
+  const label = view.ships.get('b').label;
+  part.update([{ type: 'ship-departed', shipId: 'b' }]);
+  assert.equal(label.alpha, 1, 'its ship gone');
 });

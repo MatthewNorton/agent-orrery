@@ -89,12 +89,17 @@ build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through
 once; a null key, or a planet not drawn, takes the light back. It returns whether a planet is lit.
 `markShip` is the universe's and the system view's mark for a Fleet row's body (§4): four corner
 brackets (2 px arms, 44 px across) around the ship on the view's GUI layer (`AUR.shipMark` in
-`scene/common.js`, its numbers in `AUR.SHIP_MARK`), with the ship's name in mono on a near-black plate
-with a hairline border under them, in both views; the brackets and the plate sit above every other
-control on the layer (`zIndex`), so no label or badge covers them. It shows from the first frame the
-view's own camera draws, closes in from eight times its size over 0.7 s with an ease-out, holds 5 s
-at full alpha and fades; under reduced motion the brackets and the plate show at once at their size,
-hold still and go without the fade. Marking another ship moves it; a null id, the ship leaving, the system's
+`scene/common.js`, its numbers in `AUR.SHIP_MARK`), with the ship's name in 13 px mono, dark
+(`--space`), on a filled pill under them, in both views; the brackets and the pill take the ship's
+provider tint (`AUR.shipTint`, as its Fleet glyph and its hull), so the pill is the only filled,
+colored label on a map. Its lengths are CSS pixels: the GUI layer counts device pixels, so they are
+multiplied by `devicePixelRatio`. The brackets and the pill sit above every other control on the
+layer (`zIndex`); the universe's repository markers, page elements over the canvas that no control
+can draw above, are hidden while the mark is up (`.universe-vcs-layer.under-ship-mark`), and in a
+system the ship's own label and attention suffix are, so its name shows once; both come back
+however the mark goes. It shows from the first frame the view's own camera draws, closes in from
+eight times its size over 0.7 s with an ease-out, holds 5 s at full alpha and fades; under reduced
+motion the brackets and the pill show at once at their size, hold still and go without the fade. Marking another ship moves it; a null id, the ship leaving, the system's
 `focusShip` or the view's disposal takes it off. A ship the view's own camera does not put inside
 the part of the map the chrome leaves clear (`AUR.chromeBounds`), 24 px in from its edges
 (`AUR.meshInView`), brings back the view's opening framing at once, without animating the camera, before it

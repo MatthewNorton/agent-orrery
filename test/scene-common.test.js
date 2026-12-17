@@ -225,12 +225,13 @@ test('meshInView: a mesh is in view inside the chrome, the inset in from its edg
     engine.dispose();
   }
 });
-// AUR.shipMark of a ship called `name` on a stand-in scene and GUI layer, on a clock the test sets,
-// with reduced motion when `still`. `mesh.gone` disposes the ship's mesh. The frame (the brackets)
-// and the plate (the name) read back what was set on them; `K` is the mark's AUR.SHIP_MARK.
-function markOn({ still = false, name = 'Alpha' } = {}) {
+// AUR.shipMark of ship Alpha in `tint` on a stand-in scene and GUI layer, on a clock the test sets,
+// with reduced motion when `still`, at device scale `scale`. `mesh.gone` disposes the ship's mesh;
+// `ups` records each onUp call. The frame (the brackets) and the plate (the pill) read back what was
+// set on them; `K` is the mark's AUR.SHIP_MARK.
+function markOn({ still = false, scale = 1 } = {}) {
   const clock = { at: 0, now: () => clock.at };
-  const window = { matchMedia: () => ({ matches: still }) };
+  const window = { matchMedia: () => ({ matches: still }), devicePixelRatio: scale };
   const control = (extra = {}) => ({
     disposed: false, children: [], ...extra,
     dispose() { this.disposed = true; }, linkWithMesh(mesh) { this.linked = mesh; }, addControl(child) { this.children.push(child); },
@@ -248,19 +249,19 @@ function markOn({ still = false, name = 'Alpha' } = {}) {
   const scene = fakeScene(engine);
   const own = { name: 'ucam' };
   scene.activeCamera = own;
-  const added = [];
+  const added = [], ups = [];
   const gui = { addControl: (c) => added.push(c) };
   const mesh = { name: 'ship' };
-  const dispose = window.AUR.shipMark(scene, gui, mesh, name);
-  const [frame, plate = null] = added;
+  const dispose = window.AUR.shipMark(scene, gui, mesh, { name: 'Alpha', tint: '#ff7a45', onUp: (up) => ups.push(up) });
+  const [frame, plate] = added;
   const round = (x) => (x == null ? null : Math.round(x * 1000) / 1000);
   // The mark as it is drawn at `ms`: [the brackets' size, their alpha, the plate's alpha], or 'gone'.
   const at = (ms) => {
     clock.at = ms;
     scene.frame();
-    return frame.disposed ? 'gone' : [round(frame.widthInPixels), round(frame.alpha), round(plate && plate.alpha)];
+    return frame.disposed ? 'gone' : [round(frame.widthInPixels), round(frame.alpha), round(plate.alpha)];
   };
-  return { K: window.AUR.SHIP_MARK, scene, own, added, frame, plate, mesh, at, dispose };
+  return { K: window.AUR.SHIP_MARK, scene, own, added, frame, plate, mesh, ups, at, dispose };
 }
 
 test('shipMark: corner brackets close in from far out with an ease-out once the view\'s own camera draws, hold, fade and go', () => {
@@ -282,27 +283,57 @@ test('shipMark: corner brackets close in from far out with an ease-out once the 
   assert.ok(sizes.every((s, i) => i === 0 || s < sizes[i - 1]), 'closing in all the way');
   assert.ok(sizes[1] < (far + K.size) / 2, 'more than half the way in a quarter of the time: an ease-out');
   assert.deepEqual([m.at(5000 + K.closeMs), m.at(5000 + K.holdMs - 1), m.at(5000 + K.holdMs + K.fadeMs / 2)],
-    [[K.size, K.alpha, K.alpha], [K.size, K.alpha, K.alpha], [K.size, K.alpha / 2, K.alpha / 2]], 'held, then halfway faded');
+    [[K.size, 1, 1], [K.size, 1, 1], [K.size, 0.5, 0.5]], 'held, then halfway faded');
   assert.deepEqual([m.at(5000 + K.holdMs + K.fadeMs), m.plate.disposed], ['gone', true]);
 });
 
-test('shipMark: the name sits on a dark plate under the brackets, both above the layer\'s other controls, and goes with the mark', () => {
+test('shipMark: the brackets and the name\'s pill take the ship\'s provider tint, the name dark on it, both above the layer\'s other controls', () => {
   const m = markOn();
   const { K, plate } = m;
-  assert.equal(m.added.length, 2, 'the brackets and the plate');
-  assert.deepEqual([plate.children.map((c) => c.text), plate.linked === m.mesh, plate.linkOffsetY > K.size / 2, plate.isHitTestVisible],
-    [['Alpha'], true, true, false]);
-  assert.ok(plate.background && plate.thickness > 0, 'a filled plate with a border');
+  assert.equal(m.added.length, 2, 'the brackets and the pill');
+  assert.deepEqual([...new Set(m.frame.children.map((arm) => arm.background))], ['#ff7a45']);
+  const [name] = plate.children;
+  assert.deepEqual([plate.background, plate.thickness, name.text, name.color], ['#ff7a45', 0, 'Alpha', '#04060b']);
+  assert.deepEqual([plate.linked === m.mesh, plate.linkOffsetY > K.size / 2, plate.isHitTestVisible], [true, true, false]);
   // Every other control on a view's layer keeps the default zIndex, 0.
   assert.deepEqual([m.frame.zIndex > 0, plate.zIndex > 0], [true, true]);
-  m.dispose();
-  assert.deepEqual([m.frame.disposed, plate.disposed], [true, true]);
 });
 
-test('shipMark: under reduced motion the brackets and the plate show at once at full size, hold still and go without the fade', () => {
+test('shipMark: sized in CSS pixels, so at device scale 2 every length is twice the layer\'s pixels it is at 1', () => {
+  const lengths = (m) => {
+    const [name] = m.plate.children;
+    return [m.at(0)[0], m.frame.children[0].widthInPixels, m.frame.children[0].heightInPixels, m.plate.linkOffsetY,
+      m.plate.cornerRadius, name.fontSize, name.paddingLeft, name.paddingTop];
+  };
+  const one = lengths(markOn({ still: true }));
+  const two = lengths(markOn({ still: true, scale: 2 }));
+  const { K } = markOn();
+  assert.deepEqual(one.slice(0, 4).concat(one[5]), [K.size, K.arm, K.line, K.plateY, K.fontSize], 'at scale 1, the numbers as set');
+  const twice = (v) => (typeof v === 'string' ? `${parseFloat(v) * 2}px` : v * 2);
+  assert.deepEqual(two, one.map(twice));
+});
+
+test('shipMark: onUp says up as it is made and down however it goes: its time, its mesh, or a dispose', () => {
+  const timed = markOn({ still: true });
+  assert.deepEqual(timed.ups, [true]);
+  timed.at(0);
+  timed.at(timed.K.holdMs);
+  assert.deepEqual(timed.ups, [true, false]);
+  const meshGone = markOn();
+  meshGone.at(100);
+  meshGone.mesh.gone = true;
+  meshGone.at(200);
+  assert.deepEqual(meshGone.ups, [true, false]);
+  const disposed = markOn();
+  disposed.dispose();
+  disposed.dispose();
+  assert.deepEqual(disposed.ups, [true, false], 'once');
+});
+
+test('shipMark: under reduced motion the brackets and the pill show at once at full size, hold still and go without the fade', () => {
   const m = markOn({ still: true });
   const { K } = m;
-  const held = [K.size, K.alpha, K.alpha];
+  const held = [K.size, 1, 1];
   assert.deepEqual([m.at(0), m.at(300), m.at(K.holdMs - 1), m.at(K.holdMs)], [held, held, held, 'gone']);
   assert.deepEqual([m.plate.children[0].text, m.plate.disposed], ['Alpha', true]);
 });
@@ -312,8 +343,7 @@ test('shipMark: it goes with its ship\'s mesh, or when disposed, and a second di
   m.at(100);
   m.mesh.gone = true;
   assert.equal(m.at(200), 'gone');
-  const n = markOn({ name: null });
-  assert.equal(n.plate, null, 'no name, no plate');
+  const n = markOn();
   n.dispose();
   assert.doesNotThrow(n.dispose);
   assert.equal(n.at(100), 'gone');

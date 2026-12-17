@@ -96,6 +96,8 @@
   pointer-events: none;
   transition: opacity 0.25s ease-out; /* back in after a camera travel (scene/universe/view.js) */
 }
+/* out of the way while a Fleet row's mark is up: page elements draw over the map's own labels */
+.universe-vcs-layer.under-ship-mark { visibility: hidden; }
 .universe-project-vcs-marker {
   position: absolute;
   transform: translate(10px, -50%);

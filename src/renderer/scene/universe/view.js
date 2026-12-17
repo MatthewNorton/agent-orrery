@@ -53,7 +53,7 @@
     // (AUR.travelDraws) its sun is at its full size (animateGlyphs).
     let anchored = null;
     const view = {
-      engine, scene, canvas, camera, gui, store, glyphs, ships, galaxies, glow,
+      engine, scene, canvas, camera, gui, store, glyphs, ships, galaxies, glow, vcsLayer,
       fields: ctx.galaxyFields || new Map(),
       softDisc: AUR.softDiscTexture(scene), coronaMaterials: new Map(),
       searchMatchIds: null, hoveredProjectId: null,
