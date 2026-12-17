@@ -308,11 +308,12 @@ AU.trailSettings(change?)              -> Promise<{ok:true, level} | {ok:false, 
    // holds all the same until the app closes, so the page asks again for the level held). Main
    // keeps the level in `trail-settings.json` beside `universe-state.json` (test modes keep it in
    // memory), a versioned file like the log's own; one that is missing, unreadable, from a later
-   // version or holds anything but level 2 reads as level 1. One that could not be read when the
-   // app started is level 1 too, and the day files wait, unread and unwritten, until it can be
+   // version or holds anything but level 2 reads as level 1. While one could not be read when the
+   // app started the log records signals only, and the day files wait, unread and unwritten, until it can be
    // read or a level is chosen; while they wait the answer holds no level (`{ok:true}` alone),
    // so the pane shows no choice and either can be chosen. A new title changes every day file
-   // that names its session. Level 1 records signals only; level
+   // that names its session, and a day file read back with a title that is not its session's
+   // now is written again. Level 1 records signals only; level
    // 2 also a Claude Code session's title. Back at level 1 main takes every title from the log
    // and writes the days that held one at once. A day file read at level 1 loses its titles at
    // the next save. Turning level 2 on titles the sessions of ships still followed at once.
@@ -666,7 +667,7 @@ Design tokens (put in `:root`):
   choice main could not save says `The ship's log setting could not be saved. Nothing changed.`
   and the one before stays chosen; a move to level 1 it could not save holds all the same, is
   shown chosen, and says it may record words again the next time the app starts; when main cannot say
-  which level it holds then, the pane says so and shows no choice. The message
+  which level it holds then, the pane says so, shows no choice, and either can be chosen again. The message
   goes when Settings closes. The panel's titles come and go with the `trail` events main sends; in history the pane has
   the open system's log read again after a change.
 - **Right sidebar** (fixed ~330px, full height under top bar, panel style):

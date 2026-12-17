@@ -344,7 +344,8 @@ test('trail store: a session read back keeps its title only while the log record
     crumbs: [{ ts, kind: 'enter', resumed: false }], ...(title ? { title } : {}),
   });
   assert.equal(store.restore(saved('Newest', T0)), false);
-  assert.equal(store.restore(saved('Older', T0 - SEC)), false);
+  assert.equal(store.restore(saved('Older', T0 - SEC)), true, 'its file holds a title the session no longer has');
+  assert.equal(store.restore(saved('Newest', T0 - 2 * SEC)), false);
   assert.equal(store.session(ref()).title, 'Newest', 'the newer header wins');
   store.restore(saved(null, T0 + SEC, 's-2'));
   store.restore(saved('Older', T0, 's-2'));
@@ -356,4 +357,16 @@ test('trail store: a session read back keeps its title only while the log record
   assert.equal(store.restore(saved(null, T0 + 3 * SEC, 's-5')), false);
   assert.deepEqual(store.list().map((session) => [session.session, session.title]),
     [['s-1', 'Newest'], ['s-2', 'Older'], ['s-3', undefined], ['s-5', undefined]], 'one kept before stays until cleared');
+});
+
+test('trail store: a newer day read after an older one replaces its title, and the older day is changed', () => {
+  const { store, days } = open({ keepsTitles: () => true });
+  const saved = (title, ts) => ({
+    provider: 'claude', project: 'orion-api', session: 's-1', kind: 'main', parent: null, model: null, alias: 'Claude-1', dropped: 0,
+    crumbs: [{ ts, kind: 'enter', resumed: false }], title,
+  });
+  assert.equal(store.restore(saved('Replaced', T0 - DAY)), false);
+  assert.deepEqual([...days], [], 'reading a day back is no change');
+  assert.equal(store.restore(saved('Newest', T0)), false);
+  assert.deepEqual([store.session(ref()).title, [...days]], ['Newest', [dayOfTs(T0 - DAY)]]);
 });

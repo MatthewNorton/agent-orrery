@@ -16,7 +16,7 @@
   if (!A) throw new Error('app/state.js must load before app/panels/log-level.js');
   const S = A.state;
   const NOT_SAVED = "The ship's log setting could not be saved. Nothing changed.";
-  const NOT_KNOWN = "The ship's log setting could not be saved, and the app could not say what it records now. Open Settings again to see.";
+  const NOT_KNOWN = "The ship's log setting could not be saved, and the level it holds is not known yet. Choose again in a moment.";
   const NOT_KEPT = "The ship's log records signals only now, but the choice could not be saved: it may record words again the next time the app starts.";
 
   /** @param {unknown} error */

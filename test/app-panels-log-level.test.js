@@ -174,7 +174,8 @@ test('log level: a save that failed, with no word from main of the level it hold
   pane.choose(1);
   await turns();
   const said = pane.$('log-level-status').textContent;
-  assert.match(said, /could not say what it records now/);
+  assert.match(said, /is not known yet\. Choose again in a moment\.$/);
+  assert.doesNotMatch(said, /Open Settings/, 'Settings opened again would show no choice either');
   assert.doesNotMatch(said, /Nothing changed/);
   assert.deepEqual(pane.checked(), [false, false]);
 });

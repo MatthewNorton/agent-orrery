@@ -181,7 +181,8 @@ especially welcome:
   none), it also holds each Claude Code session's title: the newest `custom-title` record of its
   transcript (the name the user gave the session) or else `ai-title` (Claude's own words for it),
   words the user may have typed, kept as one plain line of at most 120 characters, in the file of
-  every day the session has a crumb on, each written again when the title changes
+  every day the session has a crumb on, each written again when the title changes or when it is
+  read back holding another
   (`transcripts/claude.js`, `trail/crumbs.js`). The level is kept in `trail-settings.json` beside
   `universe-state.json`, outside the log's folder, read as the log's own files are
   (`trail/versioned.js`: a plain file, never a link); a file that is missing, unreadable, from a
