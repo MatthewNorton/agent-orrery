@@ -228,12 +228,14 @@ test('system ships: a view the app cannot place is not left fetching', async () 
   assert.equal(asked.length, 1, 'the next planet fetches');
 });
 
-// The part over ships a and b of project p, with AUR.shipMark recording each mark and whether it is still up.
-function markablePart() {
-  const window = {}, marks = [];
+// The part over ships a and b of project p, with AUR.shipMark recording each mark and whether it is
+// still up, in `marks`; the meshes in `outside` are out of view until the view's opening framing is back.
+function markablePart(outside = []) {
+  const window = {}, marks = [], camera = { name: 'scam' }, canvas = { name: 'canvas' };
   runRenderer('util.js', { window, document: {} });
   Object.assign(window.AUR, {
     sceneParts: { system: {} }, SHIP_SIZE: { system: 1 }, disposeMeshAndMaterial() {},
+    meshInView: (on, at, mesh) => on === camera && at === canvas && (marks.includes('home') || !outside.includes(mesh.name)),
     shipMark: (scene, gui, mesh, name) => {
       const mark = { mesh: mesh.name, name, up: true };
       marks.push(mark);
@@ -245,9 +247,17 @@ function markablePart() {
   const view = {
     scene: {}, gui: {}, projectId: 'p', outer: 10, beltR: 6, beltWidth: 3, planets: new Map(), shipFocus: null,
     ships: new Map(['a', 'b'].map((id) => [id, ship(id)])), detachExhaust() {},
+    camera, canvas, frameHome: () => marks.push('home'),
   };
   return { part: window.AUR.sceneParts.system.ships(view), marks };
 }
+
+test('system ships: a ship out of view brings back the opening framing, then is marked; one in view leaves the camera be', () => {
+  const { part, marks } = markablePart(['mesh-a']);
+  part.markShip('b');
+  part.markShip('a');
+  assert.deepEqual(marks, [{ mesh: 'mesh-b', name: null, up: false }, 'home', { mesh: 'mesh-a', name: null, up: true }]);
+});
 
 test('system ships: a Fleet row marks a ship of this system, which keeps its own label; another ship takes the mark', () => {
   const { part, marks } = markablePart();

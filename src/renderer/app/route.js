@@ -86,12 +86,14 @@
   /**
    * A Fleet row's body: marks ship `id` where the view shown draws it (the universe, or its own
    * system), else travels to the universe and marks it there. The ship view, shown or on its way, is
-   * left first, and a route on its way is dropped. Whether a ship was marked.
+   * left first, and a route on its way is dropped. A ship the map does not draw is said in a toast.
+   * Whether a ship was marked.
    * @param {string} id
    */
   A.showShipOnMap = function showShipOnMap(id) {
     const key = String(id);
-    if (!S.store.ships.has(key)) return false;
+    const ship = S.store.ships.get(key);
+    if (!ship) return false;
     const had = document.activeElement;
     if (S.agentFocus.shipId || S.agentFocus.pendingShipId) A.exitAgentFocus(false);
     A.beginRoute();
@@ -106,6 +108,7 @@
       const body = /** @type {HTMLElement | null} */ (row && row.querySelector('.agent-body'));
       if (body) body.focus({ preventScroll: true });
     }
+    if (!marked) A.showToast(`${ship.name} is not on the map.`);
     return marked;
   };
 

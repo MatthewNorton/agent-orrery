@@ -101,7 +101,7 @@ function mapPage({ view = 'system', drawn = [], onMap = ['s'], focus = null } = 
   const viewOf = (name, ships) => ({ markShip: (id) => { steps.push([name + ' mark', id]); return ships.includes(id); } });
   const state = {
     current: { view, projectId: view === 'universe' ? null : 'p', planetName: null },
-    store: { projects: new Map([['p', { id: 'p' }], ['q', { id: 'q' }]]), ships: new Map([['s', { id: 's', project: 'p' }]]) },
+    store: { projects: new Map([['p', { id: 'p' }], ['q', { id: 'q' }]]), ships: new Map([['s', { id: 's', name: 'Sigma', project: 'p' }]]) },
     routeRequestGeneration: 0, streamEpoch: 1, activeScene: null, activeView: viewOf(view, drawn),
     agentFocus: { shipId: focus, pendingShipId: null },
   };
@@ -115,6 +115,7 @@ function mapPage({ view = 'system', drawn = [], onMap = ['s'], focus = null } = 
       Object.assign(state.current, this.viewRoute(name, data));
     },
     goUniverse() { steps.push(['travel']); this.showUniverse(); },
+    showToast(text) { steps.push(['toast', text]); },
   }, { window, document, globals: { CSS: { escape: String } } });
   return { app: AUR.app, state, window, document, steps };
 }
@@ -133,22 +134,22 @@ test('route: a ship the view shown does not draw is shown on the universe map, m
   }
 });
 
-test('route: the ship view is left first, and the map is not shown again for a ship it does not draw', () => {
+test('route: the ship view is left first, and a ship the map shown does not draw is said in a toast, with no travel to it', () => {
   const left = mapPage({ view: 'system', drawn: ['s'], focus: 's' });
   left.app.showShipOnMap('s');
   assert.deepEqual(left.steps, [['exit focus', false], ['system mark', 's']]);
   const unmapped = mapPage({ view: 'universe', onMap: [] });
   assert.equal(unmapped.app.showShipOnMap('s'), false);
-  assert.deepEqual(unmapped.steps, [['universe mark', 's']], 'no travel to the map already up');
+  assert.deepEqual(unmapped.steps, [['universe mark', 's'], ['toast', 'Sigma is not on the map.']], 'no travel to the map already up');
 });
 
-test('route: a ship that is gone, before the click or by the time the map is up, is not marked, and nothing throws', () => {
+test('route: a ship gone before the click is not marked; one the map does not draw once it is up is said in a toast', () => {
   const before = mapPage();
   assert.equal(before.app.showShipOnMap('gone'), false);
   assert.deepEqual(before.steps, []);
   const after = mapPage({ view: 'planet', onMap: [] });
   assert.equal(after.app.showShipOnMap('s'), false);
-  assert.deepEqual(after.steps.at(-1), ['universe mark', 's']);
+  assert.deepEqual(after.steps.slice(-2), [['universe mark', 's'], ['toast', 'Sigma is not on the map.']]);
 });
 
 test('route: a system on its way is dropped when a Fleet row\'s body shows a ship on the map', async () => {

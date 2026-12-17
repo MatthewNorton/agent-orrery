@@ -27,6 +27,10 @@
       lowerRadiusLimit: 18, upperRadiusLimit: outer * 3.4 + 40,
       lowerBetaLimit: 0.15, upperBetaLimit: 1.45, panningSensibility: 0,
     });
+    // The opening framing (the target stays on the sun: the camera does not pan), which a ship shown
+    // from the Fleet out of view brings back at once (the ships part's markShip).
+    const home = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius };
+    const frameHome = () => Object.assign(camera, home, { inertialAlphaOffset: 0, inertialBetaOffset: 0, inertialRadiusOffset: 0 });
 
     const sunLight = new BABYLON.PointLight('sunl', BABYLON.Vector3.Zero(), scene);
     sunLight.intensity = 1.5;
@@ -79,7 +83,7 @@
     ringRoot.setEnabled(ctx.orbitRings);
     const view = {
       scene, gui, sys, projectId, orbitR, outer, beltR, beltWidth: 3.4, planets, ships, ringRoot,
-      camera, canvas, glow, shipFocus: null, sysBehind: false,
+      camera, canvas, frameHome, glow, shipFocus: null, sysBehind: false,
       // The stream the app shows this view in; null once it is closed or another view has its place.
       shown: () => (scene.isDisposed ? null : ctx.shown(scene)),
       sun, sunHex, sunDia, worldMaps: ctx.worldMaps, quality: ctx.quality,

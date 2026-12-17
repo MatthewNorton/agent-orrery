@@ -92,7 +92,12 @@ corner brackets around the ship on the view's GUI layer (`AUR.shipMark` in `scen
 the ship's name under them on the universe map (a system ship has its own label). It shows from the
 first frame the view's own camera draws, closes in once, holds 3.5 s and fades; under reduced motion
 it holds still and goes without the fade. Marking another ship moves it; a null id, the ship leaving, the system's
-`focusShip` or the view's disposal takes it off. It returns whether the view draws that ship.
+`focusShip` or the view's disposal takes it off. A ship the view's own camera does not put inside
+the part of the map the chrome leaves clear (`AUR.chromeBounds`), 24 px in from its edges
+(`AUR.meshInView`), brings back the view's opening framing at once, without animating the camera, before it
+is marked: the whole map (`frameCamera`, as a double-click on open space) on the universe, the
+system's opening angle and distance (`frameHome`) in a system. A ship in view leaves the camera
+where the viewer put it. It returns whether the view draws that ship.
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
@@ -749,7 +754,10 @@ Design tokens (put in `:root`):
   or on its way, drops a route on its way, and marks the ship where the view shown draws it
   (`markShip`, the view contract in §2: the universe, or the ship's own system); otherwise it travels to the universe
   (`A.goUniverse`) and marks it there, and focus goes back to that row's body. A ship that is gone
-  is not marked. A feed row is clickable: it opens the system view of its project (no-op if already
+  is not marked. The universe draws every ship whose project is in the store, drones, signal and
+  local ships included, and main only makes a ship in a project it knows, so a row's ship is always
+  on the map; should the map still not draw it, the click says `<name> is not on the map.` in the
+  toast. A feed row is clickable: it opens the system view of its project (no-op if already
   viewing that system; pointer cursor + hover tint signal it).
 - **Needs you** (left rail, `app/chrome-hud.js`; shown while an agent waits on a question or a
   permission, with the top bar's alarm, which follows the first). One row per waiting agent: its

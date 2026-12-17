@@ -193,6 +193,38 @@ test('chromeBounds: given the room the panels take, it measures only the top bar
     { x: 316, y: 56, width: 1186 - 324 - 8 - 316, height: 684 - 64 - 8 - 56 });
   assert.deepEqual(window.AUR.chromeBounds(canvas), { x: 580, y: 56, width: 1, height: 552 - 56 }, 'the live form');
 });
+
+test('meshInView: a mesh is in view inside the chrome, the inset in from its edges, and in front of the camera', () => {
+  const BABYLON = require('babylonjs');
+  const engine = new BABYLON.NullEngine({ renderWidth: 800, renderHeight: 400, textureSize: 256, deterministicLockstep: false, lockstepMaxSteps: 1 });
+  const scene = new BABYLON.Scene(engine);
+  const camera = new BABYLON.FreeCamera('cam', new BABYLON.Vector3(0, 0, -10), scene);
+  camera.setTarget(BABYLON.Vector3.Zero());
+  const document = fakeDocument(['sidebar']);
+  // The sidebar covers the right quarter of a canvas half the render size.
+  document.getElementById('sidebar').getBoundingClientRect = () => ({ left: 300, right: 400, top: 0, bottom: 200, width: 100, height: 200 });
+  const window = {};
+  runRenderer('util.js', { window, document, getComputedStyle: () => ({ display: 'block' }) });
+  runRenderer('scene/common.js', { window, document, BABYLON });
+  const canvas = { clientWidth: 400, clientHeight: 200 };
+  const mesh = new BABYLON.TransformNode('ship', scene);
+  // At 10 units off, a screen pixel of this 400 px wide canvas (fov 0.8, 2:1) is about 0.042 units.
+  const inView = (x, y = 0, z = 0, inset = undefined) => {
+    mesh.position.set(x, y, z);
+    return window.AUR.meshInView(camera, canvas, mesh, inset);
+  };
+  try {
+    assert.equal(inView(0), true, 'the middle');
+    assert.equal(inView(2.6), true, 'left of the sidebar, more than the inset from it');
+    assert.equal(inView(3.6), false, 'clear of the sidebar, but within the inset of it');
+    assert.equal(inView(4.4), false, 'under the sidebar');
+    assert.equal(inView(2.6, 0, 0, 80), false, 'within a larger inset of the sidebar');
+    assert.equal(inView(0, 4.6), false, 'off the top');
+    assert.equal(inView(0, 0, -20), false, 'behind the camera');
+  } finally {
+    engine.dispose();
+  }
+});
 // AUR.shipMark of a ship called `name` on a stand-in scene and GUI layer, on a clock the test sets,
 // with reduced motion when `still`. `mesh.gone` disposes the ship's mesh. The frame and the label
 // read back what was set on them.

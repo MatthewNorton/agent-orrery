@@ -95,6 +95,21 @@
     AUR.shipModels.lights(scene); // the ships built in code bring their own
   };
 
+  // Whether `mesh` stands in the part of the map the chrome leaves clear (AUR.chromeBounds), `inset`
+  // px in from its edges (by default more than half a ship mark), as the view's own `camera` frames
+  // it, also while a travel's camera draws the scene.
+  AUR.meshInView = function (camera, canvas, mesh, inset = 24) {
+    const engine = camera.getScene().getEngine();
+    const [renderWidth, renderHeight] = [engine.getRenderWidth(), engine.getRenderHeight()];
+    const transform = camera.getViewMatrix(true).multiply(camera.getProjectionMatrix(true));
+    const at = BABYLON.Vector3.Project(mesh.computeWorldMatrix(true).getTranslation(), BABYLON.Matrix.IdentityReadOnly,
+      transform, camera.viewport.toGlobal(renderWidth, renderHeight));
+    const x = at.x * canvas.clientWidth / renderWidth, y = at.y * canvas.clientHeight / renderHeight;
+    const b = AUR.chromeBounds(canvas);
+    return at.z >= 0 && at.z <= 1 && x >= b.x + inset && x <= b.x + b.width - inset &&
+      y >= b.y + inset && y <= b.y + b.height - inset;
+  };
+
   // The mark a Fleet row's "show on the map" puts on a ship (a view's markShip): four thin corner
   // brackets around `mesh` on the view's GUI layer, and its `name` under them when given. It shows
   // from the first frame the view's own camera draws (not a travel's), closes in once, holds, then

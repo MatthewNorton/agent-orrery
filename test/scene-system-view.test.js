@@ -14,7 +14,7 @@ const { accepting, anything, travelCamera } = require('./support/scene-fakes');
 function openSystem(planets, failing = []) {
   const window = { AUR_POLISH: anything() }, logged = [], asked = [], disposed = [], globes = {}, frames = [], glare = [];
   const marked = []; // what the ships part's markShip and the focus part's focusShip were asked, in order
-  const camera = { name: 'scam' };
+  const camera = { name: 'scam', alpha: -1.57, beta: 0.92, radius: 50 }; // as the view opens it
   const light = { x: 0, y: 0, z: 0 };
   let shared = null; // the view's state its parts share
   runRenderer('util.js', { window, document: {} });
@@ -68,8 +68,16 @@ function openSystem(planets, failing = []) {
     pointed = name;
     for (const fn of pointers) fn({ type: BABYLON.PointerEventTypes.POINTERMOVE });
   };
-  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, marked, planets: shared.planets };
+  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, marked, shared, planets: shared.planets };
 }
+
+test('system view: its opening framing comes back at once, with no drift left over from the viewer\'s own moves', () => {
+  const { camera, shared } = openSystem(['src']);
+  Object.assign(camera, { alpha: 2, beta: 0.3, radius: 19, inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3 });
+  shared.frameHome();
+  const { alpha, beta, radius, inertialAlphaOffset, inertialBetaOffset, inertialRadiusOffset } = camera;
+  assert.deepEqual([alpha, beta, radius, inertialAlphaOffset, inertialBetaOffset, inertialRadiusOffset], [-1.57, 0.92, 50, 0, 0, 0]);
+});
 
 test('system view: a Fleet row\'s mark is the ships part\'s, and following a ship takes it off first', () => {
   const { view, marked } = openSystem(['src']);

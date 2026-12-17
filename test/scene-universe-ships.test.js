@@ -8,27 +8,47 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { runRenderer } = require('./support/renderer-source');
 
-/** The part over ships a and b, drawn, and c, in the store only; `marks` are the marks made, each with whether it is still up. */
-function loadPart() {
-  const window = {}, marks = [];
+/**
+ * The part over ships a and b, drawn, and c, in the store only; the meshes in `outside` are out of
+ * view until the map is framed whole. `steps` are the marks made and the framings, in order; a
+ * mark records whether it is still up.
+ */
+function loadPart(outside = []) {
+  const window = {}, steps = [], camera = { name: 'ucam' }, canvas = { name: 'canvas' };
+  let framed = false;
   runRenderer('util.js', { window, document: {} });
   Object.assign(window.AUR, {
     sceneParts: { universe: {} }, SHIP_SIZE: { universe: 1 }, disposeMeshAndMaterial() {},
+    meshInView: (on, at, mesh) => on === camera && at === canvas && (framed || !outside.includes(mesh.name)),
     shipMark: (scene, gui, mesh, name) => {
       const mark = { mesh: mesh.name, name, up: true };
-      marks.push(mark);
+      steps.push(mark);
       return () => { mark.up = false; };
     },
   });
   runRenderer('scene/universe/ships.js', { window });
   const ship = (id) => ({ id, project: 'p', mesh: { name: 'mesh-' + id } });
   const view = {
-    scene: {}, gui: {}, glyphs: new Map(),
+    scene: {}, gui: {}, glyphs: new Map(), camera, canvas,
+    frameCamera() { framed = true; steps.push('framed'); },
     ships: new Map(['a', 'b'].map((id) => [id, ship(id)])),
     store: { ships: new Map([['a', { name: 'Alpha' }], ['b', { name: 'Beta' }], ['c', { name: 'Gamma' }]]) },
   };
-  return { part: window.AUR.sceneParts.universe.ships(view), marks };
+  const marks = steps; // when nothing is framed, every step is a mark
+  return { part: window.AUR.sceneParts.universe.ships(view), marks, steps };
 }
+
+test('universe ships: a ship out of view brings back the framing of the whole map, then is marked', () => {
+  const { part, steps } = loadPart(['mesh-a']);
+  assert.equal(part.markShip('a'), true);
+  assert.deepEqual(steps, ['framed', { mesh: 'mesh-a', name: 'Alpha', up: true }]);
+});
+
+test('universe ships: a ship in view is marked where the camera is, which is not framed again', () => {
+  const { part, steps } = loadPart(['mesh-a']);
+  part.markShip('b');
+  assert.deepEqual(steps, [{ mesh: 'mesh-b', name: 'Beta', up: true }]);
+});
 
 test('universe ships: a ship the map draws is marked with its name; marking another moves the mark', () => {
   const { part, marks } = loadPart();
