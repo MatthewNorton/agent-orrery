@@ -227,8 +227,7 @@
       },
       dispose() {
         view.clearShipFocus();
-        view.clearRoute();
-        AUR.disposeView(scene, gui);
+        AUR.disposeView(scene, gui); // the route too: its badges with the GUI layer, its strip with the scene
       },
     };
   };

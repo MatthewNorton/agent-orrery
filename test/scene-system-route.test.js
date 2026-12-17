@@ -45,9 +45,10 @@ function loadPart(names = ['src', 'docs', 'test'], { guiHeight = 1000 } = {}) {
   };
   const window = {};
   runRenderer('util.js', { window, document: {} });
+  // The real label (AUR.label) and pixel span (AUR.unitsPerPixel) the badges and the line use.
+  runRenderer('util-scene.js', { window, BABYLON });
+  runRenderer('scene/common.js', { window, document: {} });
   const AUR = Object.assign(window.AUR, {
-    sceneParts: { system: {} },
-    LABEL_FONTS: { sans: 'sans', mono: 'mono' },
     color3: (hex) => ({ hex }),
     unlitMaterial: (scene, name, color, alpha) => ({ name, color, alpha }),
   });
@@ -123,7 +124,7 @@ test('route strip: two vertices a point, as far apart as a 2 px line at that dis
 });
 
 test('route: one strip through the planets in the tint, out of the glow; a badge beside each planet with its numbers and name', () => {
-  const { part, made } = loadPart();
+  const { AUR, part, made } = loadPart();
   assert.equal(part.showRoute(['src', 'docs', 'src', 'missing'].map(stop), '#d97757'), 3, 'stops with a planet drawn');
   const [line] = made.meshes;
   const points = 2 * 16 + 1;
@@ -136,6 +137,9 @@ test('route: one strip through the planets in the tint, out of the glow; a badge
   const [pill, name] = mark.children;
   assert.deepEqual([pill.background, pill.children[0].color, pill.children[0].fontSize >= 13, name.fontSize >= 13, mark.linked],
     ['#d97757', '#0b0e14', true, true, made.marks[0].linked], 'a filled badge with dark numerals, at least 13 px');
+  // Made as the scene's labels are (AUR.label): their faces, and the name their outline.
+  assert.deepEqual([pill.children[0].fontFamily, pill.children[0].outlineWidth, name.fontFamily, name.outlineWidth, name.resizeToFit],
+    [AUR.LABEL_FONTS.mono, 0, AUR.LABEL_FONTS.sans, 3, true]);
 });
 
 test('route: each frame the strip follows the planets in one array, written straight into its vertex buffer; a badge sits beside its planet and names it only when its own label is down', () => {
@@ -176,20 +180,24 @@ test('route: a route of one stop, or none drawn, draws no line; a new route or c
   assert.equal(made.meshes[1].material.alpha, 0.45, 'drawn while faded');
 });
 
-test('route: a badge keeps clear of its disc in the GUI layer\'s pixels, the display\'s; the line stays 2 CSS px wide', () => {
-  const offsets = {}, strips = {};
-  for (const guiHeight of [1000, 2000]) { // a display at 100 % and at 200 %
+test('route: a badge is sized in CSS pixels and keeps clear of its disc in the GUI layer\'s pixels, the display\'s; the line stays 2 CSS px wide', () => {
+  const offsets = {}, strips = {}, numerals = {};
+  for (const guiHeight of [1000, 1250, 2000]) { // a display at 100 %, 125 % and 200 %
     const { part, made } = loadPart(['src', 'docs', 'test'], { guiHeight });
     part.showRoute(['src', 'test'].map(stop), '#fff');
     part.animateRoute();
     offsets[guiHeight] = made.marks.map((m) => m.linkOffsetX);
     strips[guiHeight] = made.meshes[0].updates[0][2];
+    // Its numerals in the GUI layer's pixels, as the badge's scale draws them.
+    numerals[guiHeight] = made.marks.map((m) => [m.scaleX, m.scaleY, m.children[0].children[0].fontSize * m.scaleX]);
   }
-  // An offset is the disc's radius on screen, the gap (8) and half the badge (40 wide).
-  const radius = (offset) => offset - 8 - 20;
-  assert.ok(offsets[1000].every((o) => radius(o) > 4), `radii ${offsets[1000].map(radius)}`);
-  offsets[2000].forEach((o, i) => assert.ok(Math.abs(radius(o) - 2 * radius(offsets[1000][i])) <= 1,
-    `twice the pixels for the same disc: ${radius(o)} against ${radius(offsets[1000][i])}`));
+  assert.deepEqual(numerals, { 1000: [[1, 1, 13], [1, 1, 13]], 1250: [[1.25, 1.25, 16.25], [1.25, 1.25, 16.25]], 2000: [[2, 2, 26], [2, 2, 26]] },
+    '13 CSS px numerals on any display');
+  // An offset is the disc's radius on screen, then the gap (8 CSS px) and half the badge (40 wide), scaled.
+  const radius = (offset, scale) => offset - (8 + 20) * scale;
+  assert.ok(offsets[1000].every((o) => radius(o, 1) > 4), `radii ${offsets[1000].map((o) => radius(o, 1))}`);
+  offsets[2000].forEach((o, i) => assert.ok(Math.abs(radius(o, 2) - 2 * radius(offsets[1000][i], 1)) <= 1,
+    `twice the pixels for the same disc: ${radius(o, 2)} against ${radius(offsets[1000][i], 1)}`));
   assert.deepEqual(strips[2000], strips[1000]);
 });
 

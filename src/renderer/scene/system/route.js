@@ -19,7 +19,7 @@
   const HALF_WIDTH_PX = 1; // a 2 px line
   const PER_LEG = 16; // points sampled on each leg's curve
   const BADGE_INK = '#0b0e14';
-  const BADGE_GAP_PX = 8;
+  const BADGE_GAP_PX = 8; // CSS px, as the badge's own sizes
   const MARK_NUMBERS = 3; // the most stop numbers a badge lists in full
 
   /**
@@ -124,25 +124,21 @@
     let shown = null;
     let fade = 0; // a camera travel's, as the GUI's labels fade with it
 
-    /** A badge in `color` with the numbers of a planet's stops, over the planet's name; quiet, no glow. */
+    /**
+     * A badge in `color` with the numbers of a planet's stops, over the planet's name, made as the
+     * scene's labels are (AUR.label); quiet, no glow. Its sizes are CSS pixels: animateRoute scales
+     * it by the GUI layer's pixels to a CSS pixel.
+     */
     function badge(planet, text, color) {
       const mark = new BABYLON.GUI.StackPanel('log-route-mark');
       Object.assign(mark, { isVertical: true, adaptWidthToChildren: true, isHitTestVisible: false, alpha: 0 });
       const pill = new BABYLON.GUI.Rectangle('log-route-badge');
       Object.assign(pill, { background: color, color: color, thickness: 0, cornerRadius: 3, adaptWidthToChildren: true, adaptHeightToChildren: true });
-      const numbers = new BABYLON.GUI.TextBlock('log-route-numbers', text);
-      Object.assign(numbers, {
-        color: BADGE_INK, fontSize: 13, fontFamily: AUR.LABEL_FONTS.mono, fontWeight: '700', resizeToFit: true,
-        paddingLeft: '5px', paddingRight: '5px', paddingTop: '1px', paddingBottom: '1px',
-      });
-      pill.addControl(numbers);
-      const name = new BABYLON.GUI.TextBlock('log-route-name', planet.name);
-      Object.assign(name, {
-        color: '#eeece6', fontSize: 13, fontFamily: AUR.LABEL_FONTS.sans, fontWeight: '600', resizeToFit: true,
-        outlineWidth: 3, outlineColor: 'rgba(4,6,11,0.8)', paddingTop: '2px',
-      });
+      const numbers = AUR.label(pill, text, { color: BADGE_INK, fontSize: 13, mono: true, weight: '700', outline: 0 });
+      Object.assign(numbers, { paddingLeft: '5px', paddingRight: '5px', paddingTop: '1px', paddingBottom: '1px' });
       mark.addControl(pill);
-      mark.addControl(name);
+      const name = AUR.label(mark, planet.name, { fontSize: 13, weight: '600' });
+      name.paddingTop = '2px';
       gui.addControl(mark); // first: a control links to a mesh only once it is in the layer
       mark.linkWithMesh(planet.mesh);
       return { planet, mark, name, offset: NaN };
@@ -193,7 +189,9 @@
      * Draws a session's route in `color` (its provider's tint), in place of any other; `first` is
      * the number of its first stop (1 unless earlier stops were left out). Returns how many stops
      * have their planet drawn; when a planet drawn later changes that, it is planned again and
-     * `onDrawn` told the new count.
+     * `onDrawn` told the new count. What it draws from is each stop's key and planet, `first` and
+     * `color`: the panel compares exactly these to know whether to draw again
+     * (app/panels/log-route.js sameRoute), so the two change together.
      * @param {{ key: string, planet: string }[]} stops @param {string} color @param {number} [first]
      * @param {((drawn: number) => void) | null} [onDrawn]
      */
@@ -224,8 +222,7 @@
       if (planets.size !== shown.planetCount) replan();
       const eye = camera.globalPosition;
       // World units a pixel spans at distance 1 from the eye: a CSS pixel of the canvas, for the line.
-      const span = 2 * Math.tan((camera.fov || 0.8) / 2);
-      const perPixel = span / Math.max(1, canvas.clientHeight || 1);
+      const perPixel = AUR.unitsPerPixel(scene, canvas.clientHeight);
       const { path, count, stops, points, strip, line } = shown;
       if (line) {
         for (let i = 0; i < path.length; i++) {
@@ -240,19 +237,23 @@
       }
       camera.getDirectionToRef(BABYLON.Axis.X, right);
       // The badges are placed in the GUI layer's pixels, which are the display's (AUR.guiLayer): on
-      // a display at 200 % a disc is twice as many of them as of the canvas's CSS pixels.
-      const perGuiPixel = span / Math.max(1, gui.getSize().height);
+      // a display at 200 % a disc is twice as many of them as of the canvas's CSS pixels, and a
+      // badge, sized in CSS pixels, is scaled up by as much.
+      const guiHeight = gui.getSize().height;
+      const perGuiPixel = AUR.unitsPerPixel(scene, guiHeight);
+      const scale = Math.max(1, guiHeight) / Math.max(1, canvas.clientHeight || 1);
       for (let i = 0; i < shown.badges.length; i++) {
         const badged = shown.badges[i];
         const { planet, mark, name } = badged;
         const at = planet.mesh.position;
         // Its own label up (hover, the heaviest planets), the badge does not name it again.
         name.isVisible = !planet.label.isVisible;
+        mark.scaleX = mark.scaleY = scale; // the GUI marks it changed only when it is
         const distance = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
         const radius = (planet.dia / 2) * planet.mesh.scaling.x / Math.max(1e-6, distance * perGuiPixel);
         const side = at.x * right.x + at.y * right.y + at.z * right.z >= 0 ? 1 : -1;
         // Written only when it moves a whole pixel: the GUI reads each value written as a string.
-        const offset = Math.round(side * (radius + BADGE_GAP_PX + mark.widthInPixels / 2));
+        const offset = Math.round(side * (radius + (BADGE_GAP_PX + mark.widthInPixels / 2) * scale));
         if (offset !== badged.offset) mark.linkOffsetX = badged.offset = offset;
         // Not shown until the GUI has measured it: unmeasured, it would sit over its planet.
         if (mark.widthInPixels > 0) mark.alpha = 1;

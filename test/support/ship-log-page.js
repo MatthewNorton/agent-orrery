@@ -15,7 +15,7 @@ const row = (over = {}) => ({
   files: ['docs/a.md', 'docs/b.md'], more: 0, ...over,
 });
 /** A route stop as main words it. */
-const stop = (planet, over = {}) => ({ ts: 1000, time: '14:02', key: planet.toLowerCase(), planet, edits: 1, ...over });
+const stop = (planet) => ({ key: planet.toLowerCase(), planet });
 /** A session as main words it. */
 const session = (over = {}) => ({
   id: 'a1', ship: 'Orion-1', provider: 'claude', kind: 'main', parent: null, model: 'opus', from: 0, to: 2000,

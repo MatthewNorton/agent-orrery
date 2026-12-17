@@ -1,13 +1,13 @@
 // @ts-check
 // A session's route on the system map, from the SHIP'S LOG (app/panels/log.js): a button in the
 // header of each session with a route (TrailSessionView `route`, main's words) draws it in the scene
-// (the view's showRoute, scene/system/route.js) or takes it away. One route at a time, kept by the
-// session's id: it survives a redraw of the log, follows its session's newer wordings (a `trail`
-// event, a log read again), and goes with its session or with the system view.
+// (the view's showRoute, scene/system/route.js) or takes it away. One route at a time, kept by its
+// session: it survives a redraw of the log, follows its session's newer wordings (a `trail` event, a
+// log read again), and goes with its session or with the system view.
 'use strict';
 
 /**
- * @import { TrailRouteStop, TrailSessionView } from '../../../types/trail'
+ * @import { TrailSessionView } from '../../../types/trail'
  * @typedef {{ button: HTMLElement, note: HTMLElement }} RouteControl a session's route button and its line under the header
  */
 
@@ -20,16 +20,14 @@
     '<circle cx="2.5" cy="12.5" r="1.7"></circle><circle cx="6.5" cy="5" r="1.7"></circle>' +
     '<circle cx="10" cy="10.5" r="1.7"></circle><circle cx="13.5" cy="3.5" r="1.7"></circle></svg>';
 
-  /** @param {TrailSessionView} session @returns {TrailRouteStop[]} */
-  const stopsOf = (session) => (session.route && Array.isArray(session.route.stops) ? session.route.stops : []);
-  /** @param {TrailSessionView} session */
-  const earlierOf = (session) => (session.route && Number.isSafeInteger(session.route.earlier) ? Math.max(0, session.route.earlier) : 0);
   /** @param {string} id */
   const sessionOf = (id) => (S.shipLog.trail ? S.shipLog.trail.sessions.find((session) => session.id === id) : null) || null;
+  /** The id of the session whose route is shown, or null. */
+  const shownId = () => (S.shipLog.route === null ? null : S.shipLog.route.session.id);
 
   /** What the line under the header says while the route shows. @param {TrailSessionView} session @param {number} drawn */
   function noteText(session, drawn) {
-    const stops = stopsOf(session).length, earlier = earlierOf(session);
+    const stops = session.route.stops.length, earlier = session.route.earlier;
     return `Route on the map: ${AUR.counted(stops, 'stop')}` +
       (drawn < stops ? `, ${stops - drawn} on planets not drawn` : '') +
       (earlier ? `; ${AUR.counted(earlier, 'earlier stop')} not shown` : '');
@@ -42,13 +40,13 @@
    */
   function paint(control, session) {
     const route = S.shipLog.route;
-    const on = route !== null && route.id === session.id;
+    const on = route !== null && route.session.id === session.id;
     const label = on ? 'Hide the route' : `Show the route of ${session.ship} on the map`;
     control.button.classList.toggle('is-on', on);
     control.button.setAttribute('aria-label', label);
     control.button.title = label;
     control.note.hidden = !on;
-    control.note.textContent = on && route ? noteText(session, route.drawn) : '';
+    control.note.textContent = on ? noteText(session, route.drawn) : '';
   }
 
   /** Paints the drawn control of a session, if its section is drawn. @param {string | null} id */
@@ -67,23 +65,22 @@
     const id = session.id;
     /** @param {number} count */
     const redrawn = (count) => {
-      const route = S.shipLog.route;
-      if (route === null || route.id !== id) return;
-      route.drawn = Number(count) || 0;
+      if (shownId() !== id) return; // a route since taken away or replaced
+      S.shipLog.route.drawn = count;
       repaint(id);
     };
-    const drawn = S.activeView.showRoute(stopsOf(session), AUR.providerMeta(session.provider).color, earlierOf(session) + 1, redrawn);
-    S.shipLog.route = { id, session, drawn: Number(drawn) || 0 };
+    const drawn = S.activeView.showRoute(session.route.stops, AUR.providerMeta(session.provider).color, session.route.earlier + 1, redrawn);
+    S.shipLog.route = { session, drawn };
   }
 
   /**
-   * Whether two wordings of a session draw the same route: the same stops (planet and key, not
-   * their times), numbered from the same one, in the same tint.
+   * Whether two wordings of a session draw the same route: exactly what showRoute draws from
+   * (scene/system/route.js): each stop's key and planet, the number of the first, and the tint.
    * @param {TrailSessionView} a @param {TrailSessionView} b
    */
   function sameRoute(a, b) {
-    const x = stopsOf(a), y = stopsOf(b);
-    return a.provider === b.provider && earlierOf(a) === earlierOf(b) && x.length === y.length &&
+    const x = a.route.stops, y = b.route.stops;
+    return a.provider === b.provider && a.route.earlier === b.route.earlier && x.length === y.length &&
       x.every((stop, i) => stop.key === y[i].key && stop.planet === y[i].planet);
   }
 
@@ -93,13 +90,13 @@
     S.activeView.clearRoute();
   }
 
-  /** Turns a session's route on, the other off, or this one off. @param {string} id */
+  /** Turns a session's route on (in place of the one shown), or this one off. @param {string} id */
   function toggle(id) {
-    const before = S.shipLog.route ? S.shipLog.route.id : null;
-    hide();
+    const before = shownId();
     const session = before === id ? null : sessionOf(id);
-    if (session && stopsOf(session).length) show(session);
-    repaint(before);
+    if (session && session.route.stops.length) show(session);
+    else hide();
+    if (before !== null && before !== id) repaint(before);
     repaint(id);
   }
 
@@ -109,7 +106,7 @@
    * @param {TrailSessionView} session @returns {RouteControl | null}
    */
   A.shipLogRouteControl = function shipLogRouteControl(session) {
-    if (!stopsOf(session).length) return null;
+    if (!session.route.stops.length) return null;
     const button = AUR.button('mod-btn log-route', '', () => toggle(session.id));
     button.innerHTML = ICON;
     button.dataset.key = `${session.id}|route`; // a redraw gives it focus back (app/panels/log.js drawSession)
@@ -120,21 +117,18 @@
 
   /**
    * After the log changes (app/panels/log.js renderShipLog, folded or not): the route shown follows
-   * its session's newer wording, drawn again only when its stops changed, and is taken away when its
-   * session is gone or has no stop.
+   * its session's newer wording, drawn again only when what it draws from changed, and is taken
+   * away when its session is gone or has no stop.
    */
   A.syncShipLogRoute = function syncShipLogRoute() {
     const route = S.shipLog.route;
     if (route === null) return;
-    const session = sessionOf(route.id);
+    const id = route.session.id;
+    const session = sessionOf(id);
     if (session === route.session) return;
-    if (session && sameRoute(route.session, session)) {
-      route.session = session;
-      repaint(route.id);
-      return;
-    }
-    hide();
-    if (session && stopsOf(session).length) show(session);
-    repaint(route.id);
+    if (session && sameRoute(route.session, session)) route.session = session;
+    else if (session && session.route.stops.length) show(session);
+    else hide();
+    repaint(id);
   };
 })();

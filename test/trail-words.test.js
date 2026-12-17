@@ -204,7 +204,7 @@ test('trail words: durations and spans', () => {
   assert.equal(view(trail([enter(L(23, 50)), end(L(0, 20, 17), 'quiet')])).span, 'Dec 16 23:50 – Dec 17 00:20');
 });
 
-const stopsOf = (shown) => shown.route.stops.map((stop) => [stop.time, stop.planet, stop.key, stop.edits]);
+const stopsOf = (shown) => shown.route.stops.map((stop) => [stop.planet, stop.key]);
 
 test('trail words: a session\'s route is its runs of edits on one planet, in time order, across all its crumbs', () => {
   const session = trail([
@@ -221,10 +221,9 @@ test('trail words: a session\'s route is its runs of edits on one planet, in tim
     end(L(9, 20), 'done'),
   ]);
   const shown = view(session);
-  assert.deepEqual(stopsOf(shown), [
-    ['09:01', 'src', 'src', 3], ['09:06', 'docs', 'docs', 4], ['09:09', 'src', 'src', 1], ['09:10', '(root)', '(root)', 1],
-  ]);
-  assert.deepEqual([shown.route.earlier, shown.route.stops[0].ts], [0, L(9, 1)]);
+  assert.deepEqual(stopsOf(shown), [['src', 'src'], ['docs', 'docs'], ['src', 'src'], ['(root)', '(root)']]);
+  assert.deepEqual(Object.keys(shown.route.stops[0]).sort(), ['key', 'planet'], 'a stop is only the planet it went to');
+  assert.equal(shown.route.earlier, 0);
   // The route reaches past the newest rows the panel gets.
   const long = view(trail(Array.from({ length: PANEL.rows + 10 }, (_, i) => [build(L(10, i), `p${i % 2}/a.js`), end(L(10, i) + 1000, 'done')]).flat()));
   assert.equal(long.rows.length, PANEL.rows);
@@ -238,16 +237,15 @@ test('trail words: case-twin folders share a key but are two planets, two stops'
     build(L(9, 1), 'Docs/a.md', { bucket: 'Docs' }),
     { ...build(L(9, 2), 'docs/b.md'), key: 'Docs' },
   ]));
-  assert.deepEqual(stopsOf(shown), [['09:01', 'Docs', 'Docs', 1], ['09:02', 'docs', 'Docs', 1]]);
+  assert.deepEqual(stopsOf(shown), [['Docs', 'Docs'], ['docs', 'Docs']]);
 });
 
 test('trail words: a route keeps its newest stops and counts the earlier ones; its names are plain capped lines', () => {
-  const crumbs = Array.from({ length: ROUTE_STOPS + 5 }, (_, i) => build(L(11, 0) + i * 60_000, `${i % 2 ? 'odd' : 'even'}/a.js`));
+  const crumbs = Array.from({ length: ROUTE_STOPS + 5 }, (_, i) => build(L(11, 0) + i * 60_000, `p${i}/a.js`));
   const shown = view(trail(crumbs));
   assert.equal(ROUTE_STOPS, 30);
   assert.deepEqual([shown.route.stops.length, shown.route.earlier], [ROUTE_STOPS, 5]);
-  assert.equal(shown.route.stops[0].ts, crumbs[5].ts, 'the newest kept, oldest first');
-  assert.equal(shown.route.stops.at(-1).ts, crumbs.at(-1).ts);
+  assert.deepEqual([shown.route.stops[0].planet, shown.route.stops.at(-1).planet], ['p5', `p${ROUTE_STOPS + 4}`], 'the newest kept, oldest first');
   const long = `x${'y'.repeat(80)}`;
   const named = view(trail([build(L(9, 1), `${long}/a.js`)]));
   assert.equal(Array.from(named.route.stops[0].planet).length, NAME_CHARS);

@@ -155,16 +155,10 @@ export interface TrailRowView {
  * other kinds between them aside.
  */
 export interface TrailRouteStop {
-  /** The run's first edit. */
-  ts: number;
-  /** 14:02 */
-  time: string;
   /** The planet's key (contract.d.ts PlanetKey), as the log's gate passed it: one line, at most 256 characters. */
   key: PlanetKey;
   /** The planet as the rows word it (a row's `planet`). */
   planet: string;
-  /** How many edits the run made. */
-  edits: number;
 }
 
 /** A session's route: its newest stops, oldest first, and how many earlier ones are left out. */

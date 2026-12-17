@@ -17,7 +17,7 @@
  */
 
 /** @typedef {{ button: HTMLElement, row: TrailRowView, list: HTMLElement, after: HTMLElement | null }} DrawnRow a row's button, and the next row's in its section */
-/** @typedef {{ el: HTMLElement, rows: Map<string, DrawnRow>, route: { button: HTMLElement, note: HTMLElement } | null }} DrawnSession */
+/** @typedef {{ el: HTMLElement, rows: Map<string, DrawnRow>, route: import('./log-route.js').RouteControl | null }} DrawnSession */
 
 (function () {
   const AUR = window.AUR;

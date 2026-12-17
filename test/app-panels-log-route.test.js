@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const { textOf, withClass } = require('./support/fake-dom');
 const { loadPanel, session, stop, trailEvent } = require('./support/ship-log-page');
 
-const routed = (over = {}) => session({ route: { stops: [stop('src'), stop('docs', { ts: 1100, time: '14:03' })], earlier: 0 }, ...over });
+const routed = (over = {}) => session({ route: { stops: [stop('src'), stop('docs')], earlier: 0 }, ...over });
 const buttons = ($) => withClass($('log-list'), 'log-route');
 const labels = ($) => buttons($).map((b) => b.getAttribute('aria-label'));
 const notes = ($) => withClass($('log-list'), 'log-route-note').map((n) => (n.hidden ? null : textOf(n)));
@@ -24,9 +24,6 @@ test('route: a session with a stop has a real button that says which way it goes
   assert.deepEqual(labels($), ['Show the route of Orion-1 on the map']);
   assert.equal(button.parentNode.className, 'log-head');
   assert.deepEqual(notes($), [null], 'the line under the header shows only with the route');
-  // A session from an older main (no route at all) has no button either.
-  app.showShipLog({ projectId: 'p', system: { trail: { rev: 2, total: 1, sessions: [session({ route: undefined })] } } });
-  assert.equal(buttons($).length, 0);
 });
 
 test('route: the button draws the route in its provider\'s tint and takes it away again', () => {
@@ -48,11 +45,12 @@ test('route: one route at a time; turning one on turns the other off', () => {
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: [routed(), codex] } } });
   buttons($)[0].fire('click');
   buttons($)[1].fire('click');
+  // The view draws the new one in place of the other: it is not asked to clear first.
   assert.deepEqual(routes.map(([kind, , color]) => (kind === 'show' ? color : kind)),
-    [AUR.providerMeta('claude').color, 'clear', AUR.providerMeta('codex').color]);
+    [AUR.providerMeta('claude').color, AUR.providerMeta('codex').color]);
   assert.deepEqual(labels($), ['Show the route of Orion-1 on the map', 'Hide the route']);
   assert.deepEqual(notes($), [null, 'Route on the map: 2 stops']);
-  assert.equal(app.state.shipLog.route.id, 'b2');
+  assert.equal(app.state.shipLog.route.session.id, 'b2');
 });
 
 test('route: leaving the system view turns it off; the system opened again shows none', () => {
@@ -76,10 +74,10 @@ test('route: it survives a redraw of the log, and follows its session\'s newer w
   live(trailEvent(session({ id: 'b2', ship: 'Vega-2b', to: 1500 }), 2));
   assert.deepEqual([routes.length, labels($), notes($)], [1, ['Hide the route'], ['Route on the map: 2 stops']], 'drawn once, still on');
   // Its session worded again with a new stop: the route is drawn again, with it.
-  const grown = routed({ to: 3000, route: { stops: [stop('src'), stop('docs'), stop('test', { ts: 2900 })], earlier: 0 } });
+  const grown = routed({ to: 3000, route: { stops: [stop('src'), stop('docs'), stop('test')], earlier: 0 } });
   live(trailEvent(grown, 3));
   assert.deepEqual(routes.slice(1).map(([kind, stops]) => (kind === 'show' ? stops.map((s) => s.planet) : kind)),
-    ['clear', ['src', 'docs', 'test']]);
+    [['src', 'docs', 'test']]);
   assert.deepEqual(notes($), ['Route on the map: 3 stops']);
   // Folded, the panel still follows it.
   panel.state = 'folded';
@@ -118,14 +116,14 @@ test('route: its session worded again with the same stops repaints its line and 
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed()] } } });
   buttons($)[0].fire('click');
   view.drawn = (stops) => stops.length - 1; // what the line says comes from the route as drawn, not from asking again
-  // A live session's newer wording: new times, same stops (the web demo shifts each stop's ts too).
-  const later = routed({ to: 2500, route: { stops: [stop('src', { ts: 1500 }), stop('docs', { ts: 2100, time: '14:20' })], earlier: 0 } });
+  // A live session's newer wording: a new session and new stops, to the same planets.
+  const later = routed({ to: 2500, route: { stops: [stop('src'), stop('docs')], earlier: 0 } });
   live(trailEvent(later, 2));
   assert.deepEqual([routes.length, notes($)], [1, ['Route on the map: 2 stops']]);
   assert.equal(app.state.shipLog.route.session.to, 2500, 'it follows the newer wording');
   // The same stops with more of them left out before them: numbered on from another stop, drawn again.
   live(trailEvent(routed({ to: 2600, route: { stops: later.route.stops, earlier: 3 } }), 3));
-  assert.deepEqual(routes.slice(1).map(([kind, , , first]) => (kind === 'show' ? first : kind)), ['clear', 4]);
+  assert.deepEqual(routes.slice(1).map(([kind, , , first]) => (kind === 'show' ? first : kind)), [4]);
 });
 
 test('route: a button that had focus keeps it as its session is drawn again', () => {

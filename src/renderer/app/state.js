@@ -230,11 +230,11 @@
       trail: /** @type {import('../../types/trail').TrailView | null} */ (null),
       revs: /** @type {Map<string, number>} */ (new Map()),
       stale: /** @type {Set<string>} */ (new Set()),
-      drawn: /** @type {Map<string, { el: HTMLElement, rows: Map<string, { button: HTMLElement, row: import('../../types/trail').TrailRowView, list: HTMLElement, after: HTMLElement | null }>, route: { button: HTMLElement, note: HTMLElement } | null }> | null} */ (null),
+      drawn: /** @type {Map<string, { el: HTMLElement, rows: Map<string, { button: HTMLElement, row: import('../../types/trail').TrailRowView, list: HTMLElement, after: HTMLElement | null }>, route: import('./panels/log-route.js').RouteControl | null }> | null} */ (null),
       filter: 'all',
       picked: /** @type {string | null} */ (null),
-      // The session whose route the map shows (app/panels/log-route.js), the wording drawn and how many of its stops are on the map.
-      route: /** @type {{ id: string, session: import('../../types/trail').TrailSessionView, drawn: number } | null} */ (null),
+      // The session whose route the map shows (app/panels/log-route.js): the wording drawn, and how many of its stops are on the map.
+      route: /** @type {{ session: import('../../types/trail').TrailSessionView, drawn: number } | null} */ (null),
       filesEl: /** @type {HTMLElement | null} */ (null),
       opening: /** @type {string | null} */ (null),
       recent: /** @type {import('../../types/contract').TrailEvent[]} */ ([]),

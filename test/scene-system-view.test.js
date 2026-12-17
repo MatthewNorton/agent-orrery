@@ -22,6 +22,7 @@ function openSystem(planets, failing = []) {
   const common = { AUR: new Proxy({}, accepting) };
   runRenderer('scene/common.js', { window: common, document: {}, BABYLON: anything() });
   real.travelDraws = common.AUR.travelDraws;
+  real.unitsPerPixel = common.AUR.unitsPerPixel;
   real.sceneParts = {
     system: {
       exhaust: none, focus: none, belt: () => ({ rotation: { y: 0 } }),
@@ -70,7 +71,7 @@ function openSystem(planets, failing = []) {
   real.unlitMaterial = (scene, name, color, alpha) => ({ name, alpha });
   runRenderer('scene/system/route.js', { window, BABYLON });
   runRenderer('scene/system/view.js', { window, BABYLON });
-  const engine = { getRenderingCanvas: () => ({ style: {} }), getDeltaTime: () => 1000 / 60 };
+  const engine = { getRenderingCanvas: () => ({ style: {}, clientHeight: 1000 }), getDeltaTime: () => 1000 / 60 };
   const data = { projectId: 'p', system: { project: { id: 'p', seed: 1, totalBytes: 0 }, planets: planets.map((name) => ({ name, key: name, files: 1 })) } };
   const ctx = { store: { ships: new Map() }, quality: { sky: 1 }, orbitRings: true, shown: () => '1', openPlanet() {} };
   const view = real.views.system(engine, data, ctx);
