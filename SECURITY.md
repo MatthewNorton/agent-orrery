@@ -187,7 +187,8 @@ especially welcome:
   later version or holds anything but level 2 is level 1, and a test mode keeps the level in
   memory. A file that could not be read when the app started (held by another program) is level 1
   as well, and until it can be read, or a level is chosen, the day files are neither read nor
-  written, so a level 2 out of reach costs no saved title; a forget does not wait for that. A move to level 1 takes hold even when the file cannot be written; a move to level 2
+  written, so a level 2 out of reach costs no saved title; a forget does not wait for that: the days are
+  read at level 1 for it, and the log goes on at level 1 for the rest of the run. A move to level 1 takes hold even when the file cannot be written; a move to level 2
   waits for the file. Going back to level 1 takes every title from memory and
   writes the days that held one at once, and a day file read at level 1 that holds a title is
   written again without it at the next save, as is one at either level that holds a title the read did not keep (one the gate refuses, one

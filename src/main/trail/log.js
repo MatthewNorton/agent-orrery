@@ -144,6 +144,7 @@ function createTrailLog({
   const recorder = createTrailRecorder(store, shipRecord, keepsNoFiles);
   let stopped = false;
   let misses = 0;
+  let waits = true;
 
   /**
    * @template {any[]} A
@@ -165,7 +166,7 @@ function createTrailLog({
    */
   function levelKnown() {
     const code = settings.pending();
-    if (code === null) return true;
+    if (code === null || !waits) return true;
     if (!settings.retry()) {
       warn(`the log's settings could not be read (${code}); the log is not read or saved until they can`);
       if (++misses === 2) (notice || warn)(SETTINGS_OUT_OF_REACH);
@@ -203,10 +204,11 @@ function createTrailLog({
     }),
     /**
      * Drops the project's crumbs and writes its days at once; once stopped, from memory only.
-     * Security: a forget never waits, not even for a level that is not known yet.
+     * Security: a forget never waits: with the level still not known, the days are read at
+     * level 1 for it, and the log goes on at level 1 from there.
      */
     forgetProject: guarded((/** @type {string} */ projectId) => {
-      levelKnown();
+      if (!levelKnown()) waits = false;
       if (disk && !stopped) disk.forgetProject(store, projectId, now());
       else store.forgetProject(projectId);
     }),

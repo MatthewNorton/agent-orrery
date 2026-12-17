@@ -319,3 +319,31 @@ test('trail level: at level 2, a session listed again under another title keeps 
   assert.doesNotMatch(text, /7f3e/);
   next.stop();
 });
+
+test('trail level: a forget does not wait for a settings file out of reach, and the log is saved from there on', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, stateDir, dayFile } = session;
+  appendAndPoll(session, [edit(dir, T0 + SEC)], T0 + SEC);
+  tracker.trail.save();
+  tracker.stop();
+  assert.equal(read(dayFile).sessions.length, 1);
+  const settingsFile = path.join(stateDir, SETTINGS_FILE);
+  const lstatSync = fs.lstatSync;
+  t.mock.method(fs, 'lstatSync', (at, ...rest) => {
+    if (at === settingsFile) throw Object.assign(new Error('held by another program'), { code: 'EBUSY' });
+    return lstatSync(at, ...rest);
+  });
+  t.mock.method(console, 'warn', () => {});
+  world.clock.set(T0 + 2 * SEC);
+  const live = world.live({ trail: true });
+  const next = live.tracker;
+  next.trail.load();
+  next.scan(true);
+  next.trail.forgetProject(SLUG);
+  assert.equal(fs.existsSync(dayFile) ? read(dayFile).sessions.length : 0, 0, 'forgotten on disk at once');
+  // What the session does next is saved, and the last save ends the run.
+  appendAndPoll({ ...session, ...live }, [edit(dir, T0 + 3 * SEC, 'toolu_e2')], T0 + 3 * SEC);
+  next.trail.save();
+  assert.deepEqual(read(dayFile).sessions.map((each) => each.crumbs.some((crumb) => crumb.ts === T0 + 3 * SEC)), [true]);
+  next.stop();
+});
