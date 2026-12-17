@@ -71,6 +71,9 @@ test('the committed feed is the shape the stand-in bridge replays, and leaks not
   const utc = (ts) => new Date(ts).toISOString().slice(11, 16);
   const sessions = [...logs.flatMap((trail) => trail.sessions), ...updates.map((ev) => ev.session).filter(Boolean)];
   for (const session of sessions) for (const row of session.rows) assert.equal(row.time, utc(row.ts), session.ship);
+  // Each session carries its route, worded the same way, for the map.
+  for (const session of sessions) for (const stop of session.route.stops) assert.equal(stop.time, utc(stop.ts), session.ship);
+  assert.ok(sessions.some((session) => session.route.stops.length > 0), 'a session with a route');
 });
 
 test('a recording the bridge could not replay is refused, with the reason', async () => {

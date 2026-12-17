@@ -82,11 +82,21 @@ view is built. A system or planet view that cannot be built falls back to the un
 that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
 `setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
-`travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)` and `markPlanet(key, bucket)`;
+`travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)`, `markPlanet(key, bucket)`,
+`showRoute(stops, color, first)` and `clearRoute()`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
 `markPlanet` is the system view's light for a SHIP'S LOG row (§8): it finds the planet by key as a
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
 once; a null key, or a planet not drawn, takes the light back. It returns whether a planet is lit.
+`showRoute` draws a SHIP'S LOG session's route (§8; `scene/system/route.js`), in place of any other:
+one thin line (alpha 0.55, out of the glow pass) in `color` through the planets of its `stops`
+(`{ key, planet }`, found as `markPlanet` finds one) in order, its points moved to the planets'
+centers each frame after they orbit (one updatable mesh, one array, nothing made per frame), and a
+label under each planet (Babylon GUI, the scene labels' fonts, mono, in `color`) with the numbers of
+its stops, the first numbered `first`: `2 · 5` for a planet visited twice, `Start · 1` on the
+session's first stop. A stop whose planet is not drawn is skipped and keeps its number; a route of
+fewer than two drawn stops has labels and no line. Nothing of it animates. It returns how many stops
+are drawn. `clearRoute` takes it away; disposing the view does too.
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
@@ -456,12 +466,17 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   (a project's id there is history's own). Null when it could not be worded. Every answer
 //   carries it, also for a caller that reads only the planets: main keeps each session worded
 //   until it changes, so an unchanged log costs well under a millisecond and about 50 KB on a busy
-//   day (about 0.5 MB at the caps with plain names, 2 MB at the very worst), measured; a fetch of
+//   day (about 0.5 MB at the caps with plain names, 2 MB at the very worst; the routes' stops add
+//   up to 0.8 MB more, src/main/trail/words.js), measured; a fetch of
 //   its own would be a new bridge call.
 //   { rev, total, sessions: TrailSessionView[] }: the newest 20 sessions, newest first, of `total`;
 //   a session { id, ship, provider, kind, parent, model, title, from, to, span, ending, endingText,
-//   stats, leftOff, rows, rowTotal } with its newest 30 rows, newest first; a row { ts, time, kind,
-//   words, object, planet, key, files, more } with its first 6 files. `id` is a hash, the same in
+//   stats, leftOff, rows, rowTotal, route } with its newest 30 rows, newest first; a row { ts, time, kind,
+//   words, object, planet, key, files, more } with its first 6 files. `route` { stops, earlier }:
+//   where its edits went, across all its crumbs (not only the rows sent), its newest 30 stops oldest
+//   first and how many earlier ones are left out; a stop { ts, time, key, planet, edits } is a run of
+//   edits on one planet (key and folder), which crumbs of other kinds and edits no planet holds do
+//   not split, worded as the rows are (`planet` as a row's, `time` its first edit's). `id` is a hash, the same in
 //   every answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck
 //   (a ship flies it now), or unknown; `title` is the session's title at recording level 2, else
 //   null; `leftOff` { time, words, object } is set when it went quiet, was stopped or has no end
@@ -701,7 +716,16 @@ Design tokens (put in `:root`):
     the 20 main sends). Under it the filter chips All, Edits, Waits and Endings, buttons with
     `aria-pressed`; a session with no row of the kind picked is left out. One section per session,
     newest first: its provider's dot, its ship (and `drone of <parent>` for a drone), and how it
-    ended at the right; when main sends its title (recording level 2), one line `ASKED: "<title>"`,
+    ended at the right, then, for a session whose `route` has a stop, a small route button
+    (`app/panels/log-route.js`): a `<button>` whose label says which way it goes (*Show the route of
+    <ship> on the map*, *Hide the route*; no `aria-pressed`, as the expand buttons). On, it draws
+    the session's route on the map (the view's `showRoute`, §2) in its provider's tint, numbered on
+    from the stops left out, and a line under the header says `Route on the map: N stops`, adding
+    `, N on planets not drawn` and `; N earlier stops not shown` when so. One route at a time: turning
+    one on turns the other off. It survives a redraw of the log (a filter, a fold, another session's
+    event), is drawn again when its session is worded again (a `trail` event, the log read again),
+    and goes when its session leaves the log, or the system view is left or built again. A route
+    button that had focus in a redrawn section gets it back. When main sends its title (recording level 2), one line `ASKED: "<title>"`,
     the label as the box's below and the whole title on hover; its span and model, then its stats,
     in mono; a `WHERE IT LEFT OFF` box when
     it went quiet, was stopped or has no end seen; then its rows, newest first, each a `<button>`

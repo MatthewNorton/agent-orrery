@@ -24,6 +24,15 @@
 .log-ending { flex: none; margin-left: auto; color: var(--ink-3); font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; }
 .log-ending:is(.is-running, .is-done) { color: var(--ink-2); }
 .log-ending:is(.is-waiting, .is-stuck) { color: var(--orange-ink); }
+/* A session's route on the map (app/panels/log-route.js): a small icon button after its ending, and
+   while the route shows, one quiet line under the header. */
+.log-route { width: 20px; height: 20px; margin: -2px 0; }
+.log-route svg circle { fill: currentColor; stroke: none; }
+.log-route.is-on { background: var(--plate); }
+.log-route-note {
+  padding: 1px var(--space-3) 1px calc(var(--space-3) + 14px);
+  color: var(--ink-2); font-size: 12px; line-height: 16px;
+}
 .log-meta {
   padding: 0 var(--space-3) 0 calc(var(--space-3) + 14px);
   color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 16px;

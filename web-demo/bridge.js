@@ -121,6 +121,9 @@
       ...session, from, to, span: spanOf(from, to),
       leftOff: session.leftOff ? { ...session.leftOff, time: moved(session.leftOff.time) } : session.leftOff,
       rows: session.rows.map((row) => ({ ...row, ts: row.ts + shift, time: clock(row.ts + shift) })),
+      route: session.route
+        ? { ...session.route, stops: session.route.stops.map((stop) => ({ ...stop, ts: stop.ts + shift, time: clock(stop.ts + shift) })) }
+        : session.route,
     };
   }
 

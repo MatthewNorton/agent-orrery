@@ -18,7 +18,7 @@ const { keyOf } = require('./store');
 
 /**
  * @import { PlanetKey, ShipStatus } from '../../types/contract'
- * @import { BuildCrumb, Crumb, TrailEnding, TrailLeftOff, TrailRowKind, TrailSession, TrailSessionView,
+ * @import { BuildCrumb, Crumb, TrailEnding, TrailLeftOff, TrailRoute, TrailRowKind, TrailSession, TrailSessionView,
  *   TrailView, TrailWaitReason, WorkCrumb } from '../../types/trail'
  * @typedef {(session: TrailSession) => boolean} Running whether a ship in view flies the session now
  * @typedef {{ ts: number, kind: TrailRowKind, words: string, object: string, planet: string | null,
@@ -34,12 +34,14 @@ const { keyOf } = require('./store');
 // The rail shows two or three sessions at a time, 20 cover more than a busy day in one project, and
 // 30 rows hold the last hour or so of a long session. At worst an answer's file names are
 // 20 × 30 × 6 × 120 = 432,000 characters, about 1.7 MB in UTF-8 at 4 bytes a character, and a
-// row's object and planet (64 characters each) add about 0.3 MB: near 2 MB however long the log
-// is, and an event (one session) about a twentieth of that, near 100 KB. The export words every
-// session and row, with a row's first 50 files: the log's own limits (trail/store.js, 40,000
-// crumbs in all) bound it.
+// row's object and planet (64 characters each) add about 0.3 MB; a session's route, its newest 30
+// stops each with a planet key (at most 256 characters, the log's gate) and name (64), adds at
+// most 20 × 30 × 320 × 4 bytes, about 0.8 MB: near 2.8 MB however long the log is, and an event
+// (one session) about a twentieth of that, near 140 KB. The export words every session and row, with a
+// row's first 50 files: the log's own limits (trail/store.js, 40,000 crumbs in all) bound it.
 const PANEL = Object.freeze({ sessions: 20, rows: 30, files: 6 });
 const EXPORT = Object.freeze({ sessions: Infinity, rows: Infinity, files: 50 });
+const ROUTE_STOPS = 30;
 const NAME_CHARS = 64;
 const FILE_CHARS = 120;
 const MIN = 60 * 1000;
@@ -232,6 +234,29 @@ function statsOf(session) {
   return parts.join(' · ');
 }
 
+/**
+ * The session's route for the system map: its stops in time order across all its crumbs, the newest
+ * ROUTE_STOPS kept. A stop is a run of edits on one planet (its key and folder, as a row groups
+ * them: case-twin folders share a key); crumbs of other kinds, and edits no planet holds (no key),
+ * come between them without splitting the run, and make no stop.
+ * @param {TrailSession} session @returns {TrailRoute}
+ */
+function routeOf(session) {
+  /** @type {{ ts: number, key: PlanetKey, bucket: string, edits: number }[]} */
+  const stops = [];
+  for (const crumb of session.crumbs) {
+    if (crumb.kind !== 'build' || crumb.key === null) continue;
+    const last = stops[stops.length - 1];
+    if (last && last.key === crumb.key && last.bucket === crumb.bucket) last.edits += crumb.count;
+    else stops.push({ ts: crumb.ts, key: crumb.key, bucket: crumb.bucket, edits: crumb.count });
+  }
+  const kept = stops.slice(-ROUTE_STOPS);
+  return {
+    stops: kept.map(({ ts, key, bucket, edits }) => ({ ts, time: clock(ts), key, planet: plainLine(bucket, NAME_CHARS), edits })),
+    earlier: stops.length - kept.length,
+  };
+}
+
 /** @param {number} from @param {number} to @returns {string} Dec 16 · 14:02–15:40 */
 function spanOf(from, to) {
   if (isoDay(from) !== isoDay(to)) return `${dayLabel(from)} ${clock(from)} – ${dayLabel(to)} ${clock(to)}`;
@@ -264,6 +289,7 @@ function sessionView(session, { running, parent, rows: rowCap, files: fileCap, t
       ...row, ts, time: clock(ts), files: files.slice(0, fileCap), more: Math.max(0, files.length - fileCap),
     })),
     rowTotal: rows.length,
+    route: routeOf(session),
   };
 }
 
@@ -304,5 +330,6 @@ function projectLog(all, projectId, { running, rev, sessions = PANEL.sessions, r
 }
 
 module.exports = {
-  PANEL, EXPORT, NAME_CHARS, clock, dayLabel, isoDay, plural, duration, panelId, rowsOf, sessionView, projectSessions, projectLog,
+  PANEL, EXPORT, NAME_CHARS, ROUTE_STOPS, clock, dayLabel, isoDay, plural, duration, panelId, rowsOf, routeOf, sessionView,
+  projectSessions, projectLog,
 };

@@ -150,6 +150,29 @@ export interface TrailRowView {
   more: number;
 }
 
+/**
+ * One stop of a session's route on the system map: a run of its edits on one planet, the crumbs of
+ * other kinds between them aside.
+ */
+export interface TrailRouteStop {
+  /** The run's first edit. */
+  ts: number;
+  /** 14:02 */
+  time: string;
+  /** The planet's key (contract.d.ts PlanetKey), as the log's gate passed it: one line, at most 256 characters. */
+  key: PlanetKey;
+  /** The planet as the rows word it (a row's `planet`). */
+  planet: string;
+  /** How many edits the run made. */
+  edits: number;
+}
+
+/** A session's route: its newest stops, oldest first, and how many earlier ones are left out. */
+export interface TrailRoute {
+  stops: TrailRouteStop[];
+  earlier: number;
+}
+
 /** "Last edited" + "src/app.js" at "15:38". */
 export interface TrailLeftOff {
   time: string;
@@ -184,6 +207,8 @@ export interface TrailSessionView {
   rows: TrailRowView[];
   /** How many rows the session has. */
   rowTotal: number;
+  /** Where its edits went, across all its crumbs, for the system map (its newest 30 stops). */
+  route: TrailRoute;
 }
 
 /** A project's log in a getSystem answer: the newest sessions, newest first. */

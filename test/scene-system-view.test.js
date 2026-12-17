@@ -1,7 +1,7 @@
 'use strict';
 
 // The system view (src/renderer/scene/system/view.js) building its first planets through the real
-// planets part, and its planets' size each frame. Babylon, the helpers that draw and the other parts
+// planets part, and its planets' size each frame; a ship's log route through the real route part. Babylon, the helpers that draw and the other parts
 // are stand-ins that accept anything; the worlds part's makeWorld is the one thing that can fail.
 
 const assert = require('node:assert/strict');
@@ -12,7 +12,7 @@ const { accepting, anything, travelCamera } = require('./support/scene-fakes');
 // Opens the system view on `planets`; a planet named in `failing` has no world. Its scene runs its
 // frame on `frame()`, and has its own camera until a test gives it another.
 function openSystem(planets, failing = []) {
-  const window = { AUR_POLISH: anything() }, logged = [], asked = [], disposed = [], globes = {}, frames = [], glare = [];
+  const window = { AUR_POLISH: anything() }, logged = [], asked = [], disposed = [], globes = {}, frames = [], glare = [], lines = [];
   const camera = { name: 'scam' };
   const light = { x: 0, y: 0, z: 0 };
   let shared = null; // the view's state its parts share
@@ -49,10 +49,18 @@ function openSystem(planets, failing = []) {
   }, accepting);
   const BABYLON = new Proxy({
     Scene: function Scene() { return scene; },
-    MeshBuilder: { CreateSphere: () => new Proxy({ rotation: { y: 0 } }, accepting) }, // the sun, which spins
+    MeshBuilder: {
+      CreateSphere: () => new Proxy({ rotation: { y: 0 } }, accepting), // the sun, which spins
+      // A route's line: the points it is given each frame, and whether it was disposed.
+      CreateLines: () => lines[lines.push({ frames: [], dispose() { this.disposed = true; },
+        updateVerticesData(kind, data) { this.frames.push(Array.from(data)); } }) - 1],
+    },
   }, accepting);
   real.viewCamera = () => camera;
+  // A planet's place on its orbit is its angle, so a frame's motion shows.
+  real.orbitPoint = (angle, radius, y, out) => Object.assign(out, { x: angle, y, z: radius });
   runRenderer('scene/system/planets.js', { window, BABYLON });
+  runRenderer('scene/system/route.js', { window, BABYLON });
   runRenderer('scene/system/view.js', { window, BABYLON });
   const engine = { getRenderingCanvas: () => ({ style: {} }), getDeltaTime: () => 1000 / 60 };
   const data = { projectId: 'p', system: { project: { id: 'p', seed: 1, totalBytes: 0 }, planets: planets.map((name) => ({ name, key: name, files: 1 })) } };
@@ -63,7 +71,7 @@ function openSystem(planets, failing = []) {
     pointed = name;
     for (const fn of pointers) fn({ type: BABYLON.PointerEventTypes.POINTERMOVE });
   };
-  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, planets: shared.planets };
+  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, lines, planets: shared.planets };
 }
 
 test('system view: a planet that cannot be built at first does not stop the view or the planets after it', () => {
@@ -175,4 +183,18 @@ test('system view: a planet asked about for a travel that then cuts keeps its pu
     const drawn = globes.src.scale;
     assert.deepEqual([before !== 1, start === 'pulsing' ? drawn > 1 : drawn > before && drawn < 1], [true, true], start);
   }
+});
+
+test('system view: a ship\'s log route is drawn through its planets, follows them after they move each frame, and goes when cleared', () => {
+  const { view, frame, lines, planets } = openSystem(['src', 'docs']);
+  for (const planet of planets.values()) planet.mesh.position.clone = function () { return { ...this }; };
+  assert.equal(view.showRoute([{ key: 'docs', planet: 'docs' }, { key: 'lib', planet: 'lib' }, { key: 'src', planet: 'src' }], '#d97757', 1), 2);
+  frame();
+  const [docs, src] = [planets.get('docs'), planets.get('src')];
+  assert.deepEqual(lines[0].frames, [[docs.a, 0, docs.r, src.a, 0, src.r].map(Math.fround)],'the planets\' places this frame, after they moved');
+  view.showRoute([{ key: 'src', planet: 'src' }, { key: 'docs', planet: 'docs' }], '#d97757', 1);
+  assert.deepEqual([lines.length, lines[0].disposed], [2, true], 'one route at a time');
+  view.clearRoute();
+  frame();
+  assert.deepEqual([lines[1].disposed, lines[1].frames], [true, []]);
 });

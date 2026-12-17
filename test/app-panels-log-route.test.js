@@ -1,0 +1,117 @@
+'use strict';
+
+// src/renderer/app/panels/log-route.js: a SHIP'S LOG session's route on the system map, turned on
+// and off from its section's header, one at a time, following its session's newer wordings.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { textOf, withClass } = require('./support/fake-dom');
+const { loadPanel, session, stop, trailEvent } = require('./support/ship-log-page');
+
+const routed = (over = {}) => session({ route: { stops: [stop('src'), stop('docs', { ts: 1100, time: '14:03' })], earlier: 0 }, ...over });
+const buttons = ($) => withClass($('log-list'), 'log-route');
+const labels = ($) => buttons($).map((b) => b.getAttribute('aria-label'));
+const notes = ($) => withClass($('log-list'), 'log-route-note').map((n) => (n.hidden ? null : textOf(n)));
+
+test('route: a session with a stop has a real button that says which way it goes; one with none has none', () => {
+  const { app, $ } = loadPanel();
+  const none = session({ id: 'b2', ship: 'Vega-2', to: 1000 });
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: [routed(), none] } } });
+  const [button] = buttons($);
+  assert.equal(buttons($).length, 1);
+  assert.deepEqual([button.tagName, button.type, button.title, button.getAttribute('aria-pressed')],
+    ['BUTTON', 'button', 'Show the route of Orion-1 on the map', null], 'the label carries the state: no aria-pressed');
+  assert.deepEqual(labels($), ['Show the route of Orion-1 on the map']);
+  assert.equal(button.parentNode.className, 'log-head');
+  assert.deepEqual(notes($), [null], 'the line under the header shows only with the route');
+  // A session from an older main (no route at all) has no button either.
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 2, total: 1, sessions: [session({ route: undefined })] } } });
+  assert.equal(buttons($).length, 0);
+});
+
+test('route: the button draws the route in its provider\'s tint and takes it away again', () => {
+  const { AUR, app, $, routes } = loadPanel();
+  const s = routed();
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [s] } } });
+  buttons($)[0].fire('click');
+  assert.deepEqual(routes, [['show', s.route.stops, AUR.providerMeta('claude').color, 1]]);
+  assert.deepEqual([labels($), buttons($)[0].title, buttons($)[0].classList.contains('is-on')], [['Hide the route'], 'Hide the route', true]);
+  assert.deepEqual(notes($), ['Route on the map: 2 stops']);
+  buttons($)[0].fire('click');
+  assert.deepEqual(routes.at(-1), ['clear']);
+  assert.deepEqual([labels($), notes($), app.state.shipLog.route], [['Show the route of Orion-1 on the map'], [null], null]);
+});
+
+test('route: one route at a time; turning one on turns the other off', () => {
+  const { AUR, app, $, routes } = loadPanel();
+  const codex = routed({ id: 'b2', ship: 'Vega-2', provider: 'codex', to: 1000 });
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: [routed(), codex] } } });
+  buttons($)[0].fire('click');
+  buttons($)[1].fire('click');
+  assert.deepEqual(routes.map(([kind, , color]) => (kind === 'show' ? color : kind)),
+    [AUR.providerMeta('claude').color, 'clear', AUR.providerMeta('codex').color]);
+  assert.deepEqual(labels($), ['Show the route of Orion-1 on the map', 'Hide the route']);
+  assert.deepEqual(notes($), [null, 'Route on the map: 2 stops']);
+  assert.equal(app.state.shipLog.route.id, 'b2');
+});
+
+test('route: leaving the system view turns it off; the system opened again shows none', () => {
+  const { app, $, routes } = loadPanel();
+  const system = { trail: { rev: 1, total: 1, sessions: [routed()] } };
+  app.showShipLog({ projectId: 'p', system });
+  buttons($)[0].fire('click');
+  app.showShipLog(null);
+  assert.equal(app.state.shipLog.route, null);
+  app.showShipLog({ projectId: 'p', system });
+  assert.deepEqual([labels($), notes($)], [['Show the route of Orion-1 on the map'], [null]]);
+  assert.deepEqual(routes.map(([kind]) => kind), ['show'], 'the new view is asked nothing: it draws no route');
+});
+
+test('route: it survives a redraw of the log, and follows its session\'s newer wording', () => {
+  const { app, $, chip, live, routes, panel } = loadPanel();
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: [routed(), session({ id: 'b2', ship: 'Vega-2', to: 1000 })] } } });
+  buttons($)[0].fire('click');
+  chip('Waits').fire('click');
+  chip('All').fire('click');
+  live(trailEvent(session({ id: 'b2', ship: 'Vega-2b', to: 1500 }), 2));
+  assert.deepEqual([routes.length, labels($), notes($)], [1, ['Hide the route'], ['Route on the map: 2 stops']], 'drawn once, still on');
+  // Its session worded again with a new stop: the route is drawn again, with it.
+  const grown = routed({ to: 3000, route: { stops: [stop('src'), stop('docs'), stop('test', { ts: 2900 })], earlier: 0 } });
+  live(trailEvent(grown, 3));
+  assert.deepEqual(routes.slice(1).map(([kind, stops]) => (kind === 'show' ? stops.map((s) => s.planet) : kind)),
+    ['clear', ['src', 'docs', 'test']]);
+  assert.deepEqual(notes($), ['Route on the map: 3 stops']);
+  // Folded, the panel still follows it.
+  panel.state = 'folded';
+  live(trailEvent(routed({ to: 3500, route: { stops: [stop('lib')], earlier: 0 } }), 4));
+  assert.deepEqual(routes.at(-1)[1].map((s) => s.planet), ['lib']);
+  // Its session let go: the route goes with it.
+  live(trailEvent(null, 5, { id: 'a1', total: 1 }));
+  assert.deepEqual([routes.at(-1), app.state.shipLog.route], [['clear'], null]);
+});
+
+test('route: earlier stops left out number the first from after them; stops off the map are said', () => {
+  const { app, $, routes, view } = loadPanel();
+  view.drawn = (stops) => stops.length - 1;
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed({ route: { stops: [stop('src'), stop('docs')], earlier: 12 } })] } } });
+  buttons($)[0].fire('click');
+  assert.equal(routes[0][3], 13);
+  assert.deepEqual(notes($), ['Route on the map: 2 stops, 1 on planets not drawn; 12 earlier stops not shown']);
+});
+
+test('route: a button that had focus keeps it as its session is drawn again', () => {
+  const { app, $, document, live } = loadPanel();
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed()] } } });
+  buttons($)[0].focus();
+  live(trailEvent(routed({ ship: 'Orion-1b', to: 2500 }), 2));
+  assert.equal(document.activeElement, buttons($)[0]);
+  assert.equal(document.activeElement.getAttribute('aria-label'), 'Show the route of Orion-1b on the map');
+});
+
+test('route: the ship\'s name is set as a label\'s text, never as markup', () => {
+  const { app, $ } = loadPanel();
+  const hostile = '<img src=x onerror=alert(1)>';
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed({ ship: hostile })] } } });
+  assert.equal(labels($)[0], `Show the route of ${hostile} on the map`);
+  assert.doesNotMatch(buttons($)[0].innerHTML, /img|onerror/);
+});

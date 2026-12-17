@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  PANEL, NAME_CHARS, duration, panelId, rowsOf, sessionView, projectSessions, projectLog,
+  PANEL, NAME_CHARS, ROUTE_STOPS, duration, panelId, rowsOf, sessionView, projectSessions, projectLog,
 } = require('../src/main/trail/words');
 const { local: L, crumb: { enter, work, build, drone, wait, end }, trailOf: trail } = require('./support/trail');
 
@@ -202,4 +202,56 @@ test('trail words: durations and spans', () => {
     ['under a minute', 'under a minute', '1 min', '4 min', '1 h 5 min', '2 h', '1 d 3 h', '2 d', 'under a minute']);
   assert.equal(view(trail([enter(L(14, 2))])).span, 'Dec 16 · 14:02');
   assert.equal(view(trail([enter(L(23, 50)), end(L(0, 20, 17), 'quiet')])).span, 'Dec 16 23:50 – Dec 17 00:20');
+});
+
+const stopsOf = (shown) => shown.route.stops.map((stop) => [stop.time, stop.planet, stop.key, stop.edits]);
+
+test('trail words: a session\'s route is its runs of edits on one planet, in time order, across all its crumbs', () => {
+  const session = trail([
+    enter(L(9, 0)),
+    build(L(9, 1), 'src/a.js', { count: 2 }),
+    work(L(9, 2), { Exploring: 4 }),
+    wait(L(9, 3), 'permission', L(9, 4)),
+    build(L(9, 5), 'src/b.js'), // other kinds between them do not split the run
+    build(L(9, 6), 'docs/x.md', { isNew: true }),
+    { ...build(L(9, 7), 'x.js'), file: null, bucket: '.', key: null }, // an edit no planet holds makes no stop, and splits nothing
+    build(L(9, 8), 'docs/y.md', { count: 3 }),
+    build(L(9, 9), 'src/c.js'), // a revisit is a stop of its own
+    build(L(9, 10), 'README.md', { bucket: '(root)' }),
+    end(L(9, 20), 'done'),
+  ]);
+  const shown = view(session);
+  assert.deepEqual(stopsOf(shown), [
+    ['09:01', 'src', 'src', 3], ['09:06', 'docs', 'docs', 4], ['09:09', 'src', 'src', 1], ['09:10', '(root)', '(root)', 1],
+  ]);
+  assert.deepEqual([shown.route.earlier, shown.route.stops[0].ts], [0, L(9, 1)]);
+  // The route reaches past the newest rows the panel gets.
+  const long = view(trail(Array.from({ length: PANEL.rows + 10 }, (_, i) => [build(L(10, i), `p${i % 2}/a.js`), end(L(10, i) + 1000, 'done')]).flat()));
+  assert.equal(long.rows.length, PANEL.rows);
+  assert.equal(long.route.stops.length, ROUTE_STOPS);
+  // A session with no edit on a planet has an empty route.
+  assert.deepEqual(view(trail([enter(L(9, 0)), work(L(9, 1), { Exploring: 1 }), end(L(9, 2), 'done')])).route, { stops: [], earlier: 0 });
+});
+
+test('trail words: case-twin folders share a key but are two planets, two stops', () => {
+  const shown = view(trail([
+    build(L(9, 1), 'Docs/a.md', { bucket: 'Docs' }),
+    { ...build(L(9, 2), 'docs/b.md'), key: 'Docs' },
+  ]));
+  assert.deepEqual(stopsOf(shown), [['09:01', 'Docs', 'Docs', 1], ['09:02', 'docs', 'Docs', 1]]);
+});
+
+test('trail words: a route keeps its newest stops and counts the earlier ones; its names are plain capped lines', () => {
+  const crumbs = Array.from({ length: ROUTE_STOPS + 5 }, (_, i) => build(L(11, 0) + i * 60_000, `${i % 2 ? 'odd' : 'even'}/a.js`));
+  const shown = view(trail(crumbs));
+  assert.equal(ROUTE_STOPS, 30);
+  assert.deepEqual([shown.route.stops.length, shown.route.earlier], [ROUTE_STOPS, 5]);
+  assert.equal(shown.route.stops[0].ts, crumbs[5].ts, 'the newest kept, oldest first');
+  assert.equal(shown.route.stops.at(-1).ts, crumbs.at(-1).ts);
+  const long = `x${'y'.repeat(80)}`;
+  const named = view(trail([build(L(9, 1), `${long}/a.js`)]));
+  assert.equal(Array.from(named.route.stops[0].planet).length, NAME_CHARS);
+  assert.equal(named.route.stops[0].planet, named.rows[0].planet, 'named as its rows name it');
+  assert.equal(JSON.stringify(named.route).includes('orion-api'), false, 'no project id');
+  assert.equal(JSON.stringify(named.route).includes('s-1'), false, 'no session id');
 });

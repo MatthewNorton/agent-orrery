@@ -1,0 +1,76 @@
+'use strict';
+
+// A page with the SHIP'S LOG (app/panels/log.js and app/panels/log-route.js), the real state
+// (app/state.js), event reducer (app/store.js) and chrome queue (app/chrome-queue.js), and a system
+// view stand-in that records what the panel asks of it: for test/app-panels-log*.test.js.
+
+const { appLayer, logsOf, runApp } = require('./renderer-source');
+const { fakeDocument, withClass } = require('./fake-dom');
+
+const IDS = ['log-panel', 'log-list', 'log-project', 'log-count', 'log-tools', 'compact-log-button'];
+
+/** A row as main words it (src/main/trail/words.js). */
+const row = (over = {}) => ({
+  ts: 1000, time: '14:02', kind: 'edit', words: 'Edited 2 files in', object: 'docs', planet: 'docs', key: 'docs',
+  files: ['docs/a.md', 'docs/b.md'], more: 0, ...over,
+});
+/** A route stop as main words it. */
+const stop = (planet, over = {}) => ({ ts: 1000, time: '14:02', key: planet.toLowerCase(), planet, edits: 1, ...over });
+/** A session as main words it. */
+const session = (over = {}) => ({
+  id: 'a1', ship: 'Orion-1', provider: 'claude', kind: 'main', parent: null, model: 'opus', from: 0, to: 2000,
+  span: 'Dec 16 · 14:02–14:40', ending: 'done', endingText: 'Finished', stats: '2 edits · 1 planet · 0 drones',
+  leftOff: null, rows: [row()], rowTotal: 1, route: { stops: [], earlier: 0 }, ...over,
+});
+const trailEvent = (s, rev, over = {}) => ({ type: 'trail', project: 'p', rev, total: 2, id: s ? s.id : 'a1', session: s, ...over });
+
+// With `layout`, the real folds and layout (app/modules.js, app/panels/layout.js) say whether the
+// panel is open; without, `panel.state` does. The view records the planets lit (`marked`) and the
+// routes it was asked to draw and take away (`routes`: ['show', stops, color, first] or ['clear']);
+// it draws `view.drawn(stops)` of a route's stops, all of them unless the test says.
+function loadPanel({ layout = false } = {}) {
+  const document = fakeDocument(IDS);
+  const app = appLayer();
+  const marked = [], routes = [];
+  app.state.store.projects.set('p', { id: 'p', name: 'orion-api' });
+  app.state.current = { view: 'system', projectId: 'p', planetName: null };
+  const view = {
+    drawn: (stops) => stops.length,
+    markPlanet: (...args) => { marked.push(args); return true; },
+    showRoute: (...args) => { routes.push(['show', ...args]); return view.drawn(args[0]); },
+    clearRoute: () => { routes.push(['clear']); },
+  };
+  app.state.activeView = view;
+  const counts = [], toasts = [], exports = [];
+  const panel = { state: 'open' };
+  Object.assign(app, {
+    projectName: (id) => (app.state.store.projects.get(id) || { name: id }).name,
+    setRailCount: (...args) => counts.push(args),
+    showToast: (text) => toasts.push(text),
+    ...(layout
+      ? { syncPanelsMenu() {}, syncExpanded() {}, foldedByExpanded: () => false, titleWithKey() {}, keyChips: () => '', dismissToast() {} }
+      : { panelState: (key) => (key === 'log' ? panel.state : 'open') }),
+  });
+  // The bridge's export: each call's arguments, answered by `bridge.answer`.
+  const bridge = { answer: async () => ({ ok: true, name: 'log.md' }) };
+  const window = { AU: { trailExport: (...args) => { exports.push(args); return bridge.answer(...args); } } };
+  if (layout) window.AUR_PANEL_LAYOUT = require('../../src/renderer/panel-layout.js');
+  const files = [...(layout ? ['app/modules.js', 'app/panels/layout.js'] : []), 'app/chrome-queue.js', 'app/store.js',
+    'app/panels/log.js', 'app/panels/log-route.js'];
+  const AUR = runApp(files, app, { document, window });
+  const logs = logsOf({ AUR });
+  app.wireShipLog();
+  const $ = (id) => document.getElementById(id);
+  const rows = () => withClass($('log-list'), 'log-row');
+  const chip = (label) => withClass($('log-tools'), 'chip').find((b) => b.textContent === label);
+  // A LIVE batch as boot.js takes it: the reducer, then the chrome it dirties, drawn now.
+  const live = (ev) => { app.applyEvent(ev); app.renderChromeNow(app.chromeMaskFor(ev)); };
+  const exportButton = () => withClass($('log-tools'), 'log-export')[0];
+  const sections = () => withClass($('log-list'), 'log-session');
+  return {
+    AUR, app, document, $, rows, chip, marked, routes, view, counts, live, S: app.state, toasts, exports, bridge, logs,
+    exportButton, panel, sections,
+  };
+}
+
+module.exports = { loadPanel, row, session, stop, trailEvent };

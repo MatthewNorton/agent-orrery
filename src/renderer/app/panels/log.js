@@ -5,7 +5,8 @@
 // events after it, each a session worded again at a newer revision of the log, or one it let go.
 // An event redraws only its session's section; the list is built only while the panel is open
 // (folded or hidden, only its header line keeps up). A row is a button: picking it marks it, lists
-// its files and lights its planet in the scene (the view's markPlanet). Export .md asks main to
+// its files and lights its planet in the scene (the view's markPlanet); a session's route button
+// draws where its edits went on the map (app/panels/log-route.js). Export .md asks main to
 // save the project's whole log as a file (AU.trailExport). Every word from main goes in as text,
 // never as markup.
 'use strict';
@@ -16,7 +17,7 @@
  */
 
 /** @typedef {{ button: HTMLElement, row: TrailRowView, list: HTMLElement, after: HTMLElement | null }} DrawnRow a row's button, and the next row's in its section */
-/** @typedef {{ el: HTMLElement, rows: Map<string, DrawnRow> }} DrawnSession */
+/** @typedef {{ el: HTMLElement, rows: Map<string, DrawnRow>, route: { button: HTMLElement, note: HTMLElement } | null }} DrawnSession */
 
 (function () {
   const AUR = window.AUR;
@@ -118,7 +119,7 @@
     const trail = projectId && shown && shown.system ? shown.system.trail : null;
     Object.assign(log, {
       projectId, trail: isLog(trail) ? { ...trail, sessions: trail.sessions.slice() } : null,
-      revs: new Map(), stale: new Set(), drawn: null, picked: null,
+      revs: new Map(), stale: new Set(), drawn: null, picked: null, route: null, // a new view draws no route
     });
     for (const ev of log.recent) merge(ev);
     log.recent = [];
@@ -205,6 +206,11 @@
     head.appendChild(AUR.el('span', 'log-ship', session.ship));
     if (session.kind === 'drone') head.appendChild(AUR.el('span', 'log-drone', session.parent ? `drone of ${session.parent}` : 'drone'));
     head.appendChild(AUR.el('span', `log-ending is-${session.ending}`, session.endingText));
+    const route = A.shipLogRouteControl(session); // its route on the map (app/panels/log-route.js)
+    if (route) {
+      head.appendChild(route.button);
+      el.appendChild(route.note);
+    }
     if (session.title) {
       const asked = el.appendChild(AUR.el('div', 'log-asked'));
       asked.title = session.title;
@@ -238,7 +244,7 @@
       el.appendChild(AUR.el('div', 'log-more', `The newest ${session.rows.length} of ${session.rowTotal} entries`));
     }
     if (S.shipLog.picked !== null) markRow(drawn.get(S.shipLog.picked) || null, true);
-    return { el, rows: drawn };
+    return { el, rows: drawn, route };
   }
 
   /**
@@ -261,7 +267,8 @@
       list.insertBefore(next.el, before);
       drawn.set(id, next);
     }
-    if (focused !== null) (next?.rows.get(focused)?.button || list).focus();
+    const routeButton = next?.route?.button.dataset.key === focused ? next.route.button : null;
+    if (focused !== null) (next?.rows.get(focused)?.button || routeButton || list).focus();
   }
 
   /**
@@ -304,6 +311,7 @@
     // With no log read, main still answers an export (EMPTY or WRITE_FAILED).
     els.exportButton.disabled = trail !== null && trail.total === 0;
     releaseGone();
+    A.syncShipLogRoute();
     const stale = log.stale;
     log.stale = new Set();
     if (A.panelState('log') !== 'open') {
