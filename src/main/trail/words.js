@@ -18,7 +18,7 @@ const { keyOf } = require('./store');
 
 /**
  * @import { PlanetKey, ShipStatus } from '../../types/contract'
- * @import { BuildCrumb, Crumb, TrailEnding, TrailLeftOff, TrailRowKind, TrailSession, TrailSessionView,
+ * @import { BuildCrumb, Crumb, TrailEnding, TrailLeftOff, TrailRoute, TrailRowKind, TrailSession, TrailSessionView,
  *   TrailView, TrailWaitReason, WorkCrumb } from '../../types/trail'
  * @typedef {(session: TrailSession) => boolean} Running whether a ship in view flies the session now
  * @typedef {{ ts: number, kind: TrailRowKind, words: string, object: string, planet: string | null,
@@ -34,12 +34,14 @@ const { keyOf } = require('./store');
 // The rail shows two or three sessions at a time, 20 cover more than a busy day in one project, and
 // 30 rows hold the last hour or so of a long session. At worst an answer's file names are
 // 20 × 30 × 6 × 120 = 432,000 characters, about 1.7 MB in UTF-8 at 4 bytes a character, and a
-// row's object and planet (64 characters each) add about 0.3 MB: near 2 MB however long the log
-// is, and an event (one session) about a twentieth of that, near 100 KB. The export words every
-// session and row, with a row's first 50 files: the log's own limits (trail/store.js, 40,000
-// crumbs in all) bound it.
+// row's object and planet (64 characters each) add about 0.3 MB; a session's route, its newest 30
+// stops, each only a planet key (at most 256 characters, the log's gate) and name (64), adds at
+// most 20 × 30 × 320 × 4 bytes, about 0.8 MB: near 2.8 MB however long the log is, and an event
+// (one session) about a twentieth of that, near 140 KB. The export words every session and row, with a
+// row's first 50 files: the log's own limits (trail/store.js, 40,000 crumbs in all) bound it.
 const PANEL = Object.freeze({ sessions: 20, rows: 30, files: 6 });
 const EXPORT = Object.freeze({ sessions: Infinity, rows: Infinity, files: 50 });
+const ROUTE_STOPS = 30;
 const NAME_CHARS = 64;
 const FILE_CHARS = 120;
 const MIN = 60 * 1000;
@@ -84,6 +86,8 @@ function duration(ms) {
 const panelId = (session) => crypto.createHash('sha256').update(keyOf(session)).digest('hex').slice(0, 16);
 /** @param {string} name */
 const fileName = (name) => plainLine(name, FILE_CHARS, true);
+/** @param {string} bucket a planet's folder, as a row and a route stop name it */
+const planetName = (bucket) => plainLine(bucket, NAME_CHARS);
 
 /** @param {Crumb} crumb @returns {number} the newest time a crumb reaches */
 const reach = (crumb) => ('until' in crumb && crumb.until !== null ? Math.max(crumb.ts, crumb.until) : crumb.ts);
@@ -112,7 +116,7 @@ function editRow({ ts, bucket, key, files, edits, isNew, named }) {
   const what = files.length === 1 ? 'a file' : `${files.length} files`;
   const root = bucket === '(root)';
   const words = `${isNew ? 'Formed a planet: edited' : 'Edited'} ${what} ${root ? 'at' : 'in'}`;
-  const planet = plainLine(bucket, NAME_CHARS);
+  const planet = planetName(bucket);
   return { ts, kind: 'edit', words, object: root ? 'the top level' : planet, planet, key, files: files.map(fileName) };
 }
 
@@ -232,6 +236,35 @@ function statsOf(session) {
   return parts.join(' · ');
 }
 
+/**
+ * The session's route for the system map: its stops in time order across all its crumbs, the newest
+ * ROUTE_STOPS kept. A stop is a run of edits on one planet (its key and folder, as a row groups
+ * them: case-twin folders share a key); crumbs of other kinds, and edits no planet holds (no key),
+ * come between them without splitting the run, and make no stop. `cut` says only what the log knows
+ * it let go of this session: a cap dropped some of its crumbs (`dropped`), or the crumbs it keeps
+ * lack the first time the log saw the session (an `enter` not `resumed`), which a day dropped for
+ * age or for the total takes. It says nothing about what came before the log first saw a session:
+ * one already under way then (tailed from its end at startup, or read as catch-up) is not `cut`.
+ * @param {TrailSession} session @returns {TrailRoute}
+ */
+function routeOf(session) {
+  /** @type {{ key: PlanetKey, bucket: string }[]} */
+  const stops = [];
+  let firstSeen = false;
+  for (const crumb of session.crumbs) {
+    if (crumb.kind === 'enter' && !crumb.resumed) firstSeen = true;
+    if (crumb.kind !== 'build' || crumb.key === null) continue;
+    const last = stops[stops.length - 1];
+    if (!last || last.key !== crumb.key || last.bucket !== crumb.bucket) stops.push({ key: crumb.key, bucket: crumb.bucket });
+  }
+  const kept = stops.slice(-ROUTE_STOPS);
+  return {
+    stops: kept.map(({ key, bucket }) => ({ key, planet: planetName(bucket) })),
+    earlier: stops.length - kept.length,
+    cut: !firstSeen || session.dropped > 0,
+  };
+}
+
 /** @param {number} from @param {number} to @returns {string} Dec 16 · 14:02–15:40 */
 function spanOf(from, to) {
   if (isoDay(from) !== isoDay(to)) return `${dayLabel(from)} ${clock(from)} – ${dayLabel(to)} ${clock(to)}`;
@@ -264,6 +297,7 @@ function sessionView(session, { running, parent, rows: rowCap, files: fileCap, t
       ...row, ts, time: clock(ts), files: files.slice(0, fileCap), more: Math.max(0, files.length - fileCap),
     })),
     rowTotal: rows.length,
+    route: routeOf(session),
   };
 }
 
@@ -304,5 +338,6 @@ function projectLog(all, projectId, { running, rev, sessions = PANEL.sessions, r
 }
 
 module.exports = {
-  PANEL, EXPORT, NAME_CHARS, clock, dayLabel, isoDay, plural, duration, panelId, rowsOf, sessionView, projectSessions, projectLog,
+  PANEL, EXPORT, NAME_CHARS, ROUTE_STOPS, clock, dayLabel, isoDay, plural, duration, panelId, rowsOf, sessionView,
+  projectSessions, projectLog,
 };

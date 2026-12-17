@@ -24,16 +24,24 @@
 .log-ending { flex: none; margin-left: auto; color: var(--ink-3); font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; }
 .log-ending:is(.is-running, .is-done) { color: var(--ink-2); }
 .log-ending:is(.is-waiting, .is-stuck) { color: var(--orange-ink); }
+/* A session's route on the map (app/panels/log-route.js): a small icon button after its ending, and
+   while the route shows, one quiet line under the header. */
+.log-route { width: 20px; height: 20px; margin: -2px 0; }
+.log-route svg circle { fill: currentColor; stroke: none; }
+.log-route.is-on { background: var(--plate); }
 .log-meta {
   padding: 0 var(--space-3) 0 calc(var(--space-3) + 14px);
   color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 16px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* What the session was asked, its title: one line under the header, the label as "Where it left off"'s. */
-.log-asked {
+/* What the session was asked, its title, and the route's line: each one line under the header;
+   the title's label as "Where it left off"'s. */
+.log-asked, .log-route-note {
   padding: 1px var(--space-3) 1px calc(var(--space-3) + 14px);
-  color: var(--ink-2); font-size: 12.5px; line-height: 16px; overflow-wrap: anywhere;
+  color: var(--ink-2); line-height: 16px;
 }
+.log-asked { font-size: 12.5px; overflow-wrap: anywhere; }
+.log-route-note { font-size: 12px; }
 .log-asked-label { color: var(--ink-3); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .log-left-off { margin: 6px var(--space-3) 2px calc(var(--space-3) + 14px); padding: 6px var(--space-2); border: 1px solid var(--hair); border-left: 2px solid var(--hair-2); }
 .log-left-off-label { color: var(--ink-3); font-size: 12px; font-weight: 600; line-height: 15px; letter-spacing: 0.06em; text-transform: uppercase; }

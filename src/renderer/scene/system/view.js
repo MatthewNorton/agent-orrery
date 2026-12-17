@@ -1,7 +1,7 @@
 // One project's solar system: central sun, orbit rings and generated planets. The asteroid belt,
 // the ships, their engine plumes, agent focus (its camera and the fade of the other ships), the
-// planets' worlds and the planets themselves are the belt, ships, exhaust, focus, worlds and
-// planets parts in this folder.
+// planets' worlds, the planets themselves and a SHIP'S LOG session's route are the belt, ships,
+// exhaust, focus, worlds, planets and route parts in this folder.
 'use strict';
 
 (function () {
@@ -85,7 +85,7 @@
       sun, sunHex, sunDia, worldMaps: ctx.worldMaps, quality: ctx.quality,
     };
     const parts = AUR.sceneParts.system;
-    Object.assign(view, parts.exhaust(view), parts.ships(view), parts.focus(view), parts.worlds(view), parts.planets(view));
+    Object.assign(view, parts.exhaust(view), parts.ships(view), parts.focus(view), parts.worlds(view), parts.planets(view), parts.route(view));
 
     scene.metadata = {
       view: 'system',
@@ -182,6 +182,7 @@
         p.mesh.scaling.setAll(sc);
         p.world.update(dt);
       }
+      view.animateRoute();
       belt.rotation.y += dt * 0.03;
 
       view.animateShips(dt, now, t);
@@ -204,6 +205,8 @@
       setSkyLook: sky.setLook,
       setOrbitRings(on) { ringRoot.setEnabled(on); },
       markPlanet,
+      showRoute: view.showRoute,
+      clearRoute: view.clearRoute,
       travelAnchor(route) {
         if (route.view === 'universe') {
           if (anchored) view.sunFx.setGlare(1);
@@ -219,11 +222,12 @@
       // Flying at a planet, the sun and its glare dim with the travel: the planet view draws neither.
       setTravelFade(level) {
         gui.rootContainer.alpha = 1 - level;
+        view.fadeRoute(level);
         if (anchored) view.sunFx.setGlare(1 - level);
       },
       dispose() {
         view.clearShipFocus();
-        AUR.disposeView(scene, gui);
+        AUR.disposeView(scene, gui); // the route too: its badges with the GUI layer, its strip with the scene
       },
     };
   };

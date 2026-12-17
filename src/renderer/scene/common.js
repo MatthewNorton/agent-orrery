@@ -28,11 +28,12 @@
   };
 
   // Scene units per screen pixel at unit distance from the view's camera: the per-frame constant
-  // of the ship size floor, computed once per animate loop.
-  AUR.unitsPerPixel = function (scene) {
+  // of the ship size floor, computed once per animate loop. A pixel of the render unless `height`
+  // gives the pixels the view is tall in another measure (a CSS pixel of the canvas, a GUI pixel).
+  AUR.unitsPerPixel = function (scene, height) {
     const camera = scene.activeCamera;
     if (!camera) return 0;
-    return 2 * Math.tan((camera.fov || 0.8) / 2) / Math.max(1, scene.getEngine().getRenderHeight());
+    return 2 * Math.tan((camera.fov || 0.8) / 2) / Math.max(1, height || scene.getEngine().getRenderHeight());
   };
 
   // Whether a camera travel's camera (AUR.travelRig, which marks it) draws `scene` instead of the view's own.
