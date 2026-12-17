@@ -243,7 +243,7 @@ function markablePart(outside = []) {
     },
   });
   runRenderer('scene/system/ships.js', { window, BABYLON: { Vector3: function Vector3() {} } });
-  const ship = (id) => ({ id, mesh: { name: 'mesh-' + id }, label: { dispose() {} }, suffix: { dispose() {} } });
+  const ship = (id) => ({ id, mesh: { name: 'mesh-' + id }, label: { text: 'Ship-' + id, dispose() {} }, suffix: { dispose() {} } });
   const view = {
     scene: {}, gui: {}, projectId: 'p', outer: 10, beltR: 6, beltWidth: 3, planets: new Map(), shipFocus: null,
     ships: new Map(['a', 'b'].map((id) => [id, ship(id)])), detachExhaust() {},
@@ -256,13 +256,13 @@ test('system ships: a ship out of view brings back the opening framing, then is 
   const { part, marks } = markablePart(['mesh-a']);
   part.markShip('b');
   part.markShip('a');
-  assert.deepEqual(marks, [{ mesh: 'mesh-b', name: null, up: false }, 'home', { mesh: 'mesh-a', name: null, up: true }]);
+  assert.deepEqual(marks, [{ mesh: 'mesh-b', name: 'Ship-b', up: false }, 'home', { mesh: 'mesh-a', name: 'Ship-a', up: true }]);
 });
 
-test('system ships: a Fleet row marks a ship of this system, which keeps its own label; another ship takes the mark', () => {
+test('system ships: a Fleet row marks a ship of this system with its name; another ship takes the mark', () => {
   const { part, marks } = markablePart();
   assert.deepEqual([part.markShip('a'), part.markShip('b'), part.markShip('other')], [true, true, false]);
-  assert.deepEqual(marks, [{ mesh: 'mesh-a', name: null, up: false }, { mesh: 'mesh-b', name: null, up: false }]);
+  assert.deepEqual(marks, [{ mesh: 'mesh-a', name: 'Ship-a', up: false }, { mesh: 'mesh-b', name: 'Ship-b', up: false }]);
 });
 
 test('system ships: the mark goes with its ship as it departs, and stays as another departs', () => {

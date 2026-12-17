@@ -110,17 +110,41 @@
       y >= b.y + inset && y <= b.y + b.height - inset;
   };
 
-  // The mark a Fleet row's "show on the map" puts on a ship (a view's markShip): four thin corner
-  // brackets around `mesh` on the view's GUI layer, and its `name` under them when given. It shows
-  // from the first frame the view's own camera draws (not a travel's), closes in once, holds, then
-  // fades; reduced motion keeps it still and takes it away without the fade. It goes with its mesh.
-  // Returns its dispose.
-  const SHIP_MARK = Object.freeze({ size: 34, arm: 8, line: 1.5, from: 2.2, closeMs: 450, holdMs: 3500, fadeMs: 800, alpha: 0.9 });
+  // The mark a Fleet row's "show on the map" puts on a ship (a view's markShip): four corner
+  // brackets around `mesh` on the view's GUI layer, and its `name` on a dark plate under them when
+  // given, both above every other control on the layer. It shows from the first frame the view's
+  // own camera draws (not a travel's), closes in from far out once so the motion leads the eye,
+  // holds, then fades; reduced motion keeps it still and takes it away without the fade. It goes
+  // with its mesh. Returns its dispose.
+  const SHIP_MARK = AUR.SHIP_MARK = Object.freeze({
+    size: 44, arm: 12, line: 2, from: 8, closeMs: 700, holdMs: 5000, fadeMs: 800, alpha: 1,
+    plateY: 39, zIndex: 10, // the plate's middle below the ship's; above the layer's other controls (0)
+  });
   const INK = '#eeece6';
+
+  function namePlate(gui, mesh, name) {
+    const { Rectangle, TextBlock } = BABYLON.GUI;
+    const plate = new Rectangle('ship-mark-plate');
+    Object.assign(plate, {
+      thickness: 1, color: 'rgba(238,236,230,0.35)', background: 'rgba(5,7,11,0.92)',
+      adaptWidthToChildren: true, adaptHeightToChildren: true, alpha: 0, isHitTestVisible: false, zIndex: SHIP_MARK.zIndex,
+    });
+    const text = new TextBlock('ship-mark-name', name);
+    Object.assign(text, {
+      color: INK, fontSize: 12, fontFamily: AUR.LABEL_FONTS.mono, resizeToFit: true,
+      paddingLeft: '7px', paddingRight: '7px', paddingTop: '3px', paddingBottom: '3px',
+    });
+    plate.addControl(text);
+    gui.addControl(plate); // first: a control links to a mesh only once it is in the layer
+    plate.linkWithMesh(mesh);
+    plate.linkOffsetY = SHIP_MARK.plateY;
+    return plate;
+  }
+
   AUR.shipMark = function (scene, gui, mesh, name) {
     const { Control, Rectangle } = BABYLON.GUI;
     const frame = new Rectangle('ship-mark');
-    Object.assign(frame, { thickness: 0, alpha: 0, isHitTestVisible: false });
+    Object.assign(frame, { thickness: 0, alpha: 0, isHitTestVisible: false, zIndex: SHIP_MARK.zIndex });
     for (const horizontalAlignment of [Control.HORIZONTAL_ALIGNMENT_LEFT, Control.HORIZONTAL_ALIGNMENT_RIGHT]) {
       for (const verticalAlignment of [Control.VERTICAL_ALIGNMENT_TOP, Control.VERTICAL_ALIGNMENT_BOTTOM]) {
         for (const [width, height] of [[SHIP_MARK.arm, SHIP_MARK.line], [SHIP_MARK.line, SHIP_MARK.arm]]) {
@@ -134,8 +158,7 @@
     }
     gui.addControl(frame); // first: a control links to a mesh only once it is in the layer
     frame.linkWithMesh(mesh);
-    const label = name ? AUR.label(gui, name, { fontSize: 12, mono: true, mesh, offsetY: SHIP_MARK.size / 2 + 11 }) : null;
-    if (label) Object.assign(label, { alpha: 0, isHitTestVisible: false });
+    const label = name ? namePlate(gui, mesh, name) : null;
     const still = AUR.reducedMotion();
     const size = (k) => { frame.widthInPixels = frame.heightInPixels = SHIP_MARK.size * k; };
     size(still ? 1 : SHIP_MARK.from);
@@ -149,7 +172,7 @@
       }
       const t = now - start;
       if (t >= SHIP_MARK.holdMs + (still ? 0 : SHIP_MARK.fadeMs)) return dispose();
-      if (!still) size(1 + (SHIP_MARK.from - 1) * (1 - Math.min(1, t / SHIP_MARK.closeMs)) ** 2);
+      if (!still) size(1 + (SHIP_MARK.from - 1) * (1 - Math.min(1, t / SHIP_MARK.closeMs)) ** 3); // ease-out
       const alpha = SHIP_MARK.alpha * Math.min(1, 1 - (t - SHIP_MARK.holdMs) / SHIP_MARK.fadeMs);
       frame.alpha = alpha;
       if (label) label.alpha = alpha;
