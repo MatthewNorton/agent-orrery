@@ -323,7 +323,8 @@ test('expand: the style sheet caps the Needs you alert above an expanded panel a
   const css = read('styles/rail.css'), html = read('index.html');
   // After the rule for a height the viewer set, which it overrides.
   const sized = css.indexOf('.mod.is-sized:not(.is-collapsed) {');
-  const cap = css.indexOf('.mod--alert:not(.is-collapsed):has(~ .mod.is-wide) { flex: 0 1 auto; max-height: 40%; }');
+  // Its basis is the height the viewer set, when they set one: it shrinks to the cap and never grows past theirs.
+  const cap = css.indexOf('.mod--alert:not(.is-collapsed):has(~ .mod.is-wide) { flex: 0 1 var(--panel-h, auto); max-height: 40%; }');
   assert.ok(sized >= 0 && cap > sized, 'the cap, after the sized rule');
   assert.ok(css.includes('.mod--alert:has(~ .mod.is-wide) + .panel-grip { display: none; }'), 'the grip');
   // `~` reaches later siblings only: the alert comes before the left rail's expandable panel.
