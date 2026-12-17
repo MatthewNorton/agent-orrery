@@ -321,12 +321,19 @@ test('expand: the style sheet caps the Needs you alert above an expanded panel a
   const fs = require('node:fs'), path = require('node:path');
   const read = (file) => fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', file), 'utf8');
   const css = read('styles/rail.css'), html = read('index.html');
-  // After the rule for a height the viewer set, which it overrides.
-  const sized = css.indexOf('.mod.is-sized:not(.is-collapsed) {');
-  // Its basis is the height the viewer set, when they set one: it shrinks to the cap and never grows past theirs.
-  const cap = css.indexOf('.mod--alert:not(.is-collapsed):has(~ .mod.is-wide) { flex: 0 1 var(--panel-h, auto); max-height: 40%; }');
-  assert.ok(sized >= 0 && cap > sized, 'the cap, after the sized rule');
-  assert.ok(css.includes('.mod--alert:has(~ .mod.is-wide) + .panel-grip { display: none; }'), 'the grip');
+  /** A rule's declarations, by property. @param {string} selector */
+  const rule = (selector) => {
+    const from = css.indexOf(`\n${selector} {`);
+    assert.ok(from >= 0, selector);
+    const body = css.slice(css.indexOf('{', from) + 1, css.indexOf('}', from));
+    return Object.fromEntries(body.split(';').map((part) => part.split(':').map((side) => side.trim())).filter(([name]) => name));
+  };
+  // The alert neither grows nor shrinks there: its height is the one the viewer set (its rows' own
+  // with none set), cut off at 40% of the rail, however long the expanded panel's list is.
+  const [grow, shrink, ...basis] = rule('.mod--alert:not(.is-collapsed):has(~ .mod.is-wide)').flex.split(' ');
+  assert.deepEqual([grow, shrink, basis.join(' ')], ['0', '0', 'var(--panel-h, auto)']);
+  assert.equal(rule('.mod--alert:not(.is-collapsed):has(~ .mod.is-wide)')['max-height'], '40%');
+  assert.equal(rule('.mod--alert:has(~ .mod.is-wide) + .panel-grip').display, 'none');
   // `~` reaches later siblings only: the alert comes before the left rail's expandable panel.
   const at = (id) => html.indexOf(`id="${id}"`);
   assert.ok(at('rail-left') >= 0 && at('needs-you-panel') > at('rail-left') && at('needs-you-panel') < at('tasks-panel'), 'the alert, before Tasks');
