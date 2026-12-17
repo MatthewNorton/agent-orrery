@@ -55,15 +55,15 @@ function bucketOf(rel, separator) {
  * @param {string} separator
  */
 function projectFileOf(project, rel, separator) {
-  const parts = rel.split(separator);
-  const named = (/** @type {number} */ at, /** @type {string} */ name) =>
-    (namesIgnoreCase(project) ? fold(parts[at]) : parts[at]) === name;
-  const inner = parts.slice(3).join(separator);
+  const [top, folder, name, ...rest] = rel.split(separator);
+  if (rest.length === 0 || planetKey(project, top) !== '.claude' || planetKey(project, folder) !== 'worktrees' ||
+    !isPlanetSegment(name)) return rel;
+  const inner = rest.join(separator);
   // Security: only a whole path inside a named worktree loses its prefix, so what is left stays a
   // relative path inside the project: not empty, no drive, no empty, '.' or '..' segment.
-  if (parts.length < 4 || !named(0, '.claude') || !named(1, 'worktrees') || !isPlanetSegment(parts[2]) ||
-    /^[A-Za-z]:/.test(inner) || inner.split(/[\\/]/).some((part) => part === '' || part === '.' || part === '..')) return rel;
-  return inner;
+  const plain = !/^[A-Za-z]:/.test(inner) &&
+    inner.split(/[\\/]/).every((part) => part !== '' && part !== '.' && part !== '..');
+  return plain ? inner : rel;
 }
 
 /**

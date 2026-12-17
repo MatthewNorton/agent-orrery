@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { projectFileOf } = require('../src/main/build-buckets');
 const { relativeInside } = require('../src/main/path-safety');
-const { SEC, T0, CODEX_SESSION, ofType, claude, codex } = require('./support/transcripts');
+const { SEC, T0, CODEX_SESSION, ofType, claude, codex, posixPath } = require('./support/transcripts');
 const { runBoth } = require('./support/both-models');
 
 const POSIX = { path: '/home/alice/code/orion' };
@@ -65,9 +65,6 @@ test('Security: what is left of a worktree path is never absolute, a drive, empt
   assert.equal(projectFileOf(POSIX, folded, '/'), '.claude/src/a.js');
 });
 
-// The live Tracker names a file with the host's separator, history with '/'.
-const slash = (file) => file.replaceAll('\\', '/');
-
 test('both models count a worktree edit in the project\'s own folder and name the file as in the project', async (t) => {
   const worktree = (dir, ...parts) => path.join(dir, '.claude', 'worktrees', 'fix-x', ...parts);
   const { live, replay } = await runBoth(t, {
@@ -82,10 +79,10 @@ test('both models count a worktree edit in the project\'s own folder and name th
     ],
   });
   for (const [name, side] of [['live', live], ['history', replay]]) {
-    assert.deepEqual(ofType(side.events, 'build').map((event) => [event.bucket, slash(event.file), event.isNew]),
+    assert.deepEqual(ofType(side.events, 'build').map((event) => [event.bucket, posixPath(event.file), event.isNew]),
       [['src', 'src/renderer/a.js', true], ['(root)', 'README.md', true], ['.claude', '.claude/settings.json', true]], name);
     assert.deepEqual(side.snapshot.projects[0].planets, ['src', '(root)', '.claude'], name);
-    assert.deepEqual(ofType(side.events, 'feed').map((event) => slash(event.entry.text)).filter((text) => text.includes(' building ')),
+    assert.deepEqual(ofType(side.events, 'feed').map((event) => posixPath(event.entry.text)).filter((text) => text.includes(' building ')),
       ['Claude-1 building src/renderer/a.js in demo', 'Claude-1 building README.md in demo', 'Claude-1 building .claude/settings.json in demo'], name);
   }
 });
@@ -102,7 +99,7 @@ test('both models count a Codex edit in a worktree of the project in the project
   });
   for (const [name, side] of [['live', live], ['history', replay]]) {
     // Two files on disk, so two builds, both in test.
-    assert.deepEqual(ofType(side.events, 'build').map((event) => [event.bucket, slash(event.file)]),
+    assert.deepEqual(ofType(side.events, 'build').map((event) => [event.bucket, posixPath(event.file)]),
       [['test', 'test/x.test.js'], ['test', 'test/x.test.js']], name);
     assert.deepEqual(side.snapshot.projects[0].planets, ['test'], name);
   }
