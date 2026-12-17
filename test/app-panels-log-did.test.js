@@ -123,3 +123,10 @@ test('did: what main sends is shown as text, never as markup', () => {
     [hostile, hostile, hostile]);
   assert.doesNotMatch(readRenderer('app/panels/log/did.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });
+
+test('did: a long file path wraps, so the file name at its end stays in view', () => {
+  const rule = /\.log-files li \{([^}]*)\}/.exec(readRenderer('styles/log.css'));
+  assert.ok(rule, 'the file line has a rule');
+  assert.match(rule[1], /overflow-wrap: anywhere/);
+  assert.doesNotMatch(rule[1], /nowrap|ellipsis/);
+});

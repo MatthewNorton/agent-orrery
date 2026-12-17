@@ -83,6 +83,6 @@
 }
 .log-files { margin: 0 0 4px; padding: 2px var(--space-3) 4px calc(var(--space-3) + 62px); list-style: none; }
 .log-did .log-files { margin: 0; padding: 0 var(--space-3) 3px calc(var(--space-3) + 22px); }
-.log-files li { overflow: hidden; color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.log-files li { color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
 .log-files .log-files-more { color: var(--ink-3); font-family: var(--font-sans); }
 .log-more { padding: 2px var(--space-3) 0 calc(var(--space-3) + 62px); color: var(--ink-3); font-size: 12px; line-height: 16px; }

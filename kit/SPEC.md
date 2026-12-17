@@ -795,7 +795,7 @@ Design tokens (put in `:root`):
     twelve; then the edits no planet holds, no chip (`4 edits to 2 files off the map`, `Made 3
     edits`); then main's lines in main's order, each a plain line classed by its `kind`. A file
     list, a planet line's or a picked row's, is one markup: a `<ul>` named `Files`, a file a line
-    in mono, cut with an ellipsis and whole on hover, and `+ N more` past six. Picking a planet line
+    in mono, wrapped so its name at the end stays in view, and `+ N more` past six. Picking a planet line
     marks it and lights its planet as a row does (no file list: its files show). Then its Timeline
     (`app/panels/log/timeline.js`), a `<button>` with `aria-expanded` (`TIMELINE` and how many rows
     the session has, or under a filter the rows it lets through, a chevron that points down while
