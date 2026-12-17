@@ -85,9 +85,9 @@ or the record of how the app was built.
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
 | `src/main/` + `src/preload.js` | 130 | 20,569 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 137 | 18,825 lines JS + 3,447 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/renderer/` | 137 | 18,824 lines JS + 3,447 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 240 | 42,507 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 240 | 42,515 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 23 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab, the browser demo's build and its feed's capture | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -554,7 +554,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/system/exhaust.js` | 102 | Engine plumes: one ribbon per stern nozzle of a ship's hull (a model's named nozzles, else the glow discs at a hull file's stern, else the end of its hull on its axis), in the ship's tint and trailing its motion; a dart trails from its tail until its hull arrives, and so does a hull that shows no geometry |
 | `scene/system/focus.js` | 283 | Fades the other ships and hides the ship labels while one is followed; the chase and first-person cameras and their orbit input |
 | `scene/system/ships.js` | 218 | Ships: build / remove, patrols, fly-to-planet builds, `refetchPlanets`, the view's `update` |
-| `scene/system/route.js` | 279 | A ship's log session's route on the map (`showRoute` / `clearRoute`): the planets it edited, in order, as one camera-facing strip 2 CSS px wide that follows the orbiting planets (one buffer, written in place each frame), legs curved clear of the sun, and a numbered badge with the planet's name beside each stop, sized in CSS pixels; planned again when the view draws a new planet; fades with a travel |
+| `scene/system/route.js` | 278 | A ship's log session's route on the map (`showRoute` / `clearRoute`): the planets it edited, in order, as one camera-facing strip 2 CSS px wide that follows the orbiting planets (one buffer, written in place each frame), legs curved clear of the sun, and a numbered badge with the planet's name beside each stop, sized in CSS pixels; planned again when the view draws a new planet; fades with a travel |
 | `scene/system/worlds.js` | 100 | The planets' generated worlds, lit from the sun: maps placeholder, then system size, and the hovered planet's detail map fetched ahead for the planet view; the sun's photosphere and billboards |
 | `scene/planet/view.js` | 213 | Planet close-up |
 | `app/state.js` | 279 | Shared state and constants (including the chrome dirty bits, `AUR.app.const.CHROME`) |
