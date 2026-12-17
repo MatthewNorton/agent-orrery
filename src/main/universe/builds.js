@@ -106,8 +106,8 @@ function buildFilePath(value) {
 const FEED_FILE_CHARS = 120;
 
 /**
- * The feed's line for a build.
- * Security: a file's path is a transcript's text; the feed shows it as one plain line, cut to its end.
+ * The feed's line for a build, the file's path cut to its end. The feed makes every line a plain
+ * one (pushFeed); the cut is made on the plain path, so no character it drops counts.
  * @param {string} shipName
  * @param {string} file
  * @param {string} projectName

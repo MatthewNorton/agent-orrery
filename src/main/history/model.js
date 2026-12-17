@@ -7,6 +7,7 @@
 const path = require('path');
 const { canonicalProjectPath } = require('../provider-adapters');
 const { fnv1a, hex8, mulberry32 } = require('../shared/hash');
+const { oneLine } = require('../shared/ids');
 const { ACTIVE_WINDOW_MS, bareCopy, wholeCount } = require('../shared/values');
 const { isLocalDirectory, relativeInside } = require('../path-safety');
 const { bucketOf, bucketFor, countBuild, planetKey, projectFileOf } = require('../build-buckets');
@@ -87,7 +88,8 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
   }
 
   function pushFeed(kind, text, projectId, ts, emit) {
-    const entry = { kind, text, project: projectId, ts };
+    // Security: one plain line, as the live feed's lines are (live/events.js pushFeed).
+    const entry = { kind, text: oneLine(text), project: projectId, ts };
     state.feed.push(entry);
     if (state.feed.length > FEED_LIMIT) state.feed = state.feed.slice(-FEED_LIMIT);
     queue({ type: 'feed', entry: { ...entry } }, emit);

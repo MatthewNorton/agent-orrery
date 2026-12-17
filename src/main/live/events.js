@@ -9,6 +9,8 @@
  * @import { LiveModel } from '../../types/live-model'
  */
 
+const { oneLine } = require('../shared/ids');
+
 const FEED_LIMIT = 60;
 
 /**
@@ -27,7 +29,9 @@ function queue(model, event) {
  * @param {string} projectId
  */
 function pushFeed(model, kind, text, projectId) {
-  const entry = { kind, text, project: projectId, ts: Date.now() };
+  // Security: a feed line names folders, files and projects, which are a transcript's or a disk's
+  // text; the feed shows every line as one plain line.
+  const entry = { kind, text: oneLine(text), project: projectId, ts: Date.now() };
   model.feed.push(entry);
   if (model.feed.length > FEED_LIMIT * 2) model.feed = model.feed.slice(-FEED_LIMIT);
   queue(model, { type: 'feed', entry });

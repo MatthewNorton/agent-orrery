@@ -267,7 +267,7 @@ test('builds: Claude edits keep their own count: history counts a tool call once
   assert.deepEqual(builds(replay), ['src/C.js', 'src/a.js']);
 });
 
-test('builds: the feed names a build\'s file as one plain line, cut to its end, in live and in history', async (t) => {
+test('builds: the feed names a build\'s file and a new planet\'s folder as one plain line, the file cut to its end, in live and in history', async (t) => {
   const deep = Array.from({ length: 40 }, (_, at) => `folder-${at}`);
   const { live, replay } = await runBoth(t, {
     provider: 'claude',
@@ -277,11 +277,17 @@ test('builds: the feed names a build\'s file as one plain line, cut to its end, 
       claude.result(dir, T0 + 2 * SEC, 'toolu_a'),
       claude.tool(dir, T0 + 3 * SEC, 'toolu_b', 'Edit', { file_path: path.join(dir, 'src', ...deep, 'last.js') }),
       claude.result(dir, T0 + 4 * SEC, 'toolu_b'),
+      claude.tool(dir, T0 + 5 * SEC, 'toolu_c', 'Edit', { file_path: path.join(dir, 'x\u202Egnp', 'c.js') }),
+      claude.result(dir, T0 + 6 * SEC, 'toolu_c'),
     ],
   });
   for (const [name, side] of [['live', live], ['history', replay]]) {
+    const all = ofType(side.events, 'feed').map((event) => event.entry.text);
+    assert.deepEqual(all.filter((text) => /[\p{C}]/u.test(text)), [], name);
+    assert.deepEqual(all.filter((text) => text.startsWith('Planet formation')),
+      ['Planet formation started: src in demo', 'Planet formation started: xgnp in demo'], name);
     const lines = ofType(side.events, 'feed').map((event) => event.entry.text).filter((text) => text.includes(' building '));
-    assert.equal(lines.length, 2, name);
+    assert.equal(lines.length, 3, name);
     assert.equal(posixPath(lines[0]), 'Claude-1 building src/agnp.js in demo', name);
     const shown = lines[1].slice('Claude-1 building '.length, -' in demo'.length);
     assert.equal(Array.from(shown).length, FEED_FILE_CHARS, name);
