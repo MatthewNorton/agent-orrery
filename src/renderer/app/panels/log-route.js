@@ -75,14 +75,14 @@
   }
 
   /**
-   * Whether two wordings of a session show the same route: what showRoute draws from
-   * (scene/system/route.js: each stop's key and planet, the number of the first, the tint), and
-   * whether it is cut, which its line says.
+   * Whether two wordings of a session draw the same route: exactly what showRoute draws from
+   * (scene/system/route.js): each stop's key and planet, the number of the first, and the tint.
+   * Whether it is cut is not drawn: its line says so from the newer wording, with no redraw.
    * @param {TrailSessionView} a @param {TrailSessionView} b
    */
   function sameRoute(a, b) {
     const x = a.route.stops, y = b.route.stops;
-    return a.provider === b.provider && a.route.earlier === b.route.earlier && a.route.cut === b.route.cut && x.length === y.length &&
+    return a.provider === b.provider && a.route.earlier === b.route.earlier && x.length === y.length &&
       x.every((stop, i) => stop.key === y[i].key && stop.planet === y[i].planet);
   }
 

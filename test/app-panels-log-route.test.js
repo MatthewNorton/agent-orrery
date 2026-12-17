@@ -124,10 +124,10 @@ test('route: its session worded again with the same stops repaints its line and 
   // The same stops with more of them left out before them: numbered on from another stop, drawn again.
   live(trailEvent(routed({ to: 2600, route: { stops: later.route.stops, earlier: 3, cut: false } }), 3));
   assert.deepEqual(routes.slice(1).map(([kind, , , first]) => (kind === 'show' ? first : kind)), [4]);
-  // The same again, now cut by the log: its line says so.
+  // The same again, now cut by the log: its line says so, and the map, which draws nothing from that, is left as it is.
   live(trailEvent(routed({ to: 2700, route: { stops: later.route.stops, earlier: 3, cut: true } }), 4));
   assert.deepEqual([routes.slice(1).map(([kind, , , first]) => (kind === 'show' ? first : kind)), notes($)],
-    [[4, 4], ['Route on the map: 2 stops, 1 on planets not drawn; 3 earlier stops not shown; the log did not keep all of it']]);
+    [[4], ['Route on the map: 2 stops, 1 on planets not drawn; 3 earlier stops not shown; the log did not keep all of it']]);
 });
 
 test('route: a route the log cut says so on its line; one it did not cut says nothing of where it began', () => {

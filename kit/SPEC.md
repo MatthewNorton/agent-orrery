@@ -748,8 +748,8 @@ Design tokens (put in `:root`):
     `; the log did not keep all of it` when so. One route at a time: turning
     one on draws it in place of the other. It survives a redraw of the log (a filter, a fold, another session's
     event), follows its session when it is worded again (a `trail` event, the log read again), drawn
-    again only when its stops (planet and key), the stops left out, whether it is cut or its tint
-    changed, its line said
+    again only when its stops (planet and key), the stops left out or its tint changed (whether it
+    is cut changes only its line), its line said
     again when the view draws a planet of it later, and goes when its session leaves the log, or the
     system view is left or built again. A route
     button that had focus in a redrawn section gets it back. When main sends its title (recording level 2), one line `ASKED: "<title>"`,
