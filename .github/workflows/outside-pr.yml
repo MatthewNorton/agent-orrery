@@ -6,10 +6,10 @@ name: outside PR guard
 # post the check; issue_comment runs it again when the owner approves a commit or takes that back.
 #
 # GitHub refuses pull_request_target on a public repository unless an Actions policy allows it. This
-# repository's policy "outside PR guard: allow its two triggers" (Settings > Actions > Policies)
-# allows that event and issue_comment for this file alone. Without the policy every
-# pull_request_target run ends in a startup failure, so the check is not posted when a pull request
-# opens or changes.
+# repository's policy "outside PR guard: allow its two triggers" (Settings > Actions > Policies) is
+# the list of events that may start this file, by its path: a new trigger, or a new name for the
+# file, needs the policy changed too. Without it every pull_request_target run is a startup failure
+# that posts no check.
 on:
   pull_request_target:
     branches: [main]
