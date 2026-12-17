@@ -193,7 +193,7 @@
     if (session.title) {
       const asked = el.appendChild(AUR.el('div', 'log-asked'));
       asked.title = session.title;
-      asked.append(AUR.el('span', 'log-asked-label', 'Asked'), ' ', AUR.el('span', 'log-asked-title', `"${session.title}"`));
+      asked.append(AUR.el('span', 'log-asked-label', 'Asked:'), ' ', AUR.el('span', 'log-asked-title', `"${session.title}"`));
     }
     el.appendChild(AUR.el('div', 'log-meta', [session.span, session.model].filter(Boolean).join(' · ')));
     el.appendChild(AUR.el('div', 'log-meta', session.stats));

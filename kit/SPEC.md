@@ -686,7 +686,7 @@ Design tokens (put in `:root`):
     the 20 main sends). Under it the filter chips All, Edits, Waits and Endings, buttons with
     `aria-pressed`; a session with no row of the kind picked is left out. One section per session,
     newest first: its provider's dot, its ship (and `drone of <parent>` for a drone), and how it
-    ended at the right; when main sends its title (recording level 2), one line `ASKED "<title>"`,
+    ended at the right; when main sends its title (recording level 2), one line `ASKED: "<title>"`,
     the label as the box's below and the whole title on hover; its span and model, then its stats,
     in mono; a `WHERE IT LEFT OFF` box when
     it went quiet, was stopped or has no end seen; then its rows, newest first, each a `<button>`
