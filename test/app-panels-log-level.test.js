@@ -1,6 +1,6 @@
 'use strict';
 
-// src/renderer/app/panels/log-level.js: Settings > Ship's log, the log's recording level as main
+// src/renderer/app/panels/log/level.js: Settings > Ship's log, the log's recording level as main
 // keeps it (AU.trailSettings). The choice shown is main's, asked as Settings opens, and none while
 // main has not said; one main could not save says so. The pane keeps no titles: main sends them.
 
@@ -19,7 +19,7 @@ function loadPane(answer) {
   app.renderShipLog = () => { drawn++; };
   const calls = [];
   const window = { AU: { trailSettings: (...args) => { calls.push(args); return answer(...args); } } };
-  const AUR = runApp(['app/panels/log-level.js'], app, { document, window });
+  const AUR = runApp(['app/panels/log/level.js'], app, { document, window });
   const logs = logsOf({ AUR });
   app.wireLogLevel();
   const $ = (id) => document.getElementById(id);
@@ -137,7 +137,7 @@ test('log level: the pane holds no titles and draws no list: main sends each ses
 });
 
 test('log level: every word on the pane is set as text', () => {
-  assert.doesNotMatch(readRenderer('app/panels/log-level.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  assert.doesNotMatch(readRenderer('app/panels/log/level.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });
 
 test('log level: in history, where main sends no trail event, a change of level has the log read again', async () => {

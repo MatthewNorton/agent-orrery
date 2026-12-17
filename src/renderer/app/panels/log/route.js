@@ -1,5 +1,5 @@
 // @ts-check
-// A session's route on the system map, from the SHIP'S LOG (app/panels/log.js): a button in the
+// A session's route on the system map, from the SHIP'S LOG (app/panels/log/panel.js): a button in the
 // header of each session with a route (TrailSessionView `route`, main's words) draws it in the scene
 // (the view's showRoute, scene/system/route.js) or takes it away. One route at a time, kept by its
 // session: it survives a redraw of the log, follows its session's newer wordings (a `trail` event, a
@@ -7,14 +7,14 @@
 'use strict';
 
 /**
- * @import { TrailSessionView } from '../../../types/trail'
+ * @import { TrailSessionView } from '../../../../types/trail'
  * @typedef {{ button: HTMLElement, note: HTMLElement }} RouteControl a session's route button and its line under the header
  */
 
 (function () {
   const AUR = window.AUR;
   const A = AUR.app;
-  if (!A) throw new Error('app/state.js must load before app/panels/log-route.js');
+  if (!A) throw new Error('app/state.js must load before app/panels/log/route.js');
   const S = A.state;
   const ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 12.5 L6.5 5 L10 10.5 L13.5 3.5"></path>' +
     '<circle cx="2.5" cy="12.5" r="1.7"></circle><circle cx="6.5" cy="5" r="1.7"></circle>' +
@@ -103,7 +103,7 @@
   }
 
   /**
-   * A session's route button and its line, for its section (app/panels/log.js); null for a session
+   * A session's route button and its line, for its section (app/panels/log/panel.js); null for a session
    * with no stop.
    * @param {TrailSessionView} session @returns {RouteControl | null}
    */
@@ -111,14 +111,14 @@
     if (!session.route.stops.length) return null;
     const button = AUR.button('mod-btn log-route', '', () => toggle(session.id));
     button.innerHTML = ICON;
-    button.dataset.key = `${session.id}|route`; // a redraw gives it focus back (app/panels/log.js drawSession)
+    button.dataset.key = `${session.id}|route`; // a redraw gives it focus back (app/panels/log/panel.js drawSession)
     const control = { button, note: AUR.el('div', 'log-route-note') };
     paint(control, session);
     return control;
   };
 
   /**
-   * After the log changes (app/panels/log.js renderShipLog, folded or not): the route shown follows
+   * After the log changes (app/panels/log/panel.js renderShipLog, folded or not): the route shown follows
    * its session's newer wording, drawn again only when what it draws from changed, and is taken
    * away when its session is gone or has no stop.
    */

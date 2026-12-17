@@ -1,6 +1,6 @@
 'use strict';
 
-// src/renderer/app/panels/log-route.js: a SHIP'S LOG session's route on the system map, turned on
+// src/renderer/app/panels/log/route.js: a SHIP'S LOG session's route on the system map, turned on
 // and off from its section's header, one at a time, following its session's newer wordings.
 
 const test = require('node:test');
@@ -175,4 +175,11 @@ test('route: the ship\'s name is set as a label\'s text, never as markup', () =>
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed({ ship: hostile })] } } });
   assert.equal(labels($)[0], `Show the route of ${hostile} on the map`);
   assert.doesNotMatch(buttons($)[0].innerHTML, /img|onerror/);
+});
+
+test('route: the only markup the route button\'s file writes is its constant glyph', () => {
+  const source = require('./support/renderer-source').readRenderer('app/panels/log/route.js');
+  assert.deepEqual(source.match(/\.innerHTML\s*=\s*[^;]+;/g), ['.innerHTML = ICON;']);
+  assert.match(source, /const ICON = (?:'[^']*'(?:\s*\+\s*)?)+;/, 'string literals only');
+  assert.doesNotMatch(source, /outerHTML|insertAdjacentHTML|document\.write/);
 });

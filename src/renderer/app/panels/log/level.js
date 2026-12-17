@@ -8,12 +8,12 @@
 // holds there even when its save fails.
 'use strict';
 
-/** @import { TrailLevel, TrailSettingsResult } from '../../../types/contract' */
+/** @import { TrailLevel, TrailSettingsResult } from '../../../../types/contract' */
 
 (function () {
   const AUR = window.AUR;
   const A = AUR.app;
-  if (!A) throw new Error('app/state.js must load before app/panels/log-level.js');
+  if (!A) throw new Error('app/state.js must load before app/panels/log/level.js');
   const S = A.state;
   const NOT_SAVED = "The ship's log setting could not be saved. Nothing changed.";
   const NOT_KNOWN = "The ship's log setting could not be saved, and the level it holds is not known yet. Choose again in a moment.";

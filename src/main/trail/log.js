@@ -236,7 +236,7 @@ function createTrailLog({
      * the kept wordings, or with `caps` (words.js EXPORT) every session worded afresh.
      * @param {string | null} projectId the live Tracker's; null for none
      * @param {Running} running
-     * @param {{ sessions: number, rows: number, files: number }} [caps]
+     * @param {{ sessions: number, rows: number, files: number, planets: number }} [caps]
      * @returns {TrailView | null}
      */
     view(projectId, running, caps) {
@@ -322,7 +322,7 @@ function createTrailLog({
         const reaches = new Map(mine.map(({ session, to }) => [session, to]));
         /** @param {TrailSession} session @param {number} to */
         const word = (session, to) => wordFor(session, {
-          running: isRunning(session), parent: parentOf(session), rows: words.PANEL.rows, files: words.PANEL.files, to,
+          running: isRunning(session), parent: parentOf(session), ...words.PANEL, to,
         });
         /** @param {TrailSession} session @param {TrailSessionView | null} view */
         const send = (session, view) => events.push({
