@@ -1,6 +1,6 @@
 'use strict';
 
-// A page with the SHIP'S LOG (app/panels/log.js and app/panels/log-route.js), the real state
+// A page with the SHIP'S LOG (app/panels/log/panel.js and app/panels/log/route.js), the real state
 // (app/state.js), event reducer (app/store.js) and chrome queue (app/chrome-queue.js), and a system
 // view stand-in that records what the panel asks of it: for test/app-panels-log*.test.js.
 
@@ -58,7 +58,7 @@ function loadPanel({ layout = false } = {}) {
   const window = { AU: { trailExport: (...args) => { exports.push(args); return bridge.answer(...args); } } };
   if (layout) window.AUR_PANEL_LAYOUT = require('../../src/renderer/panel-layout.js');
   const files = [...(layout ? ['app/modules.js', 'app/panels/layout.js'] : []), 'app/chrome-queue.js', 'app/store.js',
-    'app/panels/log.js', 'app/panels/log-route.js'];
+    'app/panels/log/panel.js', 'app/panels/log/route.js'];
   const AUR = runApp(files, app, { document, window });
   const logs = logsOf({ AUR });
   app.wireShipLog();

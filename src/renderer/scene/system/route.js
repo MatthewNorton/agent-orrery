@@ -1,5 +1,5 @@
 // @ts-check
-// A SHIP'S LOG session's route on the system map (app/panels/log-route.js): a 2 px line in the
+// A SHIP'S LOG session's route on the system map (app/panels/log/route.js): a 2 px line in the
 // session's tint through the planets it edited, in order, each leg a curve that bends around the
 // sun, following the planets round their orbits; and beside each planet it stopped at, a badge in
 // the tint with the numbers of its stops ("1 · 4" for a planet visited twice, "1 – 29 ×15" past
@@ -198,7 +198,7 @@
      * have their planet drawn; when a planet drawn later changes that, it is planned again and
      * `onDrawn` told the new count. What it draws from is each stop's key and planet, `first`,
      * `whole` and `color`: the panel compares exactly these to know whether to draw again
-     * (app/panels/log-route.js sameRoute), so the two change together.
+     * (app/panels/log/route.js sameRoute), so the two change together.
      * @param {{ key: string, planet: string }[]} stops @param {string} color @param {number} [first]
      * @param {boolean} [whole] @param {((drawn: number) => void) | null} [onDrawn]
      */

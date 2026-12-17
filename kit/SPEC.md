@@ -697,7 +697,7 @@ Design tokens (put in `:root`):
   native `Locate…` picker. Scan matches require explicit confirmation, remaps
   keep the original project ID/history, and path changes are LIVE-only. Backup exports the
   universe to one file and merges one back in (`app/project/backup.js`). Ship's log
-  (`app/panels/log-level.js`) picks what the log records, as main keeps it (`AU.trailSettings`,
+  (`app/panels/log/level.js`) picks what the log records, as main keeps it (`AU.trailSettings`,
   §3), with two native radio choices: `1 · Signals only` (Default) and `2 · Plus words from the
   conversation` (Opt in), the second with a caution that a title can hold anything the user typed
   and is written to the log's files and to exports. The choice shown is the level main holds, asked each time Settings opens, and none while main
@@ -733,14 +733,14 @@ Design tokens (put in `:root`):
     - a "{n} new events" jump back to the top when events arrive while the list is scrolled; a scrolled list keeps its place (rows are kept per event, and `overflow-anchor` holds the view), and a text selection survives new events
     - a click that ends a selection of a row's text does not open the row's system
     - Put back, it lists its newest events again, from the top.
-  - **SHIP'S LOG** (`app/panels/log.js`, `styles/log.css`; right rail, system view only, folded at
+  - **SHIP'S LOG** (`app/panels/log/panel.js`, `styles/log.css`; right rail, system view only, folded at
     launch). What each Claude Code and Codex session did in the project shown, in main's words
     (§3 `SystemData.trail`). The header gives the project and `N sessions` (`N of M sessions` past
     the 20 main sends). Under it the filter chips All, Edits, Waits and Endings, buttons with
     `aria-pressed`; a session with no row of the kind picked is left out. One section per session,
     newest first: its provider's dot, its ship (and `drone of <parent>` for a drone), and how it
     ended at the right, then, for a session whose `route` has a stop, a small route button
-    (`app/panels/log-route.js`): a `<button>` whose label says which way it goes (*Show the route of
+    (`app/panels/log/route.js`): a `<button>` whose label says which way it goes (*Show the route of
     <ship> on the map*, *Hide the route*; no `aria-pressed`, as the expand buttons). On, it draws
     the session's route on the map (the view's `showRoute`, §2) in its provider's tint, numbered on
     from the stops left out, and a line under the header says `Route on the map: N stops`, adding

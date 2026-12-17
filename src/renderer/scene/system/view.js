@@ -113,7 +113,7 @@
 
     // ---- interaction ----
     let hovered = null;
-    // The planet a SHIP'S LOG row lights (app/panels/log.js): its label stays up, as on hover.
+    // The planet a SHIP'S LOG row lights (app/panels/log/panel.js): its label stays up, as on hover.
     let marked = null;
     const showLabel = (planet) => Object.assign(planet.label, { isVisible: true, alpha: 0.98 });
     // Takes back the hovered planet's label and cursor.

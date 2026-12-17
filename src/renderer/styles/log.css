@@ -1,4 +1,4 @@
-/* log.css — The SHIP'S LOG (app/panels/log.js) in the system view's right rail: filter chips and
+/* log.css — The SHIP'S LOG (app/panels/log/panel.js) in the system view's right rail: filter chips and
    Export .md, then one section per session, newest first: a provider dot, the ship and how it
    ended; what it was asked, when the log records words; its span and stats in mono; where an
    unfinished session left off; its rows, each a button with a mono time, a sentence, a dimmer mono
@@ -24,7 +24,7 @@
 .log-ending { flex: none; margin-left: auto; color: var(--ink-3); font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; }
 .log-ending:is(.is-running, .is-done) { color: var(--ink-2); }
 .log-ending:is(.is-waiting, .is-stuck) { color: var(--orange-ink); }
-/* A session's route on the map (app/panels/log-route.js): a small icon button after its ending, and
+/* A session's route on the map (app/panels/log/route.js): a small icon button after its ending, and
    while the route shows, one quiet line under the header. */
 .log-route { width: 20px; height: 20px; margin: -2px 0; }
 .log-route svg circle { fill: currentColor; stroke: none; }

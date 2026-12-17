@@ -1,6 +1,6 @@
 'use strict';
 
-// src/renderer/app/panels/log.js, the SHIP'S LOG, with the real state (app/state.js), event
+// src/renderer/app/panels/log/panel.js, the SHIP'S LOG, with the real state (app/state.js), event
 // reducer (app/store.js) and chrome queue (app/chrome-queue.js): the log a system's answer carries,
 // its filters, a picked row, the empty states, and the LIVE `trail` events that keep it current.
 
@@ -101,7 +101,7 @@ test('ship\'s log: what main sends is shown as text, never as markup', () => {
   assert.equal(withClass($('log-list'), 'log-ship')[0].textContent, hostile);
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 2, total: 1, sessions: [session({ title: hostile })] } } });
   assert.equal(withClass($('log-list'), 'log-asked-title')[0].textContent, `"${hostile}"`);
-  assert.doesNotMatch(readRenderer('app/panels/log.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  assert.doesNotMatch(readRenderer('app/panels/log/panel.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });
 
 test('ship\'s log: a LIVE trail event words a session again, newer revisions only, for the project shown', () => {

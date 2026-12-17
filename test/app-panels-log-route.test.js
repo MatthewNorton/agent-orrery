@@ -1,6 +1,6 @@
 'use strict';
 
-// src/renderer/app/panels/log-route.js: a SHIP'S LOG session's route on the system map, turned on
+// src/renderer/app/panels/log/route.js: a SHIP'S LOG session's route on the system map, turned on
 // and off from its section's header, one at a time, following its session's newer wordings.
 
 const test = require('node:test');

@@ -6,23 +6,23 @@
 // An event redraws only its session's section; the list is built only while the panel is open
 // (folded or hidden, only its header line keeps up). A row is a button: picking it marks it, lists
 // its files and lights its planet in the scene (the view's markPlanet); a session's route button
-// draws where its edits went on the map (app/panels/log-route.js). Export .md asks main to
+// draws where its edits went on the map (app/panels/log/route.js). Export .md asks main to
 // save the project's whole log as a file (AU.trailExport). Every word from main goes in as text,
 // never as markup.
 'use strict';
 
 /**
- * @import { TrailEvent, TrailExportResult } from '../../../types/contract'
- * @import { TrailRowView, TrailSessionView, TrailView } from '../../../types/trail'
+ * @import { TrailEvent, TrailExportResult } from '../../../../types/contract'
+ * @import { TrailRowView, TrailSessionView, TrailView } from '../../../../types/trail'
  */
 
 /** @typedef {{ button: HTMLElement, row: TrailRowView, list: HTMLElement, after: HTMLElement | null }} DrawnRow a row's button, and the next row's in its section */
-/** @typedef {{ el: HTMLElement, rows: Map<string, DrawnRow>, route: import('./log-route.js').RouteControl | null }} DrawnSession */
+/** @typedef {{ el: HTMLElement, rows: Map<string, DrawnRow>, route: import('./route.js').RouteControl | null }} DrawnSession */
 
 (function () {
   const AUR = window.AUR;
   const A = AUR.app;
-  if (!A) throw new Error('app/state.js must load before app/panels/log.js');
+  if (!A) throw new Error('app/state.js must load before app/panels/log/panel.js');
   const S = A.state;
   /** @type {[string, string][]} a filter's row kind ('all' for every row) and its chip */
   const FILTERS = [['all', 'All'], ['edit', 'Edits'], ['wait', 'Waits'], ['end', 'Endings']];
@@ -132,7 +132,7 @@
 
   /**
    * Reads the shown project's log again from main and draws it: for a change main sends no `trail`
-   * event for, which is every change while the window is not on LIVE (app/panels/log-level.js).
+   * event for, which is every change while the window is not on LIVE (app/panels/log/level.js).
    */
   A.reloadShipLog = async function reloadShipLog() {
     const log = S.shipLog;
@@ -206,7 +206,7 @@
     head.appendChild(AUR.el('span', 'log-ship', session.ship));
     if (session.kind === 'drone') head.appendChild(AUR.el('span', 'log-drone', session.parent ? `drone of ${session.parent}` : 'drone'));
     head.appendChild(AUR.el('span', `log-ending is-${session.ending}`, session.endingText));
-    const route = A.shipLogRouteControl(session); // its route on the map (app/panels/log-route.js)
+    const route = A.shipLogRouteControl(session); // its route on the map (app/panels/log/route.js)
     if (route) {
       head.appendChild(route.button);
       el.appendChild(route.note);
