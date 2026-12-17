@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { fakeDocument, fakeElement } = require('./support/fake-dom');
 const { readRenderer, runRenderer } = require('./support/renderer-source');
-const { assertNoDisposeErrors, fakeScene, loadView } = require('./support/scene-fakes');
+const { assertNoDisposeErrors, fakeScene, loadView, travelCamera } = require('./support/scene-fakes');
 
 function loadCommon() {
   const window = {}, logged = [], hullsReleased = [];
@@ -192,4 +192,75 @@ test('chromeBounds: given the room the panels take, it measures only the top bar
   assert.deepEqual(window.AUR.chromeBounds(canvas, { left: 308, right: 324, bottom: 64 }),
     { x: 316, y: 56, width: 1186 - 324 - 8 - 316, height: 684 - 64 - 8 - 56 });
   assert.deepEqual(window.AUR.chromeBounds(canvas), { x: 580, y: 56, width: 1, height: 552 - 56 }, 'the live form');
+});
+// AUR.shipMark of a ship called `name` on a stand-in scene and GUI layer, on a clock the test sets,
+// with reduced motion when `still`. `mesh.gone` disposes the ship's mesh. The frame and the label
+// read back what was set on them.
+function markOn({ still = false, name = 'Alpha' } = {}) {
+  const clock = { at: 0, now: () => clock.at };
+  const window = { matchMedia: () => ({ matches: still }) };
+  const control = () => ({
+    disposed: false, children: [],
+    dispose() { this.disposed = true; }, linkWithMesh(mesh) { this.linked = mesh; }, addControl(child) { this.children.push(child); },
+  });
+  const labels = [];
+  const Control = { HORIZONTAL_ALIGNMENT_LEFT: 'left', HORIZONTAL_ALIGNMENT_RIGHT: 'right', VERTICAL_ALIGNMENT_TOP: 'top', VERTICAL_ALIGNMENT_BOTTOM: 'bottom' };
+  const BABYLON = { GUI: { Control, Rectangle: function Rectangle() { return control(); } } };
+  runRenderer('util.js', { window, document: {} });
+  Object.assign(window.AUR, {
+    isNodeDisposed: (node) => Boolean(node.gone),
+    label: (gui, text, opts) => labels[labels.push({ ...control(), text, offsetY: opts.offsetY, linked: opts.mesh }) - 1],
+  });
+  runRenderer('scene/common.js', { window, document: {}, BABYLON, performance: clock });
+  const engine = { scenes: [] };
+  const scene = fakeScene(engine);
+  const own = { name: 'ucam' };
+  scene.activeCamera = own;
+  const added = [];
+  const gui = { addControl: (c) => added.push(c) };
+  const mesh = { name: 'ship' };
+  const dispose = window.AUR.shipMark(scene, gui, mesh, name);
+  const frame = added[0];
+  const round = (x) => (x == null ? null : Math.round(x * 1000) / 1000);
+  // The frame and the label as they are drawn at `ms`: [size, alpha, the label's alpha], or 'gone'.
+  const at = (ms) => {
+    clock.at = ms;
+    scene.frame();
+    return frame.disposed ? 'gone' : [round(frame.widthInPixels), round(frame.alpha), round(labels[0] && labels[0].alpha)];
+  };
+  return { scene, own, frame, labels, mesh, at, dispose };
+}
+
+test('shipMark: corner brackets and the ship\'s name show from the view\'s own camera, close in once, hold, fade and go', () => {
+  const m = markOn();
+  const corners = m.frame.children.map((arm) => [arm.horizontalAlignment, arm.verticalAlignment, arm.widthInPixels, arm.heightInPixels].join(' '));
+  assert.deepEqual(corners, ['left top 8 1.5', 'left top 1.5 8', 'left bottom 8 1.5', 'left bottom 1.5 8',
+    'right top 8 1.5', 'right top 1.5 8', 'right bottom 8 1.5', 'right bottom 1.5 8'], 'two arms in each corner');
+  assert.deepEqual([m.frame.linked === m.mesh, m.frame.isHitTestVisible, m.labels.map((l) => [l.text, l.offsetY, l.linked === m.mesh])],
+    [true, false, [['Alpha', 28, true]]]);
+  m.scene.activeCamera = travelCamera();
+  const travel = [m.at(0), m.at(2000)];
+  m.scene.activeCamera = m.own;
+  assert.deepEqual(travel, [[74.8, 0, 0], [74.8, 0, 0]], 'hidden while a travel\'s camera draws the map');
+  // Its clock starts at 5000, the first frame of the view's own camera.
+  assert.deepEqual([m.at(5000), m.at(5450), m.at(8500), m.at(8900)],
+    [[74.8, 0.9, 0.9], [34, 0.9, 0.9], [34, 0.9, 0.9], [34, 0.45, 0.45]], 'from 2.2 times its size, closed in, held, halfway faded');
+  assert.deepEqual([m.at(9300), m.labels[0].disposed], ['gone', true]);
+});
+
+test('shipMark: under reduced motion it holds still at its size and goes at once', () => {
+  const m = markOn({ still: true });
+  assert.deepEqual([m.at(0), m.at(300), m.at(3499), m.at(3500)], [[34, 0.9, 0.9], [34, 0.9, 0.9], [34, 0.9, 0.9], 'gone']);
+});
+
+test('shipMark: it goes with its ship\'s mesh, or when disposed, and a second dispose does nothing', () => {
+  const m = markOn();
+  m.at(100);
+  m.mesh.gone = true;
+  assert.equal(m.at(200), 'gone');
+  const n = markOn({ name: null });
+  assert.equal(n.labels.length, 0, 'no name, no label');
+  n.dispose();
+  assert.doesNotThrow(n.dispose);
+  assert.equal(n.at(100), 'gone');
 });

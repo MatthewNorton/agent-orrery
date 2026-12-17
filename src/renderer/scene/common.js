@@ -95,6 +95,60 @@
     AUR.shipModels.lights(scene); // the ships built in code bring their own
   };
 
+  // The mark a Fleet row's "show on the map" puts on a ship (a view's markShip): four thin corner
+  // brackets around `mesh` on the view's GUI layer, and its `name` under them when given. It shows
+  // from the first frame the view's own camera draws (not a travel's), closes in once, holds, then
+  // fades; reduced motion keeps it still and takes it away without the fade. It goes with its mesh.
+  // Returns its dispose.
+  const SHIP_MARK = Object.freeze({ size: 34, arm: 8, line: 1.5, from: 2.2, closeMs: 450, holdMs: 3500, fadeMs: 800, alpha: 0.9 });
+  const INK = '#eeece6';
+  AUR.shipMark = function (scene, gui, mesh, name) {
+    const { Control, Rectangle } = BABYLON.GUI;
+    const frame = new Rectangle('ship-mark');
+    Object.assign(frame, { thickness: 0, alpha: 0, isHitTestVisible: false });
+    for (const horizontalAlignment of [Control.HORIZONTAL_ALIGNMENT_LEFT, Control.HORIZONTAL_ALIGNMENT_RIGHT]) {
+      for (const verticalAlignment of [Control.VERTICAL_ALIGNMENT_TOP, Control.VERTICAL_ALIGNMENT_BOTTOM]) {
+        for (const [width, height] of [[SHIP_MARK.arm, SHIP_MARK.line], [SHIP_MARK.line, SHIP_MARK.arm]]) {
+          const arm = new Rectangle();
+          Object.assign(arm, { thickness: 0, background: INK, horizontalAlignment, verticalAlignment, isHitTestVisible: false });
+          arm.widthInPixels = width;
+          arm.heightInPixels = height;
+          frame.addControl(arm);
+        }
+      }
+    }
+    gui.addControl(frame); // first: a control links to a mesh only once it is in the layer
+    frame.linkWithMesh(mesh);
+    const label = name ? AUR.label(gui, name, { fontSize: 12, mono: true, mesh, offsetY: SHIP_MARK.size / 2 + 11 }) : null;
+    if (label) Object.assign(label, { alpha: 0, isHitTestVisible: false });
+    const still = AUR.reducedMotion();
+    const size = (k) => { frame.widthInPixels = frame.heightInPixels = SHIP_MARK.size * k; };
+    size(still ? 1 : SHIP_MARK.from);
+    let start = null, gone = false;
+    const observer = scene.onBeforeRenderObservable.add(() => {
+      if (AUR.isNodeDisposed(mesh)) return dispose();
+      const now = performance.now();
+      if (start === null) {
+        if (AUR.travelDraws(scene)) return;
+        start = now;
+      }
+      const t = now - start;
+      if (t >= SHIP_MARK.holdMs + (still ? 0 : SHIP_MARK.fadeMs)) return dispose();
+      if (!still) size(1 + (SHIP_MARK.from - 1) * (1 - Math.min(1, t / SHIP_MARK.closeMs)) ** 2);
+      const alpha = SHIP_MARK.alpha * Math.min(1, 1 - (t - SHIP_MARK.holdMs) / SHIP_MARK.fadeMs);
+      frame.alpha = alpha;
+      if (label) label.alpha = alpha;
+    });
+    function dispose() {
+      if (gone) return;
+      gone = true;
+      scene.onBeforeRenderObservable.remove(observer);
+      frame.dispose();
+      if (label) label.dispose();
+    }
+    return dispose;
+  };
+
   // Every view's orbit camera; settings are properties set on it, such as its radius and beta limits.
   AUR.viewCamera = function (scene, name, beta, radius, settings) {
     const camera = new BABYLON.ArcRotateCamera(name, -Math.PI / 2, beta, radius, BABYLON.Vector3.Zero(), scene);

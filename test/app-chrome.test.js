@@ -1,0 +1,69 @@
+// @ts-check
+'use strict';
+
+// The Fleet rows (src/renderer/app/chrome.js, renderAgents): two buttons in a row, the ship glyph
+// that enters the ship view and the body that shows the ship on the map.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { runApp } = require('./support/renderer-source');
+const { fakeDocument, withClass } = require('./support/fake-dom');
+
+/** The Fleet of ships `a` (an agent in project p, waiting on a permission) and `b` (a drone), drawn. */
+function fleet(agentFocus = { shipId: null, pendingShipId: null }) {
+  const document = fakeDocument();
+  const ships = [
+    { id: 'a', name: 'Alpha', project: 'p', provider: 'claude', status: 'Building', attention: 'permission', kind: 'main' },
+    { id: 'b', name: 'Beta', project: 'p', provider: 'codex', status: 'Exploring', attention: null, kind: 'drone' },
+  ];
+  const state = {
+    store: { projects: new Map([['p', { id: 'p', name: 'demo' }]]), ships: new Map(ships.map((s) => [s.id, s])) },
+    agentFocus, commandRail: {},
+  };
+  const entered = [], shown = [];
+  const app = {
+    state, const: { CHROME: {} }, renderNeedsYou() {},
+    enterAgentFocus: (id) => entered.push(id), showShipOnMap: (id) => shown.push(id),
+  };
+  runApp(['app/chrome.js'], app, { document, window: { AUR_PANEL_LAYOUT: { panelsOn: () => [] } } });
+  app.renderAgents();
+  const rows = withClass(document.getElementById('agents-list'), 'agent-row');
+  const row = (id) => rows.find((r) => r.dataset.shipId === id);
+  const glyph = (id) => withClass(row(id), 'agent-glyph')[0];
+  const body = (id) => withClass(row(id), 'agent-body')[0];
+  return { rows, row, glyph, body, entered, shown };
+}
+
+test('Fleet: the glyph enters the ship view and the body shows the ship on the map, never the ship view', () => {
+  const page = fleet();
+  page.glyph('a').fire('click');
+  assert.deepEqual([page.entered, page.shown], [['a'], []]);
+  page.body('a').fire('click');
+  page.body('b').fire('click');
+  assert.deepEqual([page.entered, page.shown], [['a'], ['a', 'b']], 'no body click enters the ship view');
+});
+
+test('Fleet: a row is no button, and holds two, each named for what it does', () => {
+  const page = fleet();
+  const a = page.row('a');
+  assert.equal(a.tagName, 'DIV');
+  assert.deepEqual(a.children.map((child) => [child.tagName, child.className, child.type]),
+    [['BUTTON', 'agent-glyph', 'button'], ['BUTTON', 'agent-body', 'button']]);
+  assert.equal(withClass(page.body('a'), 'agent-glyph').length + withClass(page.glyph('a'), 'agent-body').length, 0, 'no button in a button');
+  const glyph = page.glyph('a'), body = page.body('a');
+  assert.deepEqual([glyph.getAttribute('aria-label'), glyph.title, glyph.getAttribute('aria-pressed'), glyph.getAttribute('aria-busy')],
+    ['Enter agent focus for Alpha in demo', 'Enter agent focus', 'false', 'false']);
+  assert.deepEqual([body.getAttribute('aria-label'), body.title], ['Show Alpha on the map', 'Show on the map']);
+});
+
+test('Fleet: the row keeps the classes and data the selectors read; the glyph says it leaves the ship it follows', () => {
+  const page = fleet({ shipId: 'a', pendingShipId: 'b' });
+  const [a, b] = [page.row('a'), page.row('b')];
+  assert.deepEqual([a.className, a.dataset, b.className, b.dataset], [
+    'agent-row focused has-attention', { shipId: 'a', provider: 'claude' },
+    'agent-row drone pending', { shipId: 'b', provider: 'codex' },
+  ]);
+  assert.deepEqual([page.glyph('a').getAttribute('aria-label'), page.glyph('a').title, page.glyph('a').getAttribute('aria-pressed')],
+    ['Exit agent focus for Alpha', 'Exit agent focus', 'true']);
+  assert.equal(page.glyph('b').getAttribute('aria-busy'), 'true');
+});

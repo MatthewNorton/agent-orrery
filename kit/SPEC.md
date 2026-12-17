@@ -82,11 +82,17 @@ view is built. A system or planet view that cannot be built falls back to the un
 that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
 `setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
-`travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)` and `markPlanet(key, bucket)`;
-the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
+`travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)`, `markPlanet(key, bucket)` and
+`markShip(id)`; the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
 `markPlanet` is the system view's light for a SHIP'S LOG row (§8): it finds the planet by key as a
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
 once; a null key, or a planet not drawn, takes the light back. It returns whether a planet is lit.
+`markShip` is the universe's and the system view's mark for a Fleet row's body (§4): four thin
+corner brackets around the ship on the view's GUI layer (`AUR.shipMark` in `scene/common.js`), with
+the ship's name under them on the universe map (a system ship has its own label). It shows from the
+first frame the view's own camera draws, closes in once, holds 3.5 s and fades; under reduced motion
+it holds still and goes without the fade. Marking another ship moves it; a null id, the ship leaving, the system's
+`focusShip` or the view's disposal takes it off. It returns whether the view draws that ship.
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
@@ -734,9 +740,17 @@ Design tokens (put in `:root`):
     ship's log as <name>.`, `An export of the ship's log is already open.`, `The ship's log does not
     know this project.`, `The ship's log has nothing for this project yet.` or `The ship's log could
     not be exported.`; a canceled dialog says nothing.
-- Agent rows and feed rows are clickable: clicking one opens the system view
-  of that entry's project (no-op if already viewing that system; pointer
-  cursor + hover tint signal it).
+- A Fleet row (`.agent-row`, `app/chrome.js`, with `data-ship-id` and `data-provider`) holds two
+  buttons, each with its own hover tint and focus ring. The ship glyph (`.agent-glyph`) enters the
+  ship view (agent focus, `A.enterAgentFocus`), or leaves it for the ship it follows; it carries
+  `aria-pressed`, `aria-busy` and the `Enter agent focus for …` / `Exit agent focus for …` label, and
+  leaving the ship view gives it focus back. The rest of the row (`.agent-body`, `Show <name> on the
+  map`) never enters the ship view: `A.showShipOnMap` (`app/route.js`) leaves the ship view, shown
+  or on its way, drops a route on its way, and marks the ship where the view shown draws it
+  (`markShip`, the view contract in §2: the universe, or the ship's own system); otherwise it travels to the universe
+  (`A.goUniverse`) and marks it there, and focus goes back to that row's body. A ship that is gone
+  is not marked. A feed row is clickable: it opens the system view of its project (no-op if already
+  viewing that system; pointer cursor + hover tint signal it).
 - **Needs you** (left rail, `app/chrome-hud.js`; shown while an agent waits on a question or a
   permission, with the top bar's alarm, which follows the first). One row per waiting agent: its
   name, what it waits on, how long, and its project; a click on it follows the agent (agent focus).

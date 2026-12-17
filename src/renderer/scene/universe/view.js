@@ -277,6 +277,7 @@
       scene,
       update,
       setSearchMatches: view.setSearchMatches,
+      markShip: view.markShip,
       setQuality: view.setStarsQuality,
       resize: view.reframeCamera,
       // What a travel to or from `route` flies at (app/travel.js): the system's sun.

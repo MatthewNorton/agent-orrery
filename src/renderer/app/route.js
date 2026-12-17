@@ -75,12 +75,38 @@
     else A.goUniverse();
   }
 
-  // Direct project links (feed, recent, task views) jump to the system. Agent
-  // rows use the agent-focus flow (app/agent-focus.js).
+  // Direct project links (feed, recent, task views) jump to the system. A Fleet row's glyph uses the
+  // agent-focus flow (app/agent-focus.js), the rest of the row showShipOnMap.
   A.jumpToProject = function jumpToProject(projectId) {
     if (!projectId || !S.store.projects.has(projectId)) return;
     if (S.current.view === 'system' && S.current.projectId === projectId) return;
     A.goSystem(projectId);
+  };
+
+  /**
+   * A Fleet row's body: marks ship `id` where the view shown draws it (the universe, or its own
+   * system), else travels to the universe and marks it there. The ship view, shown or on its way, is
+   * left first, and a route on its way is dropped. Whether a ship was marked.
+   * @param {string} id
+   */
+  A.showShipOnMap = function showShipOnMap(id) {
+    const key = String(id);
+    if (!S.store.ships.has(key)) return false;
+    const had = document.activeElement;
+    if (S.agentFocus.shipId || S.agentFocus.pendingShipId) A.exitAgentFocus(false);
+    A.beginRoute();
+    let marked = Boolean(S.activeView) && S.activeView.markShip(key);
+    if (!marked && S.current.view !== 'universe') {
+      A.goUniverse();
+      marked = S.current.view === 'universe' && Boolean(S.activeView) && S.activeView.markShip(key);
+    }
+    // Drawing the Fleet again (a view switch, the ship view left) took focus off the body clicked.
+    if (had && had !== document.body && !had.isConnected) {
+      const row = document.querySelector(`.agent-row[data-ship-id="${CSS.escape(key)}"]`);
+      const body = /** @type {HTMLElement | null} */ (row && row.querySelector('.agent-body'));
+      if (body) body.focus({ preventScroll: true });
+    }
+    return marked;
   };
 
   A.wireBackButton = function wireBackButton() {

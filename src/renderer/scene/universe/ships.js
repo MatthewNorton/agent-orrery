@@ -7,8 +7,9 @@
   const { disposeMeshAndMaterial } = AUR;
 
   AUR.sceneParts.universe.ships = function (view) {
-    const { scene, glyphs, ships } = view;
+    const { scene, gui, store, glyphs, ships } = view;
     const SIZE = AUR.SHIP_SIZE.universe;
+    let marked = null; // { id, dispose }: the ship a Fleet row showed on the map (AUR.shipMark)
 
     function buildShip(s) {
       const g = glyphs.get(s.project);
@@ -29,8 +30,21 @@
     function removeShip(id) {
       const r = ships.get(id);
       if (!r) return;
+      if (marked && marked.id === id) markShip(null);
       if (r.mesh) disposeMeshAndMaterial(r.mesh);
       ships.delete(id);
+    }
+
+    // Marks ship `id` with corner brackets and its name, taking the mark off the one before; null
+    // only takes it off. Whether the map draws that ship.
+    function markShip(id) {
+      if (marked) marked.dispose();
+      marked = null;
+      const r = id == null ? null : ships.get(id);
+      if (!r) return false;
+      const ship = store.ships.get(id);
+      marked = { id, dispose: AUR.shipMark(scene, gui, r.mesh, ship ? ship.name : null) };
+      return true;
     }
 
     function animateShips(dt, now, t) {
@@ -44,6 +58,6 @@
       }
     }
 
-    return { buildShip, removeShip, animateShips };
+    return { buildShip, removeShip, animateShips, markShip };
   };
 })();

@@ -1,7 +1,8 @@
 'use strict';
 
 // The system view's ships part (src/renderer/scene/system/ships.js): which planet a build goes to,
-// and the system fetched again when a build starts a planet the view does not draw.
+// the system fetched again when a build starts a planet the view does not draw, and the mark a Fleet
+// row's body puts on a ship (markShip).
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -225,4 +226,40 @@ test('system ships: a view the app cannot place is not left fetching', async () 
   view.shown = shown;
   build('lib', 'lib', { isNew: true });
   assert.equal(asked.length, 1, 'the next planet fetches');
+});
+
+// The part over ships a and b of project p, with AUR.shipMark recording each mark and whether it is still up.
+function markablePart() {
+  const window = {}, marks = [];
+  runRenderer('util.js', { window, document: {} });
+  Object.assign(window.AUR, {
+    sceneParts: { system: {} }, SHIP_SIZE: { system: 1 }, disposeMeshAndMaterial() {},
+    shipMark: (scene, gui, mesh, name) => {
+      const mark = { mesh: mesh.name, name, up: true };
+      marks.push(mark);
+      return () => { mark.up = false; };
+    },
+  });
+  runRenderer('scene/system/ships.js', { window, BABYLON: { Vector3: function Vector3() {} } });
+  const ship = (id) => ({ id, mesh: { name: 'mesh-' + id }, label: { dispose() {} }, suffix: { dispose() {} } });
+  const view = {
+    scene: {}, gui: {}, projectId: 'p', outer: 10, beltR: 6, beltWidth: 3, planets: new Map(), shipFocus: null,
+    ships: new Map(['a', 'b'].map((id) => [id, ship(id)])), detachExhaust() {},
+  };
+  return { part: window.AUR.sceneParts.system.ships(view), marks };
+}
+
+test('system ships: a Fleet row marks a ship of this system, which keeps its own label; another ship takes the mark', () => {
+  const { part, marks } = markablePart();
+  assert.deepEqual([part.markShip('a'), part.markShip('b'), part.markShip('other')], [true, true, false]);
+  assert.deepEqual(marks, [{ mesh: 'mesh-a', name: null, up: false }, { mesh: 'mesh-b', name: null, up: false }]);
+});
+
+test('system ships: the mark goes with its ship as it departs, and stays as another departs', () => {
+  const { part, marks } = markablePart();
+  part.markShip('a');
+  part.update([{ type: 'ship-departed', shipId: 'b' }]);
+  assert.equal(marks[0].up, true);
+  part.update([{ type: 'ship-departed', shipId: 'a' }]);
+  assert.equal(marks[0].up, false);
 });

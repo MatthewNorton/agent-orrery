@@ -1,11 +1,14 @@
 'use strict';
 
 // The routes (src/renderer/app/route.js): the system a route opens comes through AUR.fetchSystem,
-// whatever main answers, and the views main asks for in shots mode (kit/SPEC.md §8).
+// whatever main answers, the views main asks for in shots mode (kit/SPEC.md §8), and a Fleet row's
+// body showing its ship on the map (showShipOnMap).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runApp } = require('./support/renderer-source');
+const { fakeDocument } = require('./support/fake-dom');
+const { deferred } = require('./support/main-wiring');
 
 // The routes in stream 1 over a stand-in for boot.js's A.setView, which records the view it is
 // asked for and the system or planet it is given, and takes its route as setView does once a view
@@ -88,4 +91,91 @@ test('route: the debug planet view opens the largest planet of the demo project,
   window.AU.getSystem = async () => { throw new Error('main is away'); };
   await app.handleDebugView('planet');
   assert.deepEqual([opened.length, ready()], [1, 3]);
+});
+
+// A Fleet row's body (showShipOnMap) on a page showing `view` of project p, whose view draws the
+// ships in `drawn`; the universe it travels to draws those in `onMap`. `steps` records what it did, in order.
+function mapPage({ view = 'system', drawn = [], onMap = ['s'], focus = null } = {}) {
+  const document = fakeDocument();
+  const steps = [];
+  const viewOf = (name, ships) => ({ markShip: (id) => { steps.push([name + ' mark', id]); return ships.includes(id); } });
+  const state = {
+    current: { view, projectId: view === 'universe' ? null : 'p', planetName: null },
+    store: { projects: new Map([['p', { id: 'p' }], ['q', { id: 'q' }]]), ships: new Map([['s', { id: 's', project: 'p' }]]) },
+    routeRequestGeneration: 0, streamEpoch: 1, activeScene: null, activeView: viewOf(view, drawn),
+    agentFocus: { shipId: focus, pendingShipId: null },
+  };
+  const window = { AU: {} };
+  const AUR = runApp(['app/replay.js', 'app/route.js'], {
+    state, const: { CHROME: {} }, endTravel() {}, expectShipLog() {},
+    exitAgentFocus(restore) { steps.push(['exit focus', restore]); state.agentFocus.shipId = null; },
+    setView(name, data) {
+      steps.push(['show', name]);
+      state.activeView = viewOf(name, onMap);
+      Object.assign(state.current, this.viewRoute(name, data));
+    },
+    goUniverse() { steps.push(['travel']); this.showUniverse(); },
+  }, { window, document, globals: { CSS: { escape: String } } });
+  return { app: AUR.app, state, window, document, steps };
+}
+
+test('route: a Fleet row\'s body marks its ship in place where the view shown draws it, and goes nowhere', () => {
+  const { app, steps } = mapPage({ view: 'system', drawn: ['s'] });
+  assert.equal(app.showShipOnMap('s'), true);
+  assert.deepEqual(steps, [['system mark', 's']]);
+});
+
+test('route: a ship the view shown does not draw is shown on the universe map, marked once the map is up', () => {
+  for (const view of ['planet', 'system']) {
+    const { app, state, steps } = mapPage({ view });
+    assert.equal(app.showShipOnMap('s'), true, view);
+    assert.deepEqual([steps, state.current.view], [[[view + ' mark', 's'], ['travel'], ['show', 'universe'], ['universe mark', 's']], 'universe'], view);
+  }
+});
+
+test('route: the ship view is left first, and the map is not shown again for a ship it does not draw', () => {
+  const left = mapPage({ view: 'system', drawn: ['s'], focus: 's' });
+  left.app.showShipOnMap('s');
+  assert.deepEqual(left.steps, [['exit focus', false], ['system mark', 's']]);
+  const unmapped = mapPage({ view: 'universe', onMap: [] });
+  assert.equal(unmapped.app.showShipOnMap('s'), false);
+  assert.deepEqual(unmapped.steps, [['universe mark', 's']], 'no travel to the map already up');
+});
+
+test('route: a ship that is gone, before the click or by the time the map is up, is not marked, and nothing throws', () => {
+  const before = mapPage();
+  assert.equal(before.app.showShipOnMap('gone'), false);
+  assert.deepEqual(before.steps, []);
+  const after = mapPage({ view: 'planet', onMap: [] });
+  assert.equal(after.app.showShipOnMap('s'), false);
+  assert.deepEqual(after.steps.at(-1), ['universe mark', 's']);
+});
+
+test('route: a system on its way is dropped when a Fleet row\'s body shows a ship on the map', async () => {
+  const { app, state, window, steps } = mapPage({ view: 'universe', onMap: ['s'] });
+  state.activeView = { markShip: (id) => { steps.push(['universe mark', id]); return true; } };
+  const answer = deferred();
+  window.AU.getSystem = () => answer.promise;
+  const opening = app.openSystem('q');
+  app.showShipOnMap('s');
+  answer.resolve({ project: { id: 'q' }, planets: [], beltDensity: 0 });
+  await opening;
+  assert.deepEqual([steps, state.current.view], [[['universe mark', 's']], 'universe']);
+});
+
+test('route: focus goes back to the row\'s body when the view switch draws the Fleet again', () => {
+  const { app, document } = mapPage({ view: 'planet' });
+  const rowOf = () => {
+    const row = Object.assign(document.createElement('div'), { className: 'agent-row' });
+    row.appendChild(Object.assign(document.createElement('button'), { className: 'agent-body' }));
+    return document.body.appendChild(row);
+  };
+  const old = rowOf();
+  old.children[0].focus();
+  const query = document.querySelector;
+  let fresh = null;
+  app.goUniverse = () => { old.remove(); fresh = rowOf(); app.showUniverse(); };
+  document.querySelector = (selector) => (selector === '.agent-row[data-ship-id="s"]' ? fresh : query(selector));
+  app.showShipOnMap('s');
+  assert.ok(document.activeElement === fresh.children[0], 'the new row\'s body has focus');
 });

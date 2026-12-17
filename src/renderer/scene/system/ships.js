@@ -14,6 +14,7 @@
     const shipLookTarget = new BABYLON.Vector3();
     const standoff = new BABYLON.Vector3();
     let refetching = false, refetchAgain = false;
+    let marked = null; // { id, dispose }: the ship a Fleet row showed on the map (AUR.shipMark)
 
     function attentionSuffix(attention) {
       if (AUR.needsYou(attention)) return '· needs you';
@@ -58,6 +59,7 @@
     function removeShip(id) {
       const r = ships.get(id);
       if (!r) return;
+      if (marked && marked.id === id) markShip(null);
       if (view.shipFocus && view.shipFocus.shipId === id) view.clearShipFocus();
       else if (view.shipFocus) view.shipFocus.saved.delete(id);
       if (r.fly && r.fly.beam) disposeMeshAndMaterial(r.fly.beam);
@@ -66,6 +68,17 @@
       r.suffix.dispose();
       disposeMeshAndMaterial(r.mesh);
       ships.delete(id);
+    }
+
+    // Marks ship `id`, which keeps its own name label, taking the mark off the one before; null only
+    // takes it off. Whether the system draws that ship.
+    function markShip(id) {
+      if (marked) marked.dispose();
+      marked = null;
+      const r = id == null ? null : ships.get(id);
+      if (!r) return false;
+      marked = { id, dispose: AUR.shipMark(scene, gui, r.mesh, null) };
+      return true;
     }
 
     // Thin beside its ship from any camera: a fifth of a Scout's length across, at the ship's full
@@ -213,6 +226,6 @@
       });
     }
 
-    return { buildShip, animateShips, update };
+    return { buildShip, animateShips, update, markShip };
   };
 })();

@@ -137,28 +137,27 @@
       const attention = AUR.attentionMeta(s.attention);
       const focused = S.agentFocus.shipId === String(s.id);
       const pending = S.agentFocus.pendingShipId === String(s.id);
-      const row = AUR.button(
-        'agent-row clickable' + (s.kind === 'drone' ? ' drone' : '') +
-          (focused ? ' focused' : '') + (pending ? ' pending' : ''),
-        null,
-        () => A.enterAgentFocus(s.id)
-      );
+      // Two targets: the glyph enters the ship view, the rest shows the ship on the map.
+      const row = AUR.el('div', 'agent-row' + (s.kind === 'drone' ? ' drone' : '') +
+        (focused ? ' focused' : '') + (pending ? ' pending' : ''));
       row.dataset.shipId = String(s.id);
       row.dataset.provider = provider.key;
-      row.setAttribute('aria-pressed', String(focused));
-      row.setAttribute('aria-busy', String(pending));
-      row.setAttribute('aria-label', focused
-        ? `Exit agent focus for ${s.name}`
-        : `Enter agent focus for ${s.name} in ${A.projectName(s.project)}`);
       if (attention) {
         row.classList.add('has-attention');
         row.style.setProperty('--attention-color', attention.color);
       }
-      row.title = focused ? 'Exit agent focus' : 'Enter agent focus';
-      const glyph = AUR.el('div', 'agent-glyph');
+      const glyph = AUR.button('agent-glyph', null, () => A.enterAgentFocus(s.id));
+      glyph.setAttribute('aria-pressed', String(focused));
+      glyph.setAttribute('aria-busy', String(pending));
+      glyph.setAttribute('aria-label', focused
+        ? `Exit agent focus for ${s.name}`
+        : `Enter agent focus for ${s.name} in ${A.projectName(s.project)}`);
+      glyph.title = focused ? 'Exit agent focus' : 'Enter agent focus';
       glyph.innerHTML = AUR.shipSvg(tint, AUR.isSignalEntity(s));
-      const body = AUR.el('div', 'agent-body');
-      const nameLine = AUR.el('div', 'agent-name-line');
+      const body = AUR.button('agent-body', null, () => A.showShipOnMap(s.id));
+      body.setAttribute('aria-label', `Show ${s.name} on the map`);
+      body.title = 'Show on the map';
+      const nameLine = AUR.el('span', 'agent-name-line');
       const dot = AUR.el('span', 'agent-dot');
       const dotColor = attention ? attention.color : AUR.statusColor(s.status);
       dot.style.background = dotColor;
@@ -174,7 +173,7 @@
       }
       const modelLabel = AUR.modelLabel(s);
       if (modelLabel) nameLine.appendChild(AUR.el('span', 'agent-model-tag' + (s.local ? ' local' : ''), modelLabel));
-      const sub = AUR.el('div', 'agent-sub');
+      const sub = AUR.el('span', 'agent-sub');
       const providerTag = AUR.el('span', 'agent-provider-tag', provider.label.toUpperCase());
       providerTag.dataset.provider = provider.key;
       providerTag.style.color = provider.color;

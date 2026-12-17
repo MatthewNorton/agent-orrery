@@ -13,6 +13,7 @@ const { accepting, anything, travelCamera } = require('./support/scene-fakes');
 // frame on `frame()`, and has its own camera until a test gives it another.
 function openSystem(planets, failing = []) {
   const window = { AUR_POLISH: anything() }, logged = [], asked = [], disposed = [], globes = {}, frames = [], glare = [];
+  const marked = []; // what the ships part's markShip and the focus part's focusShip were asked, in order
   const camera = { name: 'scam' };
   const light = { x: 0, y: 0, z: 0 };
   let shared = null; // the view's state its parts share
@@ -24,8 +25,12 @@ function openSystem(planets, failing = []) {
   real.travelDraws = common.AUR.travelDraws;
   real.sceneParts = {
     system: {
-      exhaust: none, focus: none, belt: () => ({ rotation: { y: 0 } }),
-      ships: (view) => { shared = view; return { buildShip() {}, animateShips() {}, update() {} }; },
+      exhaust: none, belt: () => ({ rotation: { y: 0 } }),
+      focus: () => ({ focusShip: (id) => marked.push(['focus', id]) > 0 }),
+      ships: (view) => {
+        shared = view;
+        return { buildShip() {}, animateShips() {}, update() {}, markShip: (id) => marked.push(['mark', id]) > 0 };
+      },
       worlds: () => ({
         makeWorld(name) {
           asked.push(name);
@@ -63,8 +68,15 @@ function openSystem(planets, failing = []) {
     pointed = name;
     for (const fn of pointers) fn({ type: BABYLON.PointerEventTypes.POINTERMOVE });
   };
-  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, planets: shared.planets };
+  return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, marked, planets: shared.planets };
 }
+
+test('system view: a Fleet row\'s mark is the ships part\'s, and following a ship takes it off first', () => {
+  const { view, marked } = openSystem(['src']);
+  assert.equal(view.markShip('s'), true);
+  assert.equal(view.focusShip('s', { exterior: true }), true);
+  assert.deepEqual(marked, [['mark', 's'], ['mark', null], ['focus', 's']]);
+});
 
 test('system view: a planet that cannot be built at first does not stop the view or the planets after it', () => {
   const { view, logged, asked, disposed } = openSystem(['src', 'bad', 'docs'], ['bad']);

@@ -193,7 +193,9 @@
       // The system as last fetched: the ships part fetches it again when a build starts a planet.
       get systemData() { return view.sys; },
       update: view.update,
-      focusShip: view.focusShip,
+      // The chase camera shows no Fleet row's mark.
+      focusShip(id, settings) { view.markShip(null); return view.focusShip(id, settings); },
+      markShip: view.markShip,
       setShipFocus: view.setShipFocus,
       clearShipFocus: view.clearShipFocus,
       shipFocusState: view.shipFocusState,
