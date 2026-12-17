@@ -87,7 +87,7 @@ or the record of how the app was built.
 | `src/main/` + `src/preload.js` | 130 | 20,538 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 135 | 18,706 lines JS + 3,452 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 239 | 42,791 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 239 | 42,796 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 23 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab, the browser demo's build and its feed's capture | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |

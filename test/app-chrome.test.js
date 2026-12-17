@@ -10,11 +10,12 @@ const { runApp } = require('./support/renderer-source');
 const { fakeDocument, withClass } = require('./support/fake-dom');
 
 /** The Fleet of ships `a` (an agent in project p, waiting on a permission) and `b` (a drone), drawn. */
-function fleet(agentFocus = { shipId: null, pendingShipId: null }) {
+function fleet(agentFocus = { shipId: null, pendingShipId: null }, more = []) {
   const document = fakeDocument();
   const ships = [
     { id: 'a', name: 'Alpha', project: 'p', provider: 'claude', status: 'Building', attention: 'permission', kind: 'main' },
     { id: 'b', name: 'Beta', project: 'p', provider: 'codex', status: 'Exploring', attention: null, kind: 'drone' },
+    ...more,
   ];
   const state = {
     store: { projects: new Map([['p', { id: 'p', name: 'demo' }]]), ships: new Map(ships.map((s) => [s.id, s])) },
@@ -97,4 +98,8 @@ test('Fleet: the body\'s name is its action and what the row shows describes it:
   assert.equal(new Set(ids).size, ids.length, 'unique across the rows');
   assert.ok(ids.every((id) => /^fleet-row-\d+-\d+$/.test(id)), ids.join(' '));
   assert.equal(page.body('a').getAttribute('aria-label'), 'Show Alpha on the map');
+  // A ship with a model tag is described by it too, between the badge and the status line.
+  const tagged = fleet(undefined, [{ id: 'c', name: 'Gamma', project: 'p', provider: 'claude', status: 'Working', attention: 'permission', kind: 'main', model: 'claude-fable-5-2' }]);
+  const said = (tagged.body('c').getAttribute('aria-describedby') || '').split(' ');
+  assert.deepEqual(said, ['agent-attention-badge', 'agent-model-tag', 'agent-sub'].map((wanted) => withClass(tagged.body('c'), wanted)[0].id));
 });
