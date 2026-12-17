@@ -34,7 +34,7 @@ function loadApp() {
   runRenderer('app/boot.js', { window, document }, withoutBoot);
   window.AU.getSystem = async (id) => ({ project: { id }, planets: [] });
   window.AU.getPlanet = async (id) => ({ name: 'Src', project: { id } });
-  return { AUR: window.AUR, app: window.AUR.app, state, old, calls, logged, document };
+  return { AUR: window.AUR, AU: window.AU, app: window.AUR.app, state, old, calls, logged, document };
 }
 
 // The three views as stand-ins that build, each scene named for its view and holding the data it was
@@ -133,4 +133,34 @@ test('setView: a rebuild whose view falls back to the universe takes the click t
     for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual([state.current.view, marked], ['universe', ['s']], failing);
   }
+});
+
+test('events: a project that comes back while a rebuild is on its way takes the click that waited on it along to its own rebuild', async () => {
+  const { AUR, AU, app, state, old } = loadApp();
+  state.store = { projects: new Map([['p', { id: 'p', exists: false }]]), ships: new Map([['s', { id: 's', name: 'Sigma', project: 'p' }]]) };
+  Object.assign(state, { lastEventSequence: -Infinity, playback: { mode: 'live' } });
+  Object.assign(app, {
+    applyEvent: (ev) => state.store.projects.set(ev.project.id, ev.project),
+    chromeMaskFor: () => 0, refreshShipHulls() {}, workedShipIds: () => new Set(), scheduleChrome() {},
+  });
+  const marked = [];
+  old.markShip = () => false; // the system shown before the seek does not draw it
+  app.showToast = (text) => marked.push(['toast', text]);
+  const system = () => ({ scene: { name: 'system' }, update() {}, dispose() {}, markShip: (id) => marked.push(id) > 0 });
+  Object.assign(AUR.views, stubViews(), { system });
+  // The first rebuild's answer stays out until the project has come back.
+  const getSystem = AU.getSystem;
+  let answer = () => {}, asked = 0;
+  const held = new Promise((resolve) => { answer = resolve; });
+  AU.getSystem = (id) => (asked++ === 0 ? held.then(() => getSystem(id)) : getSystem(id));
+  const turns = async () => { for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve)); };
+
+  app.rebuildRoute({ view: 'system', projectId: 'p', planetName: null });
+  assert.equal(app.showShipOnMap('s'), false, 'waits on the rebuild');
+  app.handleSequencedEvents([{ type: 'project-updated', seq: 1, project: { id: 'p', exists: true } }], { streamEpoch: 1, mode: 'live' });
+  await turns();
+  assert.deepEqual([state.current.view, state.activeView === old, marked], ['system', false, ['s']], 'marked in the system built for the project that came back');
+  answer();
+  await turns();
+  assert.deepEqual(marked, ['s'], 'the first rebuild, landing late, marks nothing again');
 });

@@ -231,7 +231,13 @@
     // wait behind a busy scene/chrome animation frame.
     if (chromeMask & C.CHROME.HISTORY) A.renderHistory();
     A.scheduleChrome(chromeMask);
-    if (recoveredRoute) queueMicrotask(() => A.rebuildRoute(recoveredRoute));
+    // What waited on a rebuild on its way (a Fleet row's click) goes on to this one.
+    if (recoveredRoute) {
+      queueMicrotask(() => {
+        const waiting = A.rebuildOnItsWay();
+        A.rebuildRoute(recoveredRoute, waiting && waiting.after);
+      });
+    }
     // A click on main's desktop notification, answered with the whole batch applied.
     for (const ev of batch) {
       if (ev.type !== 'attention-answer') continue;

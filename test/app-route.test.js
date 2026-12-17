@@ -296,3 +296,13 @@ test('route: a planet rebuild that falls back to its system takes the click that
   await turns();
   assert.deepEqual(steps, [['planet mark', 's'], ['show', 'system'], ['system mark', 's']]);
 });
+
+test('route: what waited on a rebuild runs in a task of its own when the next rebuild only shows the universe, after its caller has finished', () => {
+  const tasks = [];
+  const { app } = mapPage({ view: 'system', tasks });
+  let ran = 0;
+  app.rebuildRoute({ view: 'universe', projectId: null, planetName: null }, () => { ran++; });
+  assert.deepEqual([ran, tasks.length], [0, 1], 'not inside the seek that called it');
+  tasks[0]();
+  assert.equal(ran, 1);
+});

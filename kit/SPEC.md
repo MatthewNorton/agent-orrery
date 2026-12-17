@@ -772,8 +772,8 @@ Design tokens (put in `:root`):
   or on its way, drops a route on its way (except a rebuild of the view shown after a history seek,
   `A.rebuildRoute`, which lands, wherever its own fallbacks take it (`A.fallBack`), and then runs
   what the last click left in its `after`: this again, in the view it built; a second seek before it
-  lands hands that `after` on to its own rebuild, or runs it once the universe is shown when it
-  rebuilds none; until it lands the
+  lands, or a project that comes back (`app/boot.js`), hands that `after` on to its own rebuild, or runs it
+  in a task of its own once the universe is shown when it rebuilds none; until it lands the
   view shown marks the ship if it can and nothing else is done, no travel and no toast), and marks the ship
   where the view shown draws it and can bring it into view (`markShip`, the view contract in §2: the
   universe, or the ship's own system); otherwise it travels to the universe (`A.goUniverse`) and
