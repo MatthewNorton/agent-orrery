@@ -85,9 +85,9 @@ or the record of how the app was built.
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
 | `src/main/` + `src/preload.js` | 130 | 20,538 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 135 | 18,686 lines JS + 3,452 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/renderer/` | 135 | 18,706 lines JS + 3,452 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 239 | 42,717 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 239 | 42,791 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 23 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab, the browser demo's build and its feed's capture | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -546,7 +546,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/universe/galaxies.js` | 240 | Galaxy discs, outlines, labels, glyph placement, camera framing (`frameCameraIf`: the whole map, kept only if it shows a ship a Fleet row asks for) |
 | `scene/universe/glyphs.js` | 145 | A project glyph's live state: dimming, search focus, attention halo, VCS markers, sun pulse |
 | `scene/universe/labels.js` | 271 | Dirty-driven label layout (`updateLabelLayout`) |
-| `scene/universe/ships.js` | 54 | Ships orbiting their project's glyph, on their orbit from their build; `markShip` (a Fleet row's ship, the repository markers out of the way while its mark is up) |
+| `scene/universe/ships.js` | 56 | Ships orbiting their project's glyph, on their orbit from their build; `markShip` (a Fleet row's ship, the repository markers out of the way while its mark is up) |
 | `scene/universe/stats.js` | 165 | Measured metrics for the harness and gates |
 | `scene/system/view.js` | 252 | Solar system + first-person focus camera (`focusShip`); `markPlanet`, the planet a SHIP'S LOG row lights |
 | `scene/system/planets.js` | 67 | `buildPlanet`: a planet's ring, world and label, built whole or not at all |
@@ -560,7 +560,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/store.js` | 109 | `seedStore`, `applyEvent` (a `trail` event to the SHIP'S LOG), `refreshShipHulls`, `workedShipIds` |
 | `app/chrome-queue.js` | 82 | `chromeMaskFor` (a `trail` event only when it changed the SHIP'S LOG shown), `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
 | `app/playback.js` | 237 | History bar |
-| `app/replay.js` | 202 | Stream epochs, playback state, `issueReplay`; a rebuild of the view shown runs what was asked meanwhile once it lands, wherever its own fallbacks take it (`S.rebuild`, `A.rebuildOnItsWay`, `A.fallBack`) and through a seek that replaces it, and a rebuild that fails still rejects unhandled |
+| `app/replay.js` | 208 | Stream epochs, playback state, `issueReplay`; a rebuild of the view shown runs what was asked meanwhile once it lands, wherever its own fallbacks take it (`S.rebuild`, `A.rebuildOnItsWay`, `A.fallBack`) and through a seek that replaces it, and a rebuild that fails still rejects unhandled |
 | `app/history-metrics.js` | 94 | `AUR.historyTestMetrics` for the history harness |
 | `app/project/search.js` | 229 | Go to palette (search button, `/` or Ctrl K), GitHub filter, universe match highlighting |
 | `app/project/search-rows.js` | 161 | A Go to row: the name's matched characters, the path's telling tail, the kind; a project's line in the IDEAS picker |
@@ -574,7 +574,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/panels/log-level.js` | 88 | Settings > Ship's log: the two recording levels as radios, the level main holds (`AU.trailSettings`), asked each time Settings opens (`A.syncLogLevel`) and no choice shown while main has not said, the choices held still while a save is out (`AUR.settleBusy`, `aria-disabled`); a choice main could not save says so and shows the level main holds then; the message goes when Settings closes; the pane keeps no titles, main sends them, and in history, where it sends none, the pane has the log read again (`A.reloadShipLog`) |
 | `app/ideas.js` | 155 | IDEAS panel |
 | `app/ideas-list.js` | 266 | IDEAS list rendering |
-| `app/chrome.js` | 270 | Command rail, project-name helpers, agent list (a Fleet row is two buttons: the glyph enters the ship view, the body shows the ship on the map, described by what the row shows; `A.fleetRowButton`), feed, summary, back button |
+| `app/chrome.js` | 282 | Command rail, project-name helpers, agent list (a Fleet row is two buttons: the glyph enters the ship view, the body shows the ship on the map, described by what the row shows; `A.fleetRowButton`), feed, summary, back button |
 | `app/agent-focus.js` | 330 | Cockpit overlay, hologram mini-map |
 | `app/project/settings.js` | 349 | Moved-project dialog |
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |
