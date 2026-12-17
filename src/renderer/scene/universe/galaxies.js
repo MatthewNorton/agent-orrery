@@ -10,6 +10,7 @@
 
   AUR.sceneParts.universe.galaxies = function (view) {
     const { scene, camera, canvas, gui, store, glyphs, galaxies } = view;
+    const opening = { alpha: camera.alpha, beta: camera.beta };
 
     function galaxyLabelText(spec, memberCount) {
       if (spec.key === 'graveyard') {
@@ -168,14 +169,24 @@
       limitPanning(box);
     }
 
-    // Frames the whole map as frameCamera does and keeps it only if `fits()` then holds (a ship a
-    // Fleet row shows is in view); otherwise the camera, its limits and the framing it remembers go
-    // back to what they were. Whether the framing was kept.
+    // Frames the whole map as frameCamera does, at the viewer's angles and then at the opening ones
+    // (the fit takes the galaxies' X as across the screen, so a turned map can stay cut off), and
+    // keeps the first framing where `fits()` holds (a ship a Fleet row shows is in view); otherwise
+    // the camera, its limits and the framing it remembers go back to what they were. Whether a
+    // framing was kept.
     function frameCameraIf(fits) {
-      const before = { radius: camera.radius, target: camera.target.clone(), upper: camera.upperRadiusLimit, framed: { ...framed } };
-      frameCamera();
-      if (fits()) return true;
+      const before = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius, target: camera.target.clone(),
+        upper: camera.upperRadiusLimit, framed: { ...framed } };
+      for (const angles of [{}, opening]) {
+        Object.assign(camera, angles);
+        frameCamera();
+        if (fits()) {
+          Object.assign(camera, { inertialAlphaOffset: 0, inertialBetaOffset: 0 });
+          return true;
+        }
+      }
       camera.upperRadiusLimit = before.upper;
+      Object.assign(camera, { alpha: before.alpha, beta: before.beta });
       camera.setTarget(before.target, false, false, true);
       camera.radius = before.radius;
       Object.assign(framed, before.framed);

@@ -88,7 +88,8 @@
    * system, brought into view), else travels to the universe and marks it there. The ship view,
    * shown or on its way, is left first, and a route on its way is dropped, except a rebuild of the
    * view shown (A.rebuildRoute, after a history seek), which lands and marks the ship again. A ship
-   * the map does not draw, or one no framing puts in view, is said in a toast. Whether a ship was marked.
+   * the map does not draw, or one no framing puts in view, is said in a toast: "behind a panel" only
+   * where the universe drew it on the canvas under one. Whether a ship was marked.
    * @param {string} id
    */
   A.showShipOnMap = function showShipOnMap(id) {
@@ -100,7 +101,7 @@
     const rebuild = S.rebuild && S.rebuild.request === S.routeRequestGeneration ? S.rebuild : null;
     if (rebuild) rebuild.shipId = key;
     else A.beginRoute();
-    /** @type {boolean | null} true once marked, false where the view does not draw it, null where it stays out of view */
+    /** @type {boolean | null | 'covered' | 'away'} true once marked; else why not (a view's markShip) */
     let marked = S.activeView ? S.activeView.markShip(key) : false;
     if (marked !== true && S.current.view !== 'universe') {
       A.goUniverse();
@@ -113,7 +114,8 @@
       if (body) body.focus({ preventScroll: true });
     }
     if (marked === false) A.showToast(`${ship.name} is not on the map.`);
-    else if (marked === null) A.showToast(`${ship.name} is behind a panel.`);
+    else if (marked === 'covered') A.showToast(`${ship.name} is behind a panel.`);
+    else if (marked !== true) A.showToast(`${ship.name} could not be brought into view.`);
     return marked === true;
   };
 

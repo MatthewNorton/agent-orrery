@@ -94,12 +94,12 @@ test('route: the debug planet view opens the largest planet of the demo project,
 });
 
 // A Fleet row's body (showShipOnMap) on a page showing `view` of project p, whose view draws the
-// ships in `drawn`; a view it switches to draws those in `onMap`. A view draws the ships in `hidden` where
-// no framing puts them in view. `steps` records what it did, in order.
-function mapPage({ view = 'system', drawn = [], onMap = ['s'], hidden = [], focus = null } = {}) {
+// ships in `drawn`; a view it switches to draws those in `onMap`. A view draws the ships keyed in `hidden`
+// where no framing puts them in view, and says why: the value. `steps` records what it did, in order.
+function mapPage({ view = 'system', drawn = [], onMap = ['s'], hidden = {}, focus = null } = {}) {
   const document = fakeDocument();
   const steps = [];
-  const viewOf = (name, ships) => ({ markShip: (id) => { steps.push([name + ' mark', id]); return hidden.includes(id) ? null : ships.includes(id); } });
+  const viewOf = (name, ships) => ({ markShip: (id) => { steps.push([name + ' mark', id]); return hidden[id] || ships.includes(id); } });
   const state = {
     current: { view, projectId: view === 'universe' ? null : 'p', planetName: null },
     store: { projects: new Map([['p', { id: 'p' }], ['q', { id: 'q' }]]), ships: new Map([['s', { id: 's', name: 'Sigma', project: 'p' }]]) },
@@ -182,11 +182,14 @@ test('route: focus goes back to the row\'s body when the view switch draws the F
   assert.ok(document.activeElement === fresh.children[0], 'the new row\'s body has focus');
 });
 
-test('route: a ship no framing puts in view is said in a toast; from a system, the universe is tried first', () => {
-  const universe = mapPage({ view: 'universe', hidden: ['s'] });
+test('route: a ship no framing puts in view is said in a toast, "behind a panel" only when one covers it; from a system, the universe is tried first', () => {
+  const universe = mapPage({ view: 'universe', hidden: { s: 'covered' } });
   assert.equal(universe.app.showShipOnMap('s'), false);
   assert.deepEqual(universe.steps, [['universe mark', 's'], ['toast', 'Sigma is behind a panel.']]);
-  const system = mapPage({ view: 'system', drawn: ['s'], hidden: ['s'] });
+  const away = mapPage({ view: 'universe', hidden: { s: 'away' } });
+  assert.equal(away.app.showShipOnMap('s'), false);
+  assert.deepEqual(away.steps, [['universe mark', 's'], ['toast', 'Sigma could not be brought into view.']]);
+  const system = mapPage({ view: 'system', drawn: ['s'], hidden: { s: 'covered' } });
   system.app.showShipOnMap('s');
   assert.deepEqual(system.steps, [['system mark', 's'], ['travel'], ['show', 'universe'], ['universe mark', 's'], ['toast', 'Sigma is behind a panel.']]);
 });

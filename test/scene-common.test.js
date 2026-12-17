@@ -194,7 +194,7 @@ test('chromeBounds: given the room the panels take, it measures only the top bar
   assert.deepEqual(window.AUR.chromeBounds(canvas), { x: 580, y: 56, width: 1, height: 552 - 56 }, 'the live form');
 });
 
-test('meshInView: a mesh is in view inside the chrome, the inset in from its edges, and in front of the camera', () => {
+test('meshInView, meshOnCanvas: a mesh is in view inside the chrome, the inset in from its edges, and in front of the camera; on the canvas under the chrome too', () => {
   const BABYLON = require('babylonjs');
   const engine = new BABYLON.NullEngine({ renderWidth: 800, renderHeight: 400, textureSize: 256, deterministicLockstep: false, lockstepMaxSteps: 1 });
   const scene = new BABYLON.Scene(engine);
@@ -213,6 +213,10 @@ test('meshInView: a mesh is in view inside the chrome, the inset in from its edg
     mesh.position.set(x, y, z);
     return window.AUR.meshInView(camera, canvas, mesh, inset);
   };
+  const onCanvas = (x, y = 0, z = 0) => {
+    mesh.position.set(x, y, z);
+    return window.AUR.meshOnCanvas(camera, canvas, mesh);
+  };
   try {
     assert.equal(inView(0), true, 'the middle');
     assert.equal(inView(2.6), true, 'left of the sidebar, more than the inset from it');
@@ -221,6 +225,8 @@ test('meshInView: a mesh is in view inside the chrome, the inset in from its edg
     assert.equal(inView(2.6, 0, 0, 80), false, 'within a larger inset of the sidebar');
     assert.equal(inView(0, 4.6), false, 'off the top');
     assert.equal(inView(0, 0, -20), false, 'behind the camera');
+    assert.deepEqual([onCanvas(0), onCanvas(4.4), onCanvas(0, 4.6), onCanvas(9), onCanvas(0, 0, -20)], [true, true, false, false, false],
+      'the middle and under the sidebar, not off the top, off the side or behind');
   } finally {
     engine.dispose();
   }

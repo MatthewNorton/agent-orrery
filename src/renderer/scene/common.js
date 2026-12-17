@@ -95,19 +95,31 @@
     AUR.shipModels.lights(scene); // the ships built in code bring their own
   };
 
-  // Whether `mesh` stands in the part of the map the chrome leaves clear (AUR.chromeBounds), `inset`
-  // px in from its edges (by default more than half a ship mark), as the view's own `camera` frames
-  // it, also while a travel's camera draws the scene.
-  AUR.meshInView = function (camera, canvas, mesh, inset = 24) {
+  // Where `mesh` stands as the view's own `camera` frames it, also while a travel's camera draws
+  // the scene: its point on the canvas in CSS px, or null behind the camera.
+  function meshPoint(camera, canvas, mesh) {
     const engine = camera.getScene().getEngine();
     const [renderWidth, renderHeight] = [engine.getRenderWidth(), engine.getRenderHeight()];
     const transform = camera.getViewMatrix(true).multiply(camera.getProjectionMatrix(true));
     const at = BABYLON.Vector3.Project(mesh.computeWorldMatrix(true).getTranslation(), BABYLON.Matrix.IdentityReadOnly,
       transform, camera.viewport.toGlobal(renderWidth, renderHeight));
-    const x = at.x * canvas.clientWidth / renderWidth, y = at.y * canvas.clientHeight / renderHeight;
+    if (at.z < 0 || at.z > 1) return null;
+    return { x: at.x * canvas.clientWidth / renderWidth, y: at.y * canvas.clientHeight / renderHeight };
+  }
+
+  // Whether `mesh` stands in the part of the map the chrome leaves clear (AUR.chromeBounds), `inset`
+  // px in from its edges (by default more than half a ship mark).
+  AUR.meshInView = function (camera, canvas, mesh, inset = 24) {
+    const at = meshPoint(camera, canvas, mesh);
     const b = AUR.chromeBounds(canvas);
-    return at.z >= 0 && at.z <= 1 && x >= b.x + inset && x <= b.x + b.width - inset &&
-      y >= b.y + inset && y <= b.y + b.height - inset;
+    return Boolean(at) && at.x >= b.x + inset && at.x <= b.x + b.width - inset &&
+      at.y >= b.y + inset && at.y <= b.y + b.height - inset;
+  };
+
+  // Whether `mesh` stands on the canvas at all, under the chrome or not.
+  AUR.meshOnCanvas = function (camera, canvas, mesh) {
+    const at = meshPoint(camera, canvas, mesh);
+    return Boolean(at) && at.x >= 0 && at.x <= canvas.clientWidth && at.y >= 0 && at.y <= canvas.clientHeight;
   };
 
   // The mark a Fleet row's "show on the map" puts on a ship (a view's markShip): four corner

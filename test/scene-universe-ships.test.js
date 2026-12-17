@@ -12,11 +12,12 @@ const { runRenderer } = require('./support/renderer-source');
 
 /**
  * The part over ships a and b, drawn, and c, in the store only; the meshes in `outside` are out of
- * view until the map is framed whole, those in `stuck` even then. `steps` are the marks made and the framings, in order; a
+ * view until the map is framed whole, those in `stuck` even then, and those in `covered` are on the
+ * canvas (under a panel) once it is framed. `steps` are the marks made and the framings, in order; a
  * mark records whether it is still up. `tints` are the tints marks were made in; `layer` is the
  * repository marker layer, with whether it steps aside for the mark.
  */
-function loadPart(outside = [], stuck = []) {
+function loadPart(outside = [], stuck = [], covered = []) {
   const window = {}, steps = [], tints = [], camera = { name: 'ucam' }, canvas = { name: 'canvas' };
   const layer = { aside: false, classList: { toggle: (name, on) => { if (name === 'under-ship-mark') layer.aside = on; } } };
   let framed = false;
@@ -24,6 +25,7 @@ function loadPart(outside = [], stuck = []) {
   Object.assign(window.AUR, {
     sceneParts: { universe: {} }, SHIP_SIZE: { universe: 1 }, disposeMeshAndMaterial() {},
     meshInView: (on, at, mesh) => on === camera && at === canvas && !stuck.includes(mesh.name) && (framed || !outside.includes(mesh.name)),
+    meshOnCanvas: (on, at, mesh) => on === camera && at === canvas && framed && covered.includes(mesh.name),
     shipMark: (scene, gui, mesh, { name, tint, onUp }) => {
       const mark = { mesh: mesh.name, name, up: true };
       steps.push(mark);
@@ -84,10 +86,13 @@ test('universe ships: the mark goes with the ship it is on, not with another', (
   assert.equal(marks[0].up, false);
 });
 
-test('universe ships: a ship no framing puts in view is not marked, and the camera goes back where it was', () => {
-  const { part, steps } = loadPart(['mesh-a'], ['mesh-a']);
-  assert.equal(part.markShip('a'), null);
-  assert.deepEqual(steps, ['framed', 'put back']);
+test('universe ships: a ship no framing puts in view is not marked, the camera goes back where it was, and it says why', () => {
+  const away = loadPart(['mesh-a'], ['mesh-a']);
+  assert.equal(away.part.markShip('a'), 'away', 'off the canvas in the framing tried');
+  assert.deepEqual(away.steps, ['framed', 'put back']);
+  const covered = loadPart(['mesh-a'], ['mesh-a'], ['mesh-a']);
+  assert.equal(covered.part.markShip('a'), 'covered', 'on the canvas in the framing tried, under a panel');
+  assert.deepEqual(covered.steps, ['framed', 'put back']);
 });
 
 test('universe ships: the mark is in the ship\'s own tint, and the repository markers step aside while it is up', () => {

@@ -104,12 +104,15 @@ motion the brackets and the pill show at once at their size, hold still and go w
 the part of the map the chrome leaves clear (`AUR.chromeBounds`), 24 px in from its edges
 (`AUR.meshInView`), brings back the view's opening framing at once, without animating the camera, before it
 is marked, and the framing is kept only if the ship is then in that area: the whole map
-(`frameCameraIf`, the fit a double-click on open space gives) on the universe; in a system its opening
+(`frameCameraIf`, the fit a double-click on open space gives) on the universe, at the viewer's
+angles and then at the opening ones, since the fit takes the galaxies' X as across the screen and a
+turned map can stay cut off; in a system its opening
 distance and tilt (`frameHomeIf`) at the opening angle, else turned so the ship stands beyond the sun,
 before it, or to either side, the first that holds. A ship in view leaves the camera where the
-viewer put it, and one no framing puts in view (under a widened panel) leaves it there too. It
-returns true once the ship is marked, false where the view does not draw it, null where no framing
-puts it in view.
+viewer put it, and one no framing puts in view leaves it there too. It returns true once the ship
+is marked, false where the view does not draw it; where no framing puts it in view, a system's
+returns null and the universe's says why: `'covered'` when the last framing tried drew it on the
+canvas under a panel (`AUR.meshOnCanvas`), else `'away'`.
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
@@ -768,7 +771,8 @@ Design tokens (put in `:root`):
   where the view shown draws it and can bring it into view (`markShip`, the view contract in §2: the
   universe, or the ship's own system); otherwise it travels to the universe (`A.goUniverse`) and
   marks it there, and focus goes back to that row's body. A ship that is gone is not marked; one the
-  universe draws but no framing puts in view says `<name> is behind a panel.` in the toast. The universe draws every ship whose project is in the store, drones, signal and
+  universe draws but no framing puts in view says why in the toast: `<name> is behind a panel.` where
+  a panel covers it, else `<name> could not be brought into view.` The universe draws every ship whose project is in the store, drones, signal and
   local ships included, and main only makes a ship in a project it knows, so a row's ship is always
   on the map; should the map still not draw it, the click says `<name> is not on the map.` in the
   toast. A feed row is clickable: it opens the system view of its project (no-op if already

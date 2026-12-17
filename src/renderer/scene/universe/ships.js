@@ -38,14 +38,20 @@
     // Marks ship `id` with corner brackets and its name, taking the mark off the one before; null
     // only takes it off. A ship out of view brings back the framing of the whole map, kept only if
     // it puts the ship in view; one in view leaves the camera where it is. True once marked, false
-    // for a ship the map does not draw, null for one no framing puts in view (under a panel).
+    // for a ship the map does not draw; for one no framing puts in view, 'covered' when the last
+    // framing tried drew it on the canvas under a panel, else 'away'.
     function markShip(id) {
       if (marked) marked.dispose();
       marked = null;
       const r = id == null ? null : ships.get(id);
       if (!r) return false;
-      const inView = () => AUR.meshInView(view.camera, view.canvas, r.mesh);
-      if (!inView() && !view.frameCameraIf(inView)) return null;
+      let covered = false;
+      const inView = () => {
+        const clear = AUR.meshInView(view.camera, view.canvas, r.mesh);
+        covered = !clear && AUR.meshOnCanvas(view.camera, view.canvas, r.mesh);
+        return clear;
+      };
+      if (!inView() && !view.frameCameraIf(inView)) return covered ? 'covered' : 'away';
       const ship = store.ships.get(id);
       // The repository markers are page elements over the map, which no GUI control can draw above.
       const onUp = (up) => view.vcsLayer.classList.toggle('under-ship-mark', up);

@@ -82,7 +82,7 @@ function universe({ document, canvas }, specs = small()) {
     const { clientWidth: w, clientHeight: h } = canvas;
     return BABYLON.Vector3.Project(point, BABYLON.Matrix.Identity(), scene.getTransformMatrix(), new BABYLON.Viewport(0, 0, w, h));
   };
-  return { camera, part, frame, resize, state, scene, sky, galaxies, onScreen };
+  return { camera, part, frame, resize, state, scene, sky, galaxies, onScreen, AUR: window.AUR };
 }
 
 // The clear area the panels leave at their default sizes, as the fit should take it.
@@ -246,4 +246,35 @@ test('galaxies: a whole-map framing a Fleet row asks for is kept only when it ho
   assert.equal(map.part.frameCameraIf(() => true), true);
   map.scene.render();
   assert.deepEqual(map.state(), framed);
+});
+
+test('galaxies: on a map the viewer turned, a Fleet row\'s framing tries the opening angles when the turned fit leaves the ship out', () => {
+  const chrome = page();
+  // Galaxies far wider than deep; the ship's at the far end of the row.
+  const wide = [['a', -300, 0, 0, 40, 0, 0], ['b', 0, 0, 10, 40, 0, 0], ['c', 300, 0, -10, 40, 0, 0]]
+    .map(([key, x, y, z, radius, tiltX, tiltZ]) => ({ key, x, y, z, radius, tiltX, tiltZ }));
+  const map = universe(chrome, wide);
+  map.frame();
+  const opening = map.state();
+  const ship = new BABYLON.TransformNode('ship', map.scene);
+  ship.position.set(330, 0, -10);
+  for (const turn of [Math.PI / 4, Math.PI / 2]) {
+    map.frame();
+    map.camera.alpha = opening.alpha + turn; // left-drag turned the map
+    map.camera.radius = 70; // and zoomed in on one galaxy
+    map.camera.setTarget(new BABYLON.Vector3(-300, 0, 0), false, false, true);
+    map.scene.render();
+    const inView = () => map.AUR.meshInView(map.camera, chrome.canvas, ship);
+    assert.equal(inView(), false, 'out of view to begin with');
+    assert.equal(map.part.frameCameraIf(inView), true, `turned ${turn.toFixed(2)}: framed`);
+    map.scene.render();
+    assert.equal(inView(), true, `turned ${turn.toFixed(2)}: in view as kept`);
+  }
+  map.camera.alpha = opening.alpha + 1;
+  map.camera.beta = 1.1;
+  map.scene.render();
+  const turned = map.state();
+  assert.equal(map.part.frameCameraIf(() => false), false);
+  map.scene.render();
+  assert.deepEqual(map.state(), turned, 'no framing holds: the viewer\'s angles come back with the rest');
 });
