@@ -281,22 +281,22 @@ test('trail level: a settings file out of reach at startup costs no saved title:
 // At level 1, in a file edited by hand or written by something else.
 for (const [which, extra] of [['a session listed again', (kept) => ({ ...kept, title: CANARY })], ['an entry that is not read', () => ({ title: NAMED })]]) {
   test(`trail level: a title on ${which} goes from the file at the next save`, (t) => {
-  const session = started(t);
-  const { dir, tracker, world, dayFile } = session;
-  appendAndPoll(session, [edit(dir, T0 + SEC)], T0 + SEC);
-  tracker.trail.save();
-  tracker.stop();
-  const day = read(dayFile);
-  assert.equal(Object.hasOwn(day.sessions[0], 'title'), false);
-  day.sessions.push(extra(day.sessions[0]));
-  fs.writeFileSync(dayFile, JSON.stringify(day));
-  world.clock.set(T0 + 2 * SEC);
-  const next = world.live({ trail: true }).tracker;
-  next.trail.load();
-  next.trail.save();
-  assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK);
-  assert.equal(read(dayFile).sessions.length, 1);
-  next.stop();
+    const session = started(t);
+    const { dir, tracker, world, dayFile } = session;
+    appendAndPoll(session, [edit(dir, T0 + SEC)], T0 + SEC);
+    tracker.trail.save();
+    tracker.stop();
+    const day = read(dayFile);
+    assert.equal(Object.hasOwn(day.sessions[0], 'title'), false);
+    day.sessions.push(extra(day.sessions[0]));
+    fs.writeFileSync(dayFile, JSON.stringify(day));
+    world.clock.set(T0 + 2 * SEC);
+    const next = world.live({ trail: true }).tracker;
+    next.trail.load();
+    next.trail.save();
+    assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK);
+    assert.equal(read(dayFile).sessions.length, 1);
+    next.stop();
   });
 }
 
@@ -399,24 +399,24 @@ for (const [which, spoil] of [
   ['the newer day holds none', ([, newer]) => { delete newer.title; }],
 ]) {
   test(`trail level: two day files of one session are written again with its title when ${which}`, (t) => {
-  const session = started(t);
-  const { dir, tracker, world, stateDir } = session;
-  tracker.trailLevel(2);
-  appendAndPoll(session, [{ type: 'custom-title', customTitle: NAMED, sessionId: 's' }, edit(dir, T0 + SEC)], T0 + SEC);
-  appendAndPoll(session, [edit(dir, T0 + DAY + SEC, 'toolu_e2')], T0 + DAY + SEC);
-  tracker.trail.save();
-  tracker.stop();
-  const folder = path.join(stateDir, 'trail');
-  const [older, newer] = fs.readdirSync(folder).filter((name) => /^\d{4}-\d{2}-\d{2}\.json$/.test(name)).sort().map((name) => path.join(folder, name));
-  const days = [read(older), read(newer)];
-  spoil(days.map((day) => day.sessions[0]));
-  fs.writeFileSync(older, JSON.stringify(days[0]));
-  fs.writeFileSync(newer, JSON.stringify(days[1]));
-  world.clock.set(T0 + DAY + 2 * SEC);
-  const next = world.live({ trail: true }).tracker;
-  next.trail.load();
-  next.trail.save();
-  assert.deepEqual([read(older).sessions[0].title, read(newer).sessions[0].title], [NAMED, NAMED]);
-  next.stop();
+    const session = started(t);
+    const { dir, tracker, world, stateDir } = session;
+    tracker.trailLevel(2);
+    appendAndPoll(session, [{ type: 'custom-title', customTitle: NAMED, sessionId: 's' }, edit(dir, T0 + SEC)], T0 + SEC);
+    appendAndPoll(session, [edit(dir, T0 + DAY + SEC, 'toolu_e2')], T0 + DAY + SEC);
+    tracker.trail.save();
+    tracker.stop();
+    const folder = path.join(stateDir, 'trail');
+    const [older, newer] = fs.readdirSync(folder).filter((name) => /^\d{4}-\d{2}-\d{2}\.json$/.test(name)).sort().map((name) => path.join(folder, name));
+    const days = [read(older), read(newer)];
+    spoil(days.map((day) => day.sessions[0]));
+    fs.writeFileSync(older, JSON.stringify(days[0]));
+    fs.writeFileSync(newer, JSON.stringify(days[1]));
+    world.clock.set(T0 + DAY + 2 * SEC);
+    const next = world.live({ trail: true }).tracker;
+    next.trail.load();
+    next.trail.save();
+    assert.deepEqual([read(older).sessions[0].title, read(newer).sessions[0].title], [NAMED, NAMED]);
+    next.stop();
   });
 }

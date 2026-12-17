@@ -275,7 +275,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now, ke
    * the days read before; no limit applies until the next `retain`. The header of whichever has the
    * newer crumb wins; a title, while the log keeps them, also fills a session that has none.
    * @param {TrailSession} saved its crumbs already through the day file's reader
-   * @returns {boolean} whether the file's title, or its lack of one, is not what the log keeps for the session now (none at all, while it keeps none), so the file must be written again
+   * @returns {boolean} whether the file must be written again: for a session with a crumb left in it, its title, or its lack of one, is not what the log keeps for the session now (none at all, while it keeps none); for one with none left, it holds a title while the log keeps none
    */
   function restore(saved) {
     const unkept = Boolean(saved.title) && !keepsTitles();
