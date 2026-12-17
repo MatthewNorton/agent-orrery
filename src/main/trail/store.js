@@ -8,7 +8,7 @@
 
 const { modelName } = require('../transcripts/model');
 const { ACTIVE_WINDOW_MS, MIN_TIMESTAMP_MS, MAX_CLOCK_SKEW_MS } = require('../shared/values');
-const { time, dayOf, dayStart, kindOf, parentOf, aliasOf, readCrumb, readHeader } = require('./crumbs');
+const { DAY_MS, time, dayOf, dayStart, kindOf, parentOf, aliasOf, titleOf, readCrumb, readHeader } = require('./crumbs');
 
 /**
  * @import { ShipKind, ShipStatus } from '../../types/contract'
@@ -68,10 +68,12 @@ function countBefore(crumbs, ts) {
 }
 
 /**
- * @param {{ limits?: Partial<typeof LIMITS>, onChange?: (ts: number, session: TrailSession) => void, now?: () => number }} [options]
- *   `onChange` hears the time of every crumb added, changed or dropped, and its session.
+ * @param {{ limits?: Partial<typeof LIMITS>, onChange?: (ts: number, session: TrailSession) => void, now?: () => number,
+ *   keepsTitles?: () => boolean }} [options]
+ *   `onChange` hears the time of every crumb added, changed or dropped, and its session;
+ *   `keepsTitles`: whether the log records words (trail/settings.js level 2), so keeps a session's title.
  */
-function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } = {}) {
+function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now, keepsTitles = () => false } = {}) {
   const max = { ...LIMITS, ...limits };
   /** @type {Map<string, TrailSession>} */
   const sessions = new Map();
@@ -118,14 +120,18 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
    */
   function session(ref) {
     const header = readHeader(ref);
+    // A title comes in through describe and restore alone, which ask whether the log keeps one.
+    if (header) delete header.title;
     return header && (sessions.get(keyOf(header)) || header);
   }
 
   /**
+   * A title is kept only while the log records words, and only on a session the log holds, so
+   * `clearTitles` reaches every one.
    * @param {TrailSession} target
-   * @param {{ model?: unknown, alias?: unknown, kind?: unknown, parent?: unknown }} header
+   * @param {{ model?: unknown, alias?: unknown, kind?: unknown, parent?: unknown, title?: unknown }} header
    */
-  function describe(target, { model, alias, kind, parent }) {
+  function describe(target, { model, alias, kind, parent, title }) {
     let changed = false;
     const name = modelName(model);
     if (name && name !== target.model) { target.model = name; changed = true; }
@@ -135,7 +141,16 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
     if (shipKind && shipKind !== target.kind) { target.kind = shipKind; changed = true; }
     const parentSession = parentOf(parent);
     if (parentSession && parentSession !== target.parent) { target.parent = parentSession; changed = true; }
-    if (changed && target.crumbs.length) onChange(target.crumbs[target.crumbs.length - 1].ts, target);
+    // The title held has been through the gate already.
+    const named = title !== target.title && target.crumbs.length && keepsTitles() ? titleOf(title) : null;
+    if (named) { target.title = named; changed = true; }
+    if (named) titleChanged(target);
+    else if (changed && target.crumbs.length) onChange(target.crumbs[target.crumbs.length - 1].ts, target);
+  }
+
+  /** A title is in the file of every day its session has a crumb on: each of those days changed. @param {TrailSession} target */
+  function titleChanged(target) {
+    for (const ts of new Map(target.crumbs.map((crumb) => [Math.floor(crumb.ts / DAY_MS), crumb.ts])).values()) onChange(ts, target);
   }
 
   /** @param {TrailSession} target @param {Crumb} crumb */
@@ -256,18 +271,24 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
   }
 
   /**
-   * Puts back a session read from a day file. Not a change, and no limit applies until the next
-   * `retain`. The header of whichever has the newer crumb wins.
+   * Puts back a session read from a day file. Not a change, but for a title it sets, which changes
+   * the days read before; no limit applies until the next `retain`. The header of whichever has the
+   * newer crumb wins; a title, while the log keeps them, also fills a session that has none.
    * @param {TrailSession} saved its crumbs already through the day file's reader
+   * @returns {boolean} whether the file must be written again: for a session with a crumb left in it, its title, or its lack of one, is not what the log keeps for the session now (none at all, while it keeps none); for one with none left, it holds a title while the log keeps none
    */
   function restore(saved) {
+    const unkept = Boolean(saved.title) && !keepsTitles();
     const target = session(saved);
-    if (!target || !saved.crumbs.length) return;
+    if (!target || !saved.crumbs.length) return unkept;
     const newest = saved.crumbs.reduce((max, crumb) => Math.max(max, crumb.ts), -Infinity);
-    if (!target.crumbs.length || newest >= target.crumbs[target.crumbs.length - 1].ts) {
+    const wins = !target.crumbs.length || newest >= target.crumbs[target.crumbs.length - 1].ts;
+    if (wins) {
       Object.assign(target, { kind: saved.kind, parent: saved.parent ?? target.parent, model: saved.model ?? target.model });
       target.alias = saved.alias || target.alias;
     }
+    const titled = saved.title && !unkept && (wins || !target.title) && saved.title !== target.title;
+    if (titled) titleChanged(Object.assign(target, { title: saved.title })); // the days read before hold another title, or none
     target.dropped = Math.max(target.dropped, saved.dropped);
     if (target.crumbs.length === 0) sessions.set(keyOf(target), target);
     // One stable sort, not an insert each: a day file need not list its crumbs in order. A crumb
@@ -277,6 +298,14 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
       count(crumb, 1);
     }
     target.crumbs.sort((a, b) => a.ts - b.ts);
+    return (saved.title || undefined) !== (keepsTitles() ? target.title : undefined);
+  }
+
+  /** Drops every title, as the log records signals only again. @returns {TrailSession[]} the sessions that had one, each changed on every day it has a crumb */
+  function clearTitles() {
+    const cleared = [...sessions.values()].filter((target) => Object.hasOwn(target, 'title') && delete target.title);
+    cleared.forEach(titleChanged);
+    return cleared;
   }
 
   /** @param {string} projectId */
@@ -357,7 +386,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now } =
   }
 
   return {
-    session, describe, enter, build, work, drone, openWait, closeWait, end, restore, forgetProject, dropBetween, retain,
+    session, describe, enter, build, work, drone, openWait, closeWait, end, restore, clearTitles, forgetProject, dropBetween, retain,
     limits: Object.freeze(max),
     /** @returns {TrailSession[]} */
     list: () => [...sessions.values()],

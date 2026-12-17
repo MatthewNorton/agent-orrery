@@ -198,3 +198,21 @@ export type TrailExportFailureCode = 'INVALID' | 'BUSY' | 'CANCELED' | 'UNKNOWN_
 export interface TrailExportResult extends Outcome<TrailExportFailureCode> {
   name?: string;
 }
+
+// ---- the ship's log's recording level ----
+
+/** 1: signals only (the default); 2: also a session's title, words the person may have typed. */
+export type TrailLevel = 1 | 2;
+
+/** A change of the level: exactly this one field. */
+export interface TrailSettingsChange {
+  level: TrailLevel;
+}
+
+/** INVALID: not the app's own page, or not a change of this shape; UNAVAILABLE: no live log; WRITE_FAILED: the level could not be saved: a move to 2 changed nothing, a move to 1 holds until the app closes. */
+export type TrailSettingsFailureCode = 'INVALID' | 'UNAVAILABLE' | 'WRITE_FAILED';
+
+/** The level held now, after any change; none while the saved level is not known (its file could not be read yet). */
+export interface TrailSettingsResult extends Outcome<TrailSettingsFailureCode> {
+  level?: TrailLevel;
+}

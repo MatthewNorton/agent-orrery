@@ -37,9 +37,11 @@ const busy = (code) => Object.assign(new Error(code), { code });
 // folder stands for the next run, a process of its own (`pid`): the lock of one before it is taken
 // over as a killed app's, unless the test says which processes are `alive` (trail-lock.test.js).
 // The system started long before T0, unless the test says how long ago (`uptime`, in seconds).
+// `keepsTitles`: whether the log records words (trail/settings.js level 2).
 let pids = 1000;
 function open(dir, {
   now = T0, forgotten = {}, fsImpl, limits, loadBytes, pid = ++pids, alive = () => false, uptime = () => 10 * 365 * 86400,
+  keepsTitles,
 } = {}) {
   const clock = { now };
   const warnings = [];
@@ -48,7 +50,7 @@ function open(dir, {
   const log = (message) => { if (!warnings.includes(message)) warnings.push(message); };
   const notice = (message) => notices.push(message);
   const disk = createTrailDisk(dir, { forgotten: () => forgotten, log, notice, fsImpl, loadBytes, pid, alive, uptime });
-  const store = createTrailStore({ onChange: disk.touch, limits, now: () => clock.now });
+  const store = createTrailStore({ onChange: disk.touch, limits, now: () => clock.now, keepsTitles });
   disk.load(store, clock.now);
   const save = (to = clock.now, final = false) => {
     clock.now = to;

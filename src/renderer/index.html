@@ -120,6 +120,8 @@
           aria-controls="settings-pane-projects" data-tab="projects" aria-selected="false" tabindex="-1">Projects</button>
         <button class="settings-tab" id="settings-tab-backup" type="button" role="tab"
           aria-controls="settings-pane-backup" data-tab="backup" aria-selected="false" tabindex="-1">Backup</button>
+        <button class="settings-tab" id="settings-tab-log" type="button" role="tab"
+          aria-controls="settings-pane-log" data-tab="log" aria-selected="false" tabindex="-1">Ship's log</button>
       </div>
       <div class="settings-body" id="settings-pane-graphics" role="tabpanel"
         aria-labelledby="settings-tab-graphics" tabindex="0">
@@ -245,6 +247,36 @@
           <span>Importing merges a backup in. It never removes a project.</span>
         </div>
         <p class="settings-status" id="settings-backup-status" role="status" aria-live="polite"></p>
+      </div>
+      <!-- How much the ship's log records, read and saved through main by app/panels/log-level.js. -->
+      <div class="settings-body" id="settings-pane-log" role="tabpanel"
+        aria-labelledby="settings-tab-log" tabindex="0" hidden>
+        <div class="settings-summary-row">
+          <div>
+            <h3 id="log-level-title">What the ship's log records</h3>
+            <p>The log keeps each session's trail in its own files on this computer.</p>
+          </div>
+        </div>
+        <div class="log-levels" role="radiogroup" aria-labelledby="log-level-title">
+          <label class="log-level">
+            <input id="log-level-1" type="radio" name="log-level" value="1" />
+            <span>
+              <span class="log-level-name">1 · Signals only</span>
+              <span class="log-level-tag">Default</span>
+              <span class="log-level-note">Times, agent, model, folders and files touched, kinds of tool used, waits, how a session ended.</span>
+            </span>
+          </label>
+          <label class="log-level">
+            <input id="log-level-2" type="radio" name="log-level" value="2" />
+            <span>
+              <span class="log-level-name">2 · Plus words from the conversation</span>
+              <span class="log-level-tag">Opt in</span>
+              <span class="log-level-note">Adds a session's title, so the log says what the work was for.</span>
+              <span class="log-level-note log-level-caution">A title can hold anything you typed: names, client details. It is written to the log's files on this computer and to anything you export.</span>
+            </span>
+          </label>
+        </div>
+        <p class="settings-status" id="log-level-status" role="status" aria-live="polite"></p>
       </div>
     </section>
   </dialog>
@@ -635,6 +667,7 @@
   <script src="app/panels/expand.js"></script>
   <script src="app/panels/feed.js"></script>
   <script src="app/panels/log.js"></script>
+  <script src="app/panels/log-level.js"></script>
   <script src="app/keys.js"></script>
   <script src="app/settings-tabs.js"></script>
   <script src="app/project/tasks.js"></script>

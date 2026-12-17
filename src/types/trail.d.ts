@@ -1,7 +1,8 @@
 // The ship's log (src/main/trail/): what each Claude Code or Codex session did in the live view, as
-// crumbs the Tracker's events leave. Signals only: times, kinds, the project-relative files the
-// Tracker already reads, counts, and session and project ids; never a prompt, a reply or a tool's
-// own text.
+// crumbs the Tracker's events leave. At recording level 1, the default (trail/settings.js), signals
+// only: times, kinds, the project-relative files the Tracker already reads, counts, and session and
+// project ids. Level 2 adds one thing: a Claude Code session's title, words the person may have
+// typed. Never a prompt, a reply or a tool's own text.
 //
 // A project id is kept as the live model has it: a Claude Code id is Claude's folder name for the
 // project, which spells the project's path. The home-folder rule: a project whose folder is the
@@ -108,6 +109,12 @@ export interface TrailSession {
   model: string | null;
   /** The ship name it last flew under; names are renumbered each run. */
   alias: string;
+  /**
+   * Level 2 only, a Claude Code session's newest title (the name the person gave it before
+   * Claude's own): one plain line of at most 120 characters. No field when there is none, and none
+   * is kept at level 1, in memory or in a day file.
+   */
+  title?: string;
   /** Crumbs the per-session cap dropped. */
   dropped: number;
   /** In time order. */
@@ -159,6 +166,8 @@ export interface TrailSessionView {
   /** A drone session's parent's ship name, when the log holds the parent. */
   parent: string | null;
   model: string | null;
+  /** What the session was asked, its title (TrailSession `title`); null at level 1 and when it has none. */
+  title: string | null;
   /** Its first crumb's time and the newest time its crumbs reach. */
   from: number;
   to: number;

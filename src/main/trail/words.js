@@ -13,6 +13,7 @@
 
 const crypto = require('node:crypto');
 const { plainLine } = require('../shared/values');
+const { TITLE_CHARS } = require('../transcripts/claude');
 const { keyOf } = require('./store');
 
 /**
@@ -255,6 +256,8 @@ function sessionView(session, { running, parent, rows: rowCap, files: fileCap, t
     kind: session.kind,
     parent: parent === null ? null : plainLine(parent, NAME_CHARS) || null,
     model: session.model === null ? null : plainLine(session.model, NAME_CHARS) || null,
+    // Kept only while the log records words (trail/settings.js).
+    title: session.title ? plainLine(session.title, TITLE_CHARS) || null : null,
     from, to, span: spanOf(from, to), ending, endingText: ENDINGS[ending], stats: statsOf(session),
     leftOff: ending === 'quiet' || ending === 'aborted' || ending === 'unknown' ? leftOffOf(session, to) : null,
     rows: rows.slice(-rowCap).reverse().map(({ ts, files, ...row }) => ({

@@ -134,11 +134,24 @@ test('ship\'s log: an empty log, an unreadable one and a capped one say so in pl
   assert.equal(textOf(withClass($('log-list'), 'log-more')[0]), 'The newest 1 of 45 entries');
 });
 
+test('ship\'s log: a session main sends with a title says what it was asked, under its header; one with none says nothing', () => {
+  const { app, $ } = loadPanel();
+  const asked = session({ id: 'b2', title: 'Add a CSV export to the invoices page' });
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: [asked, session({ title: null })] } } });
+  const sections = withClass($('log-list'), 'log-session');
+  assert.deepEqual(sections.map((s) => withClass(s, 'log-asked').map(textOf)), [['Asked: "Add a CSV export to the invoices page"'], []]);
+  const line = withClass(sections[0], 'log-asked')[0];
+  assert.deepEqual([sections[0].children.indexOf(line), withClass(line, 'log-asked-label')[0].textContent, line.title],
+    [1, 'Asked:', 'Add a CSV export to the invoices page'], 'right under the header, the label apart, the whole title on hover');
+});
+
 test('ship\'s log: what main sends is shown as text, never as markup', () => {
   const { app, $ } = loadPanel();
   const hostile = '<img src=x onerror=alert(1)>';
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [session({ ship: hostile, rows: [row({ object: hostile, files: [hostile] })] })] } } });
   assert.equal(withClass($('log-list'), 'log-ship')[0].textContent, hostile);
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 2, total: 1, sessions: [session({ title: hostile })] } } });
+  assert.equal(withClass($('log-list'), 'log-asked-title')[0].textContent, `"${hostile}"`);
   assert.doesNotMatch(readRenderer('app/panels/log.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });
 
@@ -404,4 +417,31 @@ test('ship\'s log: two drones of one moment are two rows to pick', () => {
   rows()[1].fire('click');
   assert.deepEqual(rows().map((b) => b.getAttribute('aria-pressed')), ['false', 'true']);
   assert.equal(marked.length, 2);
+});
+
+test('ship\'s log: read again from main, the log drawn is the fresh answer; an answer for a project no longer shown is dropped', async () => {
+  const { AUR, app, $ } = loadPanel();
+  const asked = () => withClass($('log-list'), 'log-asked').length;
+  const answer = (title) => ({ planets: [], trail: { rev: 9, total: 1, sessions: [session({ title })] } });
+  app.showShipLog({ projectId: 'p', system: answer('Add a CSV export') });
+  assert.equal(asked(), 1);
+  const fetched = [];
+  AUR.fetchSystem = async (id) => { fetched.push(id); return answer(null); };
+  await app.reloadShipLog();
+  assert.deepEqual([fetched, asked(), app.state.shipLog.trail.rev], [['p'], 0, 9]);
+  // Another system opened while main answered.
+  AUR.fetchSystem = async () => {
+    app.showShipLog({ projectId: 'q', system: { planets: [], trail: { rev: 1, total: 0, sessions: [] } } });
+    return answer('Late words');
+  };
+  await app.reloadShipLog();
+  assert.deepEqual([app.state.shipLog.projectId, asked()], ['q', 0]);
+  // No answer leaves the log as it was; no project shown asks nothing.
+  app.showShipLog({ projectId: 'p', system: answer('Add a CSV export') });
+  AUR.fetchSystem = async () => null;
+  await app.reloadShipLog();
+  assert.equal(asked(), 1);
+  app.showShipLog(null);
+  AUR.fetchSystem = async () => { throw new Error('asked with no project'); };
+  await app.reloadShipLog();
 });
