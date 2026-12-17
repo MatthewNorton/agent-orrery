@@ -89,6 +89,16 @@ test('drift: warnOnce reaches the console and the feed once per text, with no sy
   assert.equal(console.warn.mock.calls[0].arguments[0], '[providers] provider config must contain a watch array');
 });
 
+test('drift: a warning is the same plain line in the snapshot\'s warnings, the console and the feed', (t) => {
+  const model = quietModel(t);
+  warnOnce(model, 'Ollama home folder C:\\models\\a\u202Egnp not found');
+  warnOnce(model, 'Ollama home folder C:\\models\\agnp not found');
+  const plain = 'Ollama home folder C:\\models\\agnp not found';
+  assert.deepEqual([...model.providerWarnings], [plain]);
+  assert.deepEqual(model.feed.map((entry) => entry.text), [plain]);
+  assert.deepEqual(console.warn.mock.calls.map((call) => call.arguments[0]), [`[providers] ${plain}`]);
+});
+
 test('drift: each adapter says which records are of a kind it reads, and the version they name', (t) => {
   const { projectDir } = createWorld(t);
   assert.deepEqual(claudeRecordFacts({ ...claude.prompt(projectDir, T0), version: '2.1.0' }), { known: true, version: '2.1.0' });

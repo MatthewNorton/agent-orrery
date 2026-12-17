@@ -7,14 +7,15 @@
 const path = require('path');
 const { canonicalProjectPath } = require('../provider-adapters');
 const { fnv1a, hex8, mulberry32 } = require('../shared/hash');
+const { oneLine } = require('../shared/ids');
 const { ACTIVE_WINDOW_MS, bareCopy, wholeCount } = require('../shared/values');
 const { isLocalDirectory, relativeInside } = require('../path-safety');
-const { bucketOf, bucketFor, countBuild, planetKey } = require('../build-buckets');
+const { bucketOf, bucketFor, countBuild, planetKey, projectFileOf } = require('../build-buckets');
 const { safeId } = require('../transcripts/fields');
 const { proceduralSystem, systemData } = require('../universe/planets');
 const { historyProject, historyShip } = require('../universe/public-shape');
 const { createShipRecord } = require('../universe/ships');
-const { buildFilePath } = require('../universe/builds');
+const { buildFeedLine, buildFilePath } = require('../universe/builds');
 const { applyRecord } = require('./apply-record');
 
 /**
@@ -87,7 +88,8 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
   }
 
   function pushFeed(kind, text, projectId, ts, emit) {
-    const entry = { kind, text, project: projectId, ts };
+    // Security: one plain line, as the live feed's lines are (live/events.js pushFeed).
+    const entry = { kind, text: oneLine(text), project: projectId, ts };
     state.feed.push(entry);
     if (state.feed.length > FEED_LIMIT) state.feed = state.feed.slice(-FEED_LIMIT);
     queue({ type: 'feed', entry: { ...entry } }, emit);
@@ -188,7 +190,8 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
   }
 
   /** One build of a file, by its '/'-separated path inside the project. */
-  function applyBuild(project, ship, relative, ts, emit) {
+  function applyBuild(project, ship, edited, ts, emit) {
+    const relative = projectFileOf(project, edited, '/');
     const bucket = bucketOf(relative, '/');
     const { key, isNew } = countBuild(project, bucket);
     project.totalBuilds = wholeCount(project.totalBuilds + 1);
@@ -196,8 +199,7 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
     queue({ type: 'build', project: project.id, bucket, key, file: relative, shipId: ship.id, isNew, ts }, emit);
     if (isNew) pushFeed('form',
       `Planet formation started: ${bucket} in ${project.name}`, project.id, ts, emit);
-    pushFeed('build', `${ship.name} building ${relative} in ${project.name}`,
-      project.id, ts, emit);
+    pushFeed('build', buildFeedLine(ship.name, relative, project.name), project.id, ts, emit);
   }
 
   function advanceLifecycle(now, emit) {
