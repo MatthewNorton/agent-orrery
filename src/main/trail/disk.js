@@ -3,10 +3,10 @@
 
 // The ship's log on disk: <state folder>/trail/, one file per UTC day (trail/format.js). Read when
 // the Tracker starts, newest day first; a day is written again only once its crumbs or a title in
-// it changed, after a forget, when its watched span ended (trail/watched.js) and when the log stops,
-// so a save with nothing changed writes no day file. A day the store drops goes from disk too, with every older
-// day file; so does a day with only spans once it is older than the days the log keeps. A forget
-// is kept in trail/cutoffs.js; the run that uses the folder holds trail/lock.js.
+// it changed, after a forget, when its watched span ended (trail/watched.js) and when the log
+// stops, so a save with nothing changed writes no day file. A day the store drops goes from disk,
+// with every older day file, as does a day with only spans once older than the days the log keeps.
+// A forget is kept in trail/cutoffs.js; the run that uses the folder holds trail/lock.js.
 // Security: the folder, and the names the log deletes or sets aside, are as trail/folder.js says;
 // the files are read as trail/versioned.js says. Nothing in the folder is read, written or deleted
 // before the folder is checked and the lock read back with this run's token, at each load or save
