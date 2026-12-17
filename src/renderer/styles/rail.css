@@ -227,10 +227,18 @@ body:has(#sidebar.is-collapsed) { --sidebar-effective-w: var(--sidebar-compact-w
 /* no easing while a size follows the pointer */
 .is-resizing :is(.sidebar, .command-section) { transition: none; }
 
-/* The expanded event feed (app/panels/feed.js): the rail's height, each event's time of day, whole
-   sentences, a search and filters above, a count below, and a jump back to the newest events. */
-.mod.feed-panel.is-wide:not(.is-collapsed) { flex: 1 1 auto; max-height: none; }
-.feed-panel.is-wide + .panel-grip, .feed-panel:not(.is-wide) :is(.feed-tools, .feed-foot) { display: none; }
+/* An expanded panel (app/panels/expand.js) takes its rail's height; after .is-sized, which it overrides. */
+.mod.is-wide:not(.is-collapsed) { flex: 1 1 auto; max-height: none; }
+.mod.is-wide + .panel-grip { display: none; }
+/* The Needs you alert stays open above an expanded panel, at the height it was given or its rows' own,
+   and 40% of the rail at most: its rows scroll rather than crowd the panel out, and its height grip
+   waits. It does not shrink: the expanded panel's list, however long, takes what is left and scrolls.
+   --panel-h is set on a panel the viewer sized only (app/panels/resize.js). */
+.mod--alert:not(.is-collapsed):has(~ .mod.is-wide) { flex: 0 0 var(--panel-h, auto); max-height: 40%; }
+.mod--alert:has(~ .mod.is-wide) + .panel-grip { display: none; }
+/* The expanded event feed (app/panels/feed.js): each event's time of day, whole sentences, a search
+   and filters above, a count below, and a jump back to the newest events. */
+.feed-panel:not(.is-wide) :is(.feed-tools, .feed-foot) { display: none; }
 .feed-wrap { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 /* at its top the list shows events as they come in; scrolled, the browser keeps the viewer's place */
 .feed-list:not(.is-scrolled) { overflow-anchor: none; }

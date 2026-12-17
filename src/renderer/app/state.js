@@ -216,9 +216,9 @@
       els: null,
     },
     modules: { collapsed: new Set() }, // data-module keys of the modules folded to their header
-    // the panels hidden in this run (app/panels/layout.js) and the sizes the viewer dragged
-    // (app/panels/resize.js, panel-layout.js normalizeSizes)
-    panels: { hidden: new Set(), sizes: { rails: {}, panels: {} }, feedExpanded: false },
+    // the panels hidden in this run (app/panels/layout.js), the sizes the viewer dragged
+    // (app/panels/resize.js, panel-layout.js normalizeSizes) and the panel expanded (app/panels/expand.js)
+    panels: { hidden: new Set(), sizes: { rails: {}, panels: {} }, expanded: /** @type {string | null} */ (null) },
     commandRail: { els: null },
     // The SHIP'S LOG (app/panels/log.js): the project the system view shows and its log as main
     // worded it (SystemData.trail), kept current by LIVE `trail` events; the revision each session

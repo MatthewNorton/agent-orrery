@@ -59,10 +59,16 @@
     S.taskPanel.error = false;
     S.taskPanel.focusAfterRender = null;
     if (S.taskPanel.els && S.taskPanel.els.panel) {
-      S.taskPanel.els.panel.classList.add('hidden');
+      hidePanel(S.taskPanel.els.panel);
       S.taskPanel.els.panel.removeAttribute('aria-busy');
     }
   };
+
+  /** Hides the panel for this view or project; expanded, it goes back (app/panels/expand.js). @param {HTMLElement} panel */
+  function hidePanel(panel) {
+    panel.classList.add('hidden');
+    A.syncExpanded('tasks', false);
+  }
 
   A.startTasksView = function startTasksView(projectId) {
     S.taskPanel.projectId = projectId;
@@ -200,7 +206,7 @@
     if (!els || !els.panel) return;
     if (!S.taskPanel.trusted || S.current.view !== 'system' ||
         S.current.projectId !== S.taskPanel.projectId) {
-      els.panel.classList.add('hidden');
+      hidePanel(els.panel);
       return;
     }
 

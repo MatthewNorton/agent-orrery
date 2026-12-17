@@ -98,7 +98,7 @@ test('keys: Settings lists Shift N, and the first row\'s title names it while si
 
 test('keys: Escape behind Settings is the dialog\'s, so a toast waiting there is not dismissed and shows as it closes', async () => {
   const page = keysPage([agent('Claude-3', 'p')]);
-  Object.assign(page.app, { closePanelsMenu: () => false, setFeedExpanded: () => false });
+  Object.assign(page.app, { closePanelsMenu: () => false, putBackExpanded: () => false });
   const dialog = page.document.body.appendChild(page.document.createElement('dialog'));
   page.press('N');
   await turns();

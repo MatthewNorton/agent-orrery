@@ -29,7 +29,7 @@ function setup() {
   };
   const window = { AU: {} }, document = fakeDocument(), { frames, requestAnimationFrame } = fakeFrames(), logged = [];
   runRenderer('util.js', { window, document });
-  window.AUR.app = { state };
+  window.AUR.app = { state, syncExpanded() {} };
   window.AUR.log = (...args) => logged.push(args.join(' '));
   runRenderer('app/toast.js', { window, document, ...fakeTimers(document) });
   runRenderer('app/project/tasks.js', { window, document, requestAnimationFrame }, exposed);

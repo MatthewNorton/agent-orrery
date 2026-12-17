@@ -1,10 +1,8 @@
 // @ts-check
-// The event feed in the right rail, newest first, and the feed expanded. Expanded, the rail widens
-// (app/panels/resize.js keeps that width apart), its other panels show folded without changing their
-// own state (app/modules.js asks A.foldedByFeed), and the feed lists every event it keeps with each
-// one's time of day, a search, a filter by kind, and a jump back to the newest when new events come
-// in while it is scrolled. Folding or hiding the feed, folding its rail, or opening one of the rail's
-// other panels puts it back (A.syncFeedExpanded).
+// The event feed in the right rail, newest first, and the feed expanded (app/panels/expand.js: the
+// rail widens and its other panels show folded). Expanded, the feed lists every event it keeps with
+// each one's time of day, a search, a filter by kind, and a jump back to the newest when new events
+// come in while it is scrolled.
 'use strict';
 
 (function () {
@@ -12,17 +10,10 @@
   const A = AUR.app;
   if (!A) throw new Error('app/state.js must load before app/panels/feed.js');
   const S = A.state, C = A.const;
-  const L = window.AUR_PANEL_LAYOUT;
   const FILTERS = [['all', 'All'], ['builds', 'Builds'], ['ships', 'Ships'], ['attention', 'Attention'], ['systems', 'Systems']];
-  /** @type {Set<string>} the right rail's other panels */
-  const BESIDE = new Set(L.panelsOn('right').map((/** @type {{ key: string }} */ p) => p.key)
-    .filter((/** @type {string} */ key) => key !== 'feed'));
-  const RAIL = L.rail('right').module;
   const SCROLLED = 8;
   /** @param {string} path */
   const icon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"></path></svg>`;
-  const EXPAND = icon('M9.5 2.5 H13.5 V6.5 M13.5 2.5 L9 7 M6.5 13.5 H2.5 V9.5 M2.5 13.5 L7 9');
-  const PUT_BACK = icon('M13.5 2.5 L9.5 6.5 M9.5 3.5 V6.5 H12.5 M2.5 13.5 L6.5 9.5 M6.5 12.5 V9.5 H3.5');
 
   let filter = 'all', query = '';
   // The newest event's time when the expanded list was last at its top: later ones are new.
@@ -30,8 +21,8 @@
   /** @typedef {{ kind: string, text: string, ts: number, project?: string }} FeedEntry */
   /** @type {Map<FeedEntry, HTMLElement>} the expanded list's rows, kept by the event each shows */
   let wideRows = new Map();
-  /** @type {{ panel: HTMLElement, list: HTMLElement, toggle: HTMLElement, pill: HTMLElement,
-   *   pillText: HTMLElement, count: HTMLElement, counts: Map<string, HTMLElement>, warnings: HTMLElement } | null} */
+  /** @type {{ list: HTMLElement, pill: HTMLElement, pillText: HTMLElement, count: HTMLElement,
+   *   counts: Map<string, HTMLElement>, warnings: HTMLElement } | null} */
   let ui = null;
 
   /** @param {number} ts */
@@ -40,11 +31,6 @@
     return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
   };
   const newest = () => (S.store.feed.length ? S.store.feed[S.store.feed.length - 1].ts : 0);
-
-  A.feedExpandLabel = () => (S.panels.feedExpanded ? 'Put the event feed back' : 'Expand the event feed');
-  A.toggleFeedExpanded = () => A.setFeedExpanded(!S.panels.feedExpanded);
-  /** While the feed is expanded, the right rail's other panels show folded. @param {string} key */
-  A.foldedByFeed = (key) => S.panels.feedExpanded && BESIDE.has(key);
 
   /**
    * One event: its kind's mark, the sentence and its age, and its time of day while expanded. A click
@@ -86,7 +72,7 @@
     const list = document.getElementById('feed-list');
     if (!list) return;
     renderWarnings();
-    const parts = S.panels.feedExpanded ? ui : null;
+    const parts = S.panels.expanded === 'feed' ? ui : null;
     /** @type {FeedEntry[]} */
     const kept = S.store.feed.slice(parts ? -C.FEED_CAP : -C.FEED_SHOW).reverse();
     A.setRailCount('feed', kept.length, kept.length === 0);
@@ -138,53 +124,15 @@
     parts.pillText.textContent = `${fresh} new ${fresh === 1 ? 'event' : 'events'}`;
   }
 
-  /** @param {NonNullable<typeof ui>} parts */
-  function syncToggle(parts) {
-    const label = A.feedExpandLabel();
-    parts.toggle.setAttribute('aria-pressed', String(S.panels.feedExpanded));
-    parts.toggle.setAttribute('aria-label', label);
-    A.titleWithKey(parts.toggle, label, 'feed');
-    parts.toggle.innerHTML = S.panels.feedExpanded ? PUT_BACK : EXPAND;
-  }
-
-  /** Expands the event feed, or puts it back; whether it changed. @param {boolean} on */
-  A.setFeedExpanded = function setFeedExpanded(on) {
-    if (!ui || S.panels.feedExpanded === on) return false;
-    if (on) {
-      // The feed and its rail open first: either one folded would put the feed straight back.
-      A.setPanelState('feed', 'open');
-      A.setModuleCollapsed(RAIL, false);
-    }
-    S.panels.feedExpanded = on;
-    ui.panel.classList.toggle('is-wide', on);
-    syncToggle(ui);
-    A.refreshModules();
-    A.fitRails('right');
-    ui.list.scrollTop = 0;
-    ui.list.classList.remove('is-scrolled');
-    A.renderFeed();
-    return true;
-  };
-
-  /**
-   * After a panel folds, opens, hides or shows (A.panelsChanged): the expanded feed needs itself and
-   * its rail open, and goes back as one of the rail's other panels opens.
-   * @param {string} key @param {boolean} opened
-   */
-  A.syncFeedExpanded = function syncFeedExpanded(key, opened) {
-    if (!S.panels.feedExpanded) return;
-    if (A.panelState('feed') !== 'open' || S.modules.collapsed.has(RAIL) || (opened && BESIDE.has(key))) {
-      A.setFeedExpanded(false);
-    }
-  };
-
   A.wireFeed = function wireFeed() {
-    const panel = document.getElementById('feed-panel');
     const list = document.getElementById('feed-list');
-    const fold = panel && panel.querySelector('.mod-h .mod-x');
-    if (!panel || !list || !fold) return;
-    const toggle = AUR.button('mod-btn', '', A.toggleFeedExpanded);
-    fold.before(toggle);
+    if (!list) return;
+    // Expanded or put back, the list starts at its newest event.
+    A.onExpandChange('feed', () => {
+      list.scrollTop = 0;
+      list.classList.remove('is-scrolled');
+      A.renderFeed();
+    });
 
     const tools = AUR.el('div', 'feed-tools');
     const field = tools.appendChild(AUR.el('label', 'field'));
@@ -234,7 +182,6 @@
     list.before(tools, warnings, wrap);
     wrap.append(pill, list);
     wrap.after(foot);
-    ui = { panel, list, toggle, pill, pillText, count, counts, warnings };
-    syncToggle(ui);
+    ui = { list, pill, pillText, count, counts, warnings };
   };
 })();
