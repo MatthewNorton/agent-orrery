@@ -93,15 +93,16 @@ test('a rail stops 24 px short of the other rail, and the side that yields gives
 
 test('stored sizes keep whole numbers at or above their floor', () => {
   const sizes = LAYOUT.normalizeSizes({
-    rails: { left: 300.4, right: 100, rightExpanded: 700, other: 500 },
+    rails: { left: 300.4, right: 100, leftExpanded: 520.6, rightExpanded: 700, other: 500 },
     panels: { feed: 200, agents: 100, project: 300, nowhere: 500, ideas: '400' },
   });
-  assert.deepEqual(sizes, { rails: { left: 300, rightExpanded: 700 }, panels: { feed: 200 } });
+  assert.deepEqual(sizes, { rails: { left: 300, leftExpanded: 521, rightExpanded: 700 }, panels: { feed: 200 } });
+  assert.deepEqual(LAYOUT.normalizeSizes({ rails: { leftExpanded: 200 } }), { rails: {}, panels: {} });
   assert.deepEqual(LAYOUT.normalizeSizes(null), { rails: {}, panels: {} });
   assert.equal(LAYOUT.clamp(500, 240, 100), 240);
 });
 
-test('the expanded feed takes 46% of the window up to 640 px, or the width kept for it', () => {
+test('a rail with a panel expanded takes 46% of the window up to 640 px, or the width kept for it', () => {
   assert.equal(LAYOUT.expandedWidth(1440, 312), 640);
   assert.equal(LAYOUT.expandedWidth(1000, 312), 460);
   // Never narrower than the rail already is, unless the viewer sized it so.

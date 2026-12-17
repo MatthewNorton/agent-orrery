@@ -40,7 +40,7 @@ function loadPanel({ layout = false } = {}) {
     setRailCount: (...args) => counts.push(args),
     showToast: (text) => toasts.push(text),
     ...(layout
-      ? { syncPanelsMenu() {}, syncFeedExpanded() {}, foldedByFeed: () => false, titleWithKey() {}, keyChips: () => '', dismissToast() {} }
+      ? { syncPanelsMenu() {}, syncExpanded() {}, foldedByExpanded: () => false, titleWithKey() {}, keyChips: () => '', dismissToast() {} }
       : { panelState: (key) => (key === 'log' ? panel.state : 'open') }),
   });
   // The bridge's export: each call's arguments, answered by `bridge.answer`.

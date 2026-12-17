@@ -2,8 +2,8 @@
 // Keyboard shortcuts. The table, and when a key press belongs to something else, are shortcuts.js;
 // this runs them from one document key handler, lists them in Settings › Shortcuts with an On/Off
 // for single keys, and gives the chrome their key chips (A.keyChips) and titles (A.titleWithKey).
-// Escape closes the panels menu, then Settings (the dialog closes itself), then the expanded feed,
-// then the toast; the agent view (with no dialog over it), the directory and the search take their
+// Escape closes the panels menu, then Settings (the dialog closes itself), then puts back the
+// expanded panel, then the toast; the agent view (with no dialog over it), the directory and the search take their
 // own Escape first. During a camera travel, an Escape that the panels menu, Settings, the search,
 // the directory or a text field with text does not take ends the travel and does nothing else
 // (app/travel-controls.js).
@@ -108,7 +108,7 @@
       A.openProjectSettings();
       A.showSettingsTab('keys');
     },
-    escape: () => A.closePanelsMenu(true) || (!S.projectSettings.open && (A.setFeedExpanded(false) || A.dismissToast())),
+    escape: () => A.closePanelsMenu(true) || (!S.projectSettings.open && (A.putBackExpanded() || A.dismissToast())),
     // Play works in history; live, the key says how to get there.
     play: () => {
       if (clickShown('history-play')) return true;

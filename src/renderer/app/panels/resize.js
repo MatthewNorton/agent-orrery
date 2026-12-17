@@ -37,9 +37,9 @@
     return el.classList.contains('is-collapsed') ? 'compact' : 'open';
   }
 
-  // While the event feed is expanded the right rail keeps a width of its own (app/panels/feed.js).
+  // While one of its panels is expanded a rail keeps a width of its own (app/panels/expand.js).
   /** @param {string} side */
-  const sizeKey = (side) => (side === 'right' && S.panels.feedExpanded ? 'rightExpanded' : side);
+  const sizeKey = (side) => (S.panels.expanded && L.panel(S.panels.expanded).rail === side ? `${side}Expanded` : side);
   /** The width a rail asks for. @param {string} side */
   function wantWidth(side) {
     const own = S.panels.sizes.rails[side] || DEFAULT_WIDTH[side], key = sizeKey(side);

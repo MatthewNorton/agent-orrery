@@ -23,10 +23,10 @@
     for (const key of RAILS) A.setModuleCollapsed(key, fold);
   };
 
-  /** Shows a section folded or open: its own fold, or folded while the expanded feed needs its rail. @param {HTMLElement} section */
+  /** Shows a section folded or open: its own fold, or folded while an expanded panel needs its rail. @param {HTMLElement} section */
   function applyModuleState(section) {
     const key = section.dataset.module || '';
-    const collapsed = S.modules.collapsed.has(key) || A.foldedByFeed(key);
+    const collapsed = S.modules.collapsed.has(key) || A.foldedByExpanded(key);
     section.classList.toggle('is-collapsed', collapsed);
     const toggle = section.querySelector(':scope > .mod-h .mod-x');
     const title = section.querySelector(':scope > .mod-h .mod-title');
@@ -82,7 +82,7 @@
     document.addEventListener('click', (event) => {
       const toggle = event.target instanceof Element ? event.target.closest('.mod-x') : null;
       const section = toggle && /** @type {HTMLElement | null} */ (toggle.closest('[data-module]'));
-      // What the chevron shows flips: a panel the expanded feed folds opens, and the feed goes back.
+      // What the chevron shows flips: a panel an expanded one folds opens, and that one goes back.
       if (section) A.setModuleCollapsed(section.dataset.module || '', !section.classList.contains('is-collapsed'));
     });
     document.getElementById('panels-toggle')?.addEventListener('click', A.toggleAllRails);
