@@ -176,3 +176,10 @@ test('route: the ship\'s name is set as a label\'s text, never as markup', () =>
   assert.equal(labels($)[0], `Show the route of ${hostile} on the map`);
   assert.doesNotMatch(buttons($)[0].innerHTML, /img|onerror/);
 });
+
+test('route: the only markup the route button\'s file writes is its constant glyph', () => {
+  const source = require('./support/renderer-source').readRenderer('app/panels/log/route.js');
+  assert.deepEqual(source.match(/\.innerHTML\s*=\s*[^;]+;/g), ['.innerHTML = ICON;']);
+  assert.match(source, /const ICON = (?:'[^']*'(?:\s*\+\s*)?)+;/, 'string literals only');
+  assert.doesNotMatch(source, /outerHTML|insertAdjacentHTML|document\.write/);
+});
