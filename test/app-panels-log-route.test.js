@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const { textOf, withClass } = require('./support/fake-dom');
 const { loadPanel, session, stop, trailEvent } = require('./support/ship-log-page');
 
-const routed = (over = {}) => session({ route: { stops: [stop('src'), stop('docs')], earlier: 0, whole: true }, ...over });
+const routed = (over = {}) => session({ route: { stops: [stop('src'), stop('docs')], earlier: 0, cut: false }, ...over });
 const buttons = ($) => withClass($('log-list'), 'log-route');
 const labels = ($) => buttons($).map((b) => b.getAttribute('aria-label'));
 const notes = ($) => withClass($('log-list'), 'log-route-note').map((n) => (n.hidden ? null : textOf(n)));
@@ -31,7 +31,7 @@ test('route: the button draws the route in its provider\'s tint and takes it awa
   const s = routed();
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [s] } } });
   buttons($)[0].fire('click');
-  assert.deepEqual(routes, [['show', s.route.stops, AUR.providerMeta('claude').color, 1, true]]);
+  assert.deepEqual(routes, [['show', s.route.stops, AUR.providerMeta('claude').color, 1]]);
   assert.deepEqual([labels($), buttons($)[0].title, buttons($)[0].classList.contains('is-on')], [['Hide the route'], 'Hide the route', true]);
   assert.deepEqual(notes($), ['Route on the map: 2 stops']);
   buttons($)[0].fire('click');
@@ -74,14 +74,14 @@ test('route: it survives a redraw of the log, and follows its session\'s newer w
   live(trailEvent(session({ id: 'b2', ship: 'Vega-2b', to: 1500 }), 2));
   assert.deepEqual([routes.length, labels($), notes($)], [1, ['Hide the route'], ['Route on the map: 2 stops']], 'drawn once, still on');
   // Its session worded again with a new stop: the route is drawn again, with it.
-  const grown = routed({ to: 3000, route: { stops: [stop('src'), stop('docs'), stop('test')], earlier: 0, whole: true } });
+  const grown = routed({ to: 3000, route: { stops: [stop('src'), stop('docs'), stop('test')], earlier: 0, cut: false } });
   live(trailEvent(grown, 3));
   assert.deepEqual(routes.slice(1).map(([kind, stops]) => (kind === 'show' ? stops.map((s) => s.planet) : kind)),
     [['src', 'docs', 'test']]);
   assert.deepEqual(notes($), ['Route on the map: 3 stops']);
   // Folded, the panel still follows it.
   panel.state = 'folded';
-  live(trailEvent(routed({ to: 3500, route: { stops: [stop('lib')], earlier: 0, whole: true } }), 4));
+  live(trailEvent(routed({ to: 3500, route: { stops: [stop('lib')], earlier: 0, cut: false } }), 4));
   assert.deepEqual(routes.at(-1)[1].map((s) => s.planet), ['lib']);
   // Its session let go: the route goes with it.
   live(trailEvent(null, 5, { id: 'a1', total: 1 }));
@@ -91,7 +91,7 @@ test('route: it survives a redraw of the log, and follows its session\'s newer w
 test('route: earlier stops left out number the first from after them; stops off the map are said', () => {
   const { app, $, routes, view } = loadPanel();
   view.drawn = (stops) => stops.length - 1;
-  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed({ route: { stops: [stop('src'), stop('docs')], earlier: 12, whole: true } })] } } });
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed({ route: { stops: [stop('src'), stop('docs')], earlier: 12, cut: false } })] } } });
   buttons($)[0].fire('click');
   assert.equal(routes[0][3], 13);
   assert.deepEqual(notes($), ['Route on the map: 2 stops, 1 on planets not drawn; 12 earlier stops not shown']);
@@ -117,24 +117,27 @@ test('route: its session worded again with the same stops repaints its line and 
   buttons($)[0].fire('click');
   view.drawn = (stops) => stops.length - 1; // what the line says comes from the route as drawn, not from asking again
   // A live session's newer wording: a new session and new stops, to the same planets.
-  const later = routed({ to: 2500, route: { stops: [stop('src'), stop('docs')], earlier: 0, whole: true } });
+  const later = routed({ to: 2500, route: { stops: [stop('src'), stop('docs')], earlier: 0, cut: false } });
   live(trailEvent(later, 2));
   assert.deepEqual([routes.length, notes($)], [1, ['Route on the map: 2 stops']]);
   assert.equal(app.state.shipLog.route.session.to, 2500, 'it follows the newer wording');
   // The same stops with more of them left out before them: numbered on from another stop, drawn again.
-  live(trailEvent(routed({ to: 2600, route: { stops: later.route.stops, earlier: 3, whole: true } }), 3));
+  live(trailEvent(routed({ to: 2600, route: { stops: later.route.stops, earlier: 3, cut: false } }), 3));
   assert.deepEqual(routes.slice(1).map(([kind, , , first]) => (kind === 'show' ? first : kind)), [4]);
-  // The same again with its start no longer kept by the log: drawn again, with no Start.
-  live(trailEvent(routed({ to: 2700, route: { stops: later.route.stops, earlier: 3, whole: false } }), 4));
-  assert.deepEqual(routes.slice(1).map(([kind, , , first, whole]) => (kind === 'show' ? [first, whole] : kind)), [[4, true], [4, false]]);
+  // The same again, now cut by the log: its line says so.
+  live(trailEvent(routed({ to: 2700, route: { stops: later.route.stops, earlier: 3, cut: true } }), 4));
+  assert.deepEqual([routes.slice(1).map(([kind, , , first]) => (kind === 'show' ? first : kind)), notes($)],
+    [[4, 4], ['Route on the map: 2 stops, 1 on planets not drawn; 3 earlier stops not shown; the log did not keep all of it']]);
 });
 
-test('route: a route the log did not keep whole is drawn as such, and its line says so', () => {
-  const { app, $, routes } = loadPanel();
-  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed({ route: { stops: [stop('src'), stop('docs')], earlier: 0, whole: false } })] } } });
-  buttons($)[0].fire('click');
-  assert.deepEqual([routes[0][3], routes[0][4]], [1, false]);
-  assert.deepEqual(notes($), ['Route on the map: 2 stops; the log did not keep all of it']);
+test('route: a route the log cut says so on its line; one it did not cut says nothing of where it began', () => {
+  for (const [cut, note] of [[true, 'Route on the map: 2 stops; the log did not keep all of it'], [false, 'Route on the map: 2 stops']]) {
+    const { app, $, routes } = loadPanel();
+    app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed({ route: { stops: [stop('src'), stop('docs')], earlier: 0, cut } })] } } });
+    buttons($)[0].fire('click');
+    assert.deepEqual([routes[0].length, routes[0][3]], [4, 1], 'the view is asked with stops, tint and first only');
+    assert.deepEqual(notes($), [note], String(cut));
+  }
 });
 
 test('route: the log read again from main keeps the route for the same stops, draws it again for new ones, and takes it away with the log', async () => {
@@ -147,7 +150,7 @@ test('route: the log read again from main keeps the route for the same stops, dr
   await app.reloadShipLog();
   assert.deepEqual([routes.length, labels($), notes($), app.state.shipLog.route.session.to], [1, ['Hide the route'], ['Route on the map: 2 stops'], 2500]);
   // New stops: drawn again.
-  AUR.fetchSystem = async () => system([routed({ to: 2600, route: { stops: [stop('src'), stop('docs'), stop('lib')], earlier: 0, whole: true } })]);
+  AUR.fetchSystem = async () => system([routed({ to: 2600, route: { stops: [stop('src'), stop('docs'), stop('lib')], earlier: 0, cut: false } })]);
   await app.reloadShipLog();
   assert.deepEqual([routes.slice(1).map(([kind, stops]) => (kind === 'show' ? stops.map((s) => s.planet) : kind)), notes($)],
     [[['src', 'docs', 'lib']], ['Route on the map: 3 stops']]);

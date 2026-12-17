@@ -74,7 +74,8 @@ test('the committed feed is the shape the stand-in bridge replays, and leaks not
   // Each session carries its route for the map: each stop only the planet it went to.
   for (const session of sessions) for (const stop of session.route.stops) assert.deepEqual(Object.keys(stop).sort(), ['key', 'planet'], session.ship);
   assert.ok(sessions.some((session) => session.route.stops.length > 0), 'a session with a route');
-  for (const session of sessions) assert.equal(typeof session.route.whole, 'boolean', session.ship);
+  for (const session of sessions) assert.deepEqual(Object.keys(session.route).sort(), ['cut', 'earlier', 'stops'], session.ship);
+  for (const session of sessions) assert.equal(typeof session.route.cut, 'boolean', session.ship);
 });
 
 test('a recording the bridge could not replay is refused, with the reason', async () => {

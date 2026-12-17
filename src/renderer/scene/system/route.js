@@ -3,9 +3,10 @@
 // session's tint through the planets it edited, in order, each leg a curve that bends around the
 // sun, following the planets round their orbits; and beside each planet it stopped at, a badge in
 // the tint with the numbers of its stops ("1 · 4" for a planet visited twice, "1 – 29 ×15" past
-// three visits, "Start · 1" on the session's first stop, on a whole route) over the planet's name.
-// A stop whose planet is not drawn is left out and keeps its number, and the route is planned again
-// when the view draws a planet. Nothing of it moves on its own, so reduced motion asks nothing more.
+// three visits; stop 1 like any other, as the log cannot tell whether it saw the session start) over
+// the planet's name. A stop whose planet is not drawn is left out and keeps its number, and the
+// route is planned again when the view draws a planet. Nothing of it moves on its own, so reduced
+// motion asks nothing more.
 //
 // The line is a camera-facing strip of its own (two vertices per point, written into one array each
 // frame and from it straight into its vertex buffer). Babylon's GreasedLine draws a line in pixels,
@@ -24,17 +25,14 @@
 
   /**
    * Where a route goes in a view: the planets of its stops in order, those `find` has, and one mark
-   * per planet with the numbers of its stops, the first numbered `first`. Stop 1 is marked "Start"
-   * only when the route is `whole`, said as true: the log may have dropped where the session
-   * started, so a route that does not say stays without it.
+   * per planet with the numbers of its stops, the first numbered `first`.
    * @template P
    * @param {{ key: string, planet: string }[]} stops
    * @param {(stop: { key: string, planet: string }) => P | null} find
    * @param {number} first
-   * @param {boolean} whole
    * @returns {{ path: P[], marks: { planet: P, text: string }[] }}
    */
-  function routePlan(stops, find, first, whole) {
+  function routePlan(stops, find, first) {
     /** @type {P[]} */
     const path = [];
     /** @type {Map<P, number[]>} */
@@ -45,7 +43,7 @@
       path.push(planet);
       AUR.memo(numbers, planet, () => []).push(first + i);
     });
-    const marks = [...numbers].map(([planet, list]) => ({ planet, text: (whole === true && list[0] === 1 ? 'Start · ' : '') + markText(list) }));
+    const marks = [...numbers].map(([planet, list]) => ({ planet, text: markText(list) }));
     return { path, marks };
   }
 
@@ -193,19 +191,18 @@
 
     /**
      * Draws a session's route in `color` (its provider's tint), in place of any other; `first` is
-     * the number of its first stop (1 unless earlier stops were left out), and stop 1 is the
-     * session's start only when the route is `whole` (TrailRoute `whole`). Returns how many stops
+     * the number of its first stop (1 unless earlier stops were left out). Returns how many stops
      * have their planet drawn; when a planet drawn later changes that, it is planned again and
-     * `onDrawn` told the new count. What it draws from is each stop's key and planet, `first`,
-     * `whole` and `color`: the panel compares exactly these to know whether to draw again
+     * `onDrawn` told the new count. What it draws from is each stop's key and planet, `first` and
+     * `color`: the panel compares these to know whether to draw again
      * (app/panels/log-route.js sameRoute), so the two change together.
      * @param {{ key: string, planet: string }[]} stops @param {string} color @param {number} [first]
-     * @param {boolean} [whole] @param {((drawn: number) => void) | null} [onDrawn]
+     * @param {((drawn: number) => void) | null} [onDrawn]
      */
-    function showRoute(stops, color, first = 1, whole = false, onDrawn = null) {
+    function showRoute(stops, color, first = 1, onDrawn = null) {
       clearRoute();
-      const asked = { stops, color, first, whole, onDrawn };
-      draw(asked, routePlan(stops, planetOf, first, whole));
+      const asked = { stops, color, first, onDrawn };
+      draw(asked, routePlan(stops, planetOf, first));
       return shown.path.length;
     }
 
@@ -214,7 +211,7 @@
     function replan() {
       const { asked, path } = shown;
       shown.planetCount = planets.size;
-      const plan = routePlan(asked.stops, planetOf, asked.first, asked.whole);
+      const plan = routePlan(asked.stops, planetOf, asked.first);
       if (plan.path.length === path.length && plan.path.every((planet, i) => planet === path[i])) return;
       clearRoute();
       draw(asked, plan);

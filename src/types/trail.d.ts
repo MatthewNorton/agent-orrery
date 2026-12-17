@@ -163,13 +163,14 @@ export interface TrailRouteStop {
 
 /**
  * A session's route: its newest stops, oldest first, how many earlier ones are left out, and whether
- * it is whole: the log still keeps the session from its first crumb on, and no cap dropped any of its
- * crumbs (`dropped` is 0).
+ * it is cut: the log once held more of the session and let it go (a cap dropped crumbs, `dropped`
+ * above 0, or the first time the log saw it is no longer kept). Nothing in it says whether the log
+ * saw the session from its start: one already under way when the app first saw it is not cut.
  */
 export interface TrailRoute {
   stops: TrailRouteStop[];
   earlier: number;
-  whole: boolean;
+  cut: boolean;
 }
 
 /** "Last edited" + "src/app.js" at "15:38". */

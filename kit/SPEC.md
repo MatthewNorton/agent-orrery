@@ -83,7 +83,7 @@ that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
 `setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
 `travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)`, `markPlanet(key, bucket)`,
-`showRoute(stops, color, first, whole, onDrawn)` and `clearRoute()`;
+`showRoute(stops, color, first, onDrawn)` and `clearRoute()`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
 `markPlanet` is the system view's light for a SHIP'S LOG row (§4): it finds the planet by key as a
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
@@ -103,10 +103,9 @@ buffers again each call. Beside each planet, on the side away from the sun on sc
 its disc (measured in the GUI layer's pixels, the display's), a badge (Babylon GUI, linked to the
 planet, shown once the GUI has measured it): a filled rectangle in `color` with dark numerals (13
 CSS px, mono, medium) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet
-visited twice, up to three in full, past that the first, the last and how many: `1 – 29 ×15`;
-`Start · 1` on the session's first stop, only when the route is said `whole`, as §3 defines it: the
-log still keeps the session from its first crumb on and no cap dropped any of it; a route that does
-not say is not), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
+visited twice, up to three in full, past that the first, the last and how many: `1 – 29 ×15`; stop
+1 is numbered as any other and never called the start, since the log cannot tell whether it saw a
+session from its start), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
 labels are, the name with their outline, and no part of it takes the pointer. It is left out while the
 planet's own label is up (hover, the heaviest planets). Unlike the scene's labels, whose sizes are
 GUI pixels, the badge (text, padding, gap) is sized in CSS pixels on any display: scaled by the GUI
@@ -115,8 +114,8 @@ not drawn is skipped and keeps its number; when the view draws a planet later (a
 live or in playback), the route is planned again, drawn again if its path changed, and `onDrawn`
 is told the new count. A route of fewer than two drawn stops has badges and no line. Nothing of it
 animates; on a camera travel out of the view its line fades with the badges (`setTravelFade`). It
-returns how many stops are drawn. What it draws from is each stop's key and planet, `first`,
-`whole` and `color`; the panel compares exactly these to know whether to draw again. `clearRoute` takes it
+returns how many stops are drawn. What it draws from is each stop's key and planet, `first` and
+`color`; the panel compares these to know whether to draw again. `clearRoute` takes it
 away; disposing the view does too (the badges with the GUI layer, the strip with the scene).
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
@@ -493,11 +492,12 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   { rev, total, sessions: TrailSessionView[] }: the newest 20 sessions, newest first, of `total`;
 //   a session { id, ship, provider, kind, parent, model, title, from, to, span, ending, endingText,
 //   stats, leftOff, rows, rowTotal, route } with its newest 30 rows, newest first; a row { ts, time, kind,
-//   words, object, planet, key, files, more } with its first 6 files. `route` { stops, earlier, whole }:
+//   words, object, planet, key, files, more } with its first 6 files. `route` { stops, earlier, cut }:
 //   where its edits went, across all its crumbs (not only the rows sent), its newest 30 stops oldest
-//   first, how many earlier ones are left out, and whether it is whole: the log still keeps the
-//   session from its first crumb on (the day it first came into view has not been dropped) and no cap (per
-//   session, a day file's size, the total) dropped any of its crumbs (`dropped` 0); a stop { key, planet } is a run of edits on one
+//   first, how many earlier ones are left out, and whether it is cut: the log once held more of the
+//   session and let it go (a cap, per session, a day file's size or the total, dropped crumbs:
+//   `dropped` above 0; or the day the log first saw it was dropped). It claims nothing about what
+//   came before the log first saw a session: one already under way then is not cut; a stop { key, planet } is a run of edits on one
 //   planet (key and folder), which crumbs of other kinds and edits no planet holds do not split,
 //   its `planet` as a row's. `id` is a hash, the same in
 //   every answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck
@@ -744,11 +744,11 @@ Design tokens (put in `:root`):
     <ship> on the map*, *Hide the route*; no `aria-pressed`, as the expand buttons). On, it draws
     the session's route on the map (the view's `showRoute`, §2) in its provider's tint, numbered on
     from the stops left out, and a line under the header says `Route on the map: N stops`, adding
-    `, N on planets not drawn`, `; N earlier stops not shown` and, for a route that is not whole,
+    `, N on planets not drawn`, `; N earlier stops not shown` and, for a route that is `cut`,
     `; the log did not keep all of it` when so. One route at a time: turning
     one on draws it in place of the other. It survives a redraw of the log (a filter, a fold, another session's
     event), follows its session when it is worded again (a `trail` event, the log read again), drawn
-    again only when its stops (planet and key), the stops left out, whether it is whole or its tint
+    again only when its stops (planet and key), the stops left out, whether it is cut or its tint
     changed, its line said
     again when the view draws a planet of it later, and goes when its session leaves the log, or the
     system view is left or built again. A route
