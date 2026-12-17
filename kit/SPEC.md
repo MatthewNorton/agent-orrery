@@ -104,8 +104,9 @@ its disc (measured in the GUI layer's pixels, the display's), a badge (Babylon G
 planet, shown once the GUI has measured it): a filled rectangle in `color` with dark numerals (13
 CSS px, mono, medium) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet
 visited twice, up to three in full, past that the first, the last and how many: `1 – 29 ×15`;
-`Start · 1` on the session's first stop, only when the route is `whole`: the log still keeps the
-session from its first crumb on), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
+`Start · 1` on the session's first stop, only when the route is said `whole`, as §6 defines it: the
+log still keeps the session from its first crumb on and no cap dropped any of it; a route that does
+not say is not), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
 labels are, the name with their outline, and no part of it takes the pointer. It is left out while the
 planet's own label is up (hover, the heaviest planets). Unlike the scene's labels, whose sizes are
 GUI pixels, the badge (text, padding, gap) is sized in CSS pixels on any display: scaled by the GUI

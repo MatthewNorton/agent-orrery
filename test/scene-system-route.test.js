@@ -84,6 +84,11 @@ test('route plan: the planets in order, a mark per planet with all its numbers, 
   // A route the log did not keep whole: its stop 1 is not where the session started.
   assert.deepEqual(route.plan(['src', 'docs', 'src'].map(stop), find, 1, false).marks.map((m) => m.text), ['1 · 3', '2']);
   assert.deepEqual(route.plan([], find, 1, true), { path: [], marks: [] });
+  // Start needs `whole` said as true: left out, or anything else in its place (a callback, as a
+  // caller of the older four arguments would pass), the badge claims no start.
+  for (const whole of [undefined, null, 1, 'yes', () => {}]) {
+    assert.deepEqual(route.plan(['src'].map(stop), find, 1, whole).marks.map((m) => m.text), ['1'], String(whole));
+  }
   // Up to three visits read in full; past that a badge stays short whatever the route: the first,
   // the last and how many, as for a session back and forth between two folders.
   assert.deepEqual(route.plan(['src', 'docs', 'src', 'docs', 'src'].map(stop), find, 1, true).marks.map((m) => m.text), ['Start · 1 · 3 · 5', '2 · 4']);
@@ -127,7 +132,7 @@ test('route strip: two vertices a point, as far apart as a 2 px line at that dis
 
 test('route: one strip through the planets in the tint, out of the glow; a badge beside each planet with its numbers and name', () => {
   const { AUR, part, made } = loadPart();
-  assert.equal(part.showRoute(['src', 'docs', 'src', 'missing'].map(stop), '#d97757'), 3, 'stops with a planet drawn');
+  assert.equal(part.showRoute(['src', 'docs', 'src', 'missing'].map(stop), '#d97757', 1, true), 3, 'stops with a planet drawn');
   const [line] = made.meshes;
   const points = 2 * 16 + 1;
   assert.deepEqual([made.meshes.length, line.updatable, line.data.positions.length, line.data.indices.length],
@@ -176,7 +181,7 @@ test('route: each frame the strip follows the planets in one array, written stra
 
 test('route: a route of one stop, or none drawn, draws no line; a new route or clearRoute takes the old one away; it fades with travel', () => {
   const { part, made } = loadPart();
-  assert.equal(part.showRoute(['src'].map(stop), '#fff'), 1);
+  assert.equal(part.showRoute(['src'].map(stop), '#fff', 1, true), 1);
   assert.deepEqual([made.meshes.length, made.marks.map(badgeOf)], [0, [['Start · 1', 'src']]]);
   part.animateRoute();
   part.showRoute(['docs', 'test'].map(stop), '#fff');

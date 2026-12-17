@@ -25,7 +25,8 @@
   /**
    * Where a route goes in a view: the planets of its stops in order, those `find` has, and one mark
    * per planet with the numbers of its stops, the first numbered `first`. Stop 1 is marked "Start"
-   * only when the route is `whole`: the log may have dropped where the session started.
+   * only when the route is `whole`, said as true: the log may have dropped where the session
+   * started, so a route that does not say stays without it.
    * @template P
    * @param {{ key: string, planet: string }[]} stops
    * @param {(stop: { key: string, planet: string }) => P | null} find
@@ -44,7 +45,7 @@
       path.push(planet);
       AUR.memo(numbers, planet, () => []).push(first + i);
     });
-    const marks = [...numbers].map(([planet, list]) => ({ planet, text: (whole && list[0] === 1 ? 'Start · ' : '') + markText(list) }));
+    const marks = [...numbers].map(([planet, list]) => ({ planet, text: (whole === true && list[0] === 1 ? 'Start · ' : '') + markText(list) }));
     return { path, marks };
   }
 
@@ -201,7 +202,7 @@
      * @param {{ key: string, planet: string }[]} stops @param {string} color @param {number} [first]
      * @param {boolean} [whole] @param {((drawn: number) => void) | null} [onDrawn]
      */
-    function showRoute(stops, color, first = 1, whole = true, onDrawn = null) {
+    function showRoute(stops, color, first = 1, whole = false, onDrawn = null) {
       clearRoute();
       const asked = { stops, color, first, whole, onDrawn };
       draw(asked, routePlan(stops, planetOf, first, whole));
