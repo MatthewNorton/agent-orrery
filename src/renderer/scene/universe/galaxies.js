@@ -181,7 +181,7 @@
         Object.assign(camera, angles);
         frameCamera();
         if (fits()) {
-          Object.assign(camera, { inertialAlphaOffset: 0, inertialBetaOffset: 0 });
+          AUR.stillCamera(camera);
           return true;
         }
       }

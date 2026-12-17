@@ -79,3 +79,10 @@ test('Fleet: the body button stretches its lines to its width, so the model tag 
   assert.match(rule('.agent-model-tag'), /margin-left: auto;/);
   assert.match(rule('.agent-sub-text'), /min-width: 0; overflow: hidden; text-overflow: ellipsis;/);
 });
+
+test('Fleet: while the ship view is on its way only the glyph shows the wait cursor; the body stays a live control', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'styles', 'rail.css'), 'utf8');
+  const waiting = [...css.matchAll(/([^{}]*)\{[^}]*cursor: wait;[^}]*\}/g)].map((m) => m[1].replace(/\/\*[^]*?\*\//g, '').trim());
+  assert.deepEqual(waiting, ['.agent-row.pending .agent-glyph']);
+});

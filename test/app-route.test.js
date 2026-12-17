@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { fleetRowButton, runApp } = require('./support/renderer-source');
+const { fleetRowButton, readRenderer, runApp, turns } = require('./support/renderer-source');
 const { fakeDocument } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 
@@ -96,7 +96,8 @@ test('route: the debug planet view opens the largest planet of the demo project,
 // A Fleet row's body (showShipOnMap) on a page showing `view` of project p, whose view draws the
 // ships in `drawn`; a view it switches to draws those in `onMap`. A view draws the ships keyed in `hidden`
 // where no framing puts them in view, and says why: the value. `steps` records what it did, in order.
-function mapPage({ view = 'system', drawn = [], onMap = ['s'], hidden = {}, focus = null } = {}) {
+// Given `tasks`, what the page queues as a microtask goes there instead, for the test to run.
+function mapPage({ view = 'system', drawn = [], onMap = ['s'], hidden = {}, focus = null, tasks = null } = {}) {
   const document = fakeDocument();
   const steps = [];
   const viewOf = (name, ships) => ({ markShip: (id) => { steps.push([name + ' mark', id]); return hidden[id] || ships.includes(id); } });
@@ -117,7 +118,7 @@ function mapPage({ view = 'system', drawn = [], onMap = ['s'], hidden = {}, focu
     },
     goUniverse() { steps.push(['travel']); this.showUniverse(); },
     showToast(text) { steps.push(['toast', text]); },
-  }, { window, document, globals: { CSS: { escape: String } } });
+  }, { window, document, globals: { CSS: { escape: String }, ...(tasks ? { queueMicrotask: (task) => tasks.push(task) } : {}) } });
   return { app: AUR.app, state, window, document, steps };
 }
 
@@ -203,7 +204,66 @@ test('route: a Fleet row\'s body clicked while a history seek rebuilds the view 
   assert.equal(app.showShipOnMap('s'), true, 'marked in the view shown meanwhile');
   assert.equal(state.routeRequestGeneration, request, 'the rebuild is still the route on its way');
   answer.resolve({ project: { id: 'p' }, planets: [], beltDensity: 0 });
-  for (let i = 0; i < 5; i++) await null;
+  await turns();
   assert.deepEqual(steps, [['system mark', 's'], ['show', 'system'], ['system mark', 's']]);
   assert.equal(state.rebuild, null);
+});
+
+test('route: while a rebuild is on its way, a ship the view shown does not draw waits for the view rebuilt: no travel, no toast', async () => {
+  const { app, window, steps } = mapPage({ view: 'system', drawn: [], onMap: ['s'] });
+  const answer = deferred();
+  window.AU.getSystem = () => answer.promise;
+  app.rebuildRoute({ view: 'system', projectId: 'p', planetName: null });
+  assert.equal(app.showShipOnMap('s'), false);
+  assert.deepEqual(steps, [['system mark', 's']], 'asked, then left to the rebuild');
+  answer.resolve({ project: { id: 'p' }, planets: [], beltDensity: 0 });
+  await turns();
+  assert.deepEqual(steps, [['system mark', 's'], ['show', 'system'], ['system mark', 's']], 'marked in the system rebuilt');
+});
+
+test('route: a rebuild that falls back to the universe takes the click that waited on it along, and marks the ship there', async () => {
+  const { app, window, steps } = mapPage({ view: 'system', drawn: [], onMap: ['s'] });
+  const answer = deferred();
+  window.AU.getSystem = () => answer.promise;
+  app.rebuildRoute({ view: 'system', projectId: 'p', planetName: null });
+  app.showShipOnMap('s');
+  answer.resolve(null); // main has no such system now: the route falls back to the universe
+  await turns();
+  assert.deepEqual(steps, [['system mark', 's'], ['show', 'universe'], ['universe mark', 's']]);
+});
+
+test('route: a route the viewer begins while a rebuild is on its way drops the click that waited on it', async () => {
+  const { app, window, steps } = mapPage({ view: 'system', drawn: [], onMap: ['s'] });
+  const answer = deferred();
+  window.AU.getSystem = () => answer.promise;
+  app.rebuildRoute({ view: 'system', projectId: 'p', planetName: null });
+  app.showShipOnMap('s');
+  app.goUniverse();
+  answer.resolve(null);
+  await turns();
+  assert.deepEqual(steps, [['system mark', 's'], ['travel'], ['show', 'universe']]);
+});
+
+test('route: a rebuild that fails still rejects with its own reason, left unhandled by its callers, and what waited on it still runs', async () => {
+  const tasks = [];
+  const { app, steps } = mapPage({ view: 'system', drawn: [], onMap: ['s'], tasks });
+  const boom = new Error('the rebuild failed');
+  app.expectShipLog = () => { throw boom; };
+  const rebuilt = app.rebuildRoute({ view: 'system', projectId: 'p', planetName: null });
+  app.showShipOnMap('s');
+  await assert.rejects(rebuilt, boom);
+  assert.equal(tasks.length, 1, 'landing waits in a task of its own');
+  tasks[0]();
+  assert.deepEqual(steps, [['system mark', 's'], ['system mark', 's'], ['travel'], ['show', 'universe'], ['universe mark', 's']]);
+  // What runs after a failed rebuild throws on its own; the rebuild's reason stays the one that surfaces.
+  const againTasks = [];
+  const again = mapPage({ view: 'system', tasks: againTasks });
+  again.app.expectShipLog = () => { throw boom; };
+  const failed = again.app.rebuildRoute({ view: 'system', projectId: 'p', planetName: null });
+  again.state.rebuild.after = () => { throw new Error('after'); };
+  await assert.rejects(failed, boom);
+  assert.throws(againTasks[0], /after/);
+  for (const source of [readRenderer('app/replay.js'), readRenderer('app/boot.js')]) {
+    assert.doesNotMatch(source, /rebuildRoute\([^)]*\)\s*\.(?:catch|then|finally)\(/, 'its callers leave it unhandled');
+  }
 });

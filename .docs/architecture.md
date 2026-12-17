@@ -85,9 +85,9 @@ or the record of how the app was built.
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
 | `src/main/` + `src/preload.js` | 130 | 20,538 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
-| `src/renderer/` | 135 | 18,653 lines JS + 3,451 HTML/CSS | Renderer (UI + 3D) | **Yes** |
+| `src/renderer/` | 135 | 18,686 lines JS + 3,452 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 239 | 42,646 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 239 | 42,717 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 23 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab, the browser demo's build and its feed's capture | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -540,7 +540,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `travel-math.js` | 126 | Pure: a camera travel's timing, the eased distance that carries the size of what it flies at through the swap, the streak's strength, how near a sun or a world its veil closes, and the heading a lit world is seen at from its light |
 | `search-core.js` | 225 | Pure: ranks projects, agents and folders (prefix, substring, path or other text, then fuzzy) |
 | `components/project-vcs-status.js` | 288 | Pure presentation for git / GitHub markers and details |
-| `scene/common.js` | 305 | Creates `AUR.sceneParts`; whether a travel's camera draws a scene (`AUR.travelDraws`); the shared camera, ship mesh, the box a hull fills in its ship's own frame, teardown and mesh disposal; the mark a Fleet row puts on a ship (`AUR.shipMark`: brackets and a name pill in the ship's tint, sized in CSS pixels) and the one `markShip` both maps use (`AUR.shipMarker`, with `AUR.meshInView` / `AUR.meshOnCanvas`) |
+| `scene/common.js` | 305 | Creates `AUR.sceneParts`; whether a travel's camera draws a scene (`AUR.travelDraws`); the shared camera, ship mesh, the box a hull fills in its ship's own frame, teardown and mesh disposal; the mark a Fleet row puts on a ship (`AUR.shipMark`: brackets and a name pill in the ship's tint, sized in CSS pixels) and the one `markShip` both maps use (`AUR.shipMarker`, with `AUR.meshInView` / `AUR.meshUnderChrome`); `AUR.stillCamera` stops an orbit camera's drift |
 | `scene/travel.js` | 139 | `AUR.travelRig`: what a camera travel adds to a scene for its length, a camera standing in for the view's own and on it a radial streak that rises with speed |
 | `scene/universe/view.js` | 297 | Galaxy map: builds the `view` object and merges its parts |
 | `scene/universe/galaxies.js` | 240 | Galaxy discs, outlines, labels, glyph placement, camera framing (`frameCameraIf`: the whole map, kept only if it shows a ship a Fleet row asks for) |
@@ -560,13 +560,13 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/store.js` | 109 | `seedStore`, `applyEvent` (a `trail` event to the SHIP'S LOG), `refreshShipHulls`, `workedShipIds` |
 | `app/chrome-queue.js` | 82 | `chromeMaskFor` (a `trail` event only when it changed the SHIP'S LOG shown), `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
 | `app/playback.js` | 237 | History bar |
-| `app/replay.js` | 183 | Stream epochs, playback state, `issueReplay`; a rebuild of the view shown runs what was asked meanwhile once it lands (`S.rebuild`, `A.rebuildOnItsWay`) |
+| `app/replay.js` | 183 | Stream epochs, playback state, `issueReplay`; a rebuild of the view shown runs what was asked meanwhile once it lands, wherever its own fallbacks take it (`S.rebuild`, `A.rebuildOnItsWay`, `A.fallBack`), and a rebuild that fails still rejects unhandled |
 | `app/history-metrics.js` | 94 | `AUR.historyTestMetrics` for the history harness |
 | `app/project/search.js` | 229 | Go to palette (search button, `/` or Ctrl K), GitHub filter, universe match highlighting |
 | `app/project/search-rows.js` | 161 | A Go to row: the name's matched characters, the path's telling tail, the kind; a project's line in the IDEAS picker |
 | `app/project/listbox.js` | 181 | The listbox the Go to palette and ALL PROJECTS share: debounce, keys, clicks by pressed entry, selection, rows kept across a refresh |
 | `app/project/directory.js` | 195 | ALL PROJECTS dialog, its rows on the shared listbox |
-| `app/route.js` | 182 | Routes: `showUniverse`, `openSystem` (which tells the SHIP'S LOG the system it opens), `openPlanet`, `jumpToProject`, `showShipOnMap` (a Fleet row's body: marks the ship in the map shown or travels to the universe, and says in a toast when it cannot), the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
+| `app/route.js` | 182 | Routes: `showUniverse`, `openSystem` (which tells the SHIP'S LOG the system it opens), `openPlanet`, `jumpToProject`, `showShipOnMap` (a Fleet row's body: marks the ship in the map shown or travels to the universe, waits for a rebuild on its way, and says in a toast when it cannot), the back button's click and the debug views (`handleDebugView`); each builds its view through `A.setView` |
 | `app/travel.js` | 351 | Camera travel between the views (`A.goUniverse`, `A.goSystem`, `A.goPlanet`): the next view is built, drawn and made ready while the picture stays still, then the camera flies and the new scene goes on at the swap; an error or its time limit ends it at rest |
 | `app/travel-controls.js` | 65 | What turns camera travel on or off or ends one from outside the views: the Settings choice (`A.wireTravel`, `A.travelOn`), Esc, a lost graphics context, the test runs' hold (`A.holdTravel`) |
 | `app/boot.js` | 332 | Boot, event routing (an `attention-answer` goes to `answerNeedsYouNotification` once its batch is applied), view switching (`A.setView`) |
@@ -581,7 +581,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/project/tasks.js` | 279 | TASKS panel |
 | `app/project/control.js` | 387 | Project card (its status said in one lasting live region), the Open Terminal request every terminal control shares (busy through `AUR.settleBusy`), planet card |
 | `index.html` | 679 | All panels exist in the HTML up front; modules show / hide them |
-| `styles/*.css` | 2,195 | All styles, in 14 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
+| `styles/*.css` | 2,196 | All styles, in 14 files; `focus.css` and `focus-rooms.css` (489) are the cockpit |
 
 ### 6.3 Shared state and routing
 

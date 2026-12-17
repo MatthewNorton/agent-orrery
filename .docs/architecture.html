@@ -421,13 +421,13 @@ const NODES = {
     issues: ['Re-queries the DOM and rebuilds whole lists on every render'] },
   afocus: { label: 'app/agent-focus.js', lines: 326, layer: 'app', path: 'src/renderer/app/agent-focus.js',
     job: 'First-person cockpit overlay, hologram mini-map, environments and vantages.' },
-  appjs: { label: 'app/boot.js', lines: 332, note: '+ app/route 182 · store 109 · chrome-queue 82', layer: 'app', path: 'src/renderer/app/boot.js',
+  appjs: { label: 'app/boot.js', lines: 332, note: '+ app/route 185 · store 109 · chrome-queue 82', layer: 'app', path: 'src/renderer/app/boot.js',
     job: 'Boot, event routing (epoch + seq checks; an attention-answer, a click on the desktop notification main raised, asks for the agent\'s terminal once its batch is applied), view switching (A.setView). app/route.js holds the routes (showUniverse, openSystem, openPlanet), the back button\'s click and the debug views. app/store.js holds seedStore, applyEvent (a trail event goes to the SHIP\'S LOG, app/panels/log.js, which redraws only the session it changed) and refreshShipHulls; app/chrome-queue.js holds chromeMaskFor / scheduleChrome / renderChrome / renderChromeNow, the once-per-frame (or immediate) panel redraw (bits in AUR.app.const.CHROME).',
     issues: ['The hub: calls into every other module'] },
   appstate: { label: 'app/state.js', lines: 280, note: 'AUR.app.state', layer: 'app', path: 'src/renderer/app/state.js',
     job: 'Creates AUR.app.state (one shared mutable object: store, view, epochs, replay flags, per-panel state) and AUR.app.const.',
     issues: ['Every module reads and writes the same object; ownership is by convention only'] },
-  shell: { label: 'index.html + styles/*.css', lines: 2874, note: '679 + 2,195', layer: 'app', path: 'src/renderer/',
+  shell: { label: 'index.html + styles/*.css', lines: 2875, note: '679 + 2,196', layer: 'app', path: 'src/renderer/',
     job: 'Every panel exists in the HTML from the start; modules show and hide them. styles/ holds every style, in 14 files.',
     issues: ['The test harness drives the app through its element ids'] },
 
@@ -1133,7 +1133,7 @@ const SIZES_MAIN = [
   ['shared/atomic-write.js', 48], ['shared/plain-file.js', 50], ['shared/throttle.js', 33], ['shared/app-name.js', 8], ['shared/values.js', 86], ['shared/ids.js', 48], ['shared/build-histogram.js', 55], ['shared/byte-names.js', 39], ['user-data.js', 52],
 ];
 const SIZES_REN = [
-  ['styles/*.css', 2195, 0, 'shell'], ['scene/universe/view.js', 297, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
+  ['styles/*.css', 2196, 0, 'shell'], ['scene/universe/view.js', 297, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
   ['scene/universe/galaxies.js', 240, 0, 'view'], ['scene/universe/glyphs.js', 145, 0, 'view'], ['scene/universe/ships.js', 54, 0, 'view'], ['scene/universe/stars.js', 262, 0, 'view'],
   ['scene/system/view.js', 252, 0, 'view'], ['scene/system/planets.js', 67, 0, 'view'], ['scene/system/ships.js', 222, 0, 'view'], ['scene/system/focus.js', 283, 0, 'view'], ['scene/system/belt.js', 43, 0, 'view'], ['scene/system/exhaust.js', 102, 0, 'view'], ['scene/system/worlds.js', 100, 0, 'view'],
   ['scene/common.js', 305, 0, 'view'], ['scene/sky.js', 72, 0, 'view'], ['scene/travel.js', 139, 0, 'view'],

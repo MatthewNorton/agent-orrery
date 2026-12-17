@@ -267,7 +267,7 @@
     const factory = AUR.views[name];
     if (typeof factory !== 'function') {
       AUR.log('view factory missing:', name);
-      if (name !== 'universe') return A.showUniverse();
+      if (name !== 'universe') return A.fallBack(() => A.showUniverse());
       return;
     }
     let next;
@@ -276,7 +276,7 @@
     } catch (e) {
       AUR.log('view build failed:', name, e && e.message);
       A.endTravel();
-      if (name !== 'universe') return A.showUniverse();
+      if (name !== 'universe') return A.fallBack(() => A.showUniverse());
       return;
     }
     for (const [key, fallback] of Object.entries(VIEW_DEFAULTS)) {

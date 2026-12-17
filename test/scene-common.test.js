@@ -194,7 +194,7 @@ test('chromeBounds: given the room the panels take, it measures only the top bar
   assert.deepEqual(window.AUR.chromeBounds(canvas), { x: 580, y: 56, width: 1, height: 552 - 56 }, 'the live form');
 });
 
-test('meshInView, meshOnCanvas: a mesh is in view inside the chrome, the inset in from its edges, and in front of the camera; on the canvas under the chrome too', () => {
+test('meshInView, meshUnderChrome: a mesh is in view inside the chrome, the inset in from its edges, and in front of the camera; under the chrome only inside a shown piece of it', () => {
   const BABYLON = require('babylonjs');
   const engine = new BABYLON.NullEngine({ renderWidth: 800, renderHeight: 400, textureSize: 256, deterministicLockstep: false, lockstepMaxSteps: 1 });
   const scene = new BABYLON.Scene(engine);
@@ -213,9 +213,9 @@ test('meshInView, meshOnCanvas: a mesh is in view inside the chrome, the inset i
     mesh.position.set(x, y, z);
     return window.AUR.meshInView(camera, canvas, mesh, inset);
   };
-  const onCanvas = (x, y = 0, z = 0) => {
+  const under = (x, y = 0, z = 0) => {
     mesh.position.set(x, y, z);
-    return window.AUR.meshOnCanvas(camera, canvas, mesh);
+    return window.AUR.meshUnderChrome(camera, canvas, mesh);
   };
   try {
     assert.equal(inView(0), true, 'the middle');
@@ -225,8 +225,8 @@ test('meshInView, meshOnCanvas: a mesh is in view inside the chrome, the inset i
     assert.equal(inView(2.6, 0, 0, 80), false, 'within a larger inset of the sidebar');
     assert.equal(inView(0, 4.6), false, 'off the top');
     assert.equal(inView(0, 0, -20), false, 'behind the camera');
-    assert.deepEqual([onCanvas(0), onCanvas(4.4), onCanvas(0, 4.6), onCanvas(9), onCanvas(0, 0, -20)], [true, true, false, false, false],
-      'the middle and under the sidebar, not off the top, off the side or behind');
+    assert.deepEqual([under(4.4), under(0), under(3.6), under(0, -4), under(0, 0, -20)], [true, false, false, false, false],
+      'under the sidebar; not the middle, the inset band beside it, the band by the bottom edge where no timeline is, or behind');
   } finally {
     engine.dispose();
   }
@@ -356,8 +356,8 @@ test('shipMark: it goes with its ship\'s mesh, or when disposed, and a second di
 });
 
 // AUR.shipMarker over ships a and b, drawn, for a view whose meshes in `outside` are out of view
-// until `frameIf` frames them, those in `stuck` even then, and those in `covered` are on the canvas
-// (under a panel) once framed. AUR.shipMark records each mark in `steps` with whether it is still
+// until `frameIf` frames them, those in `stuck` even then, and those in `covered` are under the
+// chrome once framed. AUR.shipMark records each mark in `steps` with whether it is still
 // up, and the framings ('framed', 'put back'); `ups` records each onUp; `ends` ends a mark as its
 // own time would.
 function markerOn({ outside = [], stuck = [], covered = [] } = {}) {
@@ -368,7 +368,7 @@ function markerOn({ outside = [], stuck = [], covered = [] } = {}) {
   const ours = (on, at) => on === camera && at === canvas;
   Object.assign(window.AUR, {
     meshInView: (on, at, mesh) => ours(on, at) && !stuck.includes(mesh.name) && (framed === mesh.name || !outside.includes(mesh.name)),
-    meshOnCanvas: (on, at, mesh) => ours(on, at) && framed === mesh.name && covered.includes(mesh.name),
+    meshUnderChrome: (on, at, mesh) => ours(on, at) && framed === mesh.name && covered.includes(mesh.name),
     shipMark: (scene, gui, mesh, { name, tint, onUp }) => {
       const mark = { mesh: mesh.name, name, tint, up: true };
       steps.push(mark);

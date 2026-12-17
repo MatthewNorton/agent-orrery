@@ -23,6 +23,7 @@ function openSystem(planets, failing = []) {
   const common = { AUR: new Proxy({}, accepting) };
   runRenderer('scene/common.js', { window: common, document: {}, BABYLON: anything() });
   real.travelDraws = common.AUR.travelDraws;
+  real.stillCamera = common.AUR.stillCamera;
   real.sceneParts = {
     system: {
       exhaust: none, belt: () => ({ rotation: { y: 0 } }),
@@ -73,13 +74,13 @@ function openSystem(planets, failing = []) {
 
 test('system view: its opening distance and tilt come back at once, at the opening angle or turned about a point, with no drift left over', () => {
   const { camera, shared } = openSystem(['src']);
-  const moved = { alpha: 2, beta: 0.3, radius: 19, inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3 };
-  const pose = () => ['alpha', 'beta', 'radius', 'inertialAlphaOffset', 'inertialBetaOffset', 'inertialRadiusOffset'].map((k) => Math.round(camera[k] * 1000) / 1000);
+  const moved = { alpha: 2, beta: 0.3, radius: 19, inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3, inertialPanningX: 2, inertialPanningY: -1 };
+  const pose = () => Object.keys(moved).map((k) => Math.round(camera[k] * 1000) / 1000);
   Object.assign(camera, moved);
   const tried = [];
   // A point on the +z side (1.571 from +x): the opening angle, the point beyond the sun, then before it, which holds.
   assert.equal(shared.frameHomeIf({ getAbsolutePosition: () => ({ x: 0, z: 5 }) }, () => tried.push(pose().slice(0, 3)) === 3), true);
-  assert.deepEqual([tried, pose()], [[[-1.57, 0.92, 50], [4.712, 0.92, 50], [1.571, 0.92, 50]], [1.571, 0.92, 50, 0, 0, 0]]);
+  assert.deepEqual([tried, pose()], [[[-1.57, 0.92, 50], [4.712, 0.92, 50], [1.571, 0.92, 50]], [1.571, 0.92, 50, 0, 0, 0, 0, 0]]);
 });
 
 test('system view: a framing that leaves the point out of view is not kept: the camera goes back where it was', () => {

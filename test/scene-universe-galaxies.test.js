@@ -243,7 +243,10 @@ test('galaxies: a whole-map framing a Fleet row asks for is kept only when it ho
   assert.deepEqual([map.state(), map.camera.upperRadiusLimit, map.camera.panningDistanceLimit, map.sky.scaling.asArray()], moved);
   map.resize();
   assert.deepEqual(map.state(), moved[0], 'still the viewer\'s own: a resize does not refit it');
+  const drift = { inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3, inertialPanningX: 2, inertialPanningY: -1 };
+  Object.assign(map.camera, drift);
   assert.equal(map.part.frameCameraIf(null, () => true), true);
+  assert.deepEqual(Object.keys(drift).map((k) => map.camera[k]), [0, 0, 0, 0, 0], 'nothing a drag left keeps moving the framing kept');
   map.scene.render();
   assert.deepEqual(map.state(), framed);
 });

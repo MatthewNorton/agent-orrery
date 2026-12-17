@@ -83,7 +83,7 @@ that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
 `setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
 `travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)`, `markPlanet(key, bucket)` and
-`markShip(id)`; the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
+`markShip(id, name)`; the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
 `markPlanet` is the system view's light for a SHIP'S LOG row (§8): it finds the planet by key as a
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
 once; a null key, or a planet not drawn, takes the light back. It returns whether a planet is lit.
@@ -112,8 +112,8 @@ distance and tilt (`frameHomeIf`) at the opening angle, else turned so the ship 
 before it, or to either side, the first that holds. A ship in view leaves the camera where the
 viewer put it, and one no framing puts in view leaves it there too. It returns true once the ship
 is marked, false where the view does not draw it, and where no framing puts it in view why:
-`'covered'` when the last framing tried drew it on the canvas under a panel (`AUR.meshOnCanvas`),
-else `'away'`. Only true is read from a system's; the universe's other answers pick the toast (§4).
+`'covered'` when the last framing tried drew it inside a shown piece of the chrome (the top bar, a
+rail or the timeline: `AUR.meshUnderChrome`), else `'away'`. Only true is read from a system's; the universe's other answers pick the toast (§4).
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
@@ -768,13 +768,14 @@ Design tokens (put in `:root`):
   leaving the ship view gives it focus back. The rest of the row (`.agent-body`, `Show <name> on the
   map`) never enters the ship view: `A.showShipOnMap` (`app/route.js`) leaves the ship view, shown
   or on its way, drops a route on its way (except a rebuild of the view shown after a history seek,
-  `A.rebuildRoute`, which lands and then runs what the last click left in its `after`: marking the
-  ship again in the view it builds), and marks the ship
+  `A.rebuildRoute`, which lands, wherever its own fallbacks take it (`A.fallBack`), and then runs
+  what the last click left in its `after`: this again, in the view it built; until it lands the
+  view shown marks the ship if it can and nothing else is done, no travel and no toast), and marks the ship
   where the view shown draws it and can bring it into view (`markShip`, the view contract in §2: the
   universe, or the ship's own system); otherwise it travels to the universe (`A.goUniverse`) and
   marks it there, and focus goes back to that row's body. A ship that is gone is not marked; one the
   universe draws but no framing puts in view says why in the toast: `<name> is behind a panel.` where
-  a panel covers it, else `<name> could not be brought into view.` The universe draws every ship whose project is in the store, drones, signal and
+  a piece of the chrome covers it, else `<name> could not be brought into view.` The universe draws every ship whose project is in the store, drones, signal and
   local ships included, and main only makes a ship in a project it knows, so a row's ship is always
   on the map; should the map still not draw it, the click says `<name> is not on the map.` in the
   toast. A feed row is clickable: it opens the system view of its project (no-op if already

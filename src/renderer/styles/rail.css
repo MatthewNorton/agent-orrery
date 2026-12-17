@@ -81,7 +81,8 @@ body:has(#sidebar.is-collapsed) { --sidebar-effective-w: var(--sidebar-compact-w
   margin: 0; padding: 4px 0; border: 0;
   color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer;
 }
-.agent-row.pending :is(.agent-glyph, .agent-body) { cursor: wait; }
+/* only the glyph waits: the body stays live, and a click there leaves the entry for the map */
+.agent-row.pending .agent-glyph { cursor: wait; }
 .agent-glyph:hover, .agent-body:hover { background: var(--plate); }
 .agent-glyph:focus-visible, .agent-body:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
 .agent-glyph {

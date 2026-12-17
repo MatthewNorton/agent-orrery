@@ -40,7 +40,7 @@
       for (const alpha of [home.alpha, facing + Math.PI, facing, facing + Math.PI / 2, facing - Math.PI / 2]) {
         Object.assign(camera, home, { alpha });
         if (fits()) {
-          Object.assign(camera, { inertialAlphaOffset: 0, inertialBetaOffset: 0, inertialRadiusOffset: 0 });
+          AUR.stillCamera(camera);
           return true;
         }
       }

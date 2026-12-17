@@ -45,7 +45,7 @@
     const data = await AUR.fetchSystem(projectId);
     if (request !== S.routeRequestGeneration || !A.sameEpoch(requestedEpoch, S.streamEpoch)) return;
     // None: main has no such system, its answer lists no planets, or the call failed (logged there).
-    if (!data) { AUR.log('no system data for', projectId); return A.showUniverse(); }
+    if (!data) { AUR.log('no system data for', projectId); return A.fallBack(() => A.showUniverse()); }
     A.setView('system', { system: data, projectId, store: S.store }, trip);
   };
 
@@ -63,7 +63,7 @@
     try { data = await AU.getPlanet(projectId, name); } catch (e) { AUR.log('getPlanet err', e && e.message); }
     const held = await systemRequest;
     if (request !== S.routeRequestGeneration || !A.sameEpoch(requestedEpoch, S.streamEpoch)) return;
-    if (!data) { AUR.log('no planet data for', projectId, name); return A.openSystem(projectId); }
+    if (!data) { AUR.log('no planet data for', projectId, name); return A.fallBack(() => A.openSystem(projectId)); }
     S.planetSystem.data = held;
     // Main answers with the name the system view draws the planet under; its casing can differ.
     A.setView('planet', { planet: data, projectId, name: data.name, store: S.store }, trip);
@@ -87,9 +87,10 @@
    * A Fleet row's body: marks ship `id` where the view shown draws it (the universe, or its own
    * system, brought into view), else travels to the universe and marks it there. The ship view,
    * shown or on its way, is left first, and a route on its way is dropped, except a rebuild of the
-   * view shown (A.rebuildRoute, after a history seek), which lands and marks the ship again. A ship
-   * the map does not draw, or one no framing puts in view, is said in a toast: "behind a panel" only
-   * where the universe drew it on the canvas under one. Whether a ship was marked.
+   * view shown (A.rebuildRoute, after a history seek): that lands, and this runs again in the view it
+   * built; until then the view shown marks the ship if it can, and nothing else is done. A ship the
+   * map does not draw, or one no framing puts in view, is said in a toast: "behind a panel" only
+   * where the universe drew it under the chrome. Whether a ship was marked.
    * @param {string} id
    */
   A.showShipOnMap = function showShipOnMap(id) {
@@ -103,7 +104,8 @@
     else A.beginRoute();
     /** @type {boolean | 'covered' | 'away'} true once marked; else why not (a view's markShip) */
     let marked = S.activeView ? S.activeView.markShip(key, ship.name) : false;
-    if (marked !== true && S.current.view !== 'universe') {
+    const waits = marked !== true && Boolean(rebuild); // the view rebuilt answers, through `after`
+    if (marked !== true && !waits && S.current.view !== 'universe') {
       A.goUniverse();
       marked = S.current.view === 'universe' ? S.activeView.markShip(key, ship.name) : false;
     }
@@ -112,6 +114,7 @@
       const body = A.fleetRowButton(key, 'agent-body');
       if (body) body.focus({ preventScroll: true });
     }
+    if (waits) return false;
     if (marked === false) A.showToast(`${ship.name} is not on the map.`);
     else if (marked === 'covered') A.showToast(`${ship.name} is behind a panel.`);
     else if (marked !== true) A.showToast(`${ship.name} could not be brought into view.`);

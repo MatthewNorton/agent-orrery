@@ -9,6 +9,12 @@
 
   // The px the scene keeps clear of the chrome's edges.
   const GAP = 8;
+  // The fixed chrome over the canvas: the top bar, the two rails and the timeline.
+  const CHROME = ['topbar', 'rail-left', 'sidebar', 'history-bar'];
+  const shownRect = (id) => {
+    const el = document.getElementById(id);
+    return AUR.isShown(el) ? el.getBoundingClientRect() : null;
+  };
 
   // The part of the canvas not covered by the fixed chrome: below the top bar, between the rails,
   // above the timeline. Labels and the chrome-occlusion stats both lay out inside it. Given `room`
@@ -16,8 +22,8 @@
   // in for the rails and the timeline, and only the top bar is measured.
   AUR.chromeBounds = function (canvas, room) {
     const edge = (id, side, fallback) => {
-      const el = document.getElementById(id);
-      return AUR.isShown(el) ? el.getBoundingClientRect()[side] : fallback;
+      const rect = shownRect(id);
+      return rect ? rect[side] : fallback;
     };
     const width = canvas.clientWidth, height = canvas.clientHeight;
     const top = edge('topbar', 'bottom', 0) + GAP;
@@ -116,10 +122,10 @@
       at.y >= b.y + inset && at.y <= b.y + b.height - inset;
   };
 
-  // Whether `mesh` stands on the canvas at all, under the chrome or not.
-  AUR.meshOnCanvas = function (camera, canvas, mesh) {
+  // Whether `mesh` stands under a piece of the chrome shown (CHROME).
+  AUR.meshUnderChrome = function (camera, canvas, mesh) {
     const at = meshPoint(camera, canvas, mesh);
-    return Boolean(at) && at.x >= 0 && at.x <= canvas.clientWidth && at.y >= 0 && at.y <= canvas.clientHeight;
+    return Boolean(at) && CHROME.map(shownRect).some((r) => r && at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom);
   };
 
   // The mark a Fleet row's "show on the map" puts on a ship (a view's markShip): four corner
@@ -211,7 +217,7 @@
   // asks `frameIf(mesh, fits)` for a framing that puts it in view; one in view leaves the camera
   // where it is. `onUp(record, up)` runs as its mark comes and goes. markShip answers true once
   // marked, false for a ship the view does not draw; for one no framing puts in view, 'covered'
-  // when the last framing tried drew it on the canvas under a panel, else 'away'. dropShip(id) takes
+  // when the last framing tried drew it under the chrome, else 'away'. dropShip(id) takes
   // the mark off a ship that leaves.
   AUR.shipMarker = function (view, frameIf, onUp) {
     let marked = null; // { id, dispose }
@@ -223,7 +229,7 @@
       let covered = false;
       const inView = () => {
         const clear = AUR.meshInView(view.camera, view.canvas, r.mesh);
-        covered = !clear && AUR.meshOnCanvas(view.camera, view.canvas, r.mesh);
+        covered = !clear && AUR.meshUnderChrome(view.camera, view.canvas, r.mesh);
         return clear;
       };
       if (!inView() && !frameIf(r.mesh, inView)) return covered ? 'covered' : 'away';
@@ -234,6 +240,11 @@
     const dropShip = (id) => { if (marked && marked.id === id) markShip(null); };
     return { markShip, dropShip };
   };
+
+  // Stops what a drag or the wheel left an orbit camera still doing: its turn, tilt, zoom and pan.
+  AUR.stillCamera = (camera) => Object.assign(camera, {
+    inertialAlphaOffset: 0, inertialBetaOffset: 0, inertialRadiusOffset: 0, inertialPanningX: 0, inertialPanningY: 0,
+  });
 
   // Every view's orbit camera; settings are properties set on it, such as its radius and beta limits.
   AUR.viewCamera = function (scene, name, beta, radius, settings) {

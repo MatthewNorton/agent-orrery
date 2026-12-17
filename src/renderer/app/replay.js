@@ -114,6 +114,11 @@
     adoptReplayResult(result, true);
   };
 
+  /**
+   * Builds `route`'s view again. Returns the opening, which its callers leave unhandled: a rebuild
+   * that fails is said as an uncaught rejection (the console, the test runs' RENDERER_ERRORS).
+   * @param {{ view: string, projectId: string | null, planetName: string | null } | null} route
+   */
   A.rebuildRoute = function rebuildRoute(route) {
     if (!route || route.view === 'universe' || !route.projectId ||
         !S.store.projects.has(route.projectId)) {
@@ -123,18 +128,32 @@
     const opening = route.view === 'planet' && route.planetName
       ? A.openPlanet(route.projectId, route.planetName) : A.openSystem(route.projectId);
     // What is asked while this is on its way leaves it to land and sets `after` (the last ask wins),
-    // which runs once it has, unless another route began meanwhile.
+    // which runs once it has, wherever its own fallbacks took it (A.fallBack), unless another route
+    // began meanwhile.
     const rebuild = S.rebuild = { request: S.routeRequestGeneration, after: null };
     const landed = () => {
       const live = A.rebuildOnItsWay() === rebuild;
       if (S.rebuild === rebuild) S.rebuild = null;
       if (live && rebuild.after) rebuild.after();
     };
-    opening.then(landed, landed);
+    // In a task of its own, so a throw there cannot take the place of the opening's own rejection.
+    return opening.finally(() => queueMicrotask(landed));
   };
 
   // The rebuild of the view shown on its way (rebuildRoute), still the latest route, or null.
   A.rebuildOnItsWay = () => (S.rebuild && S.rebuild.request === S.routeRequestGeneration ? S.rebuild : null);
+
+  /**
+   * The latest route falling back to another view (`open`, which begins a route): a rebuild on its
+   * way goes on with the route it falls back to, which no viewer asked for.
+   * @template T @param {() => T} open @returns {T}
+   */
+  A.fallBack = function fallBack(open) {
+    const rebuild = A.rebuildOnItsWay();
+    const next = open();
+    if (rebuild) rebuild.request = S.routeRequestGeneration;
+    return next;
+  };
 
   function drainDeferredEpochEvents() {
     if (S.deferredEpochBatches.length === 0) return;
