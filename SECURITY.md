@@ -66,6 +66,9 @@ especially welcome:
   `src/main/ipc/trail.js`) takes a project id and nothing else, from the app's own page only, one
   export at a time: main finds the project among those the window shows, writes the file itself
   where the user chose in the save dialog, and answers with the file's name, never its folder.
+  The log's recording level (`au:trail-settings`, the same file), from the app's own page only,
+  takes nothing, which answers the level, or exactly `{ level: 1 }` or `{ level: 2 }`, which main
+  saves in `trail-settings.json` and applies; anything else is refused and changes nothing.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
 - Electron web-contents hardening (CSP, navigation, permissions). The page is granted no web
@@ -173,22 +176,33 @@ especially welcome:
   which would spell the home folder's name, and no project keeps them while the home folder itself
   is not in canonical form), counts of tool calls by kind (`Exploring`,
   `Building` and the like), waits and how a session ended; never prompt or reply text, a shell
-  command or its output, file contents, a full path of a file or a tool's detail. A project id is
+  command or its output, file contents, a full path of a file or a tool's detail. At recording
+  level 2, which the user turns on in Settings (level 1, signals only, is the default and keeps
+  none), it also holds each Claude Code session's title: the newest `custom-title` record of its
+  transcript (the name the user gave the session) or else `ai-title` (Claude's own words for it),
+  words the user may have typed, kept as one plain line of at most 120 characters
+  (`transcripts/claude.js`, `trail/crumbs.js`). The level is kept in `trail-settings.json` beside
+  `universe-state.json`, outside the log's folder, read through `shared/plain-file.js` (a plain
+  file under 4 KB); a file that is missing, unreadable or holds anything but level 2 is level 1, and
+  a test mode keeps the level in memory. Going back to level 1 takes every title from memory and
+  writes the days that held one at once, and a day file read at level 1 that holds a title is
+  written again without it at the next save; a day file the log does not read (the kinds a forget
+  does not reach, below) keeps any title it holds. A project id is
   the one `universe-state.json` already keeps: for Claude Code, Claude's own folder name for the
   project, which spells its path. Every crumb, recorded or read back, passes one gate
   (`trail/crumbs.js`). The window gets the log only in words (`trail/words.js`), in a getSystem
   answer and in LIVE `trail` events: a `trail` event names its project by the id the window already
   holds for every project, and no session id crosses (a session is named by a hash), nor a file's
   absolute path (a file is relative to its project, and under the home-folder rule not named);
-  each ship, model, drone, file or folder name as one plain line with a cap, its tabs and line
-  breaks turned to spaces and its other control characters, its format characters (bidi marks
-  among them) and its line and paragraph separators taken out (`plainLine`,
-  `shared/values.js`); the SHIP'S LOG panel
+  each ship, model, drone, file or folder name and a session's title as one plain line with a
+  cap, its tabs and line breaks turned to spaces and its other control characters, its format
+  characters (bidi marks among them) and its line and paragraph separators taken out
+  (`plainLine`, `shared/values.js`); the SHIP'S LOG panel
   (`app/panels/log.js`) sets every word of it as text, never as markup. Export .md writes a
   project's log as Markdown in the same words (`trail/markdown.js`), so the file holds what the
-  panel shows, and no id or absolute path: each ship, model, drone, file, folder and project name
-  sits in a code span whose fence is longer than any run of backticks in it, so a name makes no
-  heading, list, link, image or HTML in a Markdown reader. The file and its offered name call the
+  panel shows, and no id or absolute path: each ship, model, drone, file, folder and project name,
+  and a session's title, sits in a code span whose fence is longer than any run of backticks in
+  it, so a name makes no heading, list, link, image or HTML in a Markdown reader. The file and its offered name call the
   project by its name only when it has a folder in canonical form and its name is not its id (a
   Claude Code id spells a path, and the home-folder rule cannot place a folder spelled any other
   way); else `a project`, and the home folder or one above it `Home folder`, so the
