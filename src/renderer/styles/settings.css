@@ -206,7 +206,7 @@
   cursor: pointer;
 }
 .log-level:has(input:checked) { border-color: var(--hair-2); background: var(--plate); }
-.log-level:has(input:disabled) { cursor: default; opacity: 0.6; }
+.log-level:has(input[aria-disabled="true"]) { cursor: default; opacity: 0.6; }
 .log-level input { margin: 2px 0 0; accent-color: var(--ink); }
 .log-level input:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 .log-level-name { color: var(--ink); font-size: 13px; font-weight: 600; }

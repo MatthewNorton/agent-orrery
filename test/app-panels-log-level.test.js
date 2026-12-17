@@ -191,3 +191,9 @@ test('log level: a move to level 2 that failed while main already held 2 is not 
   await turns();
   assert.deepEqual([pane.checked(), pane.$('log-level-status').textContent], [[false, true], "The ship's log setting could not be saved. Nothing changed."]);
 });
+
+test('log level: the choices held still look it: the style keys on aria-disabled, which the pane sets', () => {
+  const css = readRenderer('styles/settings.css');
+  assert.match(css, /\.log-level:has\(input\[aria-disabled="true"\]\) \{[^}]*opacity/);
+  assert.doesNotMatch(css, /\.log-level[^{]*:disabled/);
+});

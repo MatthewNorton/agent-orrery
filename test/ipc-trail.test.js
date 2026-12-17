@@ -280,3 +280,13 @@ test('trail settings: with no live Tracker the call is unavailable', () => {
   const { handleTrailSettings } = createTrailIpc(ctx, {});
   assert.deepEqual(handleTrailSettings(trustedEvent(ctx.win)), failed('UNAVAILABLE'));
 });
+
+test('trail settings: while the saved level is not known, the answer holds no level', () => {
+  const asked = [];
+  const ctx = fakeCtx({ tracker: { trailLevel: (level) => { asked.push(level); return level ?? null; } } });
+  const { handleTrailSettings } = createTrailIpc(ctx, {}, () => NOW);
+  const event = trustedEvent(ctx.win);
+  assert.deepEqual(handleTrailSettings(event), { ok: true });
+  assert.deepEqual(handleTrailSettings(event, { level: 1 }), { ok: true, level: 1 });
+  assert.deepEqual(asked, [undefined, 1]);
+});

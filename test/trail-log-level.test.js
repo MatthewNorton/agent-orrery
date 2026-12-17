@@ -256,7 +256,7 @@ test('trail level: a settings file out of reach at startup costs no saved title:
   world.clock.set(T0 + 2 * SEC);
   const live = world.live({ trail: true });
   const next = live.tracker;
-  assert.equal(next.trailLevel(), 1, 'signals only while the level is not known');
+  assert.equal(next.trailLevel(), null, 'no level answered while the saved one is not known');
   next.trail.load();
   next.scan(true);
   assert.doesNotMatch(JSON.stringify(next.snapshot()), /settings file/, 'one miss says nothing to the viewer');
@@ -339,11 +339,55 @@ test('trail level: a forget does not wait for a settings file out of reach, and 
   const next = live.tracker;
   next.trail.load();
   next.scan(true);
+  assert.equal(next.trailLevel(), null);
   next.trail.forgetProject(SLUG);
+  assert.equal(next.trailLevel(), 1, 'the log goes on at level 1');
+  assert.doesNotMatch(JSON.stringify(next.snapshot()), /settings file/, 'and the viewer is told of no wait');
   assert.equal(fs.existsSync(dayFile) ? read(dayFile).sessions.length : 0, 0, 'forgotten on disk at once');
   // What the session does next is saved, and the last save ends the run.
   appendAndPoll({ ...session, ...live }, [edit(dir, T0 + 3 * SEC, 'toolu_e2')], T0 + 3 * SEC);
   next.trail.save();
   assert.deepEqual(read(dayFile).sessions.map((each) => each.crumbs.some((crumb) => crumb.ts === T0 + 3 * SEC)), [true]);
   next.stop();
+});
+
+test('trail level: with the settings file out of reach, level 1 can be chosen, and the log is read and saved from then on', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, stateDir, dayFile } = session;
+  tracker.trailLevel(2);
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  tracker.trail.save();
+  tracker.stop();
+  const settingsFile = path.join(stateDir, SETTINGS_FILE);
+  const lstatSync = fs.lstatSync;
+  t.mock.method(fs, 'lstatSync', (at, ...rest) => {
+    if (at === settingsFile) throw Object.assign(new Error('held by another program'), { code: 'EBUSY' });
+    return lstatSync(at, ...rest);
+  });
+  t.mock.method(console, 'warn', () => {});
+  world.clock.set(T0 + 2 * SEC);
+  const next = world.live({ trail: true }).tracker;
+  next.trail.load();
+  assert.equal(next.trailLevel(), null);
+  assert.equal(next.trailLevel(1), 1, 'the choice is the level, whatever the file held');
+  assert.equal(fs.readFileSync(settingsFile, 'utf8'), savedLevel(1));
+  assert.equal(next.trail.store.list().length, 1, 'the days are read');
+  assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK);
+  next.stop();
+});
+
+test('trail level: a session renamed on a later day is renamed in every day file that names it', (t) => {
+  const session = started(t);
+  const { dir, tracker, stateDir } = session;
+  tracker.trailLevel(2);
+  appendAndPoll(session, [{ type: 'ai-title', aiTitle: CANARY, sessionId: 's' }, edit(dir, T0 + SEC)], T0 + SEC);
+  appendAndPoll(session, [edit(dir, T0 + DAY + SEC, 'toolu_e2')], T0 + DAY + SEC);
+  tracker.trail.save();
+  const folder = path.join(stateDir, 'trail');
+  const titled = () => fs.readdirSync(folder).filter((name) => /^\d{4}-\d{2}-\d{2}\.json$/.test(name))
+    .map((name) => read(path.join(folder, name)).sessions.map((each) => each.title));
+  assert.deepEqual(titled(), [[CANARY], [CANARY]]);
+  appendAndPoll(session, [{ type: 'custom-title', customTitle: NAMED, sessionId: 's' }, edit(dir, T0 + DAY + 2 * SEC, 'toolu_e3')], T0 + DAY + 2 * SEC);
+  tracker.trail.save();
+  assert.deepEqual(titled(), [[NAMED], [NAMED]]);
 });

@@ -212,7 +212,7 @@ export interface TrailSettingsChange {
 /** INVALID: not the app's own page, or not a change of this shape; UNAVAILABLE: no live log; WRITE_FAILED: the level could not be saved: a move to 2 changed nothing, a move to 1 holds until the app closes. */
 export type TrailSettingsFailureCode = 'INVALID' | 'UNAVAILABLE' | 'WRITE_FAILED';
 
-/** The level held now, after any change. */
+/** The level held now, after any change; none while the saved level is not known (its file could not be read yet). */
 export interface TrailSettingsResult extends Outcome<TrailSettingsFailureCode> {
   level?: TrailLevel;
 }

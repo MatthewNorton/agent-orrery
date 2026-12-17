@@ -1,6 +1,6 @@
 // @ts-check
 // Settings in tabs: one tab's pane shows at a time. Arrow keys, Home and End move between the tabs
-// (the ARIA tabs pattern, the pane following focus). The chosen tab is the one marked aria-selected,
+// the page shows (the ARIA tabs pattern, the pane following focus; the web demo hides some tabs). The chosen tab is the one marked aria-selected,
 // so it stays chosen while the app runs; the panes keep their controls' ids.
 'use strict';
 
@@ -35,15 +35,17 @@
   };
 
   A.wireSettingsTabs = function wireSettingsTabs() {
-    const tabs = allTabs();
-    tabs.forEach((tab, i) => {
+    for (const tab of allTabs()) {
       tab.addEventListener('click', () => select(tab, false));
       tab.addEventListener('keydown', (event) => {
+        // A tab that is not rendered has no offset parent.
+        const tabs = allTabs().filter((each) => each.offsetParent !== null);
+        const i = tabs.indexOf(tab);
         const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
-        if (to === undefined) return;
+        if (to === undefined || i < 0) return;
         event.preventDefault();
         select(tabs[(to + tabs.length) % tabs.length], true);
       });
-    });
+    }
   };
 })();

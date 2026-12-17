@@ -310,7 +310,9 @@ AU.trailSettings(change?)              -> Promise<{ok:true, level} | {ok:false, 
    // memory), a versioned file like the log's own; one that is missing, unreadable, from a later
    // version or holds anything but level 2 reads as level 1. One that could not be read when the
    // app started is level 1 too, and the day files wait, unread and unwritten, until it can be
-   // read or a level is chosen. Level 1 records signals only; level
+   // read or a level is chosen; while they wait the answer holds no level (`{ok:true}` alone),
+   // so the pane shows no choice and either can be chosen. A new title changes every day file
+   // that names its session. Level 1 records signals only; level
    // 2 also a Claude Code session's title. Back at level 1 main takes every title from the log
    // and writes the days that held one at once. A day file read at level 1 loses its titles at
    // the next save. Turning level 2 on titles the sessions of ships still followed at once.
@@ -630,7 +632,7 @@ Design tokens (put in `:root`):
   chrome's other width rules count the text size too: PROJECTS opens at the window's edge, not
   beside the right rail, once the chrome has 1040 layout px or fewer across.
   A persistent gear opens Settings, one tab at a time: Graphics · Panels · Shortcuts · Projects ·
-  Backup · Ship's log (`app/settings-tabs.js`; arrow keys, Home and End move between the tabs, the
+  Backup · Ship's log (`app/settings-tabs.js`; arrow keys, Home and End move between the tabs the page shows, the
   last tab chosen stays chosen while the app runs, and Settings opens on Projects while a project folder is
   missing). On Graphics, quality is a
   stepped slider over `AUR.app.const.RENDER_QUALITIES` (Low · Balanced · High), kept per

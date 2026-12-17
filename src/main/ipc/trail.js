@@ -131,7 +131,8 @@ function createTrailIpc(ctx, electron = require('electron'), now = Date.now) {
     }
     if (!ctx.tracker) return refused('UNAVAILABLE');
     try {
-      return { ok: true, level: ctx.tracker.trailLevel(level) };
+      const held = ctx.tracker.trailLevel(level);
+      return held === null ? { ok: true } : { ok: true, level: held };
     } catch (error) {
       // Main's console only: the window gets the code.
       console.warn(`[trail] the log's settings could not be saved: ${errorText(error)}`);

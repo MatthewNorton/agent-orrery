@@ -12,7 +12,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { isCanonicalPath, isInsidePath, pathFlavor } = require('../path-safety');
-const { DAY_MS } = require('./crumbs');
 const { createTrailStore, keyOf } = require('./store');
 const { createTrailRecorder } = require('./recorder');
 const { createTrailDisk } = require('./disk');
@@ -57,8 +56,8 @@ function realHomeOf(home, realPath) {
   }
 }
 
-const SETTINGS_OUT_OF_REACH = 'The ship\'s log could not read its settings file. Until it can, or a level is chosen in Settings, ' +
-  'it records signals only and its saved days are neither read nor written.';
+const SETTINGS_OUT_OF_REACH = 'The ship\'s log could not read its settings file. It records signals only, and its saved days wait ' +
+  'unread and unwritten, until the file can be read, a level is chosen in Settings or a project is forgotten.';
 
 /**
  * @param {{ dir: string | null, settingsFile?: string | null, shipRecord: (shipId: string) => LiveShip | undefined,
@@ -163,11 +162,13 @@ function createTrailLog({
    * Whether the saved level is known. A settings file that could not be read (trail/settings.js)
    * is read again here, and the day files wait for it: read at level 1 they would lose, for good,
    * every title a level 2 out of reach had saved. A wait that outlasts one save is told to the viewer.
+   * @param {boolean} [quiet] a miss is neither counted nor told
    */
-  function levelKnown() {
+  function levelKnown(quiet = false) {
     const code = settings.pending();
     if (code === null || !waits) return true;
     if (!settings.retry()) {
+      if (quiet) return false;
       warn(`the log's settings could not be read (${code}); the log is not read or saved until they can`);
       if (++misses === 2) (notice || warn)(SETTINGS_OUT_OF_REACH);
       return false;
@@ -176,17 +177,9 @@ function createTrailLog({
     return true;
   }
 
-  /** Every title the log holds goes: each session that had one changed, on each day it has a crumb, whose file names it. */
+  /** Every title the log holds goes, and the days that named one are written at once. */
   function untitle() {
-    for (const session of store.clearTitles()) {
-      worded.delete(keyOf(session));
-      let day = NaN;
-      for (const { ts } of session.crumbs) {
-        if (Math.floor(ts / DAY_MS) === day) continue;
-        day = Math.floor(ts / DAY_MS);
-        changed(ts, session);
-      }
-    }
+    for (const session of store.clearTitles()) worded.delete(keyOf(session));
     if (disk && !stopped) guarded(() => disk.save(store, now()))();
   }
 
@@ -208,12 +201,12 @@ function createTrailLog({
      * level 1 for it, and the log goes on at level 1 from there.
      */
     forgetProject: guarded((/** @type {string} */ projectId) => {
-      if (!levelKnown()) waits = false;
+      if (!levelKnown(true)) waits = false;
       if (disk && !stopped) disk.forgetProject(store, projectId, now());
       else store.forgetProject(projectId);
     }),
-    /** The recording level: 1, signals only; 2, also a session's title. */
-    level: () => settings.level(),
+    /** The recording level: 1, signals only; 2, also a session's title; null while the saved one is not known and the log waits for it. */
+    level: () => (settings.pending() !== null && waits ? null : settings.level()),
     /**
      * Saves the recording level, then applies it: at 2 the sessions in view are titled; at 1 every
      * title the log holds goes from memory, and from the day files at once. Either way each
