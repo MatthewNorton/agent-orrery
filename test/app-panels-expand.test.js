@@ -316,3 +316,18 @@ test('expand: the Needs you alert folds and opens beside an expanded Tasks witho
   app.setModuleCollapsed('needs-you', false);
   assert.deepEqual([S.panels.expanded, folded(['needs-you'])], ['tasks', []]);
 });
+
+test('expand: the style sheet caps the Needs you alert above an expanded panel and hides its height grip', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const read = (file) => fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', file), 'utf8');
+  const css = read('styles/rail.css'), html = read('index.html');
+  // After the rule for a height the viewer set, which it overrides.
+  const sized = css.indexOf('.mod.is-sized:not(.is-collapsed) {');
+  const cap = css.indexOf('.mod--alert:not(.is-collapsed):has(~ .mod.is-wide) { flex: 0 1 auto; max-height: 40%; }');
+  assert.ok(sized >= 0 && cap > sized, 'the cap, after the sized rule');
+  assert.ok(css.includes('.mod--alert:has(~ .mod.is-wide) + .panel-grip { display: none; }'), 'the grip');
+  // `~` reaches later siblings only: the alert comes before the left rail's expandable panel.
+  const at = (id) => html.indexOf(`id="${id}"`);
+  assert.ok(at('rail-left') >= 0 && at('needs-you-panel') > at('rail-left') && at('needs-you-panel') < at('tasks-panel'), 'the alert, before Tasks');
+  assert.match(html, /class="mod mod--alert[^"]*" id="needs-you-panel"/);
+});

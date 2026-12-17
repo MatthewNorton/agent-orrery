@@ -427,7 +427,7 @@ const NODES = {
   appstate: { label: 'app/state.js', lines: 277, note: 'AUR.app.state', layer: 'app', path: 'src/renderer/app/state.js',
     job: 'Creates AUR.app.state (one shared mutable object: store, view, epochs, replay flags, per-panel state) and AUR.app.const.',
     issues: ['Every module reads and writes the same object; ownership is by convention only'] },
-  shell: { label: 'index.html + styles/*.css', lines: 2798, note: '646 + 2,152', layer: 'app', path: 'src/renderer/',
+  shell: { label: 'index.html + styles/*.css', lines: 2800, note: '646 + 2,154', layer: 'app', path: 'src/renderer/',
     job: 'Every panel exists in the HTML from the start; modules show and hide them. styles/ holds every style, in 14 files.',
     issues: ['The test harness drives the app through its element ids'] },
 
