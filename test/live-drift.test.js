@@ -112,7 +112,7 @@ test('drift: a Claude title record is counted as known when the tail reads it, w
     { type: 'ai-title', aiTitle: 'A title', version: '2.1.0' }, { type: 'custom-title', customTitle: 'Named' },
     { type: 'custom-title', customTitle: 42 }, { type: 'ai-title' },
   ];
-  for (const record of records) parseLine({ projects: new Map() }, JSON.stringify(record), tail);
+  for (const record of records) parseLine({ projects: new Map(), ships: new Map() }, JSON.stringify(record), tail);
   assert.deepEqual(tail.drift, { lines: 4, recognised: 4, version: '2.1.0' });
   assert.deepEqual(tail.titles, { ai: 'A title', custom: 'Named' });
 });
