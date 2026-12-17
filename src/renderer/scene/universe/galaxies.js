@@ -168,6 +168,21 @@
       limitPanning(box);
     }
 
+    // Frames the whole map as frameCamera does and keeps it only if `fits()` then holds (a ship a
+    // Fleet row shows is in view); otherwise the camera, its limits and the framing it remembers go
+    // back to what they were. Whether the framing was kept.
+    function frameCameraIf(fits) {
+      const before = { radius: camera.radius, target: camera.target.clone(), upper: camera.upperRadiusLimit, framed: { ...framed } };
+      frameCamera();
+      if (fits()) return true;
+      camera.upperRadiusLimit = before.upper;
+      camera.setTarget(before.target, false, false, true);
+      camera.radius = before.radius;
+      Object.assign(framed, before.framed);
+      if (galaxies.size > 0) limitPanning(galaxyBounds());
+      return false;
+    }
+
     // Re-fit after the layout, the top bar or the window changes, unless the viewer moved the
     // camera: zoomed, panned, turned or tilted it.
     function reframeCamera(box) {
@@ -209,6 +224,6 @@
       return true;
     }
 
-    return { rebuildGalaxyLayout, frameCamera, reframeCamera, frameGalaxy, updatePanSpeed };
+    return { rebuildGalaxyLayout, frameCamera, frameCameraIf, reframeCamera, frameGalaxy, updatePanSpeed };
   };
 })();

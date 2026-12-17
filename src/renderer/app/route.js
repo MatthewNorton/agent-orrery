@@ -85,9 +85,10 @@
 
   /**
    * A Fleet row's body: marks ship `id` where the view shown draws it (the universe, or its own
-   * system), else travels to the universe and marks it there. The ship view, shown or on its way, is
-   * left first, and a route on its way is dropped. A ship the map does not draw is said in a toast.
-   * Whether a ship was marked.
+   * system, brought into view), else travels to the universe and marks it there. The ship view,
+   * shown or on its way, is left first, and a route on its way is dropped, except a rebuild of the
+   * view shown (A.rebuildRoute, after a history seek), which lands and marks the ship again. A ship
+   * the map does not draw, or one no framing puts in view, is said in a toast. Whether a ship was marked.
    * @param {string} id
    */
   A.showShipOnMap = function showShipOnMap(id) {
@@ -96,11 +97,14 @@
     if (!ship) return false;
     const had = document.activeElement;
     if (S.agentFocus.shipId || S.agentFocus.pendingShipId) A.exitAgentFocus(false);
-    A.beginRoute();
-    let marked = Boolean(S.activeView) && S.activeView.markShip(key);
-    if (!marked && S.current.view !== 'universe') {
+    const rebuild = S.rebuild && S.rebuild.request === S.routeRequestGeneration ? S.rebuild : null;
+    if (rebuild) rebuild.shipId = key;
+    else A.beginRoute();
+    /** @type {boolean | null} true once marked, false where the view does not draw it, null where it stays out of view */
+    let marked = S.activeView ? S.activeView.markShip(key) : false;
+    if (marked !== true && S.current.view !== 'universe') {
       A.goUniverse();
-      marked = S.current.view === 'universe' && Boolean(S.activeView) && S.activeView.markShip(key);
+      marked = S.current.view === 'universe' && S.activeView ? S.activeView.markShip(key) : false;
     }
     // Drawing the Fleet again (a view switch, the ship view left) took focus off the body clicked.
     if (had && had !== document.body && !had.isConnected) {
@@ -108,8 +112,9 @@
       const body = /** @type {HTMLElement | null} */ (row && row.querySelector('.agent-body'));
       if (body) body.focus({ preventScroll: true });
     }
-    if (!marked) A.showToast(`${ship.name} is not on the map.`);
-    return marked;
+    if (marked === false) A.showToast(`${ship.name} is not on the map.`);
+    else if (marked === null) A.showToast(`${ship.name} is behind a panel.`);
+    return marked === true;
   };
 
   A.wireBackButton = function wireBackButton() {

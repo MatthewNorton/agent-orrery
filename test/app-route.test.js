@@ -94,11 +94,12 @@ test('route: the debug planet view opens the largest planet of the demo project,
 });
 
 // A Fleet row's body (showShipOnMap) on a page showing `view` of project p, whose view draws the
-// ships in `drawn`; the universe it travels to draws those in `onMap`. `steps` records what it did, in order.
-function mapPage({ view = 'system', drawn = [], onMap = ['s'], focus = null } = {}) {
+// ships in `drawn`; a view it switches to draws those in `onMap`. A view draws the ships in `hidden` where
+// no framing puts them in view. `steps` records what it did, in order.
+function mapPage({ view = 'system', drawn = [], onMap = ['s'], hidden = [], focus = null } = {}) {
   const document = fakeDocument();
   const steps = [];
-  const viewOf = (name, ships) => ({ markShip: (id) => { steps.push([name + ' mark', id]); return ships.includes(id); } });
+  const viewOf = (name, ships) => ({ markShip: (id) => { steps.push([name + ' mark', id]); return hidden.includes(id) ? null : ships.includes(id); } });
   const state = {
     current: { view, projectId: view === 'universe' ? null : 'p', planetName: null },
     store: { projects: new Map([['p', { id: 'p' }], ['q', { id: 'q' }]]), ships: new Map([['s', { id: 's', name: 'Sigma', project: 'p' }]]) },
@@ -179,4 +180,27 @@ test('route: focus goes back to the row\'s body when the view switch draws the F
   document.querySelector = (selector) => (selector === '.agent-row[data-ship-id="s"]' ? fresh : query(selector));
   app.showShipOnMap('s');
   assert.ok(document.activeElement === fresh.children[0], 'the new row\'s body has focus');
+});
+
+test('route: a ship no framing puts in view is said in a toast; from a system, the universe is tried first', () => {
+  const universe = mapPage({ view: 'universe', hidden: ['s'] });
+  assert.equal(universe.app.showShipOnMap('s'), false);
+  assert.deepEqual(universe.steps, [['universe mark', 's'], ['toast', 'Sigma is behind a panel.']]);
+  const system = mapPage({ view: 'system', drawn: ['s'], hidden: ['s'] });
+  system.app.showShipOnMap('s');
+  assert.deepEqual(system.steps, [['system mark', 's'], ['travel'], ['show', 'universe'], ['universe mark', 's'], ['toast', 'Sigma is behind a panel.']]);
+});
+
+test('route: a Fleet row\'s body clicked while a history seek rebuilds the view lets the rebuild land, and marks the ship in it', async () => {
+  const { app, state, window, steps } = mapPage({ view: 'system', drawn: ['s'], onMap: ['s'] });
+  const answer = deferred();
+  window.AU.getSystem = () => answer.promise;
+  app.rebuildRoute({ view: 'system', projectId: 'p', planetName: null });
+  const request = state.routeRequestGeneration;
+  assert.equal(app.showShipOnMap('s'), true, 'marked in the view shown meanwhile');
+  assert.equal(state.routeRequestGeneration, request, 'the rebuild is still the route on its way');
+  answer.resolve({ project: { id: 'p' }, planets: [], beltDensity: 0 });
+  for (let i = 0; i < 5; i++) await null;
+  assert.deepEqual(steps, [['system mark', 's'], ['show', 'system'], ['system mark', 's']]);
+  assert.equal(state.rebuild, null);
 });

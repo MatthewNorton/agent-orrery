@@ -98,9 +98,13 @@ hold still and go without the fade. Marking another ship moves it; a null id, th
 `focusShip` or the view's disposal takes it off. A ship the view's own camera does not put inside
 the part of the map the chrome leaves clear (`AUR.chromeBounds`), 24 px in from its edges
 (`AUR.meshInView`), brings back the view's opening framing at once, without animating the camera, before it
-is marked: the whole map (`frameCamera`, as a double-click on open space) on the universe, the
-system's opening angle and distance (`frameHome`) in a system. A ship in view leaves the camera
-where the viewer put it. It returns whether the view draws that ship.
+is marked, and the framing is kept only if the ship is then in that area: the whole map
+(`frameCameraIf`, the fit a double-click on open space gives) on the universe; in a system its opening
+distance and tilt (`frameHomeIf`) at the opening angle, else turned so the ship stands beyond the sun,
+before it, or to either side, the first that holds. A ship in view leaves the camera where the
+viewer put it, and one no framing puts in view (under a widened panel) leaves it there too. It
+returns true once the ship is marked, false where the view does not draw it, null where no framing
+puts it in view.
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
@@ -754,10 +758,12 @@ Design tokens (put in `:root`):
   `aria-pressed`, `aria-busy` and the `Enter agent focus for …` / `Exit agent focus for …` label, and
   leaving the ship view gives it focus back. The rest of the row (`.agent-body`, `Show <name> on the
   map`) never enters the ship view: `A.showShipOnMap` (`app/route.js`) leaves the ship view, shown
-  or on its way, drops a route on its way, and marks the ship where the view shown draws it
-  (`markShip`, the view contract in §2: the universe, or the ship's own system); otherwise it travels to the universe
-  (`A.goUniverse`) and marks it there, and focus goes back to that row's body. A ship that is gone
-  is not marked. The universe draws every ship whose project is in the store, drones, signal and
+  or on its way, drops a route on its way (except a rebuild of the view shown after a history seek,
+  `A.rebuildRoute`, which lands and marks the ship again in the view it builds), and marks the ship
+  where the view shown draws it and can bring it into view (`markShip`, the view contract in §2: the
+  universe, or the ship's own system); otherwise it travels to the universe (`A.goUniverse`) and
+  marks it there, and focus goes back to that row's body. A ship that is gone is not marked; one the
+  universe draws but no framing puts in view says `<name> is behind a panel.` in the toast. The universe draws every ship whose project is in the store, drones, signal and
   local ships included, and main only makes a ship in a project it knows, so a row's ship is always
   on the map; should the map still not draw it, the click says `<name> is not on the map.` in the
   toast. A feed row is clickable: it opens the system view of its project (no-op if already

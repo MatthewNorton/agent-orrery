@@ -10,16 +10,16 @@ const { runRenderer } = require('./support/renderer-source');
 
 /**
  * The part over ships a and b, drawn, and c, in the store only; the meshes in `outside` are out of
- * view until the map is framed whole. `steps` are the marks made and the framings, in order; a
+ * view until the map is framed whole, those in `stuck` even then. `steps` are the marks made and the framings, in order; a
  * mark records whether it is still up.
  */
-function loadPart(outside = []) {
+function loadPart(outside = [], stuck = []) {
   const window = {}, steps = [], camera = { name: 'ucam' }, canvas = { name: 'canvas' };
   let framed = false;
   runRenderer('util.js', { window, document: {} });
   Object.assign(window.AUR, {
     sceneParts: { universe: {} }, SHIP_SIZE: { universe: 1 }, disposeMeshAndMaterial() {},
-    meshInView: (on, at, mesh) => on === camera && at === canvas && (framed || !outside.includes(mesh.name)),
+    meshInView: (on, at, mesh) => on === camera && at === canvas && !stuck.includes(mesh.name) && (framed || !outside.includes(mesh.name)),
     shipMark: (scene, gui, mesh, name) => {
       const mark = { mesh: mesh.name, name, up: true };
       steps.push(mark);
@@ -30,7 +30,14 @@ function loadPart(outside = []) {
   const ship = (id) => ({ id, project: 'p', mesh: { name: 'mesh-' + id } });
   const view = {
     scene: {}, gui: {}, glyphs: new Map(), camera, canvas,
-    frameCamera() { framed = true; steps.push('framed'); },
+    frameCameraIf(fits) {
+      framed = true;
+      steps.push('framed');
+      if (fits()) return true;
+      framed = false;
+      steps.push('put back');
+      return false;
+    },
     ships: new Map(['a', 'b'].map((id) => [id, ship(id)])),
     store: { ships: new Map([['a', { name: 'Alpha' }], ['b', { name: 'Beta' }], ['c', { name: 'Gamma' }]]) },
   };
@@ -69,4 +76,10 @@ test('universe ships: the mark goes with the ship it is on, not with another', (
   assert.equal(marks[0].up, true);
   part.removeShip('a');
   assert.equal(marks[0].up, false);
+});
+
+test('universe ships: a ship no framing puts in view is not marked, and the camera goes back where it was', () => {
+  const { part, steps } = loadPart(['mesh-a'], ['mesh-a']);
+  assert.equal(part.markShip('a'), null);
+  assert.deepEqual(steps, ['framed', 'put back']);
 });

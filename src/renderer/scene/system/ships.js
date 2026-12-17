@@ -71,14 +71,16 @@
     }
 
     // Marks ship `id` with its name on the mark's plate, taking the mark off the one before; null only
-    // takes it off. A ship out of view brings back the view's opening framing first; one in view
-    // leaves the camera where it is. Whether the system draws that ship.
+    // takes it off. A ship out of view turns the opening framing to face it (frameHomeIf), kept only
+    // if that puts it in view; one in view leaves the camera where it is. True once marked, false for
+    // a ship the system does not draw, null for one no framing puts in view.
     function markShip(id) {
       if (marked) marked.dispose();
       marked = null;
       const r = id == null ? null : ships.get(id);
       if (!r) return false;
-      if (!AUR.meshInView(view.camera, view.canvas, r.mesh)) view.frameHome();
+      const inView = () => AUR.meshInView(view.camera, view.canvas, r.mesh);
+      if (!inView() && !view.frameHomeIf(r.mesh.getAbsolutePosition(), inView)) return null;
       marked = { id, dispose: AUR.shipMark(scene, gui, r.mesh, r.label.text) };
       return true;
     }

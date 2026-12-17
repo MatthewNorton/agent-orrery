@@ -228,3 +228,22 @@ test('galaxies: the view hands the framing its sky dome, the dome\'s size and th
   assert.match(source, /\bsky, skyRadius: UNIVERSE_SKY_SIZE \/ 2, defaultPanelRoom: ctx\.defaultPanelRoom/);
   assert.match(readRenderer('app/boot.js'), /defaultPanelRoom: A\.defaultPanelRoom/);
 });
+
+test('galaxies: a whole-map framing a Fleet row asks for is kept only when it holds; else the camera, limits and sky go back', () => {
+  const chrome = page();
+  const map = universe(chrome);
+  map.frame();
+  const framed = map.state();
+  map.camera.radius = 70; // zoomed in and panned off the middle
+  map.camera.setTarget(new BABYLON.Vector3(30, 0, -12), false, false, true);
+  map.scene.render();
+  const moved = [map.state(), map.camera.upperRadiusLimit, map.camera.panningDistanceLimit, map.sky.scaling.asArray()];
+  assert.equal(map.part.frameCameraIf(() => false), false);
+  map.scene.render();
+  assert.deepEqual([map.state(), map.camera.upperRadiusLimit, map.camera.panningDistanceLimit, map.sky.scaling.asArray()], moved);
+  map.resize();
+  assert.deepEqual(map.state(), moved[0], 'still the viewer\'s own: a resize does not refit it');
+  assert.equal(map.part.frameCameraIf(() => true), true);
+  map.scene.render();
+  assert.deepEqual(map.state(), framed);
+});

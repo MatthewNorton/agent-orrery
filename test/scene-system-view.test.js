@@ -71,12 +71,23 @@ function openSystem(planets, failing = []) {
   return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, marked, shared, planets: shared.planets };
 }
 
-test('system view: its opening framing comes back at once, with no drift left over from the viewer\'s own moves', () => {
+test('system view: its opening distance and tilt come back at once, at the opening angle or turned about a point, with no drift left over', () => {
   const { camera, shared } = openSystem(['src']);
-  Object.assign(camera, { alpha: 2, beta: 0.3, radius: 19, inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3 });
-  shared.frameHome();
-  const { alpha, beta, radius, inertialAlphaOffset, inertialBetaOffset, inertialRadiusOffset } = camera;
-  assert.deepEqual([alpha, beta, radius, inertialAlphaOffset, inertialBetaOffset, inertialRadiusOffset], [-1.57, 0.92, 50, 0, 0, 0]);
+  const moved = { alpha: 2, beta: 0.3, radius: 19, inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3 };
+  const pose = () => ['alpha', 'beta', 'radius', 'inertialAlphaOffset', 'inertialBetaOffset', 'inertialRadiusOffset'].map((k) => Math.round(camera[k] * 1000) / 1000);
+  Object.assign(camera, moved);
+  const tried = [];
+  // A point on the +z side (1.571 from +x): the opening angle, the point beyond the sun, then before it, which holds.
+  assert.equal(shared.frameHomeIf({ x: 0, z: 5 }, () => tried.push(pose().slice(0, 3)) === 3), true);
+  assert.deepEqual([tried, pose()], [[[-1.57, 0.92, 50], [4.712, 0.92, 50], [1.571, 0.92, 50]], [1.571, 0.92, 50, 0, 0, 0]]);
+});
+
+test('system view: a framing that leaves the point out of view is not kept: the camera goes back where it was', () => {
+  const { camera, shared } = openSystem(['src']);
+  const moved = { alpha: 2, beta: 0.3, radius: 19, inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3 };
+  Object.assign(camera, moved);
+  assert.equal(shared.frameHomeIf({ x: 5, z: 0 }, () => false), false);
+  assert.deepEqual(Object.keys(moved).map((k) => camera[k]), Object.values(moved));
 });
 
 test('system view: a Fleet row\'s mark is the ships part\'s, and following a ship takes it off first', () => {

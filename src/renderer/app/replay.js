@@ -120,11 +120,17 @@
       A.showUniverse();
       return;
     }
-    if (route.view === 'planet' && route.planetName) {
-      A.openPlanet(route.projectId, route.planetName);
-      return;
-    }
-    A.openSystem(route.projectId);
+    const opening = route.view === 'planet' && route.planetName
+      ? A.openPlanet(route.projectId, route.planetName) : A.openSystem(route.projectId);
+    // A Fleet row's body clicked while this is on its way leaves it to land (A.showShipOnMap), and
+    // its ship is marked again in the view rebuilt.
+    const rebuild = S.rebuild = { request: S.routeRequestGeneration, shipId: null };
+    const landed = () => {
+      if (S.rebuild !== rebuild) return;
+      S.rebuild = null;
+      if (rebuild.shipId && rebuild.request === S.routeRequestGeneration) A.showShipOnMap(rebuild.shipId);
+    };
+    Promise.resolve(opening).then(landed, landed);
   };
 
   function drainDeferredEpochEvents() {
