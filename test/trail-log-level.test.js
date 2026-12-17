@@ -202,3 +202,35 @@ test('trail level: a session titled before its first work comes into view with i
   sweepAt({ world, tracker, take: () => [] }, T0 + 2 * SEC + 5 * MIN + 1);
   assert.equal(trail().title, 'Last words');
 });
+
+test('trail level: a title written after a session\'s last work names it all the same', (t) => {
+  const session = started(t);
+  const { dir, tracker } = session;
+  tracker.trailLevel(2);
+  appendAndPoll(session, [{ type: 'ai-title', aiTitle: 'First words', sessionId: 's' }, edit(dir, T0 + SEC)], T0 + SEC);
+  // No record of work follows the new name.
+  appendAndPoll(session, [{ type: 'custom-title', customTitle: 'Renamed after', sessionId: 's' }], T0 + 2 * SEC);
+  assert.equal(tracker.ships.get(SHIP_ID).title, 'Renamed after');
+  sweepAt(session, T0 + 2 * SEC + 5 * MIN + 1);
+  assert.equal(tracker.trail.store.list()[0].title, 'Renamed after', 'read as the ship warps out');
+});
+
+test('trail level: a title in a day file that the gate refuses goes from the file at the next save', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, dayFile } = session;
+  tracker.trailLevel(2);
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  tracker.trail.save();
+  tracker.stop();
+  // As another version might have written it: longer than this one keeps.
+  const day = read(dayFile);
+  day.sessions[0].title = `${NAMED} ${'x'.repeat(300)}`;
+  fs.writeFileSync(dayFile, JSON.stringify(day));
+  world.clock.set(T0 + 2 * SEC);
+  const next = world.live({ trail: true });
+  assert.equal(next.tracker.trailLevel(), 2);
+  next.tracker.trail.load();
+  assert.equal(Object.hasOwn(next.tracker.trail.store.list()[0], 'title'), false);
+  next.tracker.trail.save();
+  assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK);
+});

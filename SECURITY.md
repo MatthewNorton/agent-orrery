@@ -188,7 +188,8 @@ especially welcome:
   memory. A move to level 1 takes hold even when the file cannot be written; a move to level 2
   waits for the file. Going back to level 1 takes every title from memory and
   writes the days that held one at once, and a day file read at level 1 that holds a title is
-  written again without it at the next save; a day file the log does not read (the kinds a forget
+  written again without it at the next save, as is one at either level whose title the gate
+  refuses; a day file the log does not read (the kinds a forget
   does not reach, below) keeps any title it holds. A project id is
   the one `universe-state.json` already keeps: for Claude Code, Claude's own folder name for the
   project, which spells its path. Every crumb, recorded or read back, passes one gate

@@ -129,6 +129,21 @@
     A.renderShipLog();
   };
 
+  /**
+   * Reads the shown project's log again from main and draws it: for a change main sends no `trail`
+   * event for, which is every change while the window is not on LIVE (app/panels/log-level.js).
+   */
+  A.reloadShipLog = async function reloadShipLog() {
+    const log = S.shipLog;
+    const projectId = log.projectId;
+    if (!projectId) return;
+    const system = await AUR.fetchSystem(projectId);
+    if (!system || log.projectId !== projectId) return;
+    const trail = /** @type {{ trail?: unknown }} */ (system).trail;
+    Object.assign(log, { trail: isLog(trail) ? { ...trail, sessions: trail.sessions.slice() } : null, revs: new Map(), stale: new Set(), drawn: null });
+    A.renderShipLog();
+  };
+
   /** The drawn row of a key, in any section drawn. @param {string} key */
   function drawnRow(key) {
     for (const section of S.shipLog.drawn?.values() || []) {

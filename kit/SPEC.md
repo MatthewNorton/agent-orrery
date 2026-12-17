@@ -312,7 +312,10 @@ AU.trailSettings(change?)              -> Promise<{ok:true, level} | {ok:false, 
    // 2 also a Claude Code session's title. Back at level 1 main takes every title from the log
    // and writes the days that held one at once. A day file read at level 1 loses its titles at
    // the next save. Turning level 2 on titles the sessions of ships still followed at once.
-   // Either way each session the change retitled or untitled is sent as a `trail` event.
+   // Either way each session the change retitled or untitled is sent as a `trail` event while
+   // the window shows LIVE; in history, where main sends none, the page reads the open system's
+   // log again (`A.reloadShipLog`). A title a day file holds that the gate refuses goes from the
+   // file at the next save, at either level.
 
 // Universe backup (settings dialog)
 AU.universeExport()                    -> Promise<{ok, canceled, path, projects, ideas}>
@@ -658,7 +661,8 @@ Design tokens (put in `:root`):
   choice main could not save says `The ship's log setting could not be saved. Nothing changed.`
   and the one before stays chosen; a move to level 1 it could not save holds all the same, is
   shown chosen, and says it may record words again the next time the app starts. The message
-  goes when Settings closes. The panel's titles come and go with the `trail` events main sends.
+  goes when Settings closes. The panel's titles come and go with the `trail` events main sends; in history the pane has
+  the open system's log read again after a change.
 - **Right sidebar** (fixed ~330px, full height under top bar, panel style):
   - `ACTIVE AGENTS` header with right-aligned `N Running`.
     Rows: small ship glyph (inline SVG, tinted from the provider palette), name

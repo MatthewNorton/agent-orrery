@@ -2,8 +2,9 @@
 // Settings > Ship's log: how much the SHIP'S LOG records, as main keeps it (AU.trailSettings,
 // src/main/trail/settings.js). Level 1 records signals only; level 2 also a session's title. Main
 // sends each session a change of level retitles or untitles (TrailSessionView `title`), so the pane
-// keeps only the choice. A choice main could not save says so, and the choice shown is the level
-// main holds then: a move to level 1 holds there even when its save fails.
+// keeps only the choice; while the window is not on LIVE main sends none, so the pane has the log
+// read again (A.reloadShipLog). A choice main could not save says so, and the choice shown is the
+// level main holds then: a move to level 1 holds there even when its save fails.
 'use strict';
 
 /** @import { TrailLevel, TrailSettingsResult } from '../../../types/contract' */
@@ -12,6 +13,7 @@
   const AUR = window.AUR;
   const A = AUR.app;
   if (!A) throw new Error('app/state.js must load before app/panels/log-level.js');
+  const S = A.state;
   const NOT_SAVED = "The ship's log setting could not be saved. Nothing changed.";
   const NOT_KEPT = "The ship's log records signals only now, but the choice could not be saved: it may record words again the next time the app starts.";
 
@@ -48,6 +50,7 @@
     /** @param {TrailLevel} next */
     async function choose(next) {
       if (saving || next === level) return show();
+      const before = level;
       say('');
       await AUR.settleBusy(busy, async () => {
         const saved = await ask({ level: next });
@@ -60,6 +63,7 @@
         say(held === next ? NOT_KEPT : NOT_SAVED);
       }, logError);
       show();
+      if (level !== before && S.playback.mode !== 'live') await A.reloadShipLog();
     }
 
     for (const [input, value] of choices) AUR.listen(input, 'change', () => choose(value));

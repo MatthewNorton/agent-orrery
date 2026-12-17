@@ -418,3 +418,30 @@ test('ship\'s log: two drones of one moment are two rows to pick', () => {
   assert.deepEqual(rows().map((b) => b.getAttribute('aria-pressed')), ['false', 'true']);
   assert.equal(marked.length, 2);
 });
+
+test('ship\'s log: read again from main, the log drawn is the fresh answer; an answer for a project no longer shown is dropped', async () => {
+  const { AUR, app, $ } = loadPanel();
+  const asked = () => withClass($('log-list'), 'log-asked').length;
+  const answer = (title) => ({ planets: [], trail: { rev: 9, total: 1, sessions: [session({ title })] } });
+  app.showShipLog({ projectId: 'p', system: answer('Add a CSV export') });
+  assert.equal(asked(), 1);
+  const fetched = [];
+  AUR.fetchSystem = async (id) => { fetched.push(id); return answer(null); };
+  await app.reloadShipLog();
+  assert.deepEqual([fetched, asked(), app.state.shipLog.trail.rev], [['p'], 0, 9]);
+  // Another system opened while main answered.
+  AUR.fetchSystem = async () => {
+    app.showShipLog({ projectId: 'q', system: { planets: [], trail: { rev: 1, total: 0, sessions: [] } } });
+    return answer('Late words');
+  };
+  await app.reloadShipLog();
+  assert.deepEqual([app.state.shipLog.projectId, asked()], ['q', 0]);
+  // No answer leaves the log as it was; no project shown asks nothing.
+  app.showShipLog({ projectId: 'p', system: answer('Add a CSV export') });
+  AUR.fetchSystem = async () => null;
+  await app.reloadShipLog();
+  assert.equal(asked(), 1);
+  app.showShipLog(null);
+  AUR.fetchSystem = async () => { throw new Error('asked with no project'); };
+  await app.reloadShipLog();
+});

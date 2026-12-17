@@ -13,7 +13,8 @@ const { MAX_FILE_BYTES, megabytes } = require('./versioned');
 /**
  * @import { Crumb, TrailSession } from '../../types/trail'
  * @typedef {[number, number]} Span when the app watched: from, to
- * @typedef {{ state: 'ok', watched: Span[], sessions: TrailSession[] } | { state: 'unreadable' }} ReadDay
+ * @typedef {{ state: 'ok', watched: Span[], sessions: TrailSession[], refused: boolean } | { state: 'unreadable' }} ReadDay
+ *   `refused`: a session's title did not pass the gate
  */
 
 const FORMAT = 'agent-orrery-trail';
@@ -43,9 +44,12 @@ function readDay(value, day, latest) {
   // it restores one, so a file repeating a session must not cost a sort per entry.
   /** @type {Map<string, TrailSession>} */
   const sessions = new Map();
+  let refused = false;
   for (const item of Array.isArray(value.sessions) ? value.sessions : []) {
     const header = readHeader(item);
     if (!header || !plainObject(item) || !Array.isArray(item.crumbs)) continue;
+    // Security: a title the gate refused (another version's, an edited file's) is words all the same.
+    if (Object.hasOwn(item, 'title') && !header.title) refused = true;
     const key = JSON.stringify([header.provider, header.project, header.session]);
     const session = sessions.get(key) || header;
     session.dropped = Math.max(session.dropped, header.dropped);
@@ -55,7 +59,7 @@ function readDay(value, day, latest) {
     }
     sessions.set(key, session);
   }
-  return { state: 'ok', watched, sessions: [...sessions.values()] };
+  return { state: 'ok', watched, sessions: [...sessions.values()], refused };
 }
 
 /**

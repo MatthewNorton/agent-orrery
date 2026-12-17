@@ -116,3 +116,25 @@ test('log level: the pane holds no titles and draws no list: main sends each ses
 test('log level: every word on the pane is set as text', () => {
   assert.doesNotMatch(readRenderer('app/panels/log-level.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });
+
+test('log level: in history, where main sends no trail event, a change of level has the log read again', async () => {
+  const pane = loadPane(async (change) => (change ? { ok: true, level: change.level } : { ok: true, level: 2 }));
+  let reloads = 0;
+  pane.app.reloadShipLog = async () => { reloads++; };
+  await turns();
+  pane.choose(1);
+  await turns();
+  assert.equal(reloads, 0, 'LIVE: main sends the sessions it changed');
+  pane.S.playback.mode = 'replay';
+  pane.choose(2);
+  await turns();
+  assert.deepEqual([reloads, pane.checked()], [1, [false, true]]);
+  // A choice that changed no level reads nothing.
+  const failing = loadPane(async (change) => (change ? { ok: false, code: 'WRITE_FAILED' } : { ok: true, level: 1 }));
+  failing.app.reloadShipLog = async () => { reloads++; };
+  failing.S.playback.mode = 'replay';
+  await turns();
+  failing.choose(2);
+  await turns();
+  assert.equal(reloads, 1);
+});

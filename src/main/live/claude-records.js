@@ -15,7 +15,7 @@ const { liveShip } = require('../universe/public-shape');
 const { queue, pushFeed } = require('./events');
 const { READ_LIMIT_BYTES, LINE_LIMIT_BYTES, TITLE_SEEK_BYTES } = require('./model');
 const { adoptProjectPath, confirmProjectPath } = require('./projects');
-const { ensureShip, spawnDrone, setModel, addPending, departShip } = require('./ships');
+const { ensureShip, claudeShipId, spawnDrone, setModel, addPending, departShip } = require('./ships');
 const { addBuild } = require('./builds');
 const { noteRecord, noteHead, checkDrift } = require('./drift');
 const { completeLines, parseJsonLine, readHead, readSpan, safeTimestamp } = require('../history/jsonl');
@@ -147,9 +147,13 @@ function parseLine(model, line, tail) {
   const record = noteRecord(tail, line, claudeRecordFacts);
   // Only a JSON object is a record; the canary has counted any other line.
   if (!plainObject(record)) return;
-  // A title is undated, and its ship may not be made yet: the tail keeps it for the next record
-  // that shows work.
-  if (keepTitle(tail, record)) return;
+  // A title is undated, and its ship may not be made yet: the tail keeps it for the record that
+  // makes one. A ship already there is named now: no work may follow its last title.
+  if (keepTitle(tail, record)) {
+    const ship = model.ships.get(claudeShipId(tail.project, tail.session));
+    if (ship) titleShip(ship, tail);
+    return;
+  }
   const project = model.projects.get(tail.project);
   if (!project) return;
   // A record is applied only when history's own test dates it, with the clock for history's index
