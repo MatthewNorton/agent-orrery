@@ -3,51 +3,42 @@
 
 // What a session did, from all of its crumbs (not only the rows the panel gets): TrailSessionView
 // `did`, the one shape the SHIP'S LOG panel and the Markdown export both draw. Its edits by planet,
-// in the order it first edited each, with the files it edited there newest first; then one line for
-// its other tool calls, one for its waits and one for its drones, each '' when it has nothing to say.
-// A work crumb holds only a count per ship status, so the tool line counts kinds of call (a read and
-// a search are one kind) and never names a file, a command or a search.
+// in the order it first edited each, with the files it edited there newest first, then the edits no
+// planet holds; then its lines in the order to show them, only those with something to say: its
+// other tool calls, its waits, its drones. A work crumb holds only a count per ship status, so the
+// tool line counts kinds of call (a read and a search are one kind, plain.js callWords, worded as
+// the Timeline's rows) and never names a file, a command or a search.
 // Security: a file or planet name is one plain line with a cap (trail/plain.js) in a field of its
 // own, never inside a sentence, so the export sets each in a code span of its own.
 
-const { plural, duration, fileName, planetName } = require('./plain');
+const { addCounts, callWords, capital, commonest, duration, fileName, planetName, plural } = require('./plain');
 
 /**
- * @import { PlanetKey, ShipStatus } from '../../types/contract'
- * @import { TrailDid, TrailDidPlanet, TrailEnding, TrailSession } from '../../types/trail'
+ * @import { PlanetKey } from '../../types/contract'
+ * @import { TrailDid, TrailDidLine, TrailDidPlanet, TrailEnding, TrailSession } from '../../types/trail'
  * @typedef {{ key: PlanetKey | null, bucket: string, files: Map<string, number>, edits: number, formed: boolean }} PlanetEdits
  *   a planet's edits across the session: each file with its newest edit's time
  * @typedef {{ closed: number, ms: number, open: number }} WaitSum
  */
 
-/** @type {[ShipStatus, string][]} a tool call that is not an edit, by its status (an edit call: EDIT_CALLS), in the order a tie keeps */
-const TOOLS = [
-  ['Exploring', 'read or searched files'], ['Gathering Resources', 'ran commands'], ['Scanning', 'used the web'],
-  ['Delegating', 'delegated'], ['Planning', 'planned'], ['Building', ''], ['Working', 'used other tools'],
-];
-// An edit call counted as work: Claude Code's only when it edits no file in the project (else it is a
-// build crumb), every Codex patch (its files come as build crumbs too, so the planets hold them).
-/** @type {Record<TrailSession['provider'], string>} */
-const EDIT_CALLS = { claude: 'made other edits', codex: 'made edit calls' };
 const TIMES = ['', 'once', 'twice'];
 
-/** @param {string} line @returns {string} the line with its first letter a capital */
-const capital = (line) => line.charAt(0).toUpperCase() + line.slice(1);
-
 /**
- * One planet's line: its edits and files, and whether the session formed it; edits no planet holds
- * (key null) are "off the map", their files named unless the home-folder rule kept none.
+ * One planet's line: its edits and files, and whether the session formed it. Edits no planet holds
+ * (key null) that name a file are "off the map"; those the home-folder rule kept no file for
+ * (trail/recorder.js) are only counted, since a planet grew but the log does not know which.
  * @param {PlanetEdits} group @param {number} fileCap
  * @returns {TrailDidPlanet}
  */
 function planetLine({ key, bucket, files, edits, formed }, fileCap) {
   // Newest edit first; of two at one time, the one edited later in the session.
-  const names = [...files].reverse().sort((a, b) => b[1] - a[1]).map(([file]) => fileName(file));
-  const where = names.length ? ` to ${plural(names.length, 'file')}` : '';
-  const words = key === null ? `${plural(edits, 'edit')}${where} off the map` : `${formed ? 'Formed it with ' : ''}${plural(edits, 'edit')}${where}`;
+  const names = [...files].reverse().sort((a, b) => b[1] - a[1]).map(([file]) => file);
+  const where = ` to ${plural(names.length, 'file')}`;
+  const words = key !== null ? `${formed ? 'Formed it with ' : ''}${plural(edits, 'edit')}${where}`
+    : names.length ? `${plural(edits, 'edit')}${where} off the map` : `made ${plural(edits, 'edit')}`;
   return {
     key, planet: key === null ? null : planetName(bucket), words: capital(words),
-    files: names.slice(0, fileCap), more: Math.max(0, names.length - fileCap), edits, formed: key !== null && formed,
+    files: names.slice(0, fileCap).map(fileName), more: Math.max(0, names.length - fileCap),
   };
 }
 
@@ -75,8 +66,8 @@ function waitPart({ closed, ms, open }, past, now, isNow) {
 function didOf(session, { files: fileCap, planets: planetCap }, ending) {
   /** @type {Map<string, PlanetEdits>} */
   const planets = new Map();
-  /** @type {PlanetEdits | null} */
-  let offMap = null;
+  /** @type {Map<string, PlanetEdits>} edits no planet holds: named, then those the home-folder rule kept no file for */
+  const offMap = new Map();
   /** @type {Map<string, number>} */
   const tools = new Map();
   /** @type {Record<'owner' | 'stalled', WaitSum>} */
@@ -85,12 +76,12 @@ function didOf(session, { files: fileCap, planets: planetCap }, ending) {
   for (const crumb of session.crumbs) {
     if (crumb.kind === 'build') {
       // A planet is its key and folder, as a row and a route stop have it: case-twin folders share a key.
-      const id = JSON.stringify([crumb.key, crumb.bucket]);
-      let group = crumb.key === null ? offMap : planets.get(id);
+      const into = crumb.key === null ? offMap : planets;
+      const id = crumb.key === null ? (crumb.file === null ? 'unnamed' : 'named') : JSON.stringify([crumb.key, crumb.bucket]);
+      let group = into.get(id);
       if (!group) {
         group = { key: crumb.key, bucket: crumb.bucket, files: new Map(), edits: 0, formed: false };
-        if (crumb.key === null) offMap = group;
-        else planets.set(id, group);
+        into.set(id, group);
       }
       group.edits += crumb.count;
       group.formed = group.formed || crumb.isNew;
@@ -99,7 +90,7 @@ function didOf(session, { files: fileCap, planets: planetCap }, ending) {
         group.files.set(crumb.file, crumb.until);
       }
     } else if (crumb.kind === 'work') {
-      for (const [status, n] of Object.entries(crumb.counts)) tools.set(status, (tools.get(status) || 0) + n);
+      addCounts(tools, crumb.counts);
     } else if (crumb.kind === 'wait') {
       const sum = waits[crumb.reason === 'stalled' ? 'stalled' : 'owner'];
       if (crumb.until === null) sum.open++;
@@ -108,24 +99,27 @@ function didOf(session, { files: fileCap, planets: planetCap }, ending) {
       drones[crumb.state]++;
     }
   }
-  const listed = [...planets.values()].slice(0, planetCap).map((group) => planetLine(group, fileCap));
+  const listed = [...planets.values()].slice(0, planetCap);
   // A Claude Code Task or Agent call is a drone the drones line counts: only the delegations past them are said here.
-  tools.set('Delegating', Math.max(0, (tools.get('Delegating') || 0) - drones.launched));
-  const toolParts = TOOLS.filter(([status]) => tools.get(status)).sort((a, b) => (tools.get(b[0]) || 0) - (tools.get(a[0]) || 0))
-    .map(([status, words]) => `${status === 'Building' ? EDIT_CALLS[session.provider] : words} ×${tools.get(status)}`);
+  if (tools.has('Delegating')) tools.set('Delegating', Math.max(0, (tools.get('Delegating') || 0) - drones.launched));
+  const toolParts = commonest(tools).map(([status, n]) => `${callWords(status, session.provider)} ×${n}`);
   const waitParts = [
     waitPart(waits.owner, 'waited on you', 'waiting on you now', ending === 'waiting'),
     waitPart(waits.stalled, 'seemed stuck', 'seems stuck now', ending === 'stuck'),
   ];
   const droneParts = [[drones.launched, 'sent'], [drones.returned, 'came back'], [drones['timed-out'], 'timed out']]
     .filter(([n]) => n).map(([n, words]) => `${n} ${words}`);
+  /** @type {TrailDidLine[]} */
+  const lines = [
+    { kind: 'tools', words: capital(toolParts.join(', ')) },
+    { kind: 'waits', words: capital(waitParts.filter(Boolean).join(' · ')) },
+    { kind: 'drones', words: droneParts.length ? `Drones: ${droneParts.join(', ')}` : '' },
+  ];
   return {
-    planets: offMap ? [...listed, planetLine(offMap, fileCap)] : listed,
+    planets: [...listed, offMap.get('named'), offMap.get('unnamed')].filter((group) => group !== undefined)
+      .map((group) => planetLine(group, fileCap)),
     morePlanets: Math.max(0, planets.size - planetCap),
-    noEdits: planets.size || offMap ? '' : 'Made no edits',
-    tools: capital(toolParts.join(', ')),
-    waits: capital(waitParts.filter(Boolean).join(' · ')),
-    drones: droneParts.length ? `Drones: ${droneParts.join(', ')}` : '',
+    lines: lines.filter((line) => line.words),
   };
 }
 

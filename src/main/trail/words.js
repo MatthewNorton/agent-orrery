@@ -16,13 +16,13 @@ const crypto = require('node:crypto');
 const { plainLine } = require('../shared/values');
 const { TITLE_CHARS } = require('../transcripts/claude');
 const { didOf } = require('./did');
-const { NAME_CHARS, clock, dayLabel, isoDay, plural, duration, fileName, planetName } = require('./plain');
+const { NAME_CHARS, addCounts, callWords, capital, clock, commonest, dayLabel, duration, fileName, isoDay, planetName, plural } = require('./plain');
 const { keyOf } = require('./store');
 
 /**
- * @import { PlanetKey, ShipStatus } from '../../types/contract'
- * @import { BuildCrumb, Crumb, TrailEnding, TrailLeftOff, TrailRoute, TrailRowKind, TrailSession, TrailSessionView,
- *   TrailView, TrailWaitReason, WorkCrumb } from '../../types/trail'
+ * @import { PlanetKey } from '../../types/contract'
+ * @import { BuildCrumb, Crumb, TrailEnding, TrailLeftOff, TrailProvider, TrailRoute, TrailRowKind, TrailSession,
+ *   TrailSessionView, TrailView, TrailWaitReason, WorkCrumb } from '../../types/trail'
  * @typedef {(session: TrailSession) => boolean} Running whether a ship in view flies the session now
  * @typedef {{ ts: number, kind: TrailRowKind, words: string, object: string, planet: string | null,
  *   key: PlanetKey | null, files: string[] }} Row a row with all of its files
@@ -35,25 +35,22 @@ const { keyOf } = require('./store');
  */
 
 // What the panel gets: the newest 20 sessions, each one's newest 30 rows and a row's first 6 files,
-// and what it did (trail/did.js) on its first 12 planets, a planet's first 6 files. The rail shows
-// two or three sessions at a time, 20 cover more than a busy day in one project, and 30 rows hold
-// the last hour or so of a long session. At worst an answer's file names are
-// 20 × 30 × 6 × 120 = 432,000 characters, about 1.7 MB in UTF-8 at 4 bytes a character, and a
-// row's object and planet (64 characters each) add about 0.3 MB; a session's route, its newest 30
-// stops, each only a planet key (at most 256 characters, the log's gate) and name (64), adds at
-// most 20 × 30 × 320 × 4 bytes, about 0.8 MB; its DID, 12 planets of a key, a name and 6 files
-// (256 + 64 + 720 characters) and its few lines of fixed words, about 20 × 12 × 1,100 × 4 bytes,
-// 1.1 MB: near 3.9 MB however long the log is, and an event (one session) about a twentieth of
-// that, near 200 KB. The export words every session, row and planet, with a row's and a planet's
-// first 50 files: the log's own limits (trail/store.js, 40,000 crumbs in all) bound it.
+// and its summary (trail/did.js): its first 12 planets with their first 6 files, then up to two
+// entries for the edits no planet holds. The rail shows two or three sessions at a time, 20 cover
+// more than a busy day in one project, and 30 rows hold the last hour or so of a long session. At
+// worst, in UTF-8: a name plainLine caps counts code points, at most 4 bytes each (a file 120, so
+// 480; a ship, model, drone or folder 64, so 256; a title 120), and a planet key the gate's 256
+// UTF-16 units, at most 3 bytes each (768). A session's rows are then 30 × (6 × 480 + an object 256
+// + a planet 256 + a key 768) = 124,800 bytes, its route 30 stops × (768 + 256) = 30,720, its
+// summary 12 × (768 + 256 + 6 × 480) and 6 × 480 off the map = 49,728, and its ship, parent,
+// model, title and left-off file 1,728: 206,976 bytes of names, under 215 KB with the fixed words
+// and the JSON around them (208 KB measured). That is the worst `trail` event, and an answer of 20
+// sessions under 4.3 MB, however long the log is. The export words every session, row and planet,
+// with a row's and a planet's first 50 files: the log's own limits (trail/store.js, 40,000 crumbs
+// in all) bound it.
 const PANEL = Object.freeze({ sessions: 20, rows: 30, files: 6, planets: 12 });
 const EXPORT = Object.freeze({ sessions: Infinity, rows: Infinity, files: 50, planets: Infinity });
 const ROUTE_STOPS = 30;
-/** @type {Record<ShipStatus, string>} a tool call that is not an edit, by its status */
-const WORK = {
-  Exploring: 'read files', 'Gathering Resources': 'ran commands', Scanning: 'searched the web',
-  Delegating: 'delegated', Planning: 'planned', Working: 'used tools', Building: 'edited other files',
-};
 /** @type {Record<TrailWaitReason, [string, string]>} a wait over, and one still open */
 const WAITS = {
   question: ['Waited on you: a question,', 'Waiting on you: a question'],
@@ -75,15 +72,16 @@ const reach = (crumb) => ('until' in crumb && crumb.until !== null ? Math.max(cr
 const lastReach = (session) => session.crumbs.reduce((max, crumb) => Math.max(max, reach(crumb)), session.crumbs[0].ts);
 
 /**
- * The tool calls of a run as one row: the two commonest kinds by name, and how many in all.
- * @param {number} ts @param {Map<string, number>} counts
+ * The tool calls of a run as one row: the two commonest kinds by name (plain.js callWords, as the
+ * summary words them), and how many in all.
+ * @param {number} ts @param {Map<string, number>} counts @param {TrailProvider} provider
  * @returns {Row}
  */
-function workRow(ts, counts) {
-  const kinds = [...counts].sort((a, b) => b[1] - a[1]).map(([status]) => WORK[status] || WORK.Working);
+function workRow(ts, counts, provider) {
+  const kinds = commonest(counts).map(([status]) => callWords(status, provider));
   const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
   const named = kinds.length > 2 ? `${kinds[0]}, ${kinds[1]} and more` : kinds.join(' and ');
-  return { ts, kind: 'work', words: named.charAt(0).toUpperCase() + named.slice(1), object: `×${total}`, planet: null, key: null, files: [] };
+  return { ts, kind: 'work', words: capital(named), object: `×${total}`, planet: null, key: null, files: [] };
 }
 
 /**
@@ -97,7 +95,7 @@ function editRow({ ts, bucket, key, files, edits, isNew, named }) {
   const root = bucket === '(root)';
   const words = `${isNew ? 'Formed a planet: edited' : 'Edited'} ${what} ${root ? 'at' : 'in'}`;
   const planet = planetName(bucket);
-  return { ts, kind: 'edit', words, object: root ? 'the top level' : planet, planet, key, files: files.map(fileName) };
+  return { ts, kind: 'edit', words, object: root ? 'the top level' : planet, planet, key, files };
 }
 
 /** @param {Exclude<Crumb, BuildCrumb | WorkCrumb>} crumb @returns {Row} */
@@ -134,7 +132,7 @@ function rowsOf(session) {
   /** @type {Map<string, EditGroup>} */
   let edits = new Map();
   const closeRun = () => {
-    const run = [...(work ? [workRow(work.ts, work.counts)] : []), ...[...edits.values()].map(editRow)];
+    const run = [...(work ? [workRow(work.ts, work.counts, session.provider)] : []), ...[...edits.values()].map(editRow)];
     rows.push(...run.sort((a, b) => a.ts - b.ts));
     work = null;
     edits = new Map();
@@ -142,7 +140,7 @@ function rowsOf(session) {
   for (const crumb of session.crumbs) {
     if (crumb.kind === 'work') {
       work = work || { ts: crumb.ts, counts: new Map() };
-      for (const [status, n] of Object.entries(crumb.counts)) work.counts.set(status, (work.counts.get(status) || 0) + n);
+      addCounts(work.counts, crumb.counts);
     } else if (crumb.kind === 'build') {
       const named = crumb.file !== null;
       const id = named ? `/${crumb.bucket}` : '';
@@ -164,7 +162,10 @@ function rowsOf(session) {
 }
 
 /**
- * How the session ended: the ends at its tail (drones aside), else whether a ship flies it now.
+ * How the session ended: the ends at its tail (drones aside), else whether a ship flies it now and
+ * waits. A wait does not stop tool calls (a permission asked for one while others run), so an open
+ * wait is found past the work and edits after it; an end before that work is no longer the ending,
+ * and a coming into view or a closed wait stops the search.
  * @param {TrailSession} session @param {boolean} running
  * @returns {TrailEnding}
  */
@@ -172,10 +173,12 @@ function endingOf(session, running) {
   const outcomes = new Set();
   /** @type {TrailWaitReason | null} */
   let waiting = null;
+  let worked = false;
   for (let i = session.crumbs.length - 1; i >= 0; i--) {
     const crumb = session.crumbs[i];
     if (crumb.kind === 'drone') continue;
-    if (crumb.kind === 'end') { outcomes.add(crumb.outcome); continue; }
+    if (crumb.kind === 'end' && !worked) { outcomes.add(crumb.outcome); continue; }
+    if ((crumb.kind === 'work' || crumb.kind === 'build') && !outcomes.size) { worked = true; continue; }
     if (!outcomes.size && crumb.kind === 'wait' && crumb.until === null) waiting = crumb.reason;
     break;
   }
@@ -273,7 +276,7 @@ function sessionView(session, { running, parent, rows: rowCap, files: fileCap, p
     from, to, span: spanOf(from, to), ending, endingText: ENDINGS[ending], stats: statsOf(session),
     leftOff: ending === 'quiet' || ending === 'aborted' || ending === 'unknown' ? leftOffOf(session, to) : null,
     rows: rows.slice(-rowCap).reverse().map(({ ts, files, ...row }) => ({
-      ...row, ts, time: clock(ts), files: files.slice(0, fileCap), more: Math.max(0, files.length - fileCap),
+      ...row, ts, time: clock(ts), files: files.slice(0, fileCap).map(fileName), more: Math.max(0, files.length - fileCap),
     })),
     rowTotal: rows.length,
     route: routeOf(session),
@@ -319,7 +322,4 @@ function projectLog(all, projectId, {
   };
 }
 
-module.exports = {
-  PANEL, EXPORT, NAME_CHARS, ROUTE_STOPS, clock, dayLabel, isoDay, plural, duration, panelId, rowsOf, sessionView,
-  projectSessions, projectLog,
-};
+module.exports = { PANEL, EXPORT, ROUTE_STOPS, panelId, rowsOf, sessionView, projectSessions, projectLog };

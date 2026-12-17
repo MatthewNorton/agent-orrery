@@ -230,10 +230,10 @@
       trail: /** @type {import('../../types/trail').TrailView | null} */ (null),
       revs: /** @type {Map<string, number>} */ (new Map()),
       stale: /** @type {Set<string>} */ (new Set()),
-      drawn: /** @type {Map<string, { el: HTMLElement, rows: Map<string, import('./panels/log/did.js').DrawnRow>, lines: Map<string, import('./panels/log/did.js').DrawnRow>, route: import('./panels/log/route.js').RouteControl | null, timeline: HTMLElement }> | null} */ (null),
+      drawn: /** @type {Map<string, import('./panels/log/panel.js').DrawnSession> | null} */ (null),
       filter: 'all',
       picked: /** @type {string | null} */ (null),
-      // Each session's Timeline the viewer opened (true) or closed (false) since the view or the filter changed (app/panels/log/did.js).
+      // Each session's Timeline the viewer opened (true) or closed (false) since the view or the filter changed (app/panels/log/panel.js).
       timelines: /** @type {Map<string, boolean>} */ (new Map()),
       // The session whose route the map shows (app/panels/log/route.js): the wording drawn, and how many of its stops are on the map.
       route: /** @type {{ session: import('../../types/trail').TrailSessionView, drawn: number } | null} */ (null),

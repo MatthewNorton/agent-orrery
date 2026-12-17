@@ -4,9 +4,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  PANEL, NAME_CHARS, ROUTE_STOPS, duration, panelId, rowsOf, sessionView, projectSessions, projectLog,
-} = require('../src/main/trail/words');
+const { PANEL, ROUTE_STOPS, panelId, rowsOf, sessionView, projectSessions, projectLog } = require('../src/main/trail/words');
+const { NAME_CHARS, duration } = require('../src/main/trail/plain');
 const { local: L, crumb: { enter, work, build, drone, wait, end }, trailOf: trail } = require('./support/trail');
 
 const ch = (...points) => String.fromCodePoint(...points);
@@ -38,7 +37,7 @@ test('trail words: a run of work and edits is one row for its tool calls and one
     ['14:08', 'edit', 'Edited a file at', 'the top level'],
     ['14:07', 'edit', 'Edited a file in', 'docs'],
     ['14:02', 'edit', 'Formed a planet: edited 2 files in', 'src'],
-    ['14:01', 'work', 'Read files and ran commands', '×4'],
+    ['14:01', 'work', 'Read or searched files and ran commands', '×4'],
     ['14:00', 'enter', 'Came into view', ''],
   ]);
   const src = shown.rows.find((row) => row.object === 'src');
@@ -86,6 +85,30 @@ test('trail words: how a session ended, and where one that did not finish left o
   assert.deepEqual(said(open), ['08:02', 'wait', 'Waiting on you: a question', '']);
   const stuck = view(trail([enter(L(8, 0)), wait(L(8, 2), 'stalled', L(8, 30))])).rows[0];
   assert.deepEqual([stuck.words, stuck.object], ['Seemed stuck for', '28 min']);
+});
+
+test('trail words: an open wait is found past the work and edits after it, but an end before new work is no ending', () => {
+  const shown = (crumbs, running = true) => {
+    const one = view(trail(crumbs), running);
+    return [one.ending, one.did.lines.find((line) => line.kind === 'waits')?.words];
+  };
+  // A permission asked for one call while others run: tool calls and edits land after the open wait.
+  const asked = [enter(L(8, 0)), wait(L(8, 2), 'permission'), work(L(8, 3), { Exploring: 2 }), build(L(8, 4), 'src/a.js')];
+  assert.deepEqual(shown(asked), ['waiting', 'Waiting on you now']);
+  assert.deepEqual(shown([enter(L(8, 0)), wait(L(8, 2), 'stalled'), work(L(8, 3), { Exploring: 1 })]), ['stuck', 'Seems stuck now']);
+  assert.deepEqual(shown(asked, false), ['unknown', 'Waited on you once, no end seen']);
+  // Ended, then new work: running, as before; the end no longer counts.
+  assert.deepEqual(shown([enter(L(8, 0)), end(L(8, 1), 'done'), work(L(8, 2), { Exploring: 1 })]), ['running', undefined]);
+  assert.deepEqual(shown([enter(L(8, 0)), wait(L(8, 1), 'question'), end(L(8, 2), 'done'), work(L(8, 3), { Exploring: 1 })]),
+    ['running', 'Waited on you once, no end seen']);
+  // Work, then an end: the end is the ending, whatever wait came before.
+  assert.deepEqual(shown([enter(L(8, 0)), wait(L(8, 1), 'question'), work(L(8, 2), { Exploring: 1 }), end(L(8, 3), 'done')])[0], 'done');
+  // A stale open wait, then a new coming into view: running, the wait with no end seen.
+  assert.deepEqual(shown([enter(L(8, 0)), wait(L(8, 1), 'permission'), enter(L(9, 0), true), work(L(9, 1), { Exploring: 1 })]),
+    ['running', 'Waited on you once, no end seen']);
+  // A closed wait stops the search.
+  assert.deepEqual(shown([enter(L(8, 0)), wait(L(8, 1), 'question'), wait(L(8, 2), 'permission', L(8, 3)), work(L(8, 4), { Exploring: 1 })]),
+    ['running', 'Waited on you twice, 1 min, 1 with no end seen']);
 });
 
 test('trail words: edits under the home-folder rule are counted, never named', () => {

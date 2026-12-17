@@ -90,7 +90,7 @@ test('trail markdown: a title, a section per day and a sub-section per session, 
     'Timeline:',
     '',
     '- 14:00 Came into view',
-    '- 14:01 Read files `×3`',
+    '- 14:01 Read or searched files `×3`',
     '- 14:02 Edited a file in `src`',
     '  - `src/app.js`',
     '',
@@ -100,10 +100,6 @@ test('trail markdown: a title, a section per day and a sub-section per session, 
     '- Ending: No end seen',
     '- Stats: No edits',
     '- Where it left off: 14:09 Made no edits; last seen',
-    '',
-    'What it did:',
-    '',
-    '- Made no edits',
     '',
     'Timeline:',
     '',
@@ -119,7 +115,6 @@ test('trail markdown: a title, a section per day and a sub-section per session, 
     '',
     'What it did:',
     '',
-    '- Made no edits',
     '- Drones: 1 sent',
     '',
     'Timeline:',
@@ -150,10 +145,14 @@ test('trail markdown: what a session did is its `did`, the panel\'s, between its
   const log = projectLog([trail([enter(L(9, 0)), build(L(9, 1), 'src/a.js')])], 'orion-api', { running: () => false, rev: 1, ...EXPORT });
   log.sessions[0].did = {
     planets: [
-      { key: 'src', planet: 'src', words: 'Formed it with 4 edits to 9 files', files: ['src/a.js'], more: 8, edits: 4, formed: true },
-      { key: null, planet: null, words: '2 edits off the map', files: [], more: 0, edits: 2, formed: false },
+      { key: 'src', planet: 'src', words: 'Formed it with 4 edits to 9 files', files: ['src/a.js'], more: 8 },
+      { key: null, planet: null, words: '1 edit to 1 file off the map', files: ['notes/x.md'], more: 0 },
+      { key: null, planet: null, words: 'Made 2 edits', files: [], more: 0 },
     ],
-    morePlanets: 3, noEdits: '', tools: 'Ran commands ×2', waits: 'Waited on you once, 4 min', drones: 'Drones: 1 sent',
+    morePlanets: 3,
+    lines: [
+      { kind: 'tools', words: 'Ran commands ×2' }, { kind: 'waits', words: 'Waited on you once, 4 min' }, { kind: 'drones', words: 'Drones: 1 sent' },
+    ],
   };
   const lines = projectMarkdown(log, { project: 'orion-api', now: NOW }).split('\n');
   assert.deepEqual(lines.slice(lines.indexOf('What it did:') - 2, lines.indexOf('Timeline:') + 3), [
@@ -164,8 +163,10 @@ test('trail markdown: what a session did is its `did`, the panel\'s, between its
     '- `src`: Formed it with 4 edits to 9 files',
     '  - `src/a.js`',
     '  - and 8 more',
-    '- 2 edits off the map',
     '- and 3 more planets',
+    '- 1 edit to 1 file off the map',
+    '  - `notes/x.md`',
+    '- Made 2 edits',
     '- Ran commands ×2',
     '- Waited on you once, 4 min',
     '- Drones: 1 sent',
@@ -207,4 +208,19 @@ test('trail markdown: a name from outside is text in a code span, never a headin
 test('trail markdown: a code span\'s fence is longer than any run of backticks in it, and a backtick at an end is padded', () => {
   assert.deepEqual(['', 'plain', 'a`b', 'a``b`', '`start', 'end`', '```'].map(code),
     ['', '`plain`', '``a`b``', '``` a``b` ```', '`` `start ``', '`` end` ``', '```` ``` ````']);
+});
+
+test('trail markdown: a folder or file named only by characters a plain line takes out is named by fixed words in the summary, the rows and the export', () => {
+  const blank = ch(0x202e);
+  const session = trail([enter(L(9, 0)), build(L(9, 1), blank, { bucket: blank }), { ...build(L(9, 2), `${blank}${blank}`), key: null }]);
+  const [view] = projectLog([session], 'orion-api', { running: () => false, rev: 1, ...EXPORT }).sessions;
+  const [planet, loose] = view.did.planets;
+  assert.deepEqual([planet.planet, planet.files, loose.files], ['unnamed folder', ['unnamed file'], ['unnamed file']]);
+  const row = view.rows.find((each) => each.kind === 'edit' && each.key !== null);
+  assert.deepEqual([row.object, row.planet, row.files], ['unnamed folder', 'unnamed folder', ['unnamed file']]);
+  assert.deepEqual(view.route.stops.map((stop) => stop.planet), ['unnamed folder']);
+  const text = exported([session]);
+  assert.ok(text.includes('- `unnamed folder`: Formed it with 1 edit to 1 file') || text.includes('- `unnamed folder`: 1 edit to 1 file'), text);
+  assert.doesNotMatch(text, /``|- : /, 'no empty code span, no planet line that reads as a keyless one');
+  assert.equal((text.match(/^ {2}- `unnamed file`$/gm) || []).length, 4, 'the planet\'s file and the keyless one, in the summary and the rows');
 });

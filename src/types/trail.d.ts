@@ -174,42 +174,46 @@ export interface TrailRoute {
 
 /** A planet the session edited, in what it did (TrailDid). */
 export interface TrailDidPlanet {
-  /** The planet's key, as a row's; null for the edits no planet holds (the home-folder rule, or no bucket holds them). */
+  /** The planet's key, as a row's; null for the edits no planet holds. */
   key: PlanetKey | null;
   /** The planet as a row names it; null with `key`. */
   planet: string | null;
-  /** Fixed words with counts, no name in them: "Formed it with 7 edits to 3 files", "4 edits off the map". */
+  /**
+   * Fixed words with counts, no name in them: "Formed it with 7 edits to 3 files"; with `key` null,
+   * "4 edits to 2 files off the map", or "Made 3 edits" for those the home-folder rule kept no file for.
+   */
   words: string;
   /** Its distinct files, relative to the project, newest edit first, the first few; none under the home-folder rule. */
   files: string[];
   /** The files past `files`. */
   more: number;
-  /** Its edits in all. */
-  edits: number;
-  /** The session formed the planet. */
-  formed: boolean;
+}
+
+/** One line of what a session did, worded by main: a renderer shows `words` and classes it by `kind`. */
+export interface TrailDidLine {
+  /**
+   * `tools`: its other tool calls, commonest first, counted by kind, delegations past its drones only:
+   * "Read or searched files ×40, ran commands ×12". `waits`: its waits summed, closed ones timed:
+   * "Waited on you twice, 5 min in all · seemed stuck once, 28 min"; an open one "waiting on you now" or
+   * "seems stuck now" only while its ending is waiting or stuck, else "no end seen". `drones`:
+   * "Drones: 3 sent, 2 came back, 1 timed out".
+   */
+  kind: 'tools' | 'waits' | 'drones';
+  words: string;
 }
 
 /**
- * What a session did, across all its crumbs (src/main/trail/did.js). Each line is fixed words with
- * counts, '' when it has nothing to say; no clock time, so a moved feed (web-demo/bridge.js) keeps it.
+ * What a session did, across all its crumbs (src/main/trail/did.js): fixed words with counts and no
+ * clock time, so a moved feed (web-demo/bridge.js) keeps it. Shown in order: the planets with a key,
+ * then "+ N more planets" when `morePlanets`, then those with key null, then `lines`.
  */
 export interface TrailDid {
-  /** Its edits by planet, in the order it first edited each, its first 12 (the export: all); the edits no planet holds last. */
+  /** Its edits by planet, in the order it first edited each, its first 12 (the export: all); then at most two with key null, named files first. */
   planets: TrailDidPlanet[];
-  /** The planets past those listed. */
+  /** The planets with a key past those listed. */
   morePlanets: number;
-  /** "Made no edits" when it made none. */
-  noEdits: string;
-  /** Its other tool calls, commonest first, counted by kind, delegations past its drones only: "Read or searched files ×40, ran commands ×12". */
-  tools: string;
-  /**
-   * Its waits summed, closed ones timed: "Waited on you twice, 5 min in all · seemed stuck once, 28 min"; an open one
-   * "waiting on you now" or "seems stuck now" only while its ending is waiting or stuck, else "no end seen".
-   */
-  waits: string;
-  /** "Drones: 3 sent, 2 came back, 1 timed out" */
-  drones: string;
+  /** Only the lines with something to say, in the order to show them. */
+  lines: TrailDidLine[];
 }
 
 /** "Last edited" + "src/app.js" at "15:38". */

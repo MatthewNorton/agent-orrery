@@ -16,7 +16,7 @@
 
 const { PROVIDER_NAMES } = require('../provider-adapters');
 const { plainLine } = require('../shared/values');
-const { NAME_CHARS, clock, dayLabel, isoDay, plural } = require('./words');
+const { NAME_CHARS, clock, dayLabel, isoDay, plural } = require('./plain');
 
 /** @import { TrailDid, TrailRowView, TrailSessionView, TrailView } from '../../types/trail' */
 
@@ -46,13 +46,21 @@ const fileLines = (files, more) => [...files.map((file) => `  - ${code(file)}`),
 /** @param {TrailRowView} row @returns {string[]} the row as a list item, its files under it */
 const rowLines = (row) => [`- ${row.time} ${phrase(row.words, row.object)}`, ...fileLines(row.files, row.more)];
 
-/** @param {TrailDid} did @returns {string[]} what the session did: a list item per planet, its files under it, then its lines */
+/**
+ * What the session did: a list item per planet, its files under it, the planets past those listed
+ * before the edits no planet holds, then its lines; then the heading of its rows.
+ * @param {TrailDid} did @returns {string[]}
+ */
 function didLines(did) {
   const lines = ['What it did:', ''];
-  for (const planet of did.planets) lines.push(`- ${[code(planet.planet || ''), planet.words].filter(Boolean).join(': ')}`, ...fileLines(planet.files, planet.more));
-  if (did.morePlanets) lines.push(`- and ${plural(did.morePlanets, 'more planet')}`);
-  for (const line of [did.noEdits, did.tools, did.waits, did.drones]) if (line) lines.push(`- ${line}`);
-  return [...lines, '', 'Timeline:', ''];
+  const more = did.morePlanets ? [`- and ${plural(did.morePlanets, 'more planet')}`] : [];
+  for (const planet of did.planets) {
+    if (planet.key === null) lines.push(...more.splice(0));
+    lines.push(`- ${[code(planet.planet || ''), planet.words].filter(Boolean).join(': ')}`, ...fileLines(planet.files, planet.more));
+  }
+  lines.push(...more, ...did.lines.map((line) => `- ${line.words}`));
+  // Nothing to say (no edits, calls, waits or drones): the stats line already says "No edits".
+  return [...(lines.length > 2 ? [...lines, ''] : []), 'Timeline:', ''];
 }
 
 /** @param {TrailSessionView} session @returns {string[]} */

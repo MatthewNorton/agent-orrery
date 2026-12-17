@@ -191,7 +191,7 @@ test('ship\'s log: Export .md sends main the project id alone, and the toast say
 });
 
 test('ship\'s log: an event redraws only its session; the other sections, and a pick, replace no node', () => {
-  const { app, $, rows, live, sections } = loadPanel();
+  const { app, $, rows, live, sections, openTimelines } = loadPanel();
   const three = [session({ id: 'a1', to: 3000 }), session({ id: 'b2', ship: 'Vega-2', to: 2000 }), session({ id: 'c3', ship: 'Lyra-3', to: 1000 })];
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 3, sessions: three } } });
   const [a, b, c] = sections();
@@ -200,7 +200,8 @@ test('ship\'s log: an event redraws only its session; the other sections, and a 
   assert.deepEqual([after[0] === a, after[1] === b, after[2] === c], [true, false, true]);
   assert.equal(withClass(after[1], 'log-ship')[0].textContent, 'Vega-2b');
 
-  // A pick marks its row and lists its files in place.
+  // A pick marks its row and lists its files in place, as does opening the Timeline that shows it.
+  openTimelines();
   const before = sections();
   const buttons = rows();
   buttons[1].fire('click');
@@ -253,14 +254,16 @@ test('ship\'s log: an event that changes nothing schedules no redraw', () => {
 });
 
 test('ship\'s log: a picked row no longer shown, after a redraw or a filter change, is let go and its planet\'s light taken back', () => {
-  const { app, rows, chip, live, marked, S } = loadPanel();
+  const { app, rows, chip, live, marked, S, openTimelines } = loadPanel();
   const two = [session({ id: 'a1', to: 3000 }), session({ id: 'b2', ship: 'Vega-2', to: 2000 })];
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: two } } });
+  openTimelines();
   rows()[0].fire('click');
   chip('Waits').fire('click');
   assert.deepEqual([S.shipLog.picked, marked.at(-1)], [null, [null]], 'filtered out');
 
   chip('All').fire('click');
+  openTimelines();
   rows()[1].fire('click');
   live(trailEvent(session({ id: 'b2', ship: 'Vega-2', to: 2100, rows: [row({ ts: 1500 })] }), 2));
   assert.deepEqual([S.shipLog.picked, marked.at(-1)], [null, [null]], 'its row gone from its session');
