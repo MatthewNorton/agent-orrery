@@ -185,11 +185,13 @@ especially welcome:
   `universe-state.json`, outside the log's folder, read as the log's own files are
   (`trail/versioned.js`: a plain file, never a link); a file that is missing, unreadable, from a
   later version or holds anything but level 2 is level 1, and a test mode keeps the level in
-  memory. A move to level 1 takes hold even when the file cannot be written; a move to level 2
+  memory. A file that could not be read when the app started (held by another program) is level 1
+  as well, and until it can be read, or a level is chosen, the day files are neither read nor
+  written, so a level 2 out of reach costs no saved title; a forget does not wait for that. A move to level 1 takes hold even when the file cannot be written; a move to level 2
   waits for the file. Going back to level 1 takes every title from memory and
   writes the days that held one at once, and a day file read at level 1 that holds a title is
-  written again without it at the next save, as is one at either level whose title the gate
-  refuses; a day file the log does not read (the kinds a forget
+  written again without it at the next save, as is one at either level that holds a title the read did not keep (one the gate refuses, one
+  on an entry that is not read or that lists a session again); a day file the log does not read (the kinds a forget
   does not reach, below) keeps any title it holds. A project id is
   the one `universe-state.json` already keeps: for Claude Code, Claude's own folder name for the
   project, which spells its path. Every crumb, recorded or read back, passes one gate

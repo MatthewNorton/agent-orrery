@@ -57,6 +57,9 @@ function realHomeOf(home, realPath) {
   }
 }
 
+const SETTINGS_OUT_OF_REACH = 'The ship\'s log could not read its settings file. Until it can, or a level is chosen in Settings, ' +
+  'it records signals only and its saved days are neither read nor written.';
+
 /**
  * @param {{ dir: string | null, settingsFile?: string | null, shipRecord: (shipId: string) => LiveShip | undefined,
  *   projectPath: (projectId: string) => string | null | undefined, forgotten: () => Record<string, ForgottenProject>,
@@ -140,6 +143,7 @@ function createTrailLog({
   };
   const recorder = createTrailRecorder(store, shipRecord, keepsNoFiles);
   let stopped = false;
+  let misses = 0;
 
   /**
    * @template {any[]} A
@@ -153,6 +157,23 @@ function createTrailLog({
       warn(error);
     }
   };
+
+  /**
+   * Whether the saved level is known. A settings file that could not be read (trail/settings.js)
+   * is read again here, and the day files wait for it: read at level 1 they would lose, for good,
+   * every title a level 2 out of reach had saved. A wait that outlasts one save is told to the viewer.
+   */
+  function levelKnown() {
+    const code = settings.pending();
+    if (code === null) return true;
+    if (!settings.retry()) {
+      warn(`the log's settings could not be read (${code}); the log is not read or saved until they can`);
+      if (++misses === 2) (notice || warn)(SETTINGS_OUT_OF_REACH);
+      return false;
+    }
+    if (settings.level() === 2) guarded(recorder.retitle)();
+    return true;
+  }
 
   /** Every title the log holds goes: each session that had one changed, on each day it has a crumb, whose file names it. */
   function untitle() {
@@ -172,16 +193,20 @@ function createTrailLog({
     /** The store the tests read. */
     store,
     /** Reads the day files; the Tracker's start calls it once, before its first scan. */
-    load: guarded(() => { if (disk) disk.load(store, now()); }),
+    load: guarded(() => { if (disk && levelKnown()) disk.load(store, now()); }),
     observe: guarded((/** @type {LiveEvent[]} */ batch) => recorder.observe(batch, warn)),
     /** Applies the log's limits and writes the days that changed; the Tracker's save tick. None once it stopped. */
     save: guarded(() => {
       if (stopped) return;
-      if (disk) disk.save(store, now());
+      if (disk && levelKnown()) disk.save(store, now());
       else store.retain();
     }),
-    /** Drops the project's crumbs and writes its days at once; once stopped, from memory only. */
+    /**
+     * Drops the project's crumbs and writes its days at once; once stopped, from memory only.
+     * Security: a forget never waits, not even for a level that is not known yet.
+     */
     forgetProject: guarded((/** @type {string} */ projectId) => {
+      levelKnown();
       if (disk && !stopped) disk.forgetProject(store, projectId, now());
       else store.forgetProject(projectId);
     }),
@@ -209,7 +234,7 @@ function createTrailLog({
     stop: guarded(() => {
       if (stopped) return;
       stopped = true;
-      if (disk) disk.save(store, now(), true);
+      if (disk && levelKnown()) disk.save(store, now(), true);
     }),
     /**
      * A project's log in words (trail/words.js), or null when it cannot be worded: the panel's, from

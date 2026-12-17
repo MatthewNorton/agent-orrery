@@ -14,7 +14,7 @@ const { MAX_FILE_BYTES, megabytes } = require('./versioned');
  * @import { Crumb, TrailSession } from '../../types/trail'
  * @typedef {[number, number]} Span when the app watched: from, to
  * @typedef {{ state: 'ok', watched: Span[], sessions: TrailSession[], refused: boolean } | { state: 'unreadable' }} ReadDay
- *   `refused`: a session's title did not pass the gate
+ *   `refused`: the file holds a title that was not kept
  */
 
 const FORMAT = 'agent-orrery-trail';
@@ -46,12 +46,14 @@ function readDay(value, day, latest) {
   const sessions = new Map();
   let refused = false;
   for (const item of Array.isArray(value.sessions) ? value.sessions : []) {
-    const header = readHeader(item);
-    if (!header || !plainObject(item) || !Array.isArray(item.crumbs)) continue;
-    // Security: a title the gate refused (another version's, an edited file's) is words all the same.
-    if (Object.hasOwn(item, 'title') && !header.title) refused = true;
-    const key = JSON.stringify([header.provider, header.project, header.session]);
-    const session = sessions.get(key) || header;
+    if (!plainObject(item)) continue;
+    const header = Array.isArray(item.crumbs) ? readHeader(item) : null;
+    const key = header ? JSON.stringify([header.provider, header.project, header.session]) : '';
+    const session = header ? sessions.get(key) || header : null;
+    // Security: a title that is not the one kept for its session (the gate refused it, its entry
+    // is not read, or the session is listed again) is words all the same.
+    if (Object.hasOwn(item, 'title') && (!session || session.title !== item.title)) refused = true;
+    if (!header || !session) continue;
     session.dropped = Math.max(session.dropped, header.dropped);
     for (const raw of item.crumbs) {
       const crumb = readCrumb(raw, from, to, latest);

@@ -234,3 +234,88 @@ test('trail level: a title in a day file that the gate refuses goes from the fil
   next.tracker.trail.save();
   assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK);
 });
+
+test('trail level: a settings file out of reach at startup costs no saved title: the day files wait, and the level is taken when it can be read', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, stateDir, dayFile } = session;
+  tracker.trailLevel(2);
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  tracker.trail.save();
+  tracker.stop();
+  const before = fs.readFileSync(dayFile, 'utf8');
+  assert.match(before, LEAK);
+  // Held by another program, as a scanner holds a file on Windows.
+  const settingsFile = path.join(stateDir, SETTINGS_FILE);
+  let busy = true;
+  const lstatSync = fs.lstatSync;
+  t.mock.method(fs, 'lstatSync', (at, ...rest) => {
+    if (busy && at === settingsFile) throw Object.assign(new Error('held by another program'), { code: 'EBUSY' });
+    return lstatSync(at, ...rest);
+  });
+  const warned = t.mock.method(console, 'warn', () => {});
+  world.clock.set(T0 + 2 * SEC);
+  const live = world.live({ trail: true });
+  const next = live.tracker;
+  assert.equal(next.trailLevel(), 1, 'signals only while the level is not known');
+  next.trail.load();
+  next.scan(true);
+  assert.doesNotMatch(JSON.stringify(next.snapshot()), /settings file/, 'one miss says nothing to the viewer');
+  // The session goes on, under a new name, while the level is not known.
+  const renamed = 'Renamed 9b1c later';
+  appendAndPoll({ ...session, ...live }, [{ type: 'custom-title', customTitle: renamed, sessionId: 's' }, edit(dir, T0 + 3 * SEC, 'toolu_e2')], T0 + 3 * SEC);
+  next.trail.save();
+  const held = () => next.trail.store.list().map((each) => [each.crumbs.filter((crumb) => crumb.kind === 'build').length, each.title]);
+  assert.deepEqual(held(), [[1, undefined]], 'this run\'s edit alone: no day is read, no title kept');
+  assert.equal(fs.readFileSync(dayFile, 'utf8'), before, 'and none is written');
+  assert.match(JSON.stringify(next.snapshot()), /could not read its settings file/);
+  assert.ok(warned.mock.calls.some((call) => /could not be read \(EBUSY\)/.test(call.arguments[0])));
+  busy = false;
+  next.trail.save();
+  assert.equal(next.trailLevel(), 2);
+  assert.deepEqual(held(), [[2, renamed]], 'the day read, the session in view titled');
+  next.trail.save();
+  assert.equal(read(dayFile).sessions[0].title, renamed);
+  next.stop();
+});
+
+// At level 1, in a file edited by hand or written by something else.
+for (const [which, extra] of [['a session listed again', (kept) => ({ ...kept, title: CANARY })], ['an entry that is not read', () => ({ title: NAMED })]]) {
+  test(`trail level: a title on ${which} goes from the file at the next save`, (t) => {
+  const session = started(t);
+  const { dir, tracker, world, dayFile } = session;
+  appendAndPoll(session, [edit(dir, T0 + SEC)], T0 + SEC);
+  tracker.trail.save();
+  tracker.stop();
+  const day = read(dayFile);
+  assert.equal(Object.hasOwn(day.sessions[0], 'title'), false);
+  day.sessions.push(extra(day.sessions[0]));
+  fs.writeFileSync(dayFile, JSON.stringify(day));
+  world.clock.set(T0 + 2 * SEC);
+  const next = world.live({ trail: true }).tracker;
+  next.trail.load();
+  next.trail.save();
+  assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK);
+  assert.equal(read(dayFile).sessions.length, 1);
+  next.stop();
+  });
+}
+
+test('trail level: at level 2, a session listed again under another title keeps the first, and the other goes from the file', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, dayFile } = session;
+  tracker.trailLevel(2);
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  tracker.trail.save();
+  tracker.stop();
+  const day = read(dayFile);
+  day.sessions.push({ ...day.sessions[0], title: CANARY });
+  fs.writeFileSync(dayFile, JSON.stringify(day));
+  world.clock.set(T0 + 2 * SEC);
+  const next = world.live({ trail: true }).tracker;
+  next.trail.load();
+  next.trail.save();
+  const text = fs.readFileSync(dayFile, 'utf8');
+  assert.match(text, /9b1c/);
+  assert.doesNotMatch(text, /7f3e/);
+  next.stop();
+});

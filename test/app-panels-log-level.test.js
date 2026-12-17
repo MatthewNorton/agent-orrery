@@ -1,8 +1,8 @@
 'use strict';
 
 // src/renderer/app/panels/log-level.js: Settings > Ship's log, the log's recording level as main
-// keeps it (AU.trailSettings). The choice shown is main's; one main could not save says so, and
-// the choice shown is the level main holds then. The pane keeps no titles: main sends them.
+// keeps it (AU.trailSettings). The choice shown is main's, asked as Settings opens, and none while
+// main has not said; one main could not save says so. The pane keeps no titles: main sends them.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,16 +31,36 @@ function loadPane(answer) {
   return { app, S: app.state, $, calls, checked, choose, logs, drawn: () => drawn };
 }
 
-test('log level: the choice shown is the level main holds; with no answer, level 1', async () => {
+test('log level: the choice shown is the level main holds; with no answer, none, and either can still be chosen', async () => {
   const two = loadPane(async () => ({ ok: true, level: 2 }));
-  assert.deepEqual(two.checked(), [true, false], 'level 1 until main answers');
+  assert.deepEqual(two.checked(), [false, false], 'none until main answers');
   await turns();
   assert.deepEqual([two.checked(), two.calls], [[false, true], [[]]], 'asked with no change');
   for (const answer of [async () => { throw new Error('no main'); }, async () => null, async () => ({ ok: true, level: 3 }), async () => ({ ok: false, code: 'UNAVAILABLE' })]) {
     const pane = loadPane(answer);
     await turns();
-    assert.deepEqual(pane.checked(), [true, false]);
+    assert.deepEqual(pane.checked(), [false, false]);
   }
+  // Main holds level 2 and its first answer was lost: level 1 is still one click away.
+  let lost = true;
+  const pane = loadPane(async (change) => {
+    if (lost) { lost = false; throw new Error('no main'); }
+    return { ok: true, level: change ? change.level : 2 };
+  });
+  await turns();
+  pane.choose(1);
+  await turns();
+  assert.deepEqual([pane.calls, pane.checked(), pane.$('log-level-status').textContent], [[[], [{ level: 1 }]], [true, false], '']);
+});
+
+test('log level: Settings opened again asks main for the level it holds now', async () => {
+  let held = 1;
+  const pane = loadPane(async () => ({ ok: true, level: held }));
+  await turns();
+  assert.deepEqual(pane.checked(), [true, false]);
+  held = 2;
+  await pane.app.syncLogLevel();
+  assert.deepEqual([pane.checked(), pane.calls], [[false, true], [[], []]]);
 });
 
 test('log level: a choice is saved through main, the choices held still until it answers', async () => {
@@ -48,12 +68,15 @@ test('log level: a choice is saved through main, the choices held still until it
   const pane = loadPane((change) => (change ? new Promise((resolve) => { release = resolve; }) : Promise.resolve({ ok: true, level: 1 })));
   await turns();
   pane.choose(2);
-  assert.deepEqual([pane.$('log-level-1').disabled, pane.$('log-level-2').disabled], [true, true]);
+  const held = () => [1, 2].map((n) => [pane.$(`log-level-${n}`).getAttribute('aria-disabled'), Boolean(pane.$(`log-level-${n}`).disabled)]);
+  // Never disabled, which would drop the keyboard's place in the dialog.
+  assert.deepEqual(held(), [['true', false], ['true', false]]);
   pane.choose(1);
   assert.deepEqual(pane.calls, [[], [{ level: 2 }]], 'nothing more is asked while a save is out');
+  assert.deepEqual(pane.checked(), [true, false], 'and the choice before stays shown');
   release({ ok: true, level: 2 });
   await turns();
-  assert.deepEqual([pane.checked(), pane.$('log-level-1').disabled, pane.$('log-level-status').textContent], [[false, true], false, '']);
+  assert.deepEqual([pane.checked(), held(), pane.$('log-level-status').textContent], [[false, true], [[null, false], [null, false]], '']);
 });
 
 test('log level: a choice main could not save says so, and the one before stays chosen', async () => {
@@ -98,7 +121,7 @@ test('log level: a move to level 1 main could not save is shown as held, with wh
   assert.deepEqual(pane.calls, [[], [{ level: 1 }], []]);
   assert.deepEqual([pane.checked(), status.classList.contains('error')], [[true, false], true]);
   assert.match(status.textContent, /^The ship's log records signals only now, but the choice could not be saved/);
-  assert.deepEqual([pane.$('log-level-1').disabled, pane.$('log-level-2').disabled], [false, false]);
+  assert.deepEqual([pane.$('log-level-1').hasAttribute('aria-disabled'), pane.$('log-level-2').hasAttribute('aria-disabled')], [false, false]);
   pane.$('settings-dialog').fire('close');
   assert.deepEqual([status.textContent, status.classList.contains('error')], ['', false]);
 });
@@ -137,4 +160,34 @@ test('log level: in history, where main sends no trail event, a change of level 
   failing.choose(2);
   await turns();
   assert.equal(reloads, 1);
+});
+
+test('log level: a save that failed, with no word from main of the level it holds, claims nothing and shows no choice', async () => {
+  let asked = 0;
+  // Main took the move to level 1, could not save it, and then could not be asked.
+  const pane = loadPane(async (change) => {
+    if (change) return { ok: false, code: 'WRITE_FAILED' };
+    if (asked++ === 0) return { ok: true, level: 2 };
+    throw new Error('no main');
+  });
+  await turns();
+  pane.choose(1);
+  await turns();
+  const said = pane.$('log-level-status').textContent;
+  assert.match(said, /could not say what it records now/);
+  assert.doesNotMatch(said, /Nothing changed/);
+  assert.deepEqual(pane.checked(), [false, false]);
+});
+
+test('log level: a move to level 2 that failed while main already held 2 is not called a move to signals only', async () => {
+  let lost = true;
+  const pane = loadPane(async (change) => {
+    if (change) return { ok: false, code: 'WRITE_FAILED' };
+    if (lost) { lost = false; return null; }
+    return { ok: true, level: 2 };
+  });
+  await turns();
+  pane.choose(2);
+  await turns();
+  assert.deepEqual([pane.checked(), pane.$('log-level-status').textContent], [[false, true], "The ship's log setting could not be saved. Nothing changed."]);
 });

@@ -189,7 +189,7 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
       return { bytes: read.bytes, entries: 0 };
     }
     watched.add(day, result.watched);
-    // A title the gate refused goes from the file at the next save, whatever the log records.
+    // A title the read did not keep goes from the file at the next save, whatever the log records.
     if (result.refused) dirty.add(day);
     let entries = 0;
     for (const saved of result.sessions) {

@@ -308,14 +308,16 @@ AU.trailSettings(change?)              -> Promise<{ok:true, level} | {ok:false, 
    // holds all the same until the app closes, so the page asks again for the level held). Main
    // keeps the level in `trail-settings.json` beside `universe-state.json` (test modes keep it in
    // memory), a versioned file like the log's own; one that is missing, unreadable, from a later
-   // version or holds anything but level 2 reads as level 1. Level 1 records signals only; level
+   // version or holds anything but level 2 reads as level 1. One that could not be read when the
+   // app started is level 1 too, and the day files wait, unread and unwritten, until it can be
+   // read or a level is chosen. Level 1 records signals only; level
    // 2 also a Claude Code session's title. Back at level 1 main takes every title from the log
    // and writes the days that held one at once. A day file read at level 1 loses its titles at
    // the next save. Turning level 2 on titles the sessions of ships still followed at once.
    // Either way each session the change retitled or untitled is sent as a `trail` event while
    // the window shows LIVE; in history, where main sends none, the page reads the open system's
-   // log again (`A.reloadShipLog`). A title a day file holds that the gate refuses goes from the
-   // file at the next save, at either level.
+   // log again (`A.reloadShipLog`). A title a day file holds that the read does not keep goes
+   // from the file at the next save, at either level.
 
 // Universe backup (settings dialog)
 AU.universeExport()                    -> Promise<{ok, canceled, path, projects, ideas}>
@@ -657,10 +659,12 @@ Design tokens (put in `:root`):
   (`app/panels/log-level.js`) picks what the log records, as main keeps it (`AU.trailSettings`,
   §3), with two native radio choices: `1 · Signals only` (Default) and `2 · Plus words from the
   conversation` (Opt in), the second with a caution that a title can hold anything the user typed
-  and is written to the log's files and to exports. The choices hold still while a save is out; a
+  and is written to the log's files and to exports. The choice shown is the level main holds, asked each time Settings opens, and none while main
+  has not said. The choices hold still while a save is out (`aria-disabled`, so the keyboard keeps its place); a
   choice main could not save says `The ship's log setting could not be saved. Nothing changed.`
   and the one before stays chosen; a move to level 1 it could not save holds all the same, is
-  shown chosen, and says it may record words again the next time the app starts. The message
+  shown chosen, and says it may record words again the next time the app starts; when main cannot say
+  which level it holds then, the pane says so and shows no choice. The message
   goes when Settings closes. The panel's titles come and go with the `trail` events main sends; in history the pane has
   the open system's log read again after a change.
 - **Right sidebar** (fixed ~330px, full height under top bar, panel style):

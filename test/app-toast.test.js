@@ -184,6 +184,7 @@ function settingsPage() {
   const append = toast.appendChild;
   toast.appendChild = (node) => { if (node.className === 'toast-text') shown.push(node.textContent); return append(node); };
   const none = () => {};
+  const synced = [];
   const app = {
     state: { unheard: new Map(), store: { projects: new Map() }, projectSettings: { open: false, owner: 0, request: 0, matches: new Map() } },
     const: { TOAST_MS: 4000 },
@@ -195,11 +196,11 @@ function settingsPage() {
   Object.assign(app, {
     // What app/project/search.js's does to the dialog: Go to closes at once.
     clearProjectSearch: () => { if (goTo.open) goTo.close(); },
-    closeProjectDirectory: none, showSettingsTab: none, renderProjectSettings: none, focusSettingsTab: none,
+    closeProjectDirectory: none, showSettingsTab: none, renderProjectSettings: none, focusSettingsTab: none, syncLogLevel: () => synced.push('log level'),
     wireSettingsTabs: none, wireUniverseBackup: none,
   });
   app.wireProjectSettings();
-  return { app, document, goTo, settings, toast, region, shown, said, timers };
+  return { app, document, goTo, settings, toast, region, shown, said, timers, synced };
 }
 
 test('toast and live regions: what waits behind Go to keeps waiting when Settings opens from it, and comes once as Settings closes', () => {
@@ -210,6 +211,7 @@ test('toast and live regions: what waits behind Go to keeps waiting when Setting
   p.app.openProjectSettings(); // Go to closes, then Settings opens: Go to's close event comes after
   p.document.runTasks();
   assert.deepEqual([p.settings.open, p.shown, p.said], [true, [], []], 'still behind Settings');
+  assert.deepEqual(p.synced, ['log level'], 'Settings asks the ship\'s log its level as it opens');
   p.settings.close();
   p.document.runTasks();
   assert.deepEqual([p.shown, p.said, p.timers.running()], [['Fleet hidden'], ['Task added'], 1]);
