@@ -36,8 +36,10 @@ function loadPanel({ layout = false } = {}) {
   app.state.current = { view: 'system', projectId: 'p', planetName: null };
   const view = {
     drawn: (stops) => stops.length,
+    onDrawn: null,
     markPlanet: (...args) => { marked.push(args); return true; },
-    showRoute: (...args) => { routes.push(['show', ...args]); return view.drawn(args[0]); },
+    // What it is told when a planet drawn later changes how many stops are drawn: `view.onDrawn`.
+    showRoute: (stops, color, first, onDrawn) => { routes.push(['show', stops, color, first]); view.onDrawn = onDrawn; return view.drawn(stops); },
     clearRoute: () => { routes.push(['clear']); },
   };
   app.state.activeView = view;

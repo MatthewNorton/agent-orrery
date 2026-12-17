@@ -2,14 +2,15 @@
 // A SHIP'S LOG session's route on the system map (app/panels/log-route.js): a 2 px line in the
 // session's tint through the planets it edited, in order, each leg a curve that bends around the
 // sun, following the planets round their orbits; and beside each planet it stopped at, a badge in
-// the tint with the numbers of its stops ("1 · 4" for a planet visited twice, "Start · 1" on the
-// session's first stop) over the planet's name. A stop whose planet is not drawn is left out and
-// keeps its number. Nothing of it moves on its own, so reduced motion asks nothing more.
+// the tint with the numbers of its stops ("1 · 4" for a planet visited twice, "1 … 29 ×15" past
+// three visits, "Start · 1" on the session's first stop) over the planet's name. A stop whose planet
+// is not drawn is left out and keeps its number, and the route is planned again when the view draws
+// a planet. Nothing of it moves on its own, so reduced motion asks nothing more.
 //
 // The line is a camera-facing strip of its own (two vertices per point, written into one array each
-// frame). Babylon's GreasedLine draws a line in pixels, but moving its points means setPoints, which
-// builds its buffers again on every call; its updatable offsets leave the widening direction where
-// the points were made.
+// frame and from it straight into its vertex buffer). Babylon's GreasedLine draws a line in pixels,
+// but moving its points means setPoints, which builds its buffers again on every call; its updatable
+// offsets leave the widening direction where the points were made.
 'use strict';
 
 (function () {
@@ -19,6 +20,7 @@
   const PER_LEG = 16; // points sampled on each leg's curve
   const BADGE_INK = '#0b0e14';
   const BADGE_GAP_PX = 8;
+  const MARK_NUMBERS = 3; // the most stop numbers a badge lists in full
 
   /**
    * Where a route goes in a view: the planets of its stops in order, those `find` has, and one mark
@@ -40,8 +42,18 @@
       path.push(planet);
       AUR.memo(numbers, planet, () => []).push(first + i);
     });
-    const marks = [...numbers].map(([planet, list]) => ({ planet, text: (list[0] === 1 ? 'Start · ' : '') + list.join(' · ') }));
+    const marks = [...numbers].map(([planet, list]) => ({ planet, text: markText(list) }));
     return { path, marks };
+  }
+
+  /**
+   * A badge's numbers: all of them up to MARK_NUMBERS, past that the first, the last and how many
+   * ("1 … 29 ×15"), so a badge stays short whatever the route; "Start" on the session's first stop.
+   * @param {number[]} list
+   */
+  function markText(list) {
+    const numbers = list.length <= MARK_NUMBERS ? list.join(' · ') : `${list[0]} … ${list[list.length - 1]} ×${list.length}`;
+    return (list[0] === 1 ? 'Start · ' : '') + numbers;
   }
 
   /**
@@ -114,7 +126,7 @@
     /** A badge in `color` with the numbers of a planet's stops, over the planet's name; quiet, no glow. */
     function badge(planet, text, color) {
       const mark = new BABYLON.GUI.StackPanel('log-route-mark');
-      Object.assign(mark, { isVertical: true, adaptWidthToChildren: true, isHitTestVisible: false });
+      Object.assign(mark, { isVertical: true, adaptWidthToChildren: true, isHitTestVisible: false, alpha: 0 });
       const pill = new BABYLON.GUI.Rectangle('log-route-badge');
       Object.assign(pill, { background: color, color: color, thickness: 0, cornerRadius: 3, adaptWidthToChildren: true, adaptHeightToChildren: true });
       const numbers = new BABYLON.GUI.TextBlock('log-route-numbers', text);
@@ -132,7 +144,7 @@
       mark.addControl(name);
       gui.addControl(mark); // first: a control links to a mesh only once it is in the layer
       mark.linkWithMesh(planet.mesh);
-      return { planet, mark, name };
+      return { planet, mark, name, offset: NaN };
     }
 
     function clearRoute() {
@@ -161,22 +173,46 @@
       return line;
     }
 
+    /** @param {{ key: string, planet: string }} stop */
+    const planetOf = (stop) => AUR.planetOfBuild(planets.values(), { key: stop.key, bucket: stop.planet });
+
+    /** Draws the route `asked` for along the path and marks of `plan`. */
+    function draw(asked, { path, marks }) {
+      const count = path.length >= 2 ? (path.length - 1) * PER_LEG + 1 : 0;
+      const line = count ? stripMesh(count, asked.color) : null;
+      shown = {
+        asked, planetCount: planets.size,
+        path, count, stops: new Float32Array(path.length * 3), points: new Float32Array(count * 3), strip: new Float32Array(count * 6),
+        line, positions: line && line.getVertexBuffer(BABYLON.VertexBuffer.PositionKind),
+        badges: marks.map(({ planet, text }) => badge(planet, text, asked.color)),
+      };
+    }
+
     /**
      * Draws a session's route in `color` (its provider's tint), in place of any other; `first` is
      * the number of its first stop (1 unless earlier stops were left out). Returns how many stops
-     * have their planet drawn.
+     * have their planet drawn; when a planet drawn later changes that, it is planned again and
+     * `onDrawn` told the new count.
      * @param {{ key: string, planet: string }[]} stops @param {string} color @param {number} [first]
+     * @param {((drawn: number) => void) | null} [onDrawn]
      */
-    function showRoute(stops, color, first = 1) {
+    function showRoute(stops, color, first = 1, onDrawn = null) {
       clearRoute();
-      const { path, marks } = routePlan(stops, (stop) => AUR.planetOfBuild(planets.values(), { key: stop.key, bucket: stop.planet }), first);
-      const count = path.length >= 2 ? (path.length - 1) * PER_LEG + 1 : 0;
-      shown = {
-        path, count, stops: new Float32Array(path.length * 3), points: new Float32Array(count * 3), strip: new Float32Array(count * 6),
-        line: count ? stripMesh(count, color) : null,
-        badges: marks.map(({ planet, text }) => badge(planet, text, color)),
-      };
-      return path.length;
+      const asked = { stops, color, first, onDrawn };
+      draw(asked, routePlan(stops, planetOf, first));
+      return shown.path.length;
+    }
+
+    // The view drew a planet since the route was planned (scene/system/ships.js, after a build
+    // started it, live or in playback): planned again, and drawn again if its path changed.
+    function replan() {
+      const { asked, path } = shown;
+      shown.planetCount = planets.size;
+      const plan = routePlan(asked.stops, planetOf, asked.first);
+      if (plan.path.length === path.length && plan.path.every((planet, i) => planet === path[i])) return;
+      clearRoute();
+      draw(asked, plan);
+      if (asked.onDrawn) asked.onDrawn(plan.path.length);
     }
 
     // Each frame, after the planets move: the legs from where the planets are now, the strip turned
@@ -184,9 +220,11 @@
     function animateRoute() {
       const camera = scene.activeCamera;
       if (!shown || !camera || !camera.globalPosition) return;
+      if (planets.size !== shown.planetCount) replan();
       const eye = camera.globalPosition;
-      // World units a pixel spans at distance 1 from the eye.
-      const perPixel = (2 * Math.tan((camera.fov || 0.8) / 2)) / Math.max(1, canvas.clientHeight || 1);
+      // World units a pixel spans at distance 1 from the eye: a CSS pixel of the canvas, for the line.
+      const span = 2 * Math.tan((camera.fov || 0.8) / 2);
+      const perPixel = span / Math.max(1, canvas.clientHeight || 1);
       const { path, count, stops, points, strip, line } = shown;
       if (line) {
         for (let i = 0; i < path.length; i++) {
@@ -195,18 +233,28 @@
         }
         sampleLegs(stops, path.length, clear, points);
         faceStrip(points, count, eye, perPixel * HALF_WIDTH_PX, strip);
-        line.updateVerticesData(BABYLON.VertexBuffer.PositionKind, strip);
+        // Into the buffer it has: the mesh's updateVerticesData would end in Geometry._notifyUpdate,
+        // which makes its vertex arrays again and has its material checked again, every frame.
+        shown.positions.updateDirectly(strip, 0);
       }
       camera.getDirectionToRef(BABYLON.Axis.X, right);
+      // The badges are placed in the GUI layer's pixels, which are the display's (AUR.guiLayer): on
+      // a display at 200 % a disc is twice as many of them as of the canvas's CSS pixels.
+      const perGuiPixel = span / Math.max(1, gui.getSize().height);
       for (let i = 0; i < shown.badges.length; i++) {
-        const { planet, mark, name } = shown.badges[i];
+        const badged = shown.badges[i];
+        const { planet, mark, name } = badged;
         const at = planet.mesh.position;
         // Its own label up (hover, the heaviest planets), the badge does not name it again.
         name.isVisible = !planet.label.isVisible;
         const distance = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
-        const radius = (planet.dia / 2) * planet.mesh.scaling.x / Math.max(1e-6, distance * perPixel);
+        const radius = (planet.dia / 2) * planet.mesh.scaling.x / Math.max(1e-6, distance * perGuiPixel);
         const side = at.x * right.x + at.y * right.y + at.z * right.z >= 0 ? 1 : -1;
-        mark.linkOffsetX = side * (radius + BADGE_GAP_PX + mark.widthInPixels / 2);
+        // Written only when it moves a whole pixel: the GUI reads each value written as a string.
+        const offset = Math.round(side * (radius + BADGE_GAP_PX + mark.widthInPixels / 2));
+        if (offset !== badged.offset) mark.linkOffsetX = badged.offset = offset;
+        // Not shown until the GUI has measured it: unmeasured, it would sit over its planet.
+        if (mark.widthInPixels > 0) mark.alpha = 1;
       }
     }
 

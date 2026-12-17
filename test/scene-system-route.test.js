@@ -11,12 +11,16 @@ const { runRenderer } = require('./support/renderer-source');
 const SUN_DIA = 6;
 
 // The part over a Babylon that records the strip it makes and the badges, on planets `names` (lowercase
-// keys) at positions the test moves, seen by a camera at `eye` whose right is +X.
-function loadPart(names = ['src', 'docs', 'test']) {
+// keys) at positions the test moves, seen by a camera at `eye` whose right is +X, on a canvas 1000 px
+// high whose GUI layer is `guiHeight` px high (device pixels: 2000 on a display at 200 %).
+function loadPart(names = ['src', 'docs', 'test'], { guiHeight = 1000 } = {}) {
   const made = { meshes: [], marks: [], excluded: [] };
   const control = (kind, text) => {
-    const c = { kind, text, children: [], disposed: false, widthInPixels: 40, isVisible: true,
+    let offset = 0;
+    const c = { kind, text, children: [], disposed: false, widthInPixels: 40, isVisible: true, alpha: 1, offsetWrites: 0,
       addControl(child) { c.children.push(child); }, linkWithMesh(mesh) { c.linked = mesh; }, dispose() { c.disposed = true; } };
+    // Babylon GUI parses each value written here as a string (ValueAndUnit.fromString).
+    Object.defineProperty(c, 'linkOffsetX', { get: () => offset, set: (value) => { c.offsetWrites++; offset = value; } });
     return c;
   };
   const BABYLON = {
@@ -24,8 +28,11 @@ function loadPart(names = ['src', 'docs', 'test']) {
     VertexBuffer: { PositionKind: 'position' },
     Axis: { X: 'x' },
     Mesh: function Mesh(name) {
-      const mesh = { name, updates: [], disposed: null, dispose(...args) { mesh.disposed = args; },
-        updateVerticesData(kind, data) { mesh.updates.push([kind, data, Array.from(data)]); } };
+      // updateVerticesData ends in Geometry._notifyUpdate (the mesh's vertex arrays made again, its
+      // material's defines dirty); the vertex buffer's updateDirectly writes the buffer and no more.
+      const mesh = { name, updates: [], notified: 0, disposed: null, dispose(...args) { mesh.disposed = args; },
+        updateVerticesData() { mesh.notified++; },
+        getVertexBuffer: (kind) => (kind === 'position' ? { updateDirectly(data, offset) { mesh.updates.push([offset, data, Array.from(data)]); } } : null) };
       made.meshes.push(mesh);
       return mesh;
     },
@@ -50,7 +57,7 @@ function loadPart(names = ['src', 'docs', 'test']) {
     mesh: { position: { x: 11 + 6 * i, y: 0, z: 0 }, scaling: { x: 1 } },
   }]));
   const camera = { globalPosition: { x: 0, y: 40, z: -60 }, fov: 0.8, getDirectionToRef: (axis, ref) => Object.assign(ref, { x: 1, y: 0, z: 0 }) };
-  const gui = { added: [], addControl(c) { gui.added.push(c); } };
+  const gui = { added: [], addControl(c) { gui.added.push(c); }, getSize: () => ({ width: guiHeight * 1.8, height: guiHeight }) };
   const view = {
     scene: { activeCamera: camera }, gui, glow: { addExcludedMesh: (mesh) => made.excluded.push(mesh) }, planets,
     canvas: { clientHeight: 1000 }, sunDia: SUN_DIA,
@@ -74,6 +81,12 @@ test('route plan: the planets in order, a mark per planet with all its numbers, 
   // Earlier stops left out: numbering goes on from them, and no stop is the start.
   assert.deepEqual(route.plan(['src', 'docs'].map(stop), find, 13).marks.map((m) => m.text), ['13', '14']);
   assert.deepEqual(route.plan([], find, 1), { path: [], marks: [] });
+  // Up to three visits read in full; past that a badge stays short whatever the route: the first,
+  // the last and how many, as for a session back and forth between two folders.
+  assert.deepEqual(route.plan(['src', 'docs', 'src', 'docs', 'src'].map(stop), find, 1).marks.map((m) => m.text), ['Start · 1 · 3 · 5', '2 · 4']);
+  const alternating = Array.from({ length: 30 }, (_, i) => stop(i % 2 ? 'test' : 'src'));
+  assert.deepEqual(route.plan(alternating, find, 1).marks.map((m) => m.text), ['Start · 1 … 29 ×15', '2 … 30 ×15']);
+  assert.deepEqual(route.plan(alternating, find, 91).marks.map((m) => m.text), ['91 … 119 ×15', '92 … 120 ×15']);
 });
 
 test('route legs: a leg across the sun bends around it; one wide of it stays straight; each leg is sampled whole', () => {
@@ -125,7 +138,7 @@ test('route: one strip through the planets in the tint, out of the glow; a badge
     ['#d97757', '#0b0e14', true, true, made.marks[0].linked], 'a filled badge with dark numerals, at least 13 px');
 });
 
-test('route: each frame the strip follows the planets in one array; a badge sits beside its planet and names it only when its own label is down', () => {
+test('route: each frame the strip follows the planets in one array, written straight into its vertex buffer; a badge sits beside its planet and names it only when its own label is down', () => {
   const { part, planets, made } = loadPart();
   part.animateRoute(); // no route: nothing to do
   part.showRoute(['src', 'test'].map(stop), '#fff');
@@ -134,8 +147,8 @@ test('route: each frame the strip follows the planets in one array; a badge sits
   planets.get('src').label.isVisible = true;
   planets.get('src').mesh.position.x = -11; // left of the sun on screen
   part.animateRoute();
-  const { updates } = made.meshes[0];
-  assert.equal(updates.length, 2);
+  const { updates, notified } = made.meshes[0];
+  assert.deepEqual([updates.length, updates.map(([offset]) => offset), notified], [2, [0, 0], 0], 'no geometry update, so no new vertex arrays or material work');
   assert.equal(updates[0][1], updates[1][1], 'the same array each frame');
   assert.notDeepEqual(updates[0][2], updates[1][2]);
   const last = updates[1][2];
@@ -161,4 +174,56 @@ test('route: a route of one stop, or none drawn, draws no line; a new route or c
   assert.equal(made.meshes.length, 1);
   part.showRoute(['src', 'docs'].map(stop), '#fff');
   assert.equal(made.meshes[1].material.alpha, 0.45, 'drawn while faded');
+});
+
+test('route: a badge keeps clear of its disc in the GUI layer\'s pixels, the display\'s; the line stays 2 CSS px wide', () => {
+  const offsets = {}, strips = {};
+  for (const guiHeight of [1000, 2000]) { // a display at 100 % and at 200 %
+    const { part, made } = loadPart(['src', 'docs', 'test'], { guiHeight });
+    part.showRoute(['src', 'test'].map(stop), '#fff');
+    part.animateRoute();
+    offsets[guiHeight] = made.marks.map((m) => m.linkOffsetX);
+    strips[guiHeight] = made.meshes[0].updates[0][2];
+  }
+  // An offset is the disc's radius on screen, the gap (8) and half the badge (40 wide).
+  const radius = (offset) => offset - 8 - 20;
+  assert.ok(offsets[1000].every((o) => radius(o) > 4), `radii ${offsets[1000].map(radius)}`);
+  offsets[2000].forEach((o, i) => assert.ok(Math.abs(radius(o) - 2 * radius(offsets[1000][i])) <= 1,
+    `twice the pixels for the same disc: ${radius(o)} against ${radius(offsets[1000][i])}`));
+  assert.deepEqual(strips[2000], strips[1000]);
+});
+
+test('route: a new badge shows only once the GUI has measured it; its offset is written only when it moves a whole pixel', () => {
+  const { part, made, planets } = loadPart();
+  part.showRoute(['src'].map(stop), '#fff');
+  const [mark] = made.marks;
+  assert.equal(mark.alpha, 0, 'not shown before it is measured');
+  mark.widthInPixels = 0; // as Babylon GUI has it until its first layout
+  part.animateRoute();
+  assert.equal(mark.alpha, 0, 'unmeasured, its offset would put it over its planet');
+  mark.widthInPixels = 40;
+  part.animateRoute();
+  const writes = mark.offsetWrites;
+  part.animateRoute();
+  planets.get('src').mesh.position.z += 0.001; // well under a pixel
+  part.animateRoute();
+  assert.deepEqual([mark.alpha, mark.offsetWrites, Number.isInteger(mark.linkOffsetX)], [1, writes, true]);
+});
+
+test('route: a planet drawn after the route is shown joins it, and the count drawn is reported; a new planet off the route changes nothing', () => {
+  const { part, made, planets } = loadPart(['src', 'docs']);
+  const planet = (name) => ({ name, key: name, dia: 1, label: { isVisible: false }, mesh: { position: { x: 30, y: 0, z: 5 }, scaling: { x: 1 } } });
+  const reported = [];
+  assert.equal(part.showRoute(['src', 'lib', 'docs'].map(stop), '#fff', 1, (drawn) => reported.push(drawn)), 2);
+  part.animateRoute();
+  assert.deepEqual([reported, made.marks.map(badgeOf)], [[], [['Start · 1', 'src'], ['3', 'docs']]], 'nothing reported as it is shown');
+  planets.set('web', planet('web'));
+  part.animateRoute();
+  assert.deepEqual([made.meshes.length, made.marks.length, reported], [1, 2, []], 'not on the route: nothing drawn again');
+  planets.set('lib', planet('lib')); // the refetch after its first build drew it (scene/system/ships.js)
+  part.animateRoute();
+  assert.deepEqual([reported, made.meshes.length, made.meshes[0].disposed, made.meshes[1].updates.length], [[3], 2, [false, true], 1]);
+  assert.deepEqual(made.marks.filter((m) => !m.disposed).map(badgeOf), [['Start · 1', 'src'], ['2', 'lib'], ['3', 'docs']]);
+  part.animateRoute();
+  assert.deepEqual([reported, made.meshes.length], [[3], 2]);
 });

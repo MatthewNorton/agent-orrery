@@ -58,10 +58,33 @@
     if (control && session) paint(control, session);
   }
 
-  /** Draws a session's route in the scene, in its provider's tint, in place of any other. @param {TrailSessionView} session */
+  /**
+   * Draws a session's route in the scene, in its provider's tint, in place of any other. The view
+   * says when a planet it drew later changes how many of the stops are drawn, and the line is said again.
+   * @param {TrailSessionView} session
+   */
   function show(session) {
-    const drawn = S.activeView.showRoute(stopsOf(session), AUR.providerMeta(session.provider).color, earlierOf(session) + 1);
-    S.shipLog.route = { id: session.id, session, drawn: Number(drawn) || 0 };
+    const id = session.id;
+    /** @param {number} count */
+    const redrawn = (count) => {
+      const route = S.shipLog.route;
+      if (route === null || route.id !== id) return;
+      route.drawn = Number(count) || 0;
+      repaint(id);
+    };
+    const drawn = S.activeView.showRoute(stopsOf(session), AUR.providerMeta(session.provider).color, earlierOf(session) + 1, redrawn);
+    S.shipLog.route = { id, session, drawn: Number(drawn) || 0 };
+  }
+
+  /**
+   * Whether two wordings of a session draw the same route: the same stops (planet and key, not
+   * their times), numbered from the same one, in the same tint.
+   * @param {TrailSessionView} a @param {TrailSessionView} b
+   */
+  function sameRoute(a, b) {
+    const x = stopsOf(a), y = stopsOf(b);
+    return a.provider === b.provider && earlierOf(a) === earlierOf(b) && x.length === y.length &&
+      x.every((stop, i) => stop.key === y[i].key && stop.planet === y[i].planet);
   }
 
   function hide() {
@@ -96,14 +119,20 @@
   };
 
   /**
-   * After the log changes (app/panels/log.js renderShipLog, folded or not): the route shown is drawn
-   * again from its session's newer wording, and taken away when its session is gone or has no stop.
+   * After the log changes (app/panels/log.js renderShipLog, folded or not): the route shown follows
+   * its session's newer wording, drawn again only when its stops changed, and is taken away when its
+   * session is gone or has no stop.
    */
   A.syncShipLogRoute = function syncShipLogRoute() {
     const route = S.shipLog.route;
     if (route === null) return;
     const session = sessionOf(route.id);
     if (session === route.session) return;
+    if (session && sameRoute(route.session, session)) {
+      route.session = session;
+      repaint(route.id);
+      return;
+    }
     hide();
     if (session && stopsOf(session).length) show(session);
     repaint(route.id);

@@ -83,7 +83,7 @@ that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
 `setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
 `travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)`, `markPlanet(key, bucket)`,
-`showRoute(stops, color, first)` and `clearRoute()`;
+`showRoute(stops, color, first, onDrawn)` and `clearRoute()`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
 `markPlanet` is the system view's light for a SHIP'S LOG row (§8): it finds the planet by key as a
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
@@ -94,18 +94,25 @@ pass) in `color` through the planets of its `stops` (`{ key, planet }`, found as
 one) in order. Each leg is a quadratic curve sampled at 16 points; where the straight leg would come
 within `sunDia × 0.75 + 1.5` of the sun, its control point is pushed out from the sun so the curve
 keeps that far away, and a leg wide of the sun stays straight. Its points follow the planets' centers
-each frame after they orbit (one updatable mesh and preallocated arrays, nothing made per frame).
-GreasedLine is not used: moving its points means `setPoints`, which builds its buffers again each
-call. Beside each planet, on the side away from the sun on screen and clear of its disc, a badge
-(Babylon GUI, linked to the planet): a filled rectangle in `color` with dark numerals (13 px, mono,
-bold) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet visited
-twice, `Start · 1` on the session's first stop), and under it the planet's name (13 px, the scene
-labels' face and outline), left out while the planet's own label is up (hover, the heaviest planets).
-The view's own planet labels, hover and `markPlanet` are not changed. A stop whose planet is not
-drawn is skipped and keeps its number; a route of fewer than two drawn stops has badges and no line.
-Nothing of it animates; on a camera travel out of the view its line fades with the badges
-(`setTravelFade`). It returns how many stops are drawn. `clearRoute` takes it away; disposing the
-view does too.
+each frame after they orbit: the route's code makes nothing per frame (preallocated arrays, written
+straight into the strip's vertex buffer with `updateDirectly`, so the mesh's geometry is not marked
+updated and its vertex arrays and material are not prepared again), and a badge's offset is written
+only when it moves a whole pixel; Babylon GUI still places each linked badge every frame, as it does
+the planets' labels. GreasedLine is not used: moving its points means `setPoints`, which builds its
+buffers again each call. Beside each planet, on the side away from the sun on screen and clear of
+its disc (measured in the GUI layer's pixels, the display's), a badge (Babylon GUI, linked to the
+planet, shown once the GUI has measured it): a filled rectangle in `color` with dark numerals (13
+px, mono, bold) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet
+visited twice, up to three in full, past that the first, the last and how many: `1 … 29 ×15`;
+`Start · 1` on the session's first stop), and under it the planet's name (13 px, the scene labels'
+face and outline), left out while the planet's own label is up (hover, the heaviest planets). Like
+the scene's labels, its sizes are GUI pixels, so on a display above 100 % they are smaller in CSS
+pixels. The view's own planet labels, hover and `markPlanet` are not changed. A stop whose planet is
+not drawn is skipped and keeps its number; when the view draws a planet later (a build started it,
+live or in playback), the route is planned again, drawn again if its path changed, and `onDrawn`
+is told the new count. A route of fewer than two drawn stops has badges and no line. Nothing of it
+animates; on a camera travel out of the view its line fades with the badges (`setTravelFade`). It
+returns how many stops are drawn. `clearRoute` takes it away; disposing the view does too.
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
@@ -732,8 +739,10 @@ Design tokens (put in `:root`):
     from the stops left out, and a line under the header says `Route on the map: N stops`, adding
     `, N on planets not drawn` and `; N earlier stops not shown` when so. One route at a time: turning
     one on turns the other off. It survives a redraw of the log (a filter, a fold, another session's
-    event), is drawn again when its session is worded again (a `trail` event, the log read again),
-    and goes when its session leaves the log, or the system view is left or built again. A route
+    event), follows its session when it is worded again (a `trail` event, the log read again), drawn
+    again only when its stops (planet and key), the stops left out or its tint changed, its line said
+    again when the view draws a planet of it later, and goes when its session leaves the log, or the
+    system view is left or built again. A route
     button that had focus in a redrawn section gets it back. When main sends its title (recording level 2), one line `ASKED: "<title>"`,
     the label as the box's below and the whole title on hover; its span and model, then its stats,
     in mono; a `WHERE IT LEFT OFF` box when

@@ -49,10 +49,11 @@ function openSystem(planets, failing = []) {
   }, accepting);
   const BABYLON = new Proxy({
     Scene: function Scene() { return scene; },
-    // A route's line: the strip it is given each frame, and whether it was disposed.
+    // A route's line: the strip written into its vertex buffer each frame, and whether it was disposed.
     Mesh: function Mesh() {
-      return lines[lines.push({ frames: [], dispose() { this.disposed = true; },
-        updateVerticesData(kind, data) { this.frames.push(Array.from(data)); } }) - 1];
+      const line = { frames: [], dispose() { line.disposed = true; },
+        getVertexBuffer: () => ({ updateDirectly(data) { line.frames.push(Array.from(data)); } }) };
+      return lines[lines.push(line) - 1];
     },
     VertexData: function VertexData() { return { applyToMesh() {} }; },
     // A route's badges, laid out as Babylon GUI does: with a width.
@@ -62,6 +63,7 @@ function openSystem(planets, failing = []) {
     },
   }, accepting);
   real.viewCamera = () => camera;
+  real.guiLayer = () => new Proxy({ getSize: () => ({ width: 1800, height: 1000 }) }, accepting);
   // A planet's place on its orbit is its angle, so a frame's motion shows.
   real.orbitPoint = (angle, radius, y, out) => Object.assign(out, { x: angle, y, z: radius });
   runRenderer('scene/system/planets.js', { window, BABYLON });

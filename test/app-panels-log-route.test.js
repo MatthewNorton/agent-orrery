@@ -99,6 +99,35 @@ test('route: earlier stops left out number the first from after them; stops off 
   assert.deepEqual(notes($), ['Route on the map: 2 stops, 1 on planets not drawn; 12 earlier stops not shown']);
 });
 
+test('route: a planet drawn after the route is shown is said on its line; a word from the view about another route is not', () => {
+  const { app, $, view } = loadPanel();
+  view.drawn = (stops) => stops.length - 1; // docs has no planet yet
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed()] } } });
+  buttons($)[0].fire('click');
+  assert.deepEqual(notes($), ['Route on the map: 2 stops, 1 on planets not drawn']);
+  const told = view.onDrawn;
+  told(2); // the view drew docs, live or in playback, and planned the route again
+  assert.deepEqual([notes($), app.state.shipLog.route.drawn], [['Route on the map: 2 stops'], 2]);
+  buttons($)[0].fire('click');
+  told(1); // the route is gone: what the view says of it changes nothing
+  assert.deepEqual([notes($), app.state.shipLog.route], [[null], null]);
+});
+
+test('route: its session worded again with the same stops repaints its line and leaves the route drawn', () => {
+  const { app, $, live, routes, view } = loadPanel();
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed()] } } });
+  buttons($)[0].fire('click');
+  view.drawn = (stops) => stops.length - 1; // what the line says comes from the route as drawn, not from asking again
+  // A live session's newer wording: new times, same stops (the web demo shifts each stop's ts too).
+  const later = routed({ to: 2500, route: { stops: [stop('src', { ts: 1500 }), stop('docs', { ts: 2100, time: '14:20' })], earlier: 0 } });
+  live(trailEvent(later, 2));
+  assert.deepEqual([routes.length, notes($)], [1, ['Route on the map: 2 stops']]);
+  assert.equal(app.state.shipLog.route.session.to, 2500, 'it follows the newer wording');
+  // The same stops with more of them left out before them: numbered on from another stop, drawn again.
+  live(trailEvent(routed({ to: 2600, route: { stops: later.route.stops, earlier: 3 } }), 3));
+  assert.deepEqual(routes.slice(1).map(([kind, , , first]) => (kind === 'show' ? first : kind)), ['clear', 4]);
+});
+
 test('route: a button that had focus keeps it as its session is drawn again', () => {
   const { app, $, document, live } = loadPanel();
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed()] } } });
