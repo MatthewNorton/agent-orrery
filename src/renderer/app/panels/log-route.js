@@ -31,7 +31,7 @@
     return `Route on the map: ${AUR.counted(stops, 'stop')}` +
       (drawn < stops ? `, ${stops - drawn} on planets not drawn` : '') +
       (earlier ? `; ${AUR.counted(earlier, 'earlier stop')} not shown` : '') +
-      (whole ? '' : '; the log did not keep where it started');
+      (whole ? '' : '; the log did not keep all of it');
   }
 
   /**

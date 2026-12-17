@@ -3,10 +3,9 @@
 // session's tint through the planets it edited, in order, each leg a curve that bends around the
 // sun, following the planets round their orbits; and beside each planet it stopped at, a badge in
 // the tint with the numbers of its stops ("1 · 4" for a planet visited twice, "1 – 29 ×15" past
-// three visits, "Start · 1" on the session's first stop, when the log still holds it) over the
-// planet's name. A stop whose planet
-// is not drawn is left out and keeps its number, and the route is planned again when the view draws
-// a planet. Nothing of it moves on its own, so reduced motion asks nothing more.
+// three visits, "Start · 1" on the session's first stop, on a whole route) over the planet's name.
+// A stop whose planet is not drawn is left out and keeps its number, and the route is planned again
+// when the view draws a planet. Nothing of it moves on its own, so reduced motion asks nothing more.
 //
 // The line is a camera-facing strip of its own (two vertices per point, written into one array each
 // frame and from it straight into its vertex buffer). Babylon's GreasedLine draws a line in pixels,

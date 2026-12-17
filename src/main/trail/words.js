@@ -240,9 +240,9 @@ function statsOf(session) {
  * The session's route for the system map: its stops in time order across all its crumbs, the newest
  * ROUTE_STOPS kept. A stop is a run of edits on one planet (its key and folder, as a row groups
  * them: case-twin folders share a key); crumbs of other kinds, and edits no planet holds (no key),
- * come between them without splitting the run, and make no stop. `whole` says whether the log still
- * holds the session's first crumbs (the per-session cap drops the oldest): if not, its first stop is
- * not where it started.
+ * come between them without splitting the run, and make no stop. `whole` says that none of the log's
+ * caps (per session, a day file's size, the total) dropped any of the session's crumbs (`dropped`
+ * 0): if one did, its first stop may not be where it started.
  * @param {TrailSession} session @returns {TrailRoute}
  */
 function routeOf(session) {
@@ -257,7 +257,7 @@ function routeOf(session) {
   return {
     stops: kept.map(({ key, bucket }) => ({ key, planet: planetName(bucket) })),
     earlier: stops.length - kept.length,
-    whole: session.dropped === 0, // the log's per-session cap dropped none of its crumbs: its start is here
+    whole: session.dropped === 0,
   };
 }
 

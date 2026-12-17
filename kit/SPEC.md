@@ -104,8 +104,8 @@ its disc (measured in the GUI layer's pixels, the display's), a badge (Babylon G
 planet, shown once the GUI has measured it): a filled rectangle in `color` with dark numerals (13
 CSS px, mono, medium) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet
 visited twice, up to three in full, past that the first, the last and how many: `1 – 29 ×15`;
-`Start · 1` on the session's first stop, only when the route is `whole`: the log kept the session's
-start), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
+`Start · 1` on the session's first stop, only when the route is `whole`: no cap of the log dropped
+any of its crumbs), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
 labels are, the name with their outline, and no part of it takes the pointer. It is left out while the
 planet's own label is up (hover, the heaviest planets). Unlike the scene's labels, whose sizes are
 GUI pixels, the badge (text, padding, gap) is sized in CSS pixels on any display: scaled by the GUI
@@ -494,8 +494,8 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   stats, leftOff, rows, rowTotal, route } with its newest 30 rows, newest first; a row { ts, time, kind,
 //   words, object, planet, key, files, more } with its first 6 files. `route` { stops, earlier, whole }:
 //   where its edits went, across all its crumbs (not only the rows sent), its newest 30 stops oldest
-//   first, how many earlier ones are left out, and whether the log still holds the session's first
-//   crumbs (`dropped` 0; the per-session cap drops the oldest, stops among them); a stop { key, planet } is a run of edits on one
+//   first, how many earlier ones are left out, and whether it is whole: no cap of the log (per
+//   session, a day file's size, the total) dropped any of the session's crumbs (`dropped` 0); a stop { key, planet } is a run of edits on one
 //   planet (key and folder), which crumbs of other kinds and edits no planet holds do not split,
 //   its `planet` as a row's. `id` is a hash, the same in
 //   every answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck
@@ -743,7 +743,7 @@ Design tokens (put in `:root`):
     the session's route on the map (the view's `showRoute`, §2) in its provider's tint, numbered on
     from the stops left out, and a line under the header says `Route on the map: N stops`, adding
     `, N on planets not drawn`, `; N earlier stops not shown` and, for a route that is not whole,
-    `; the log did not keep where it started` when so. One route at a time: turning
+    `; the log did not keep all of it` when so. One route at a time: turning
     one on draws it in place of the other. It survives a redraw of the log (a filter, a fold, another session's
     event), follows its session when it is worded again (a `trail` event, the log read again), drawn
     again only when its stops (planet and key), the stops left out, whether it is whole or its tint

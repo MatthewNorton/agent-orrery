@@ -129,12 +129,12 @@ test('route: its session worded again with the same stops repaints its line and 
   assert.deepEqual(routes.slice(1).map(([kind, , , first, whole]) => (kind === 'show' ? [first, whole] : kind)), [[4, true], [4, false]]);
 });
 
-test('route: a route whose start the log did not keep is drawn as not whole, and its line says so', () => {
+test('route: a route the log did not keep whole is drawn as such, and its line says so', () => {
   const { app, $, routes } = loadPanel();
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [routed({ route: { stops: [stop('src'), stop('docs')], earlier: 0, whole: false } })] } } });
   buttons($)[0].fire('click');
   assert.deepEqual([routes[0][3], routes[0][4]], [1, false]);
-  assert.deepEqual(notes($), ['Route on the map: 2 stops; the log did not keep where it started']);
+  assert.deepEqual(notes($), ['Route on the map: 2 stops; the log did not keep all of it']);
 });
 
 test('route: the log read again from main keeps the route for the same stops, draws it again for new ones, and takes it away with the log', async () => {

@@ -247,3 +247,11 @@ test('route: a planet drawn after the route is shown joins it, and the count dra
   part.animateRoute();
   assert.deepEqual([reported, made.meshes.length], [[3], 2]);
 });
+
+test('route: planned again for a new planet, a route that is not whole still has no Start', () => {
+  const { part, made, planets } = loadPart(['src', 'docs']);
+  part.showRoute(['src', 'lib', 'docs'].map(stop), '#fff', 1, false);
+  planets.set('lib', { name: 'lib', key: 'lib', dia: 1, label: { isVisible: false }, mesh: { position: { x: 30, y: 0, z: 5 }, scaling: { x: 1 } } });
+  part.animateRoute();
+  assert.deepEqual(made.marks.filter((m) => !m.disposed).map(badgeOf), [['1', 'src'], ['2', 'lib'], ['3', 'docs']]);
+});
