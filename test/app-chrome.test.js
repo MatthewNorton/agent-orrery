@@ -86,3 +86,15 @@ test('Fleet: while the ship view is on its way only the glyph shows the wait cur
   const waiting = [...css.matchAll(/([^{}]*)\{[^}]*cursor: wait;[^}]*\}/g)].map((m) => m[1].replace(/\/\*[^]*?\*\//g, '').trim());
   assert.deepEqual(waiting, ['.agent-row.pending .agent-glyph']);
 });
+
+test('Fleet: the body\'s name is its action and what the row shows describes it: the attention badge and the status line, by ids no ship id goes into', () => {
+  const page = fleet();
+  const describedBy = (id) => (page.body(id).getAttribute('aria-describedby') || '').split(' ').filter(Boolean);
+  const byId = (id, wanted) => withClass(page.body(id), wanted)[0].id;
+  assert.deepEqual(describedBy('a'), [byId('a', 'agent-attention-badge'), byId('a', 'agent-sub')]);
+  assert.deepEqual(describedBy('b'), [byId('b', 'agent-sub')], 'a row with no badge names none');
+  const ids = [...describedBy('a'), ...describedBy('b')];
+  assert.equal(new Set(ids).size, ids.length, 'unique across the rows');
+  assert.ok(ids.every((id) => /^fleet-row-\d+-\d+$/.test(id)), ids.join(' '));
+  assert.equal(page.body('a').getAttribute('aria-label'), 'Show Alpha on the map');
+});

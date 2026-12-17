@@ -546,7 +546,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/universe/galaxies.js` | 240 | Galaxy discs, outlines, labels, glyph placement, camera framing (`frameCameraIf`: the whole map, kept only if it shows a ship a Fleet row asks for) |
 | `scene/universe/glyphs.js` | 145 | A project glyph's live state: dimming, search focus, attention halo, VCS markers, sun pulse |
 | `scene/universe/labels.js` | 271 | Dirty-driven label layout (`updateLabelLayout`) |
-| `scene/universe/ships.js` | 54 | Ships orbiting their project's glyph; `markShip` (a Fleet row's ship, the repository markers out of the way while its mark is up) |
+| `scene/universe/ships.js` | 54 | Ships orbiting their project's glyph, on their orbit from their build; `markShip` (a Fleet row's ship, the repository markers out of the way while its mark is up) |
 | `scene/universe/stats.js` | 165 | Measured metrics for the harness and gates |
 | `scene/system/view.js` | 252 | Solar system + first-person focus camera (`focusShip`); `markPlanet`, the planet a SHIP'S LOG row lights |
 | `scene/system/planets.js` | 67 | `buildPlanet`: a planet's ring, world and label, built whole or not at all |
@@ -560,7 +560,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/store.js` | 109 | `seedStore`, `applyEvent` (a `trail` event to the SHIP'S LOG), `refreshShipHulls`, `workedShipIds` |
 | `app/chrome-queue.js` | 82 | `chromeMaskFor` (a `trail` event only when it changed the SHIP'S LOG shown), `scheduleChrome`, `renderChrome`, `renderChromeNow`: one panel redraw per frame, or now |
 | `app/playback.js` | 237 | History bar |
-| `app/replay.js` | 202 | Stream epochs, playback state, `issueReplay`; a rebuild of the view shown runs what was asked meanwhile once it lands, wherever its own fallbacks take it (`S.rebuild`, `A.rebuildOnItsWay`, `A.fallBack`), and a rebuild that fails still rejects unhandled |
+| `app/replay.js` | 202 | Stream epochs, playback state, `issueReplay`; a rebuild of the view shown runs what was asked meanwhile once it lands, wherever its own fallbacks take it (`S.rebuild`, `A.rebuildOnItsWay`, `A.fallBack`) and through a seek that replaces it, and a rebuild that fails still rejects unhandled |
 | `app/history-metrics.js` | 94 | `AUR.historyTestMetrics` for the history harness |
 | `app/project/search.js` | 229 | Go to palette (search button, `/` or Ctrl K), GitHub filter, universe match highlighting |
 | `app/project/search-rows.js` | 161 | A Go to row: the name's matched characters, the path's telling tail, the kind; a project's line in the IDEAS picker |
@@ -574,7 +574,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `app/panels/log-level.js` | 88 | Settings > Ship's log: the two recording levels as radios, the level main holds (`AU.trailSettings`), asked each time Settings opens (`A.syncLogLevel`) and no choice shown while main has not said, the choices held still while a save is out (`AUR.settleBusy`, `aria-disabled`); a choice main could not save says so and shows the level main holds then; the message goes when Settings closes; the pane keeps no titles, main sends them, and in history, where it sends none, the pane has the log read again (`A.reloadShipLog`) |
 | `app/ideas.js` | 155 | IDEAS panel |
 | `app/ideas-list.js` | 266 | IDEAS list rendering |
-| `app/chrome.js` | 270 | Command rail, project-name helpers, agent list (a Fleet row is two buttons: the glyph enters the ship view, the body shows the ship on the map; `A.fleetRowButton`), feed, summary, back button |
+| `app/chrome.js` | 270 | Command rail, project-name helpers, agent list (a Fleet row is two buttons: the glyph enters the ship view, the body shows the ship on the map, described by what the row shows; `A.fleetRowButton`), feed, summary, back button |
 | `app/agent-focus.js` | 330 | Cockpit overlay, hologram mini-map |
 | `app/project/settings.js` | 349 | Moved-project dialog |
 | `app/project/forget.js` | 81 | Forgetting a project from the settings dialog or the project card: main confirms and answers with a fresh LIVE snapshot; a reseed from it that fails is logged, and main's answer stands |

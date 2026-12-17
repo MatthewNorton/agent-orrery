@@ -142,7 +142,7 @@
       list.appendChild(AUR.el('div', 'empty-note', 'No agents in flight'));
       return;
     }
-    for (const s of ships) {
+    ships.forEach((s, index) => {
       const provider = AUR.providerMeta(s.provider);
       const tint = AUR.shipTint(s.id, s.provider);
       const attention = AUR.attentionMeta(s.attention);
@@ -168,6 +168,10 @@
       const body = AUR.button('agent-body', null, () => A.showShipOnMap(s.id));
       body.setAttribute('aria-label', `Show ${s.name} on the map`);
       body.title = 'Show on the map';
+      // Its label is the action, so what the row shows is its description: ids by the row's place,
+      // safe whatever the ship's id holds.
+      /** @type {HTMLElement[]} */
+      const described = [];
       const nameLine = AUR.el('span', 'agent-name-line');
       const dot = AUR.el('span', 'agent-dot');
       const dotColor = attention ? attention.color : AUR.statusColor(s.status);
@@ -181,9 +185,14 @@
         badge.style.borderColor = attention.color;
         badge.style.backgroundColor = attention.color + '1f';
         nameLine.appendChild(badge);
+        described.push(badge);
       }
       const modelLabel = AUR.modelLabel(s);
-      if (modelLabel) nameLine.appendChild(AUR.el('span', 'agent-model-tag' + (s.local ? ' local' : ''), modelLabel));
+      if (modelLabel) {
+        const model = AUR.el('span', 'agent-model-tag' + (s.local ? ' local' : ''), modelLabel);
+        nameLine.appendChild(model);
+        described.push(model);
+      }
       const sub = AUR.el('span', 'agent-sub');
       const providerTag = AUR.el('span', 'agent-provider-tag', provider.label.toUpperCase());
       providerTag.dataset.provider = provider.key;
@@ -194,10 +203,13 @@
         'span', 'agent-sub-text', s.status + ' · ' + A.projectName(s.project)
       );
       sub.append(providerTag, subText);
+      described.push(sub);
+      described.forEach((el, part) => { el.id = `fleet-row-${index}-${part}`; });
+      body.setAttribute('aria-describedby', described.map((el) => el.id).join(' '));
       body.append(nameLine, sub);
       row.append(glyph, body);
       list.appendChild(row);
-    }
+    });
   };
 
   function statBlock(num, label) {

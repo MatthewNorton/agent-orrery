@@ -105,11 +105,14 @@ function mapPage({ view = 'system', drawn = [], onMap = ['s'], hidden = {}, focu
     current: { view, projectId: view === 'universe' ? null : 'p', planetName: null },
     store: { projects: new Map([['p', { id: 'p' }], ['q', { id: 'q' }]]), ships: new Map([['s', { id: 's', name: 'Sigma', project: 'p' }]]) },
     routeRequestGeneration: 0, streamEpoch: 1, activeScene: null, activeView: viewOf(view, drawn),
-    agentFocus: { shipId: focus, pendingShipId: null },
+    agentFocus: { shipId: focus, pendingShipId: null }, planetSystem: {}, retiredEpochs: new Set(), deferredEpochBatches: [], booting: false,
   };
   const window = { AU: {} };
   const AUR = runApp(['app/replay.js', 'app/route.js'], {
     state, const: { CHROME: {} }, endTravel() {}, expectShipLog() {}, fleetRowButton: fleetRowButton(document),
+    requestPlanetSystem: async () => null, planetSystemOpened() {}, renderChrome() {},
+    // A history seek's snapshot: the store keeps its ships; `gone` is a project not there at the cursor.
+    seedStore(snap) { if (snap.gone) state.store.projects.delete(snap.gone); },
     exitAgentFocus(restore) { steps.push(['exit focus', restore]); state.agentFocus.shipId = null; },
     setView(name, data) {
       steps.push(['show', name]);
@@ -266,4 +269,30 @@ test('route: a rebuild that fails still rejects with its own reason, left unhand
   for (const source of [readRenderer('app/replay.js'), readRenderer('app/boot.js')]) {
     assert.doesNotMatch(source, /rebuildRoute\([^)]*\)\s*\.(?:catch|then|finally)\(/, 'its callers leave it unhandled');
   }
+});
+
+test('route: a click waiting on a rebuild goes on to the rebuild a second seek starts, or to the universe where that seek lands', async () => {
+  for (const second of [{ streamEpoch: 3 }, { streamEpoch: 3, gone: 'p' }]) {
+    const { app, window, steps } = mapPage({ view: 'system', drawn: [], onMap: ['s'] });
+    const answers = [];
+    window.AU.getSystem = () => { const answer = deferred(); answers.push(answer); return answer.promise; };
+    app.adoptLiveRestart({ snapshot: { streamEpoch: 2 }, streamEpoch: 2 }); // rebuild 1 opens the system again
+    assert.equal(app.showShipOnMap('s'), false, 'waits on it');
+    app.adoptLiveRestart({ snapshot: second, streamEpoch: 3 }); // a second seek before it lands
+    for (const answer of answers) answer.resolve({ project: { id: 'p' }, planets: [], beltDensity: 0 });
+    await turns();
+    assert.deepEqual(steps, second.gone
+      ? [['system mark', 's'], ['show', 'universe'], ['universe mark', 's']]
+      : [['system mark', 's'], ['show', 'system'], ['system mark', 's']], JSON.stringify(second));
+  }
+});
+
+test('route: a planet rebuild that falls back to its system takes the click that waited on it along, and marks the ship there', async () => {
+  const { app, window, steps } = mapPage({ view: 'planet', drawn: [], onMap: ['s'] });
+  window.AU.getPlanet = async () => null; // main has no such planet now
+  window.AU.getSystem = async () => ({ project: { id: 'p' }, planets: [], beltDensity: 0 });
+  app.rebuildRoute({ view: 'planet', projectId: 'p', planetName: 'src' });
+  app.showShipOnMap('s');
+  await turns();
+  assert.deepEqual(steps, [['planet mark', 's'], ['show', 'system'], ['system mark', 's']]);
 });

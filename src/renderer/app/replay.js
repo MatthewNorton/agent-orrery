@@ -91,6 +91,8 @@
     const changedEpoch = nextEpoch != null && !A.sameEpoch(nextEpoch, S.streamEpoch);
     if (snap && (forceReset || changedEpoch || S.streamEpoch == null)) {
       const previousRoute = { ...S.current };
+      // A seek is no route the viewer picked: what waited on a rebuild goes on to the next one.
+      const waiting = A.rebuildOnItsWay();
       S.routeRequestGeneration++;
       if (S.streamEpoch != null && changedEpoch) retireEpoch(S.streamEpoch);
       if (nextEpoch != null) S.streamEpoch = nextEpoch;
@@ -100,7 +102,7 @@
       // A complete route rebuild is the safe reconciliation point: it removes
       // projects, galaxies, and ships that do not exist at the new cursor
       // without adding reset branches to each scene.
-      if (!S.booting && S.activeView) A.rebuildRoute(previousRoute);
+      if (!S.booting && S.activeView) A.rebuildRoute(previousRoute, waiting && waiting.after);
       else if (!S.booting) A.renderChrome();
       drainDeferredEpochEvents();
       return;
@@ -117,12 +119,16 @@
   /**
    * Builds `route`'s view again. Returns the opening, which its callers leave unhandled: a rebuild
    * that fails is said as an uncaught rejection (the console, the test runs' RENDERER_ERRORS).
+   * `after` is what waited on a rebuild this one replaces: it waits on this one, or runs once the
+   * universe is shown when this opens none.
    * @param {{ view: string, projectId: string | null, planetName: string | null } | null} route
+   * @param {(() => void) | null} [after]
    */
-  A.rebuildRoute = function rebuildRoute(route) {
+  A.rebuildRoute = function rebuildRoute(route, after = null) {
     if (!route || route.view === 'universe' || !route.projectId ||
         !S.store.projects.has(route.projectId)) {
       A.showUniverse();
+      if (after) after();
       return;
     }
     const opening = route.view === 'planet' && route.planetName
@@ -130,7 +136,7 @@
     // What is asked while this is on its way leaves it to land and sets `after` (the last ask wins),
     // which runs once it has, wherever its own fallbacks took it (A.fallBack), unless another route
     // began meanwhile.
-    const rebuild = S.rebuild = { request: S.routeRequestGeneration, after: null };
+    const rebuild = S.rebuild = { request: S.routeRequestGeneration, after };
     const landed = () => {
       const live = A.rebuildOnItsWay() === rebuild;
       if (S.rebuild === rebuild) S.rebuild = null;

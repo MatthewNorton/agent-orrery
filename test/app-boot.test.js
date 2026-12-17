@@ -118,3 +118,19 @@ test('events: a notification\'s click is answered with its whole batch applied, 
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(logged, ['attention-answer handler failed: Error: no scene']);
 });
+
+test('setView: a rebuild whose view falls back to the universe takes the click that waited on it along, and marks the ship there', async () => {
+  for (const failing of ['missing', 'throws']) {
+    const { AUR, app, state, old } = loadApp();
+    state.store = { projects: new Map([['p', { id: 'p' }]]), ships: new Map([['s', { id: 's', name: 'Sigma', project: 'p' }]]) };
+    const marked = [];
+    old.markShip = () => false; // the system shown before the seek does not draw it
+    app.showToast = (text) => marked.push(['toast', text]);
+    const universe = () => ({ scene: { name: 'universe' }, update() {}, dispose() {}, markShip: (id) => marked.push(id) > 0 });
+    Object.assign(AUR.views, stubViews(), { universe }, { system: failing === 'missing' ? undefined : () => { throw new Error('no glyphs'); } });
+    app.rebuildRoute({ view: 'system', projectId: 'p', planetName: null });
+    assert.equal(app.showShipOnMap('s'), false, 'waits on the rebuild');
+    for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual([state.current.view, marked], ['universe', ['s']], failing);
+  }
+});

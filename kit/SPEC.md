@@ -766,10 +766,14 @@ Design tokens (put in `:root`):
   ship view (agent focus, `A.enterAgentFocus`), or leaves it for the ship it follows; it carries
   `aria-pressed`, `aria-busy` and the `Enter agent focus for …` / `Exit agent focus for …` label, and
   leaving the ship view gives it focus back. The rest of the row (`.agent-body`, `Show <name> on the
-  map`) never enters the ship view: `A.showShipOnMap` (`app/route.js`) leaves the ship view, shown
+  map`, described by what it shows: `aria-describedby` names its attention badge and model tag
+  when it has them and its status line, by ids from the row's place, never from the ship's id) never
+  enters the ship view: `A.showShipOnMap` (`app/route.js`) leaves the ship view, shown
   or on its way, drops a route on its way (except a rebuild of the view shown after a history seek,
   `A.rebuildRoute`, which lands, wherever its own fallbacks take it (`A.fallBack`), and then runs
-  what the last click left in its `after`: this again, in the view it built; until it lands the
+  what the last click left in its `after`: this again, in the view it built; a second seek before it
+  lands hands that `after` on to its own rebuild, or runs it once the universe is shown when it
+  rebuilds none; until it lands the
   view shown marks the ship if it can and nothing else is done, no travel and no toast), and marks the ship
   where the view shown draws it and can bring it into view (`markShip`, the view contract in §2: the
   universe, or the ship's own system); otherwise it travels to the universe (`A.goUniverse`) and

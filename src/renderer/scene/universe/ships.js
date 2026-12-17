@@ -26,6 +26,8 @@
         bob: rand() * Math.PI * 2, born: performance.now(),
       };
       mesh.parent = g.root;
+      // On its orbit from the start: a Fleet row can mark it (markShip) before the first frame.
+      AUR.orbitPoint(rec.a, rec.r, 0, mesh.position);
       ships.set(s.id, rec);
       return rec;
     }
