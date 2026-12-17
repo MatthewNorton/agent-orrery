@@ -13,12 +13,12 @@ const { oneLine } = require('../shared/ids');
 const { relativeInside } = require('../path-safety');
 const { liveShip } = require('../universe/public-shape');
 const { queue, pushFeed } = require('./events');
-const { READ_LIMIT_BYTES, LINE_LIMIT_BYTES } = require('./model');
+const { READ_LIMIT_BYTES, LINE_LIMIT_BYTES, TITLE_SEEK_BYTES } = require('./model');
 const { adoptProjectPath, confirmProjectPath } = require('./projects');
 const { ensureShip, spawnDrone, setModel, addPending, departShip } = require('./ships');
 const { addBuild } = require('./builds');
 const { noteRecord, noteHead, checkDrift } = require('./drift');
-const { completeLines, readHead, safeTimestamp } = require('../history/jsonl');
+const { completeLines, parseJsonLine, readHead, readSpan, safeTimestamp } = require('../history/jsonl');
 
 /**
  * @import { LiveModel, LiveProject, LiveShip, LiveTail } from '../../types/live-model'
@@ -98,6 +98,40 @@ function countHead(tail, file) {
 }
 
 /**
+ * Keeps a title record's title on its tail, the newest of each kind.
+ * @param {Pick<LiveTail, 'titles'>} tail
+ * @param {unknown} record
+ * @returns {boolean} whether the record was a title
+ */
+function keepTitle(tail, record) {
+  const title = claudeTitle(record);
+  if (title) (tail.titles || (tail.titles = { ai: null, custom: null }))[title.kind] = title.text;
+  return title !== null;
+}
+
+/** The name the person gave the session beats Claude's own. @param {Pick<LiveTail, 'titles'>} tail */
+const sessionTitle = (tail) => (tail.titles ? tail.titles.custom || tail.titles.ai : null);
+
+/**
+ * A tail begun at the end of its file (startup) is past the session's title, which Claude Code
+ * writes again only as the session goes on. So the newest of each kind is read once, from the
+ * TITLE_SEEK_BYTES before where the tail began; the canary counts none of it. A file that cannot be
+ * read just now is not tried again: the next title its tail reads names the session.
+ * @param {Pick<LiveTail, 'titles'>} tail
+ * @param {string} file
+ * @param {number} end where the tail began
+ */
+function seekTitles(tail, file, end) {
+  const from = Math.max(0, end - TITLE_SEEK_BYTES);
+  const span = readSpan(file, from, end - from);
+  if (span === null) return;
+  // The span may open partway through a line: what is left of one is not a JSON object, so not a record.
+  for (const line of span.toString('utf8').split('\n')) {
+    if (line.includes('-title"')) keepTitle(tail, parseJsonLine(line));
+  }
+}
+
+/**
  * @param {LiveModel} model
  * @param {string} line
  * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'drift' | 'titles'>} tail
@@ -108,11 +142,7 @@ function parseLine(model, line, tail) {
   if (!plainObject(record)) return;
   // A title is undated, and its ship may not be made yet: the tail keeps it for the next record
   // that shows work.
-  const title = claudeTitle(record);
-  if (title) {
-    (tail.titles || (tail.titles = { ai: null, custom: null }))[title.kind] = title.text;
-    return;
-  }
+  if (keepTitle(tail, record)) return;
   const project = model.projects.get(tail.project);
   if (!project) return;
   // A record is applied only when history's own test dates it, with the clock for history's index
@@ -167,8 +197,8 @@ function applyClaudeSession(model, project, tail, session, ts) {
   if (ts > project.lastActivity) project.lastActivity = ts;
   const ship = ensureShip(model, tail.project, tail.session, session.kind === 'drone', ts, tail.catchup === true);
   ship.lastEvent = Math.max(ship.lastEvent, ts);
-  // The name the person gave the session beats Claude's own; the ship's log reads it here.
-  if (tail.titles) ship.title = tail.titles.custom || tail.titles.ai;
+  // The ship's log reads the title here.
+  if (tail.titles) ship.title = sessionTitle(tail);
   return ship;
 }
 
@@ -226,4 +256,4 @@ function onToolResult(model, toolUseId, ts) {
   departShip(model, drone, ts, `returned to ${drone.parentName}`);
 }
 
-module.exports = { pollClaudeFile, parseLine };
+module.exports = { pollClaudeFile, parseLine, seekTitles, sessionTitle };

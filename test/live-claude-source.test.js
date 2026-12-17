@@ -262,3 +262,42 @@ test('claude: a build adds nothing to a total the state file holds at the larges
   const saved = readState(session.world.statePath).projects[SLUG];
   assert.deepEqual([saved.totalBuilds, saved.buckets.src], [MAX, MAX], 'and the file it writes holds whole counts still');
 });
+
+// A startup tail begins at the end of its file, past every title the session has written so far.
+const titled = (t, before) => {
+  const world = createWorld(t);
+  const file = world.claudeFile();
+  appendJsonl(file, [claude.prompt(world.projectDir, T0), ...before], T0);
+  const session = { world, file, ...world.live() };
+  session.tracker.scan(true);
+  session.take();
+  return session;
+};
+const aiTitle = (aiTitle) => ({ type: 'ai-title', aiTitle, sessionId: 's' });
+const customTitle = (customTitle) => ({ type: 'custom-title', customTitle, sessionId: 's' });
+
+const titleOf = (session) => session.tracker.ships.get(SHIP_ID).title;
+const filler = (bytes) => ({ type: 'attachment', text: 'x'.repeat(bytes) });
+
+test('claude: at startup a ship carries the newest title its transcript already holds', async (t) => {
+  await t.test('the name the person gave it before Claude\'s own, and the window gets none of it', (st) => {
+    const session = titled(st, [aiTitle('First canary'), customTitle('Named canary'), aiTitle('Later canary'), customTitle(42)]);
+    assert.equal(titleOf(session), 'Named canary');
+    assert.doesNotMatch(JSON.stringify(session.tracker.snapshot()), /canary/i);
+  });
+  await t.test('the newest of Claude\'s own', (st) => {
+    assert.equal(titleOf(titled(st, [aiTitle('First canary'), aiTitle('Later canary')])), 'Later canary');
+  });
+  await t.test('none where the transcript holds none', (st) => {
+    assert.equal(titleOf(titled(st, [])), undefined);
+  });
+  await t.test('none from too far back', (st) => {
+    assert.equal(titleOf(titled(st, [aiTitle('Far canary'), filler(300 * 1024)])), undefined);
+  });
+  await t.test('one inside the look, past a line the look begins in; and a title the tail reads afterward replaces it', (st) => {
+    const session = titled(st, [filler(400 * 1024), aiTitle('Near canary'), filler(100 * 1024)]);
+    assert.equal(titleOf(session), 'Near canary');
+    appendAndPoll(session, [aiTitle('Newer canary'), claude.prompt(session.world.projectDir, T0 + SEC)], T0 + SEC);
+    assert.equal(titleOf(session), 'Newer canary');
+  });
+});

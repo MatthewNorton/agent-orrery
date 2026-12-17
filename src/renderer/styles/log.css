@@ -32,8 +32,7 @@
 /* What the session was asked, its title: one line under the header, the label as "Where it left off"'s. */
 .log-asked {
   padding: 1px var(--space-3) 1px calc(var(--space-3) + 14px);
-  color: var(--ink-2); font-size: 12.5px; line-height: 16px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--ink-2); font-size: 12.5px; line-height: 16px; overflow-wrap: anywhere;
 }
 .log-asked-label { color: var(--ink-3); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .log-left-off { margin: 6px var(--space-3) 2px calc(var(--space-3) + 14px); padding: 6px var(--space-2); border: 1px solid var(--hair); border-left: 2px solid var(--hair-2); }

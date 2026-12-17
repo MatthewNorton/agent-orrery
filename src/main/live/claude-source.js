@@ -17,6 +17,7 @@ const {
 const { ensureShip } = require('./ships');
 const { stillForgotten } = require('./forgotten');
 const { readHead } = require('../history/jsonl');
+const { seekTitles, sessionTitle } = require('./claude-records');
 
 /** @import { LiveModel, LiveTail } from '../../types/live-model' */
 
@@ -101,8 +102,11 @@ function scanClaude(model, isStartup) {
       const tail = claudeTail(model, fp, project.id, st.size, isStartup);
       if (!hot) continue;
       model.files.set(fp, tail);
+      // A startup tail begins past its session's title: the ship's log reads it from the ship.
+      if (isStartup) seekTitles(tail, fp, st.size);
       if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
-        ensureShip(model, project.id, tail.session, false, st.mtimeMs);
+        const ship = ensureShip(model, project.id, tail.session, false, st.mtimeMs);
+        if (tail.titles) ship.title = sessionTitle(tail);
       }
     }
   }
