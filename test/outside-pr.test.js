@@ -2,7 +2,7 @@
 
 // The outside pull request check: who is outside, which files need the owner's review, which events
 // count, what approves a commit, the verdict and comment, and a workflow that never runs the pull
-// request's code.
+// request's code and keeps the path and triggers its Actions policy lists.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -128,8 +128,17 @@ test('the comment neutralizes and shortens file names, caps its list, and names 
   assert.match(long, /^- and 10 more$/m);
 });
 
+const WORKFLOW = path.resolve(__dirname, '..', '.github', 'workflows', 'outside-pr.yml');
+
+test('the workflow keeps the path and the two triggers its Actions policy lists', () => {
+  const policy = 'its Actions policy lists this file by its path and these two events (see the workflow\'s header): change the policy too';
+  assert.ok(fs.existsSync(WORKFLOW), policy);
+  const on = fs.readFileSync(WORKFLOW, 'utf8').match(/^on:\r?\n((?: .*\r?\n)+)/m)?.[1] ?? '';
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((key) => key[1]), ['pull_request_target', 'issue_comment'], policy);
+});
+
 test('the workflow runs main\'s copy of the check and never the pull request\'s code', () => {
-  const yml = fs.readFileSync(path.resolve(__dirname, '..', '.github', 'workflows', 'outside-pr.yml'), 'utf8');
+  const yml = fs.readFileSync(WORKFLOW, 'utf8');
   assert.match(yml, /^ {2}pull_request_target:/m);
   assert.match(yml, /persist-credentials: false/);
   assert.doesNotMatch(yml, /^\s*ref:/m, 'the checkout stays on the base branch');
