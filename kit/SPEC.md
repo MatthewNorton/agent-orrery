@@ -304,14 +304,15 @@ AU.trailSettings(change?)              -> Promise<{ok:true, level} | {ok:false, 
    // No argument answers the level main holds; { level: 1 | 2 } saves it and applies it, and
    // answers the level then held. code: INVALID (not the app's own page, or a change that is
    // not exactly { level: 1 } or { level: 2 }), UNAVAILABLE (no live Tracker), WRITE_FAILED (the
-   // file could not be written; the level stays as it was). Main keeps the level in
-   // `trail-settings.json` beside `universe-state.json` (test modes keep it in memory); a file
-   // that is missing, unreadable or holds anything but level 2 reads as level 1. Level 1 records
-   // signals only; level 2 also a Claude Code session's title. Back at level 1 main takes every
-   // title from the log and writes the days that held one at once; it sends no `trail` event for
-   // that, and the page lets go of the titles it holds itself (`app/panels/log-level.js`). A day
-   // file read at level 1 loses its titles at the next save. Turning level 2 on titles the
-   // sessions of ships still followed at once, each sent as a `trail` event.
+   // file could not be written: a move to level 2 has then changed nothing, and a move to level 1
+   // holds all the same until the app closes, so the page asks again for the level held). Main
+   // keeps the level in `trail-settings.json` beside `universe-state.json` (test modes keep it in
+   // memory), a versioned file like the log's own; one that is missing, unreadable, from a later
+   // version or holds anything but level 2 reads as level 1. Level 1 records signals only; level
+   // 2 also a Claude Code session's title. Back at level 1 main takes every title from the log
+   // and writes the days that held one at once. A day file read at level 1 loses its titles at
+   // the next save. Turning level 2 on titles the sessions of ships still followed at once.
+   // Either way each session the change retitled or untitled is sent as a `trail` event.
 
 // Universe backup (settings dialog)
 AU.universeExport()                    -> Promise<{ok, canceled, path, projects, ideas}>
@@ -655,7 +656,9 @@ Design tokens (put in `:root`):
   conversation` (Opt in), the second with a caution that a title can hold anything the user typed
   and is written to the log's files and to exports. The choices hold still while a save is out; a
   choice main could not save says `The ship's log setting could not be saved. Nothing changed.`
-  and the one before stays chosen. Back at level 1, the titles the panel holds go at once.
+  and the one before stays chosen; a move to level 1 it could not save holds all the same, is
+  shown chosen, and says it may record words again the next time the app starts. The message
+  goes when Settings closes. The panel's titles come and go with the `trail` events main sends.
 - **Right sidebar** (fixed ~330px, full height under top bar, panel style):
   - `ACTIVE AGENTS` header with right-aligned `N Running`.
     Rows: small ship glyph (inline SVG, tinted from the provider palette), name

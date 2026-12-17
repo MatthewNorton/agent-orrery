@@ -230,7 +230,7 @@ test('trail settings: no argument answers the level; a change is saved, applied 
   const { tracker, file, ask } = levels(t);
   assert.deepEqual(ask(), { ok: true, level: 1 });
   assert.deepEqual(ask({ level: 2 }), { ok: true, level: 2 });
-  assert.deepEqual([ask(), tracker.trailLevel(), fs.readFileSync(file, 'utf8')], [{ ok: true, level: 2 }, 2, '{"level":2}\n']);
+  assert.deepEqual([ask(), tracker.trailLevel(), JSON.parse(fs.readFileSync(file, 'utf8')).level], [{ ok: true, level: 2 }, 2, 2]);
   assert.deepEqual(ask({ level: 1 }), { ok: true, level: 1 });
   assert.equal(tracker.trailLevel(), 1);
 });
@@ -262,6 +262,16 @@ test('trail settings: a level that could not be saved says so, in main\'s consol
   assert.deepEqual(ask({ level: 2 }), failed('WRITE_FAILED'));
   assert.equal(tracker.trailLevel(), 1);
   assert.match(String(warned.mock.calls.at(-1).arguments[0]), /^\[trail\] the log's settings could not be saved: /);
+});
+
+test('trail settings: a move to level 1 that could not be saved says so, and the level asked for next is 1', (t) => {
+  const { file, ask } = levels(t);
+  t.mock.method(console, 'warn', () => {});
+  assert.deepEqual(ask({ level: 2 }), { ok: true, level: 2 });
+  fs.rmSync(file);
+  fs.mkdirSync(file);
+  assert.deepEqual(ask({ level: 1 }), failed('WRITE_FAILED'));
+  assert.deepEqual(ask(), { ok: true, level: 1 });
 });
 
 test('trail settings: with no live Tracker the call is unavailable', () => {

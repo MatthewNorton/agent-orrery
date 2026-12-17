@@ -153,10 +153,12 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
     const trail = resolve(entry);
     // One forgotten or emptied meanwhile is not made again.
     if (!trail || !trail.crumbs.length) return;
-    if (!entry.parent) store.describe(trail, { title: entry.record.title });
     if (entry.parent) {
       store.drone(trail, ts, entry.record.returned ? 'returned' : 'timed-out', entry.record.name);
-    } else if (isWait(entry.attention)) {
+      return;
+    }
+    store.describe(trail, { title: entry.record.title });
+    if (isWait(entry.attention)) {
       // It waited until the app stopped watching it.
       store.closeWait(trail, ts);
       store.end(trail, Math.max(ts, entry.since), 'quiet');

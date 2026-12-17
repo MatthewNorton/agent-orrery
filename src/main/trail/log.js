@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { isCanonicalPath, isInsidePath, pathFlavor } = require('../path-safety');
+const { DAY_MS } = require('./crumbs');
 const { createTrailStore, keyOf } = require('./store');
 const { createTrailRecorder } = require('./recorder');
 const { createTrailDisk } = require('./disk');
@@ -90,14 +91,16 @@ function createTrailLog({
   const changedAt = new Map();
   /** @type {Map<string, { stamp: string, view: TrailSessionView }>} the panel's worded sessions, oldest use first */
   const worded = new Map();
-  const store = createTrailStore({ now, keepsTitles: () => settings.level() === 2, onChange: (ts, session) => {
+  /** A session changed at `ts`. @param {number} ts @param {TrailSession} session */
+  const changed = (ts, session) => {
     revision++;
     const key = keyOf(session);
     touched.set(key, session);
     if (session.crumbs.length) changedAt.set(key, revision);
     else { changedAt.delete(key); worded.delete(key); }
     if (disk) disk.touch(ts);
-  } });
+  };
+  const store = createTrailStore({ now, keepsTitles: () => settings.level() === 2, onChange: changed });
 
   /**
    * A session as the panel words it, from the kept wording while nothing it depends on changed:
@@ -151,6 +154,20 @@ function createTrailLog({
     }
   };
 
+  /** Every title the log holds goes: each session that had one changed, on each day it has a crumb, whose file names it. */
+  function untitle() {
+    for (const session of store.clearTitles()) {
+      worded.delete(keyOf(session));
+      let day = NaN;
+      for (const { ts } of session.crumbs) {
+        if (Math.floor(ts / DAY_MS) === day) continue;
+        day = Math.floor(ts / DAY_MS);
+        changed(ts, session);
+      }
+    }
+    if (disk && !stopped) guarded(() => disk.save(store, now()))();
+  }
+
   return {
     /** The store the tests read. */
     store,
@@ -172,16 +189,21 @@ function createTrailLog({
     level: () => settings.level(),
     /**
      * Saves the recording level, then applies it: at 2 the sessions in view are titled; at 1 every
-     * title the log holds goes from memory, and from the day files at once. A save that fails
-     * throws and changes nothing.
+     * title the log holds goes from memory, and from the day files at once. Either way each
+     * session it changed goes out with the next updates. A save that fails throws: a move to 2
+     * has then changed nothing, and a move to 1 holds all the same, until the app closes.
      * @param {TrailLevel} level
      */
     setLevel(level) {
-      settings.set(level);
-      if (level === 2) return guarded(recorder.retitle)();
-      worded.clear();
-      for (const session of store.clearTitles()) for (const crumb of session.crumbs) if (disk) disk.touch(crumb.ts);
-      if (disk && !stopped) guarded(() => disk.save(store, now()))();
+      if (level === 2) {
+        settings.set(2);
+        return guarded(recorder.retitle)();
+      }
+      try {
+        settings.set(1);
+      } finally {
+        untitle();
+      }
     },
     /** The last save, which ends this run's span; a second stop does nothing. */
     stop: guarded(() => {

@@ -8,37 +8,33 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { readPlainFile } = require('../shared/plain-file');
 const { writeFileAtomic } = require('../shared/atomic-write');
-const { plainObject } = require('../transcripts/fields');
+const { readVersionedJson } = require('./versioned');
 
 /** @import { TrailLevel } from '../../types/contract' */
 
 const SETTINGS_FILE = 'trail-settings.json';
-const MAX_SETTINGS_BYTES = 4096;
+const FORMAT = 'agent-orrery-trail-settings';
+const VERSION = 1;
 
 /** @param {unknown} value @returns {value is TrailLevel} */
 const isTrailLevel = (value) => value === 1 || value === 2;
 
 /**
- * The saved level; 1 for a file that is missing, not a plain file of at most 4 KB (a link, a
- * folder), not JSON or holding no level this version knows. Anything but a missing file is warned about.
+ * The saved level, read as the log's other files are (trail/versioned.js); 1 for a file that is
+ * missing, not a plain file (a link, a folder), not this app's settings, from a later version, or
+ * holding no level this version knows. Anything but a missing file is warned about.
  * @param {string} file
  * @param {typeof fs} fsImpl
  * @returns {TrailLevel}
  */
 function readLevel(file, fsImpl) {
-  const read = readPlainFile(file, MAX_SETTINGS_BYTES, fsImpl);
-  if (!('text' in read)) {
-    if (read.reason !== 'absent') {
-      console.warn(`[trail] the log's settings could not be read (${'code' in read ? read.code : read.reason}): recording signals only`);
-    }
-    return 1;
+  const read = readVersionedJson(file, FORMAT, VERSION, fsImpl);
+  if (read.state === 'ok' && isTrailLevel(read.value.level)) return read.value.level;
+  if (read.state !== 'absent') {
+    const why = read.state === 'failed' ? read.code : read.state === 'ok' ? 'no level' : read.state;
+    console.warn(`[trail] the log's settings could not be used (${why}): recording signals only`);
   }
-  let value;
-  try { value = JSON.parse(read.text); } catch { value = null; }
-  if (plainObject(value) && isTrailLevel(value.level)) return value.level;
-  console.warn('[trail] the log\'s settings hold no level this version reads: recording signals only');
   return 1;
 }
 
@@ -51,14 +47,16 @@ function createTrailSettings({ file, fsImpl = fs }) {
   return {
     level: () => level,
     /**
-     * Saves the level, then holds it; a save that fails throws and leaves the level as it was.
+     * Saves the level, then holds it. A save that fails throws: a move to 2 then leaves the level
+     * as it was, and a move to 1 holds all the same, so a choice to record less never waits on the disk.
      * @param {TrailLevel} next
      */
     set(next) {
       if (!isTrailLevel(next)) throw new TypeError('a recording level is 1 or 2');
+      if (next < level) level = next;
       if (file !== null) {
         fsImpl.mkdirSync(path.dirname(file), { recursive: true });
-        writeFileAtomic(file, `${JSON.stringify({ level: next })}\n`, { fsImpl, sync: true });
+        writeFileAtomic(file, `${JSON.stringify({ format: FORMAT, version: VERSION, level: next })}\n`, { fsImpl, sync: true });
       }
       level = next;
     },

@@ -13,7 +13,10 @@ const { projectMarkdown } = require('../src/main/trail/markdown');
 const { SETTINGS_FILE } = require('../src/main/trail/settings');
 const { SEC, MIN, T0, SLUG, SHIP_ID, CLAUDE_SESSION, appendJsonl, createWorld, claude } = require('./support/transcripts');
 const { startClaude, appendAndPoll, sweepAt } = require('./support/live-session');
-const { TODAY, read } = require('./support/trail');
+const { DAY, TODAY, read } = require('./support/trail');
+
+/** The level file as the app writes it. */
+const savedLevel = (level) => `${JSON.stringify({ format: 'agent-orrery-trail-settings', version: 1, level })}\n`;
 
 // Made-up titles whose marks no other text in a test's files holds.
 const CANARY = 'Canary 7f3e: invoices for Acme';
@@ -62,7 +65,7 @@ test('trail level: at level 2 the title goes with the session everywhere; back a
   const session = started(t);
   const { dir, tracker, world, sent, stateDir, dayFile } = session;
   assert.equal(tracker.trailLevel(2), 2);
-  assert.equal(fs.readFileSync(path.join(stateDir, SETTINGS_FILE), 'utf8'), '{"level":2}\n');
+  assert.equal(fs.readFileSync(path.join(stateDir, SETTINGS_FILE), 'utf8'), savedLevel(2));
   appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
   assert.equal(sent.at(-1).session.title, NAMED, 'the name the person gave it, before Claude\'s own');
   assert.equal(tracker.trailView(tracker.projects.get(SLUG), true).sessions[0].title, NAMED);
@@ -73,7 +76,8 @@ test('trail level: at level 2 the title goes with the session everywhere; back a
 
   sent.length = 0;
   assert.equal(tracker.trailLevel(1), 1);
-  assert.equal(fs.readFileSync(path.join(stateDir, SETTINGS_FILE), 'utf8'), '{"level":1}\n');
+  assert.equal(fs.readFileSync(path.join(stateDir, SETTINGS_FILE), 'utf8'), savedLevel(1));
+  assert.deepEqual(sent.map((update) => update.session.title), [null], 'the window is sent the session without its title');
   assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK, 'the day file is written again at once');
   assert.doesNotMatch(shown(session), LEAK);
   // And titles that come after are not kept.
@@ -108,7 +112,7 @@ test('trail level: a day file that holds a title, read at level 1, is written ag
   tracker.trail.save();
   tracker.stop();
   // A run whose level file says 1, as one that lost the file does.
-  fs.writeFileSync(path.join(session.stateDir, SETTINGS_FILE), '{"level":1}\n');
+  fs.writeFileSync(path.join(session.stateDir, SETTINGS_FILE), savedLevel(1));
   world.clock.set(T0 + 2 * SEC);
   const next = world.live({ trail: true });
   next.tracker.trail.load();
@@ -126,16 +130,52 @@ test('trail level: a Tracker not asked to save its log holds its level in memory
   assert.deepEqual(fs.readdirSync(path.dirname(world.statePath)), ['universe-state.json']);
 });
 
-test('trail level: a level that could not be saved throws and changes nothing in the log', (t) => {
+test('trail level: a move to level 2 that could not be saved throws and changes nothing in the log', (t) => {
+  const session = started(t);
+  const { dir, tracker, sent, stateDir } = session;
+  fs.mkdirSync(path.join(stateDir, SETTINGS_FILE));
+  assert.throws(() => tracker.trailLevel(2));
+  assert.equal(tracker.trailLevel(), 1);
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  tracker.trail.save();
+  assert.doesNotMatch(shown(session), LEAK);
+  assert.doesNotMatch(JSON.stringify(sent), LEAK);
+});
+
+test('trail level: a move to level 1 that could not be saved throws, and takes the titles all the same', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, sent, stateDir, dayFile } = session;
+  tracker.trailLevel(2);
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  tracker.trail.save();
+  assert.match(fs.readFileSync(dayFile, 'utf8'), LEAK);
+  fs.rmSync(path.join(stateDir, SETTINGS_FILE));
+  fs.mkdirSync(path.join(stateDir, SETTINGS_FILE));
+  sent.length = 0;
+  assert.throws(() => tracker.trailLevel(1));
+  assert.equal(tracker.trailLevel(), 1, 'recording less does not wait on the disk');
+  assert.deepEqual(sent.map((update) => update.session.title), [null], 'and the window is told');
+  assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK);
+  // And titles that come after are not kept.
+  appendAndPoll(session, [...titles(), edit(dir, T0 + 2 * SEC, 'toolu_e2')], T0 + 2 * SEC);
+  world.clock.set(T0 + 3 * SEC);
+  tracker.trail.save();
+  assert.doesNotMatch(shown(session), LEAK);
+  assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK);
+});
+
+test('trail level: back at level 1 the title goes from every day file that names the session', (t) => {
   const session = started(t);
   const { dir, tracker, stateDir } = session;
   tracker.trailLevel(2);
   appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
-  fs.rmSync(path.join(stateDir, SETTINGS_FILE));
-  fs.mkdirSync(path.join(stateDir, SETTINGS_FILE));
-  assert.throws(() => tracker.trailLevel(1));
-  assert.equal(tracker.trailLevel(), 2);
-  assert.equal(tracker.trail.store.list()[0].title, NAMED);
+  appendAndPoll(session, [edit(dir, T0 + DAY + SEC, 'toolu_e2')], T0 + DAY + SEC);
+  tracker.trail.save();
+  const days = () => fs.readdirSync(path.join(stateDir, 'trail')).filter((name) => /^\d{4}-\d\d-\d\d\.json$/.test(name))
+    .map((name) => fs.readFileSync(path.join(stateDir, 'trail', name), 'utf8'));
+  assert.deepEqual(days().map((text) => LEAK.test(text)), [true, true], 'both days name the session, title and all');
+  tracker.trailLevel(1);
+  assert.deepEqual(days().map((text) => LEAK.test(text)), [false, false]);
 });
 
 test('trail level: a session titled before its first work comes into view with its title; one retitled before it warps out keeps the new one', (t) => {

@@ -301,3 +301,32 @@ test('claude: at startup a ship carries the newest title its transcript already 
     assert.equal(titleOf(session), 'Newer canary');
   });
 });
+
+test('claude: a session cold at startup that resumes is titled from what its transcript held before', (t) => {
+  const world = createWorld(t);
+  const file = world.claudeFile();
+  appendJsonl(file, [claude.prompt(world.projectDir, T0), customTitle('Cold canary')], T0);
+  world.clock.set(T0 + 60 * MIN);
+  const { tracker } = world.live();
+  tracker.scan(true);
+  assert.equal(tracker.ships.size, 0, 'cold: no ship, and nothing tailed');
+  appendJsonl(file, [claude.prompt(world.projectDir, T0 + 61 * MIN)], T0 + 61 * MIN);
+  world.clock.set(T0 + 61 * MIN);
+  tracker.scan(false);
+  tracker.pollFiles();
+  assert.equal(tracker.ships.get(SHIP_ID).title, 'Cold canary');
+});
+
+test('claude: an empty transcript is not opened to look for a title', (t) => {
+  const world = createWorld(t);
+  // The project's folder is read from its newest transcript; the empty one is older, and still hot.
+  appendJsonl(world.claudeFile(), [claude.prompt(world.projectDir, T0)], T0);
+  const empty = world.claudeFile(SLUG, 'empty-session');
+  fs.writeFileSync(empty, '');
+  fs.utimesSync(empty, (T0 - MIN) / 1000, (T0 - MIN) / 1000);
+  const opened = t.mock.method(fs, 'openSync');
+  const { tracker } = world.live();
+  tracker.scan(true);
+  assert.ok(tracker.files.has(empty), 'it is tailed');
+  assert.deepEqual(opened.mock.calls.map((call) => call.arguments[0]).filter((name) => name === empty), []);
+});

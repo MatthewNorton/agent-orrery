@@ -17,7 +17,7 @@ const {
 const { ensureShip } = require('./ships');
 const { stillForgotten } = require('./forgotten');
 const { readHead } = require('../history/jsonl');
-const { seekTitles, sessionTitle } = require('./claude-records');
+const { seekTitles, titleShip } = require('./claude-records');
 
 /** @import { LiveModel, LiveTail } from '../../types/live-model' */
 
@@ -102,11 +102,11 @@ function scanClaude(model, isStartup) {
       const tail = claudeTail(model, fp, project.id, st.size, isStartup);
       if (!hot) continue;
       model.files.set(fp, tail);
-      // A startup tail begins past its session's title: the ship's log reads it from the ship.
-      if (isStartup) seekTitles(tail, fp, st.size);
+      // A tail begun past its file's start looks back, once, for the session's title.
+      // Security: one with nothing before it opens no file for that.
+      if (tail.titleSeek) seekTitles(tail, fp);
       if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
-        const ship = ensureShip(model, project.id, tail.session, false, st.mtimeMs);
-        if (tail.titles) ship.title = sessionTitle(tail);
+        titleShip(ensureShip(model, project.id, tail.session, false, st.mtimeMs), tail);
       }
     }
   }
@@ -115,7 +115,8 @@ function scanClaude(model, isStartup) {
 /**
  * A transcript keeps one tail for the whole run, so a session that goes cold and resumes
  * reads on from where it stopped. Startup doesn't replay history: it tails from the end, and
- * leaves the head for the format canary to count on the first poll (live/claude-records.js). A
+ * leaves the head for the format canary to count on the first poll, and the session's title to be
+ * looked for behind the tail when the file is first tailed (live/claude-records.js). A
  * file appearing while we run (or replacing a longer one) is a new session: replay it from
  * zero in catchup mode so its ship materializes with correct state.
  * @param {LiveModel} model
@@ -136,6 +137,7 @@ function claudeTail(model, fp, projectId, size, isStartup) {
     provider: 'claude', project: projectId, session: path.basename(fp, '.jsonl'),
     offset: isStartup ? size : 0, catchup: !isStartup, remainder: '',
     headBytes: isStartup ? Math.min(HEAD_BYTES, size) : 0,
+    titleSeek: isStartup ? size : 0,
   };
   model.claudeTails.set(fp, tail);
   return tail;

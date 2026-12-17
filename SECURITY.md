@@ -182,9 +182,11 @@ especially welcome:
   transcript (the name the user gave the session) or else `ai-title` (Claude's own words for it),
   words the user may have typed, kept as one plain line of at most 120 characters
   (`transcripts/claude.js`, `trail/crumbs.js`). The level is kept in `trail-settings.json` beside
-  `universe-state.json`, outside the log's folder, read through `shared/plain-file.js` (a plain
-  file under 4 KB); a file that is missing, unreadable or holds anything but level 2 is level 1, and
-  a test mode keeps the level in memory. Going back to level 1 takes every title from memory and
+  `universe-state.json`, outside the log's folder, read as the log's own files are
+  (`trail/versioned.js`: a plain file, never a link); a file that is missing, unreadable, from a
+  later version or holds anything but level 2 is level 1, and a test mode keeps the level in
+  memory. A move to level 1 takes hold even when the file cannot be written; a move to level 2
+  waits for the file. Going back to level 1 takes every title from memory and
   writes the days that held one at once, and a day file read at level 1 that holds a title is
   written again without it at the next save; a day file the log does not read (the kinds a forget
   does not reach, below) keeps any title it holds. A project id is

@@ -236,14 +236,18 @@ class Tracker extends EventEmitter {
 
   /**
    * The log's recording level (trail/settings.js); given one, it is saved and applied first, and
-   * what that changed in the log goes to the window. Throws when the save fails.
+   * what that changed in the log goes to the window. Throws when the save fails, after sending
+   * what a move to level 1 changed all the same.
    * @param {1 | 2} [level]
    * @returns {1 | 2}
    */
   trailLevel(level) {
     if (level !== undefined) {
-      this.trail.setLevel(level);
-      this.sendTrail();
+      try {
+        this.trail.setLevel(level);
+      } finally {
+        this.sendTrail();
+      }
     }
     return this.trail.level();
   }

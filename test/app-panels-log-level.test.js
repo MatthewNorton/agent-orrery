@@ -1,15 +1,15 @@
 'use strict';
 
 // src/renderer/app/panels/log-level.js: Settings > Ship's log, the log's recording level as main
-// keeps it (AU.trailSettings). The choice shown is main's; one main could not save says so and the
-// one before stays chosen; back at level 1, the titles the panel holds go at once.
+// keeps it (AU.trailSettings). The choice shown is main's; one main could not save says so, and
+// the choice shown is the level main holds then. The pane keeps no titles: main sends them.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { appLayer, logsOf, readRenderer, runApp, turns } = require('./support/renderer-source');
 const { fakeDocument } = require('./support/fake-dom');
 
-const IDS = ['log-level-1', 'log-level-2', 'log-level-status'];
+const IDS = ['log-level-1', 'log-level-2', 'log-level-status', 'settings-dialog'];
 
 // The pane over a bridge whose answers `answer(change)` gives; every call's change is kept.
 function loadPane(answer) {
@@ -83,21 +83,34 @@ test('log level: a choice main could not save says so, and the one before stays 
   assert.deepEqual([thrown.checked(), thrown.logs], [[true, false], ['trailSettings err']]);
 });
 
-test('log level: back at level 1 the titles the panel holds go at once, and the list is drawn again', async () => {
+test('log level: a move to level 1 main could not save is shown as held, with what that means; Settings closed takes the message away', async () => {
+  // Main holds level 1 all the same (src/main/trail/settings.js): the pane asks what it holds.
+  let held = 2;
+  const pane = loadPane(async (change) => {
+    if (!change) return { ok: true, level: held };
+    held = 1;
+    return { ok: false, code: 'WRITE_FAILED' };
+  });
+  await turns();
+  pane.choose(1);
+  await turns();
+  const status = pane.$('log-level-status');
+  assert.deepEqual(pane.calls, [[], [{ level: 1 }], []]);
+  assert.deepEqual([pane.checked(), status.classList.contains('error')], [[true, false], true]);
+  assert.match(status.textContent, /^The ship's log records signals only now, but the choice could not be saved/);
+  assert.deepEqual([pane.$('log-level-1').disabled, pane.$('log-level-2').disabled], [false, false]);
+  pane.$('settings-dialog').fire('close');
+  assert.deepEqual([status.textContent, status.classList.contains('error')], ['', false]);
+});
+
+test('log level: the pane holds no titles and draws no list: main sends each session a change of level retitles', async () => {
   const pane = loadPane(async (change) => (change ? { ok: true, level: change.level } : { ok: true, level: 2 }));
   await turns();
   const log = pane.S.shipLog;
-  log.trail = { rev: 3, total: 2, sessions: [{ id: 'a', title: 'Add a CSV export' }, { id: 'b', title: null }] };
-  log.recent = [{ type: 'trail', id: 'c', session: { id: 'c', title: 'Fix the login page' } }, { type: 'trail', id: 'd', session: null }];
-  log.drawn = new Map();
+  log.trail = { rev: 3, total: 1, sessions: [{ id: 'a', title: 'Add a CSV export' }] };
   pane.choose(1);
   await turns();
-  assert.deepEqual([log.trail.sessions.map((s) => s.title), log.recent.map((ev) => ev.session && ev.session.title)], [[null, null], [null, null]]);
-  assert.deepEqual([log.drawn, pane.drawn(), pane.checked()], [null, 1, [true, false]]);
-  // Turning words on again draws nothing now: main sends the titles it records.
-  pane.choose(2);
-  await turns();
-  assert.deepEqual([pane.drawn(), pane.checked()], [1, [false, true]]);
+  assert.deepEqual([log.trail.sessions[0].title, pane.drawn(), pane.checked()], ['Add a CSV export', 0, [true, false]]);
 });
 
 test('log level: every word on the pane is set as text', () => {

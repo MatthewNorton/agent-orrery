@@ -141,8 +141,9 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now, ke
     if (shipKind && shipKind !== target.kind) { target.kind = shipKind; changed = true; }
     const parentSession = parentOf(parent);
     if (parentSession && parentSession !== target.parent) { target.parent = parentSession; changed = true; }
-    const named = target.crumbs.length && keepsTitles() ? titleOf(title) : null;
-    if (named && named !== target.title) { target.title = named; changed = true; }
+    // The title held has been through the gate already.
+    const named = title !== target.title && target.crumbs.length && keepsTitles() ? titleOf(title) : null;
+    if (named) { target.title = named; changed = true; }
     if (changed && target.crumbs.length) onChange(target.crumbs[target.crumbs.length - 1].ts, target);
   }
 
@@ -293,7 +294,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now, ke
     return unkept;
   }
 
-  /** Drops every title, as the log records signals only again; not a change. @returns {TrailSession[]} the sessions that had one */
+  /** Drops every title, as the log records signals only again. @returns {TrailSession[]} the sessions that had one, for the log to count as changed */
   function clearTitles() {
     return [...sessions.values()].filter((target) => Object.hasOwn(target, 'title') && delete target.title);
   }

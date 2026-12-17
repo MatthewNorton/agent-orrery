@@ -166,8 +166,10 @@ export interface LiveTail {
   drift?: DriftCount;
   /** Bytes of a startup Claude tail's head the canary has still to count, on a poll (live/claude-records.js). */
   headBytes?: number;
-  /** Claude: the newest title of each kind the transcript gave since the tail began (live/claude-records.js). */
+  /** Claude: the newest title of each kind the transcript gave (live/claude-records.js). */
   titles?: { ai: string | null; custom: string | null };
+  /** Claude: where a tail begun past its file's start began, until its title has been looked for behind it; 0 after. */
+  titleSeek?: number;
 }
 
 /** One model the local server lists as loaded. */

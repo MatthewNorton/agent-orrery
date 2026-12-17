@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { keyedProjectPath } = require('../path-rule');
-const { claudeRecordToSignals, claudeRecordFacts, claudeTitle, claudeTool } = require('../transcripts/claude');
+const { claudeRecordToSignals, claudeRecordFacts, claudeTitle, claudeTool, mayBeClaudeTitle } = require('../transcripts/claude');
 const { plainObject } = require('../transcripts/fields');
 const { oneLine } = require('../shared/ids');
 const { relativeInside } = require('../path-safety');
@@ -109,25 +109,32 @@ function keepTitle(tail, record) {
   return title !== null;
 }
 
-/** The name the person gave the session beats Claude's own. @param {Pick<LiveTail, 'titles'>} tail */
-const sessionTitle = (tail) => (tail.titles ? tail.titles.custom || tail.titles.ai : null);
+/**
+ * Gives a ship its session's title, which the ship's log reads there: the name the person gave the
+ * session before Claude's own. A tail that has read none leaves the ship's as it is.
+ * @param {LiveShip} ship @param {Pick<LiveTail, 'titles'>} tail
+ */
+function titleShip(ship, tail) {
+  if (tail.titles) ship.title = tail.titles.custom || tail.titles.ai;
+}
 
 /**
- * A tail begun at the end of its file (startup) is past the session's title, which Claude Code
- * writes again only as the session goes on. So the newest of each kind is read once, from the
- * TITLE_SEEK_BYTES before where the tail began; the canary counts none of it. A file that cannot be
- * read just now is not tried again: the next title its tail reads names the session.
- * @param {Pick<LiveTail, 'titles'>} tail
+ * A tail begun at the end of its file (startup, or a session cold at startup that resumes) is past
+ * the session's title, which Claude Code writes again only as the session goes on. So the newest
+ * of each kind is read once, as the tail's file is first tailed, from the TITLE_SEEK_BYTES before
+ * where the tail began (`titleSeek`); the canary counts none of it. A file that cannot be read just
+ * then is not tried again: the next title its tail reads names the session.
+ * @param {Pick<LiveTail, 'titles' | 'titleSeek'>} tail
  * @param {string} file
- * @param {number} end where the tail began
  */
-function seekTitles(tail, file, end) {
+function seekTitles(tail, file) {
+  const end = tail.titleSeek || 0;
+  tail.titleSeek = 0;
   const from = Math.max(0, end - TITLE_SEEK_BYTES);
   const span = readSpan(file, from, end - from);
   if (span === null) return;
-  // The span may open partway through a line: what is left of one is not a JSON object, so not a record.
-  for (const line of span.toString('utf8').split('\n')) {
-    if (line.includes('-title"')) keepTitle(tail, parseJsonLine(line));
+  for (const line of completeLines(span, from > 0)) {
+    if (mayBeClaudeTitle(line)) keepTitle(tail, parseJsonLine(line));
   }
 }
 
@@ -197,8 +204,7 @@ function applyClaudeSession(model, project, tail, session, ts) {
   if (ts > project.lastActivity) project.lastActivity = ts;
   const ship = ensureShip(model, tail.project, tail.session, session.kind === 'drone', ts, tail.catchup === true);
   ship.lastEvent = Math.max(ship.lastEvent, ts);
-  // The ship's log reads the title here.
-  if (tail.titles) ship.title = sessionTitle(tail);
+  titleShip(ship, tail);
   return ship;
 }
 
@@ -256,4 +262,4 @@ function onToolResult(model, toolUseId, ts) {
   departShip(model, drone, ts, `returned to ${drone.parentName}`);
 }
 
-module.exports = { pollClaudeFile, parseLine, seekTitles, sessionTitle };
+module.exports = { pollClaudeFile, parseLine, seekTitles, titleShip };

@@ -143,6 +143,9 @@ function claudeRecordFacts(value) {
   };
 }
 
+/** Whether a transcript line can be a title record: it names one of their kinds. @param {Buffer | string} line */
+const mayBeClaudeTitle = (line) => Object.keys(TITLE_RECORDS).some((type) => line.includes(`"${type}"`));
+
 /**
  * A session's title, from a record Claude Code writes beside its messages, undated and many times
  * over: `ai-title` (Claude's own words for the session) or `custom-title` (the name the person
@@ -207,4 +210,4 @@ function claudeTool(tool) {
   return { status: TOOL_STATUS[tool] || 'Working', build: BUILD_TOOLS.has(tool), spawn: SPAWN_TOOLS.has(tool) };
 }
 
-module.exports = { TITLE_CHARS, claudeRecordToSignals, claudeRecordFacts, claudeTitle, claudeTool };
+module.exports = { TITLE_CHARS, claudeRecordToSignals, claudeRecordFacts, claudeTitle, claudeTool, mayBeClaudeTitle };
