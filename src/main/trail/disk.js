@@ -2,9 +2,9 @@
 'use strict';
 
 // The ship's log on disk: <state folder>/trail/, one file per UTC day (trail/format.js). Read when
-// the Tracker starts, newest day first; a day is written again only once its crumbs changed, after
-// a forget, when its watched span ended (trail/watched.js) and when the log stops, so a save with
-// no crumb changed writes no day file. A day the store drops goes from disk too, with every older
+// the Tracker starts, newest day first; a day is written again only once its crumbs or a title in
+// it changed, after a forget, when its watched span ended (trail/watched.js) and when the log stops,
+// so a save with nothing changed writes no day file. A day the store drops goes from disk too, with every older
 // day file; so does a day with only spans once it is older than the days the log keeps. A forget
 // is kept in trail/cutoffs.js; the run that uses the folder holds trail/lock.js.
 // Security: the folder, and the names the log deletes or sets aside, are as trail/folder.js says;
@@ -197,7 +197,8 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
       const crumbs = saved.crumbs.filter((crumb) => crumb.ts > gone);
       if (crumbs.length < saved.crumbs.length) dirty.add(day);
       for (const crumb of crumbs) if (crumb.kind === 'wait' && crumb.until === null) open.push(crumb);
-      // A file whose title is not the session's now (none, at level 1) is written again at the next save.
+      // A session with a crumb left in the file: a title that is not its own now (none, at level 1) has
+      // the day written again at the next save. With none left: only a title the log no longer keeps.
       if (store.restore({ ...saved, crumbs })) dirty.add(day);
       entries += crumbs.length;
     }

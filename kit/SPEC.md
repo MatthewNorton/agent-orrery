@@ -313,7 +313,7 @@ AU.trailSettings(change?)              -> Promise<{ok:true, level} | {ok:false, 
    // read or a level is chosen; while they wait the answer holds no level (`{ok:true}` alone),
    // so the pane shows no choice and either can be chosen. A new title changes every day file
    // that names its session, and a day file read back whose title is not its session's
-   // now (another, or none) is written again. Level 1 records signals only; level
+   // now (another, or none) is written again, for a session with a crumb left in it. Level 1 records signals only; level
    // 2 also a Claude Code session's title. Back at level 1 main takes every title from the log
    // and writes the days that held one at once. A day file read at level 1 loses its titles at
    // the next save. Turning level 2 on titles the sessions of ships still followed at once.
