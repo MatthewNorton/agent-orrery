@@ -86,9 +86,17 @@ function fakeTracker({ projects = [], ships = [] } = {}) {
   tracker.ships = new Map(ships.map((ship) => [ship.id, ship]));
   tracker.remapped = [];
   tracker.forgotten = [];
+  tracker.added = [];
   tracker.forgetProject = (id) => {
     tracker.forgotten.push(id);
     tracker.projects.delete(id);
+  };
+  tracker.forgetProjects = (ids) => ids.forEach(tracker.forgetProject);
+  tracker.addProjectFolders = (folders) => {
+    tracker.added.push(...folders);
+    const added = folders.map((folder) => liveProject(`added:${path.basename(folder)}`, folder));
+    for (const project of added) tracker.projects.set(project.id, project);
+    return { added, skipped: [] };
   };
   tracker.snapshot = () => ({
     projects: [...tracker.projects.values()], ships: [...tracker.ships.values()], feed: [], eventSequence: 3,
@@ -199,6 +207,27 @@ function tempDir(t, prefix) {
   return realPathOf(dir);
 }
 
+// Electron's app and dialog for the IPC that opens dialogs: `next` answers each folder dialog (by
+// default the user dismisses it), `confirm` each message box (by default the user confirms);
+// `dialogs` lists what was opened.
+function fakeDialogs(documents) {
+  const electron = {
+    dialogs: [], next: async () => ({ canceled: true, filePaths: [] }), confirm: async () => ({ response: 0 }),
+  };
+  electron.app = { getPath: (name) => (name === 'documents' ? documents : null) };
+  electron.dialog = {
+    async showOpenDialog(win, options) {
+      electron.dialogs.push({ win, options });
+      return electron.next();
+    },
+    async showMessageBox(win, options) {
+      electron.dialogs.push({ win, options });
+      return electron.confirm();
+    },
+  };
+  return electron;
+}
+
 function liveProject(id, projectPath, extra = {}) {
   return { id, name: id, path: projectPath, exists: true, lastActivity: 0, ...extra };
 }
@@ -212,6 +241,7 @@ function setPlatform(t, platform) {
 module.exports = {
   RENDERER_ENTRY_URL,
   deferred,
+  fakeDialogs,
   fakeWindow,
   focusableWindow,
   fakeNotifications,

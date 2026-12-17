@@ -2,7 +2,8 @@
 // that act take and answer (results, tasks, the IDEAS queue, recovery, backup) is in calls.d.ts.
 
 import type {
-  OpenExternalResult, OpenTerminalResult, ProjectForgetResult, ProjectPathRecoveryResult,
+  OpenExternalResult, OpenTerminalResult, ProjectAddResult, ProjectForgetManyResult,
+  ProjectForgetResult, ProjectPathRecoveryResult,
   ProjectPathsScanResult, ReplayCommand, ReplayResult, ReplayStatePush, RootTaskResult,
   RootTasksChangedPush, RootTasksSnapshot, TaskMutationResult, TaskRemoveRequest,
   TaskSetDoneRequest, TasksChangedPush, TasksSnapshot, TrailExportResult, UniverseExportResult, UniverseImportResult,
@@ -357,6 +358,10 @@ export interface AUBridge {
   projectPathApply(projectId: string, token: string): Promise<ProjectPathRecoveryResult>;
   /** LIVE only; main asks the user to confirm. */
   projectForget(projectId: string): Promise<ProjectForgetResult>;
+  /** LIVE only; missing projects alone, after one confirmation, in one save. */
+  projectForgetMany(projectIds: string[]): Promise<ProjectForgetManyResult>;
+  /** LIVE only; main opens the folder picker. Added projects also arrive as `project-added`. */
+  projectAdd(): Promise<ProjectAddResult>;
   universeExport(): Promise<UniverseExportResult>;
   /** LIVE only. */
   universeImport(): Promise<UniverseImportResult>;

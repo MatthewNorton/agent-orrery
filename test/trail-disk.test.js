@@ -142,7 +142,7 @@ test('trail disk: once the log stopped, a save, a forget or a second stop writes
   clock.now = T0 + 10 * MIN;
   trail.store.end(trail.store.session(ref('s-3')), T0 + 9 * MIN, 'done');
   trail.save();
-  trail.forgetProject('vega-ui');
+  trail.forgetProjects(['vega-ui']);
   trail.stop();
   assert.equal(fs.readFileSync(file, 'utf8'), stopped);
   assert.deepEqual(trail.store.list().map((each) => each.session), ['s-1', 's-3'], 'the forget still leaves memory');

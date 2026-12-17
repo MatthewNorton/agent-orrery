@@ -7,19 +7,23 @@ const crypto = require('crypto');
 const { scanProjectCandidates, isPathInside } = require('../project-paths');
 const { isLocalDirectory, lookUpRealFolder } = require('../path-safety');
 const { normalizedSpelling } = require('../path-rule');
-const { projectHasShips } = require('../live/ships');
 const guards = require('./guards');
+const { createDialogFlight } = require('./dialog-flight');
+const { createProjectRosterIpc } = require('./project-roster');
 const { validProjectId } = guards;
 
+// Moved-project recovery (scan, locate, apply) and the one dialog at a time it shares with
+// adding and forgetting projects (project-roster.js).
+
 /**
- * @import { Failure, ProjectForgetResult, ProjectPathFailureCode, ProjectPathRecoveryResult,
+ * @import { Failure, ProjectPathFailureCode, ProjectPathRecoveryResult,
  *   ProjectPathsScanResult } from '../../types/contract'
  */
 
 /** @param {Pick<typeof import('electron'), 'app' | 'dialog'>} [electron] */
 function createProjectPathsIpc(ctx, electron = require('electron')) {
   const { app, dialog } = electron;
-  let projectPathDialogInFlight = false;
+  const dialogFlight = createDialogFlight();
   let projectPathScanAbort = null;
   const projectPathCandidates = new Map();
   const PROJECT_PATH_CANDIDATE_TTL_MS = 10 * 60 * 1000;
@@ -29,7 +33,7 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
   function projectPathFailure(code) {
     const allowed = new Set([
       'INVALID', 'REPLAY', 'BUSY', 'NOT_FOUND', 'NOT_MISSING',
-      'IN_USE', 'EXPIRED', 'ACTIVE', 'FAILED',
+      'IN_USE', 'EXPIRED', 'ACTIVE', 'TOO_MANY', 'FAILED',
     ]);
     return { ok: false, code: allowed.has(code) ? code : 'FAILED' };
   }
@@ -67,9 +71,10 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
   }
 
   // Security: a folder a backup gave and nothing has confirmed is not looked at, not even to start
-  // the dialog along it (live/projects.js unconfirmedPath).
-  function dialogStart(project) {
-    return nearestExistingDirectory(ctx.tracker.hasUnconfirmedPath(project.id) ? null : project.path);
+  // the dialog along it (live/projects.js unconfirmedPath). `beside` starts it in the folder's parent.
+  function dialogStart(project, beside = false) {
+    const at = project && !ctx.tracker.hasUnconfirmedPath(project.id) ? project.path : null;
+    return nearestExistingDirectory(at && beside ? path.dirname(at) : at);
   }
 
   function currentMissingProjects() {
@@ -102,67 +107,80 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
     return projectPathFailure(error && typeof error.code === 'string' ? error.code : 'FAILED');
   }
 
+  /**
+   * Holds the one dialog slot while `run` settles: BUSY while another holds it, and a throw
+   * answers its code.
+   * @template T
+   * @param {() => Promise<T>} run
+   * @returns {Promise<T | Failure<ProjectPathFailureCode>>}
+   */
+  function oneDialog(run) {
+    return dialogFlight(async () => {
+      try {
+        return await run();
+      } catch (error) {
+        return pathRecoveryError(error);
+      }
+    }, () => projectPathFailure('BUSY'));
+  }
+
   /** @returns {Promise<ProjectPathsScanResult>} */
   async function handleProjectPathsScan(event) {
     const denied = projectPathRequestAllowed(event);
     if (denied) return denied;
-    if (projectPathDialogInFlight) return projectPathFailure('BUSY');
     const projects = currentMissingProjects();
     if (projects.length === 0) {
       return { ok: true, canceled: false, root: null, directoriesVisited: 0, truncated: false, matches: [] };
     }
 
-    projectPathDialogInFlight = true;
-    try {
-      const selection = await dialog.showOpenDialog(ctx.win, {
-        title: 'Choose a folder to scan for moved projects',
-        buttonLabel: 'Scan this folder',
-        defaultPath: dialogStart(projects[0]),
-        properties: ['openDirectory'],
-      });
-      if (selection.canceled || !selection.filePaths[0]) return { ok: true, canceled: true };
-      const afterSelectionDenied = projectPathRequestAllowed(event);
-      if (afterSelectionDenied) return afterSelectionDenied;
+    return oneDialog(() => scanChosenFolder(event, projects));
+  }
 
-      projectPathScanAbort = new AbortController();
-      const result = await scanProjectCandidates(selection.filePaths[0], projects, {
-        signal: projectPathScanAbort.signal,
-      });
-      const afterScanDenied = projectPathRequestAllowed(event);
-      if (afterScanDenied) return afterScanDenied;
-      const stillMissing = new Set(currentMissingProjects().map((project) => project.id));
-      const scanId = crypto.randomUUID();
-      const expiresAt = Date.now() + PROJECT_PATH_CANDIDATE_TTL_MS;
-      projectPathCandidates.clear();
-      const matches = result.matches.filter((match) => stillMissing.has(match.projectId)).map((match) => ({
-        projectId: match.projectId,
-        candidates: match.candidates.map((candidatePath) => {
-          const token = crypto.randomUUID();
-          projectPathCandidates.set(token, {
-            scanId,
-            projectId: match.projectId,
-            path: candidatePath,
-            root: result.root,
-            expiresAt,
-          });
-          return { token, path: candidatePath };
-        }),
-      }));
-      return {
-        ok: true,
-        canceled: false,
-        scanId,
-        root: result.root,
-        directoriesVisited: result.directoriesVisited,
-        truncated: result.truncated,
-        matches,
-      };
-    } catch (error) {
-      return pathRecoveryError(error);
-    } finally {
-      projectPathScanAbort = null;
-      projectPathDialogInFlight = false;
-    }
+  /** @returns {Promise<ProjectPathsScanResult>} */
+  async function scanChosenFolder(event, projects) {
+    const selection = await dialog.showOpenDialog(ctx.win, {
+      title: 'Choose a folder to scan for moved projects',
+      buttonLabel: 'Scan this folder',
+      defaultPath: dialogStart(projects[0]),
+      properties: ['openDirectory'],
+    });
+    if (selection.canceled || !selection.filePaths[0]) return { ok: true, canceled: true };
+    const afterSelectionDenied = projectPathRequestAllowed(event);
+    if (afterSelectionDenied) return afterSelectionDenied;
+
+    projectPathScanAbort = new AbortController();
+    const result = await scanProjectCandidates(selection.filePaths[0], projects, {
+      signal: projectPathScanAbort.signal,
+    }).finally(() => { projectPathScanAbort = null; });
+    const afterScanDenied = projectPathRequestAllowed(event);
+    if (afterScanDenied) return afterScanDenied;
+    const stillMissing = new Set(currentMissingProjects().map((project) => project.id));
+    const scanId = crypto.randomUUID();
+    const expiresAt = Date.now() + PROJECT_PATH_CANDIDATE_TTL_MS;
+    projectPathCandidates.clear();
+    const matches = result.matches.filter((match) => stillMissing.has(match.projectId)).map((match) => ({
+      projectId: match.projectId,
+      candidates: match.candidates.map((candidatePath) => {
+        const token = crypto.randomUUID();
+        projectPathCandidates.set(token, {
+          scanId,
+          projectId: match.projectId,
+          path: candidatePath,
+          root: result.root,
+          expiresAt,
+        });
+        return { token, path: candidatePath };
+      }),
+    }));
+    return {
+      ok: true,
+      canceled: false,
+      scanId,
+      root: result.root,
+      directoriesVisited: result.directoriesVisited,
+      truncated: result.truncated,
+      matches,
+    };
   }
 
   /** @returns {Promise<ProjectPathRecoveryResult>} */
@@ -173,10 +191,8 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
     if (!ctx.tracker.projects.has(projectId)) return projectPathFailure('NOT_FOUND');
     const project = missingLiveProject(projectId);
     if (!project) return projectPathFailure('NOT_MISSING');
-    if (projectPathDialogInFlight) return projectPathFailure('BUSY');
 
-    projectPathDialogInFlight = true;
-    try {
+    return oneDialog(async () => {
       const selection = await dialog.showOpenDialog(ctx.win, {
         title: `Locate ${project.name || 'project'}`,
         buttonLabel: 'Use this folder',
@@ -191,11 +207,7 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
       const recovered = ctx.tracker.remapProjectPath(projectId, selection.filePaths[0]);
       revokeProjectPathCandidates(projectId);
       return { ok: true, canceled: false, project: recovered };
-    } catch (error) {
-      return pathRecoveryError(error);
-    } finally {
-      projectPathDialogInFlight = false;
-    }
+    });
   }
 
   /** @returns {ProjectPathRecoveryResult} */
@@ -230,55 +242,25 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
     }
   }
 
-  /** @returns {Promise<ProjectForgetResult>} */
-  async function handleProjectForget(event, projectId) {
-    const denied = projectPathRequestAllowed(event);
-    if (denied) return denied;
-    if (!validProjectId(projectId)) return projectPathFailure('INVALID');
-    const project = ctx.tracker.projects.get(projectId);
-    if (!project) return projectPathFailure('NOT_FOUND');
-    if (projectHasShips(ctx.tracker.ships, projectId)) return projectPathFailure('ACTIVE');
-    if (projectPathDialogInFlight) return projectPathFailure('BUSY');
-
-    projectPathDialogInFlight = true;
-    try {
-      // Main asks, so nothing but the user can drop a project's history.
-      const { response } = await dialog.showMessageBox(ctx.win, {
-        type: 'warning',
-        buttons: ['Forget', 'Cancel'],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true,
-        title: 'Forget project',
-        message: `Forget ${project.name || 'this project'}?`,
-        detail: 'It leaves the map with its build history. Its folder and transcripts stay where ' +
-          'they are, and it comes back as a new system the next time an agent works there.',
-      });
-      if (response !== 0) return { ok: true, canceled: true };
-      const afterConfirmDenied = projectPathRequestAllowed(event);
-      if (afterConfirmDenied) return afterConfirmDenied;
-      ctx.tracker.forgetProject(projectId);
-      revokeProjectPathCandidates(projectId);
-      return { ok: true, canceled: false, ...ctx.replay.restartStream() };
-    } catch (error) {
-      return pathRecoveryError(error);
-    } finally {
-      projectPathDialogInFlight = false;
-    }
-  }
-
   function reset() {
     if (projectPathScanAbort) projectPathScanAbort.abort();
     projectPathScanAbort = null;
-    projectPathDialogInFlight = false;
     projectPathCandidates.clear();
   }
+
+  const roster = createProjectRosterIpc(ctx, dialog, {
+    requestAllowed: projectPathRequestAllowed,
+    failure: projectPathFailure,
+    oneDialog,
+    revoke: revokeProjectPathCandidates,
+    dialogStart,
+  });
 
   return {
     handleProjectPathsScan,
     handleProjectPathLocate,
     handleProjectPathApply,
-    handleProjectForget,
+    ...roster,
     revokeProjectPathCandidates,
     reset,
   };

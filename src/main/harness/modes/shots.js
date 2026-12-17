@@ -56,12 +56,21 @@ async function runShotMode(ctx, driver) {
       })()`);
       // The top bar's panels button folds both rails at once, and opens them again.
       await rendererEval(`document.getElementById('panels-toggle').click()`);
-      const allFolded = await rendererEval(`(() => {
+      // The rails fold over --dur-collapse unless motion is reduced: measured once folded, or after
+      // 2 s. Timers, not frames, so a hidden window still answers.
+      const allFolded = await rendererEval(`new Promise((resolve) => {
         const rails = ['rail-left', 'sidebar'].map((id) => document.getElementById(id));
-        const title = document.getElementById('view-title').getBoundingClientRect();
-        return rails.every((rail) => rail.classList.contains('is-collapsed') && rail.getBoundingClientRect().width < 80) &&
-          title.left < 100;
-      })()`);
+        const folded = () => {
+          const title = document.getElementById('view-title').getBoundingClientRect();
+          return rails.every((rail) => rail.classList.contains('is-collapsed') && rail.getBoundingClientRect().width < 80) &&
+            title.left < 100;
+        };
+        const until = Date.now() + 2000;
+        (function check() {
+          if (folded() || Date.now() > until) resolve(folded());
+          else setTimeout(check, 25);
+        })();
+      })`);
       await capture('shot-panels-folded', 220);
       await rendererEval(`document.getElementById('panels-toggle').click()`);
       const allOpen = await rendererEval(

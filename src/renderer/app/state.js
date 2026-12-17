@@ -256,8 +256,13 @@
       scanPerformed: false,
       scanRoot: '',
       matches: new Map(),
+      // Missing projects ticked for Forget selected (app/project/missing.js), by id.
+      selected: new Set(),
       status: '',
       error: false,
+      // The Projects column's own line, for Add folders.
+      addStatus: '',
+      addError: false,
       backupStatus: '',
       backupError: false,
       els: null,

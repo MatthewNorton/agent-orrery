@@ -1,9 +1,9 @@
-/* settings.css — The settings dialog, in tabs: graphics, the panels' look, recovering or
-   forgetting moved projects, and backups.
+/* settings.css — The settings dialog, in tabs: graphics, the panels' look, adding projects beside
+   recovering or forgetting moved ones, and backups.
    Values come from tokens.css only. */
 /* Pinned under the top bar, so the tabs stay put when a tab's pane is shorter or taller. */
 .settings-dialog {
-  width: min(680px, calc(100vw / var(--ui-zoom) - 40px));
+  width: min(1040px, calc(100vw / var(--ui-zoom) - 40px));
   max-width: none;
   max-height: calc(100vh / var(--ui-zoom) - 96px);
   margin: calc(var(--bar-h) + var(--space-4)) auto auto;
@@ -77,10 +77,11 @@
   outline: 2px solid var(--orange);
   outline-offset: 2px;
 }
-.settings-body { min-height: 0; padding: var(--space-4) var(--space-3); overflow-y: auto; scrollbar-width: thin; }
+.settings-body { min-height: 0; padding: var(--space-4) var(--space-3); overflow-y: auto; scrollbar-width: thin; container-type: inline-size; }
 .settings-summary-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
 .settings-summary-row h3, .panel-launch-title { color: var(--ink); font-size: 13px; font-weight: 600; }
-.settings-summary-row p { margin-top: 4px; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; }
+/* A readable measure in the wide dialog. */
+.settings-summary-row p { max-width: 72ch; margin-top: 4px; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; }
 .settings-summary {
   flex: 0 0 auto;
   padding: 3px 8px;
@@ -99,6 +100,8 @@
 }
 .settings-actions { display: flex; align-items: center; gap: var(--space-3); }
 .settings-actions span { color: var(--ink-3); font-size: 12px; line-height: 1.4; }
+/* No word left alone on a paragraph's or a hint's last line. */
+.settings-summary-row p, .settings-actions span { text-wrap: pretty; }
 .settings-primary, .settings-locate, .settings-forget, .settings-candidate-use {
   flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
@@ -142,7 +145,7 @@
 }
 .settings-project-row { padding: var(--space-3); border: 1px solid var(--hair); border-radius: var(--radius-0); }
 .settings-project-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
-.settings-project-copy { min-width: 0; }
+.settings-project-copy { flex: 1 1 auto; min-width: 0; }
 .settings-project-name { color: var(--ink); font-size: 12.5px; font-weight: 600; }
 .settings-project-path {
   margin-top: 3px;
@@ -171,11 +174,34 @@
 }
 .settings-no-match, .panel-launch-where { color: var(--ink-3); font-size: 12px; }
 .settings-no-match { margin-top: 8px; }
+/* Forget selected: a tick per missing project, with Select all and the button above the rows,
+   the ticks in one column (the bar is inset by a row's padding and border). */
+.settings-bulk {
+  margin-top: var(--space-2);
+  padding: 0 calc(var(--space-3) + 1px);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+}
+.settings-bulk[hidden] { display: none; }
+.settings-check { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--ink-2); font-size: 12.5px; cursor: pointer; }
+.settings-select { flex: none; width: 14px; height: 14px; margin: 1px 0 0; accent-color: var(--orange); cursor: pointer; }
+.settings-select:disabled { cursor: default; }
+.settings-select:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 
 /* Graphics quality: a stepped slider over the tiers, the chosen one named at the right. */
 .settings-quality-value { color: var(--ink-2); border-color: var(--hair-2); }
 .settings-quality-scale { margin-top: 6px; display: flex; justify-content: space-between; color: var(--ink-3); font-size: 12px; }
-.settings-section { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--hair); }
+.settings-section, .settings-column + .settings-column { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--hair); }
+
+/* Projects: adding beside recovering. Wide, the columns share rows (heading, actions, the rest),
+   so both action boxes line up, and a hairline divides them; narrow, they stack. */
+.settings-columns { display: grid; }
+.settings-column { min-width: 0; }
+@container (min-width: 720px) {
+  .settings-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto auto 1fr; }
+  .settings-column { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; }
+  .settings-column:first-child { padding-right: var(--space-4); }
+  .settings-column + .settings-column { margin-top: 0; padding: 0 0 0 var(--space-4); border-top: 0; border-left: 1px solid var(--hair); }
+}
 
 /* Space backdrop: one button per look, the chosen one filled (modules.css). Orbit rings: one button, filled while on. */
 .settings-choice { display: flex; gap: 6px; }

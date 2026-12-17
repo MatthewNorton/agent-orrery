@@ -178,14 +178,15 @@ function settingsPage() {
   const place = (tag, id) => Object.assign(document.body.appendChild(document.createElement(tag)), { id });
   const goTo = place('dialog', 'search-dialog');
   const settings = place('dialog', 'settings-dialog');
-  for (const id of ['settings-button', 'settings-close', 'settings-scan', 'settings-projects']) place('button', id);
+  for (const id of ['settings-button', 'settings-close', 'settings-add', 'settings-scan', 'settings-projects']) place('button', id);
+  place('p', 'settings-add-status');
   const toast = place('div', 'toast'), region = place('p', 'status');
   const shown = [], said = spyText(region);
   const append = toast.appendChild;
   toast.appendChild = (node) => { if (node.className === 'toast-text') shown.push(node.textContent); return append(node); };
   const none = () => {};
   const app = {
-    state: { unheard: new Map(), store: { projects: new Map() }, projectSettings: { open: false, owner: 0, request: 0, matches: new Map() } },
+    state: { unheard: new Map(), store: { projects: new Map() }, projectSettings: { open: false, owner: 0, request: 0, matches: new Map(), selected: new Set() } },
     const: { TOAST_MS: 4000 },
   };
   runApp(['app/toast.js', 'app/project/settings.js', 'app/project/backup.js'], app, {
@@ -196,7 +197,7 @@ function settingsPage() {
     // What app/project/search.js's does to the dialog: Go to closes at once.
     clearProjectSearch: () => { if (goTo.open) goTo.close(); },
     closeProjectDirectory: none, showSettingsTab: none, renderProjectSettings: none, focusSettingsTab: none,
-    wireSettingsTabs: none, wireUniverseBackup: none,
+    wireSettingsTabs: none, wireUniverseBackup: none, wireMissingProjects: none,
   });
   app.wireProjectSettings();
   return { app, document, goTo, settings, toast, region, shown, said, timers };

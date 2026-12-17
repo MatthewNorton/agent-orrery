@@ -80,25 +80,50 @@ function takeProjectPath(model, project, projPath, folders) {
   const was = {
     path: project.path, buckets: project.buckets, bucketsCounted: project.bucketsCounted, name: project.name, exists: project.exists,
   };
-  const index = key && { had: model.projectPathIndex.has(key), id: model.projectPathIndex.get(key) };
-  const pathId = key && { had: Object.hasOwn(model.pathIds, key), id: model.pathIds[key] };
   setProjectPath(project, projPath);
   project.name = (projPath && path.basename(projPath)) || project.name;
   // Security: transcript-derived paths reach the disk here; isLocalDirectory is the one check.
   // A folder a backup gave and nothing has confirmed is not looked at (unconfirmedPath).
   project.exists = !unconfirmedPath(model, project) && isLocalDirectory(projPath, { folders });
-  indexProjectPath(model, project);
+  const giveKeyBack = key ? leadPathKey(model, key, project.id) : null;
   return () => {
     setProjectPath(project, was.path);
     // The buckets as the very object they were: once joined by the new path's rule they cannot
     // be told apart again, and a fold of them would be a copy.
     Object.assign(project, { buckets: was.buckets, bucketsCounted: was.bucketsCounted, name: was.name, exists: was.exists });
-    if (!key) return;
+    if (giveKeyBack) giveKeyBack();
+  };
+}
+
+/**
+ * Leads the canonical path `key` to `projectId`, in the path index and in the path ids the state
+ * file keeps.
+ * @param {LiveModel} model
+ * @param {string} key
+ * @param {string} projectId
+ * @returns {() => void} puts both back as they were
+ */
+function leadPathKey(model, key, projectId) {
+  const index = { had: model.projectPathIndex.has(key), id: model.projectPathIndex.get(key) };
+  const pathId = { had: Object.hasOwn(model.pathIds, key), id: model.pathIds[key] };
+  model.projectPathIndex.set(key, projectId);
+  model.pathIds[key] = projectId;
+  return () => {
     if (index.had) model.projectPathIndex.set(key, index.id);
     else model.projectPathIndex.delete(key);
     if (pathId.had) model.pathIds[key] = pathId.id;
     else delete model.pathIds[key];
   };
+}
+
+/**
+ * Leads the project's own path to it (leadPathKey), for good.
+ * @param {LiveModel} model
+ * @param {LiveProject} project
+ */
+function indexProjectPath(model, project) {
+  const key = canonicalProjectPath(project && project.path);
+  if (key) leadPathKey(model, key, project.id);
 }
 
 /**
@@ -194,17 +219,6 @@ function confirmProjectPath(model, project, discoveredPath) {
 }
 
 /**
- * @param {LiveModel} model
- * @param {LiveProject} project
- */
-function indexProjectPath(model, project) {
-  const key = canonicalProjectPath(project && project.path);
-  if (!key) return;
-  model.projectPathIndex.set(key, project.id);
-  model.pathIds[key] = project.id;
-}
-
-/**
  * The project id a canonical path maps to. It can name a forgotten project (forgotten.js).
  * @param {LiveModel} model
  * @param {string | null} key
@@ -212,6 +226,39 @@ function indexProjectPath(model, project) {
  */
 function projectIdAtPath(model, key) {
   return (key && (model.projectPathIndex.get(key) || model.pathIds[key])) || null;
+}
+
+/**
+ * The id the project at `projectPath` (canonical key `key`) goes by, changing nothing: the one
+ * its key leads to (which may be a forgotten project's), a pathless Claude project named by the
+ * path's legacy slug, or a new one (newProjectId).
+ * @param {LiveModel} model
+ * @param {string} projectPath
+ * @param {string} key
+ * @param {string | null} [fallbackId]
+ * @returns {string}
+ */
+function projectIdForPath(model, projectPath, key, fallbackId = null) {
+  const known = projectIdAtPath(model, key);
+  if (known) return known;
+  const legacyClaudeId = String(projectPath).replace(/[^A-Za-z0-9]/g, '-');
+  const legacy = model.projects.get(legacyClaudeId);
+  if (legacy && !legacy.path) return legacyClaudeId;
+  return newProjectId(model, key, fallbackId);
+}
+
+/**
+ * The id a project new at the canonical path `key` takes: `fallbackId`, else one made from the
+ * key, with the key's hash added when a project at another path has it.
+ * @param {LiveModel} model
+ * @param {string} key
+ * @param {string | null} [fallbackId]
+ * @returns {string}
+ */
+function newProjectId(model, key, fallbackId = null) {
+  const id = fallbackId || `project:${hex8(key)}`;
+  const taken = model.projects.has(id) && canonicalProjectPath(model.projects.get(id).path) !== key;
+  return taken ? `${id}:${hex8(key)}` : id;
 }
 
 /**
@@ -239,19 +286,7 @@ function ensureProjectForPath(model, projectPath, fallbackId, activity, totalByt
   if (typeof projectPath === 'string') projectPath = projectPath.trim();
   const key = canonicalProjectPath(projectPath);
   if (!key) return null;
-  let id = projectIdAtPath(model, key);
-  if (!id) {
-    const legacyClaudeId = String(projectPath).replace(/[^A-Za-z0-9]/g, '-');
-    if (model.projects.has(legacyClaudeId) && !model.projects.get(legacyClaudeId).path) {
-      id = legacyClaudeId;
-    }
-  }
-  if (!id) {
-    id = fallbackId || `project:${hex8(key)}`;
-    if (model.projects.has(id) && canonicalProjectPath(model.projects.get(id).path) !== key) {
-      id = `${id}:${hex8(key)}`;
-    }
-  }
+  const id = projectIdForPath(model, projectPath, key, fallbackId);
   let project = model.projects.get(id);
   if (!project && stillForgotten(model, id, activity)) return null;
   const preferredPath = preferredProjectPath(model, id, projectPath);
@@ -274,6 +309,7 @@ module.exports = {
   createProject,
   adoptProjectPath,
   takeProjectPath,
+  leadPathKey,
   announceProjectUpdated,
   restoreRememberedProjects,
   restoreProject,
@@ -282,6 +318,7 @@ module.exports = {
   confirmProjectPath,
   indexProjectPath,
   projectIdAtPath,
+  projectIdForPath,
   preferredProjectPath,
   ensureProjectForPath,
 };

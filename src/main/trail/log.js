@@ -159,10 +159,10 @@ function createTrailLog({
       if (disk) disk.save(store, now());
       else store.retain();
     }),
-    /** Drops the project's crumbs and writes its days at once; once stopped, from memory only. */
-    forgetProject: guarded((/** @type {string} */ projectId) => {
-      if (disk && !stopped) disk.forgetProject(store, projectId, now());
-      else store.forgetProject(projectId);
+    /** Drops the projects' crumbs and writes their days at once, in one save; once stopped, from memory only. */
+    forgetProjects: guarded((/** @type {Iterable<string>} */ projectIds) => {
+      if (disk && !stopped) disk.forgetProjects(store, projectIds, now());
+      else for (const projectId of projectIds) store.forgetProject(projectId);
     }),
     /** The last save, which ends this run's span; a second stop does nothing. */
     stop: guarded(() => {

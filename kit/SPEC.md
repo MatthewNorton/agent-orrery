@@ -262,6 +262,9 @@ AU.projectPathLocate(projectId)        -> Promise<…>   // a folder main does n
                                                        // folder is not looked at
 AU.projectPathApply(projectId, token)  -> Promise<…>   // token from scan/locate; its folder answers
                                                        // INVALID or NOT_FOUND as for locate
+   // A folder chosen through a link (a junction, a symlink) is kept by its real path, and the
+   // path it was chosen through leads to the project too: agents working through the link join
+   // it. The same holds for projectAdd.
 
 // Forgetting a project (settings dialog, system-view project card), LIVE only
 AU.projectForget(projectId)            -> Promise<{ok, canceled, playback, streamEpoch, snapshot}
@@ -271,6 +274,29 @@ AU.projectForget(projectId)            -> Promise<{ok, canceled, playback, strea
    // its route (no project-removed event exists). The project is recorded as forgotten in
    // universe-state.json and stays off the map while its transcripts only hold older work;
    // newer activity brings it back as a new system. History playback still shows it.
+AU.projectForgetMany(projectIds)       -> Promise<{ok, canceled, forgotten, skipped, playback,
+                                                   streamEpoch, snapshot} | {ok:false, code}>
+   // The settings dialog's Forget selected: missing projects only, at most 10,000 ids. Main
+   // confirms once (naming up to ten), re-checks after the dialog and forgets the rest in one
+   // save of universe-state.json. `skipped` lists {projectId, code} for each project that is
+   // gone (NOT_FOUND), no longer missing (NOT_MISSING) or has a ship (ACTIVE). With none left
+   // nothing is asked or forgotten: {ok:true, canceled:false, forgotten:0, skipped} and the
+   // stream goes on. Otherwise success restarts the stream as projectForget does.
+
+// Adding project folders (settings dialog), LIVE only
+AU.projectAdd()                        -> Promise<{ok, canceled, added: Project[],
+                                                   skipped: {path, name, code}[]} | {ok:false, code}>
+   // Main opens a multi-select folder picker; the renderer names no path. More than 256 folders
+   // fail with TOO_MANY. The folders are added in one save of universe-state.json, each as a
+   // project with no builds and its real path, before project-added events show them; a failed
+   // save adds none (FAILED). Each folder is skipped with the code projectPathLocate would answer
+   // for it (INVALID, NOT_FOUND, or IN_USE for one a project on the map has, an unconfirmed one by
+   // its spelling in any letter case); `name` is the folder's own name. Adding a folder confirms
+   // it, as Locate does, for the project that takes it. A
+   // forgotten project's folder brings it back as a new system under its old id. A project on the
+   // map with no folder that the folder leads to (an old Claude project named for the path) takes
+   // it, announced by project-updated and listed in `added`. Each takes the id agents working
+   // there later resolve to, so they join the same system.
 
 // The SHIP'S LOG's Export .md (system view), LIVE and history
 AU.trailExport(projectId)              -> Promise<{ok:true, name} | {ok:false, code}>
