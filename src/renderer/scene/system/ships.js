@@ -14,7 +14,9 @@
     const shipLookTarget = new BABYLON.Vector3();
     const standoff = new BABYLON.Vector3();
     let refetching = false, refetchAgain = false;
-    let marked = null; // { id, dispose }: the ship a Fleet row showed on the map (AUR.shipMark)
+    // The ship a Fleet row shows on the map; its own small label and suffix step aside while the
+    // mark's pill names it.
+    const { markShip, dropShip } = AUR.shipMarker(view, view.frameHomeIf, (r, up) => { r.label.alpha = r.suffix.alpha = up ? 0 : 1; });
 
     function attentionSuffix(attention) {
       if (AUR.needsYou(attention)) return '· needs you';
@@ -59,7 +61,7 @@
     function removeShip(id) {
       const r = ships.get(id);
       if (!r) return;
-      if (marked && marked.id === id) markShip(null);
+      dropShip(id);
       if (view.shipFocus && view.shipFocus.shipId === id) view.clearShipFocus();
       else if (view.shipFocus) view.shipFocus.saved.delete(id);
       if (r.fly && r.fly.beam) disposeMeshAndMaterial(r.fly.beam);
@@ -68,23 +70,6 @@
       r.suffix.dispose();
       disposeMeshAndMaterial(r.mesh);
       ships.delete(id);
-    }
-
-    // Marks ship `id` with its name on the mark's plate, taking the mark off the one before; null only
-    // takes it off. A ship out of view turns the opening framing to face it (frameHomeIf), kept only
-    // if that puts it in view; one in view leaves the camera where it is. True once marked, false for
-    // a ship the system does not draw, null for one no framing puts in view.
-    function markShip(id) {
-      if (marked) marked.dispose();
-      marked = null;
-      const r = id == null ? null : ships.get(id);
-      if (!r) return false;
-      const inView = () => AUR.meshInView(view.camera, view.canvas, r.mesh);
-      if (!inView() && !view.frameHomeIf(r.mesh.getAbsolutePosition(), inView)) return null;
-      // The ship's own small label and suffix step aside while the pill names it.
-      const onUp = (up) => { r.label.alpha = r.suffix.alpha = up ? 0 : 1; };
-      marked = { id, dispose: AUR.shipMark(scene, gui, r.mesh, { name: r.label.text, tint: r.tint, onUp }) };
-      return true;
     }
 
     // Thin beside its ship from any camera: a fifth of a Scout's length across, at the ship's full

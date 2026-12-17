@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { runApp } = require('./support/renderer-source');
+const { fleetRowButton, runApp } = require('./support/renderer-source');
 const { fakeDocument } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 
@@ -108,7 +108,7 @@ function mapPage({ view = 'system', drawn = [], onMap = ['s'], hidden = {}, focu
   };
   const window = { AU: {} };
   const AUR = runApp(['app/replay.js', 'app/route.js'], {
-    state, const: { CHROME: {} }, endTravel() {}, expectShipLog() {},
+    state, const: { CHROME: {} }, endTravel() {}, expectShipLog() {}, fleetRowButton: fleetRowButton(document),
     exitAgentFocus(restore) { steps.push(['exit focus', restore]); state.agentFocus.shipId = null; },
     setView(name, data) {
       steps.push(['show', name]);

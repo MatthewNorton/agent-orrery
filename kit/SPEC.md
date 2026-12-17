@@ -87,9 +87,10 @@ Views may also implement `resize`,
 `markPlanet` is the system view's light for a SHIP'S LOG row (§8): it finds the planet by key as a
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
 once; a null key, or a planet not drawn, takes the light back. It returns whether a planet is lit.
-`markShip` is the universe's and the system view's mark for a Fleet row's body (§4): four corner
-brackets (2 px arms, 44 px across) around the ship on the view's GUI layer (`AUR.shipMark` in
-`scene/common.js`, its numbers in `AUR.SHIP_MARK`), with the ship's name in 13 px mono, dark
+`markShip(id, name)` is the universe's and the system view's mark for a Fleet row's body (§4), one
+helper for both (`AUR.shipMarker` in `scene/common.js`, given the view's framing as
+`frameIf(mesh, fits)`): four corner brackets (2 px arms, 44 px across) around the ship on the view's GUI layer (`AUR.shipMark`, its numbers in
+`AUR.SHIP_MARK`), with `name` in 13 px mono, dark
 (`--space`), on a filled pill under them, in both views; the brackets and the pill take the ship's
 provider tint (`AUR.shipTint`, as its Fleet glyph and its hull), so the pill is the only filled,
 colored label on a map. Its lengths are CSS pixels: the GUI layer counts device pixels, so they are
@@ -110,9 +111,9 @@ turned map can stay cut off; in a system its opening
 distance and tilt (`frameHomeIf`) at the opening angle, else turned so the ship stands beyond the sun,
 before it, or to either side, the first that holds. A ship in view leaves the camera where the
 viewer put it, and one no framing puts in view leaves it there too. It returns true once the ship
-is marked, false where the view does not draw it; where no framing puts it in view, a system's
-returns null and the universe's says why: `'covered'` when the last framing tried drew it on the
-canvas under a panel (`AUR.meshOnCanvas`), else `'away'`.
+is marked, false where the view does not draw it, and where no framing puts it in view why:
+`'covered'` when the last framing tried drew it on the canvas under a panel (`AUR.meshOnCanvas`),
+else `'away'`. Only true is read from a system's; the universe's other answers pick the toast (§4).
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
 for (a click in a view, Back and Backspace, the Go to palette, a project link) fly a camera of
@@ -767,7 +768,8 @@ Design tokens (put in `:root`):
   leaving the ship view gives it focus back. The rest of the row (`.agent-body`, `Show <name> on the
   map`) never enters the ship view: `A.showShipOnMap` (`app/route.js`) leaves the ship view, shown
   or on its way, drops a route on its way (except a rebuild of the view shown after a history seek,
-  `A.rebuildRoute`, which lands and marks the ship again in the view it builds), and marks the ship
+  `A.rebuildRoute`, which lands and then runs what the last click left in its `after`: marking the
+  ship again in the view it builds), and marks the ship
   where the view shown draws it and can bring it into view (`markShip`, the view contract in §2: the
   universe, or the ship's own system); otherwise it travels to the universe (`A.goUniverse`) and
   marks it there, and focus goes back to that row's body. A ship that is gone is not marked; one the

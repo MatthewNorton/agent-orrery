@@ -7,7 +7,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readRenderer, runApp } = require('./support/renderer-source');
+const { fleetRowButton, readRenderer, runApp } = require('./support/renderer-source');
 const { fakeDocument, fakeFrames, fakeTimers, spyText } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
@@ -41,7 +41,7 @@ function cockpit() {
     agentFocus: { shipId: 's' }, unheard: new Map(),
   };
   const app = {
-    state, const: C, projectName: (id) => id, scheduleChrome() {}, clearNeedsYouNote() {},
+    state, const: C, projectName: (id) => id, scheduleChrome() {}, clearNeedsYouNote() {}, fleetRowButton: fleetRowButton(document),
     renderChromeNow() { app.renderAgentFocus(); },
   };
   runApp(['app/toast.js', 'app/project/control.js', 'app/agent-focus.js'], app, {

@@ -98,19 +98,18 @@
     if (!ship) return false;
     const had = document.activeElement;
     if (S.agentFocus.shipId || S.agentFocus.pendingShipId) A.exitAgentFocus(false);
-    const rebuild = S.rebuild && S.rebuild.request === S.routeRequestGeneration ? S.rebuild : null;
-    if (rebuild) rebuild.shipId = key;
+    const rebuild = A.rebuildOnItsWay();
+    if (rebuild) rebuild.after = () => A.showShipOnMap(key);
     else A.beginRoute();
-    /** @type {boolean | null | 'covered' | 'away'} true once marked; else why not (a view's markShip) */
-    let marked = S.activeView ? S.activeView.markShip(key) : false;
+    /** @type {boolean | 'covered' | 'away'} true once marked; else why not (a view's markShip) */
+    let marked = S.activeView ? S.activeView.markShip(key, ship.name) : false;
     if (marked !== true && S.current.view !== 'universe') {
       A.goUniverse();
-      marked = S.current.view === 'universe' && S.activeView ? S.activeView.markShip(key) : false;
+      marked = S.current.view === 'universe' ? S.activeView.markShip(key, ship.name) : false;
     }
     // Drawing the Fleet again (a view switch, the ship view left) took focus off the body clicked.
-    if (had && had !== document.body && !had.isConnected) {
-      const row = document.querySelector(`.agent-row[data-ship-id="${CSS.escape(key)}"]`);
-      const body = /** @type {HTMLElement | null} */ (row && row.querySelector('.agent-body'));
+    if (had && !had.isConnected) {
+      const body = A.fleetRowButton(key, 'agent-body');
       if (body) body.focus({ preventScroll: true });
     }
     if (marked === false) A.showToast(`${ship.name} is not on the map.`);

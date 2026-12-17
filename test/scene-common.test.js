@@ -354,3 +354,88 @@ test('shipMark: it goes with its ship\'s mesh, or when disposed, and a second di
   assert.doesNotThrow(n.dispose);
   assert.equal(n.at(100), 'gone');
 });
+
+// AUR.shipMarker over ships a and b, drawn, for a view whose meshes in `outside` are out of view
+// until `frameIf` frames them, those in `stuck` even then, and those in `covered` are on the canvas
+// (under a panel) once framed. AUR.shipMark records each mark in `steps` with whether it is still
+// up, and the framings ('framed', 'put back'); `ups` records each onUp; `ends` ends a mark as its
+// own time would.
+function markerOn({ outside = [], stuck = [], covered = [] } = {}) {
+  const window = {}, steps = [], ups = [], ends = [], camera = { name: 'cam' }, canvas = { name: 'canvas' };
+  let framed = null;
+  runRenderer('util.js', { window, document: {} });
+  runRenderer('scene/common.js', { window, document: {}, BABYLON: {} });
+  const ours = (on, at) => on === camera && at === canvas;
+  Object.assign(window.AUR, {
+    meshInView: (on, at, mesh) => ours(on, at) && !stuck.includes(mesh.name) && (framed === mesh.name || !outside.includes(mesh.name)),
+    meshOnCanvas: (on, at, mesh) => ours(on, at) && framed === mesh.name && covered.includes(mesh.name),
+    shipMark: (scene, gui, mesh, { name, tint, onUp }) => {
+      const mark = { mesh: mesh.name, name, tint, up: true };
+      steps.push(mark);
+      onUp(true);
+      const end = () => { if (mark.up) { mark.up = false; onUp(false); } };
+      ends.push(end);
+      return end;
+    },
+  });
+  const ship = (id) => ({ id, mesh: { name: 'mesh-' + id }, tint: 'tint-' + id });
+  const view = { scene: {}, gui: {}, camera, canvas, ships: new Map(['a', 'b'].map((id) => [id, ship(id)])) };
+  const frameIf = (mesh, fits) => {
+    framed = mesh.name;
+    steps.push('framed');
+    if (fits()) return true;
+    framed = null;
+    steps.push('put back');
+    return false;
+  };
+  const marker = window.AUR.shipMarker(view, frameIf, (r, up) => ups.push([r.id, up]));
+  return { ...marker, steps, ups, ends };
+}
+
+test('shipMarker: a ship in view is marked where the camera is, in its tint and with the name asked; one out of view is framed first', () => {
+  const m = markerOn({ outside: ['mesh-a'] });
+  assert.equal(m.markShip('b', 'Beta'), true);
+  assert.equal(m.markShip('a', 'Alpha'), true);
+  assert.deepEqual(m.steps, [
+    { mesh: 'mesh-b', name: 'Beta', tint: 'tint-b', up: false },
+    'framed', { mesh: 'mesh-a', name: 'Alpha', tint: 'tint-a', up: true },
+  ]);
+});
+
+test('shipMarker: a ship no framing puts in view is not marked and says why: covered by a panel, or away', () => {
+  const away = markerOn({ outside: ['mesh-a'], stuck: ['mesh-a'] });
+  assert.equal(away.markShip('a', 'Alpha'), 'away');
+  assert.deepEqual(away.steps, ['framed', 'put back']);
+  const covered = markerOn({ outside: ['mesh-a'], stuck: ['mesh-a'], covered: ['mesh-a'] });
+  assert.equal(covered.markShip('a', 'Alpha'), 'covered');
+});
+
+test('shipMarker: a ship the view does not draw is not marked, and the mark before it goes; null only takes it off', () => {
+  const m = markerOn();
+  m.markShip('a', 'Alpha');
+  assert.deepEqual([m.markShip('gone', 'Gone'), m.steps.map((s) => s.up)], [false, [false]]);
+  m.markShip('b', 'Beta');
+  assert.equal(m.markShip(null), false);
+  assert.deepEqual(m.steps.map((s) => s.up), [false, false]);
+});
+
+test('shipMarker: dropShip takes the mark off the ship that leaves, not off another', () => {
+  const m = markerOn();
+  m.markShip('a', 'Alpha');
+  m.dropShip('b');
+  assert.equal(m.steps[0].up, true);
+  m.dropShip('a');
+  assert.equal(m.steps[0].up, false);
+});
+
+test('shipMarker: onUp hears the marked ship come up and go down however its mark ends', () => {
+  const m = markerOn();
+  m.markShip('a', 'Alpha');
+  m.markShip('b', 'Beta'); // another ship marked
+  m.ends[1](); // its time up
+  m.markShip('a', 'Alpha');
+  m.markShip(null); // taken off
+  m.markShip('b', 'Beta');
+  m.dropShip('b'); // its ship gone
+  assert.deepEqual(m.ups, [['a', true], ['a', false], ['b', true], ['b', false], ['a', true], ['a', false], ['b', true], ['b', false]]);
+});

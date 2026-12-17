@@ -173,8 +173,8 @@
     // (the fit takes the galaxies' X as across the screen, so a turned map can stay cut off), and
     // keeps the first framing where `fits()` holds (a ship a Fleet row shows is in view); otherwise
     // the camera, its limits and the framing it remembers go back to what they were. Whether a
-    // framing was kept.
-    function frameCameraIf(fits) {
+    // framing was kept. The ship's mesh, which a system's frameHomeIf turns to, is not needed here.
+    function frameCameraIf(mesh, fits) {
       const before = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius, target: camera.target.clone(),
         upper: camera.upperRadiusLimit, framed: { ...framed } };
       for (const angles of [{}, opening]) {

@@ -7,9 +7,12 @@
   const { disposeMeshAndMaterial } = AUR;
 
   AUR.sceneParts.universe.ships = function (view) {
-    const { scene, gui, store, glyphs, ships } = view;
+    const { scene, glyphs, ships } = view;
     const SIZE = AUR.SHIP_SIZE.universe;
-    let marked = null; // { id, dispose }: the ship a Fleet row showed on the map (AUR.shipMark)
+    // The ship a Fleet row shows on the map. The repository markers are page elements over the map,
+    // which no GUI control can draw above, so they step aside while its mark is up.
+    const { markShip, dropShip } = AUR.shipMarker(view, (mesh, fits) => view.frameCameraIf(mesh, fits),
+      (r, up) => view.vcsLayer.classList.toggle('under-ship-mark', up));
 
     function buildShip(s) {
       const g = glyphs.get(s.project);
@@ -30,33 +33,9 @@
     function removeShip(id) {
       const r = ships.get(id);
       if (!r) return;
-      if (marked && marked.id === id) markShip(null);
+      dropShip(id);
       if (r.mesh) disposeMeshAndMaterial(r.mesh);
       ships.delete(id);
-    }
-
-    // Marks ship `id` with corner brackets and its name, taking the mark off the one before; null
-    // only takes it off. A ship out of view brings back the framing of the whole map, kept only if
-    // it puts the ship in view; one in view leaves the camera where it is. True once marked, false
-    // for a ship the map does not draw; for one no framing puts in view, 'covered' when the last
-    // framing tried drew it on the canvas under a panel, else 'away'.
-    function markShip(id) {
-      if (marked) marked.dispose();
-      marked = null;
-      const r = id == null ? null : ships.get(id);
-      if (!r) return false;
-      let covered = false;
-      const inView = () => {
-        const clear = AUR.meshInView(view.camera, view.canvas, r.mesh);
-        covered = !clear && AUR.meshOnCanvas(view.camera, view.canvas, r.mesh);
-        return clear;
-      };
-      if (!inView() && !view.frameCameraIf(inView)) return covered ? 'covered' : 'away';
-      const ship = store.ships.get(id);
-      // The repository markers are page elements over the map, which no GUI control can draw above.
-      const onUp = (up) => view.vcsLayer.classList.toggle('under-ship-mark', up);
-      marked = { id, dispose: AUR.shipMark(scene, gui, r.mesh, { name: ship ? ship.name : id, tint: r.tint, onUp }) };
-      return true;
     }
 
     function animateShips(dt, now, t) {

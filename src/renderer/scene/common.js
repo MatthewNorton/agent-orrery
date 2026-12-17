@@ -131,7 +131,7 @@
   // the fade. It goes with its mesh. `onUp(true)` runs as it is made and `onUp(false)` as it goes,
   // however it goes. Returns its dispose.
   const SHIP_MARK = AUR.SHIP_MARK = Object.freeze({
-    size: 44, arm: 12, line: 2, from: 8, closeMs: 700, holdMs: 5000, fadeMs: 800, alpha: 1,
+    size: 44, arm: 12, line: 2, from: 8, closeMs: 700, holdMs: 5000, fadeMs: 800,
     plateY: 40, fontSize: 13, padX: 8, padY: 3, // CSS px; the pill's middle below the ship's
     zIndex: 10, // above the layer's other controls (0)
   });
@@ -191,7 +191,7 @@
       const t = now - start;
       if (t >= SHIP_MARK.holdMs + (still ? 0 : SHIP_MARK.fadeMs)) return dispose();
       if (!still) size(1 + (SHIP_MARK.from - 1) * (1 - Math.min(1, t / SHIP_MARK.closeMs)) ** 3); // ease-out
-      const alpha = SHIP_MARK.alpha * Math.min(1, 1 - (t - SHIP_MARK.holdMs) / SHIP_MARK.fadeMs);
+      const alpha = Math.min(1, 1 - (t - SHIP_MARK.holdMs) / SHIP_MARK.fadeMs);
       frame.alpha = alpha;
       label.alpha = alpha;
     });
@@ -204,6 +204,35 @@
       if (onUp) onUp(false);
     }
     return dispose;
+  };
+
+  // A view's markShip over its `view.ships` records (`mesh`, `tint`): marks ship `id` as `name`
+  // (AUR.shipMark), taking the mark off the one before; null only takes it off. A ship out of view
+  // asks `frameIf(mesh, fits)` for a framing that puts it in view; one in view leaves the camera
+  // where it is. `onUp(record, up)` runs as its mark comes and goes. markShip answers true once
+  // marked, false for a ship the view does not draw; for one no framing puts in view, 'covered'
+  // when the last framing tried drew it on the canvas under a panel, else 'away'. dropShip(id) takes
+  // the mark off a ship that leaves.
+  AUR.shipMarker = function (view, frameIf, onUp) {
+    let marked = null; // { id, dispose }
+    function markShip(id, name) {
+      if (marked) marked.dispose();
+      marked = null;
+      const r = id == null ? null : view.ships.get(id);
+      if (!r) return false;
+      let covered = false;
+      const inView = () => {
+        const clear = AUR.meshInView(view.camera, view.canvas, r.mesh);
+        covered = !clear && AUR.meshOnCanvas(view.camera, view.canvas, r.mesh);
+        return clear;
+      };
+      if (!inView() && !frameIf(r.mesh, inView)) return covered ? 'covered' : 'away';
+      const shown = (up) => onUp(r, up);
+      marked = { id, dispose: AUR.shipMark(view.scene, view.gui, r.mesh, { name, tint: r.tint, onUp: shown }) };
+      return true;
+    }
+    const dropShip = (id) => { if (marked && marked.id === id) markShip(null); };
+    return { markShip, dropShip };
   };
 
   // Every view's orbit camera; settings are properties set on it, such as its radius and beta limits.

@@ -78,7 +78,7 @@ test('system view: its opening distance and tilt come back at once, at the openi
   Object.assign(camera, moved);
   const tried = [];
   // A point on the +z side (1.571 from +x): the opening angle, the point beyond the sun, then before it, which holds.
-  assert.equal(shared.frameHomeIf({ x: 0, z: 5 }, () => tried.push(pose().slice(0, 3)) === 3), true);
+  assert.equal(shared.frameHomeIf({ getAbsolutePosition: () => ({ x: 0, z: 5 }) }, () => tried.push(pose().slice(0, 3)) === 3), true);
   assert.deepEqual([tried, pose()], [[[-1.57, 0.92, 50], [4.712, 0.92, 50], [1.571, 0.92, 50]], [1.571, 0.92, 50, 0, 0, 0]]);
 });
 
@@ -86,7 +86,7 @@ test('system view: a framing that leaves the point out of view is not kept: the 
   const { camera, shared } = openSystem(['src']);
   const moved = { alpha: 2, beta: 0.3, radius: 19, inertialAlphaOffset: 0.4, inertialBetaOffset: 0.1, inertialRadiusOffset: 3 };
   Object.assign(camera, moved);
-  assert.equal(shared.frameHomeIf({ x: 5, z: 0 }, () => false), false);
+  assert.equal(shared.frameHomeIf({ getAbsolutePosition: () => ({ x: 5, z: 0 }) }, () => false), false);
   assert.deepEqual(Object.keys(moved).map((k) => camera[k]), Object.values(moved));
 });
 

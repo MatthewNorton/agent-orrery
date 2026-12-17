@@ -114,6 +114,17 @@
     return online.size;
   };
 
+  /**
+   * A Fleet row's button for ship `id`, its glyph or its body (renderAgents), or null.
+   * @param {string} id
+   * @param {'agent-glyph' | 'agent-body'} part
+   * @returns {HTMLElement | null}
+   */
+  A.fleetRowButton = function fleetRowButton(id, part) {
+    const row = document.querySelector(`.agent-row[data-ship-id="${CSS.escape(String(id))}"]`);
+    return row ? row.querySelector('.' + part) : null;
+  };
+
   A.renderAgents = function renderAgents() {
     const list = document.getElementById('agents-list');
     const count = document.getElementById('agents-count');

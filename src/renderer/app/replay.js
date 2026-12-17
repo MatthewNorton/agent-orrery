@@ -122,16 +122,19 @@
     }
     const opening = route.view === 'planet' && route.planetName
       ? A.openPlanet(route.projectId, route.planetName) : A.openSystem(route.projectId);
-    // A Fleet row's body clicked while this is on its way leaves it to land (A.showShipOnMap), and
-    // its ship is marked again in the view rebuilt.
-    const rebuild = S.rebuild = { request: S.routeRequestGeneration, shipId: null };
+    // What is asked while this is on its way leaves it to land and sets `after` (the last ask wins),
+    // which runs once it has, unless another route began meanwhile.
+    const rebuild = S.rebuild = { request: S.routeRequestGeneration, after: null };
     const landed = () => {
-      if (S.rebuild !== rebuild) return;
-      S.rebuild = null;
-      if (rebuild.shipId && rebuild.request === S.routeRequestGeneration) A.showShipOnMap(rebuild.shipId);
+      const live = A.rebuildOnItsWay() === rebuild;
+      if (S.rebuild === rebuild) S.rebuild = null;
+      if (live && rebuild.after) rebuild.after();
     };
-    Promise.resolve(opening).then(landed, landed);
+    opening.then(landed, landed);
   };
+
+  // The rebuild of the view shown on its way (rebuildRoute), still the latest route, or null.
+  A.rebuildOnItsWay = () => (S.rebuild && S.rebuild.request === S.routeRequestGeneration ? S.rebuild : null);
 
   function drainDeferredEpochEvents() {
     if (S.deferredEpochBatches.length === 0) return;

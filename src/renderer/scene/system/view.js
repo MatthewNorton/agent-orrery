@@ -29,12 +29,13 @@
     });
     // The opening distance and tilt (the target stays on the sun: the camera does not pan): where a
     // ship shown from the Fleet out of view is brought (the ships part's markShip). The opening angle
-    // first, then turned so `point` stands beyond the sun (high in the middle of the view), before it
+    // first, then turned so `mesh` stands beyond the sun (high in the middle of the view), before it
     // (low), then to either side; the first turn after which `fits()` holds is kept, and if none does
     // the camera goes back where it was. Whether one was kept.
     const home = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius };
-    const frameHomeIf = (point, fits) => {
+    const frameHomeIf = (mesh, fits) => {
       const before = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius };
+      const point = mesh.getAbsolutePosition();
       const facing = Math.atan2(point.z, point.x);
       for (const alpha of [home.alpha, facing + Math.PI, facing, facing + Math.PI / 2, facing - Math.PI / 2]) {
         Object.assign(camera, home, { alpha });

@@ -238,12 +238,12 @@ test('galaxies: a whole-map framing a Fleet row asks for is kept only when it ho
   map.camera.setTarget(new BABYLON.Vector3(30, 0, -12), false, false, true);
   map.scene.render();
   const moved = [map.state(), map.camera.upperRadiusLimit, map.camera.panningDistanceLimit, map.sky.scaling.asArray()];
-  assert.equal(map.part.frameCameraIf(() => false), false);
+  assert.equal(map.part.frameCameraIf(null, () => false), false);
   map.scene.render();
   assert.deepEqual([map.state(), map.camera.upperRadiusLimit, map.camera.panningDistanceLimit, map.sky.scaling.asArray()], moved);
   map.resize();
   assert.deepEqual(map.state(), moved[0], 'still the viewer\'s own: a resize does not refit it');
-  assert.equal(map.part.frameCameraIf(() => true), true);
+  assert.equal(map.part.frameCameraIf(null, () => true), true);
   map.scene.render();
   assert.deepEqual(map.state(), framed);
 });
@@ -266,7 +266,7 @@ test('galaxies: on a map the viewer turned, a Fleet row\'s framing tries the ope
     map.scene.render();
     const inView = () => map.AUR.meshInView(map.camera, chrome.canvas, ship);
     assert.equal(inView(), false, 'out of view to begin with');
-    assert.equal(map.part.frameCameraIf(inView), true, `turned ${turn.toFixed(2)}: framed`);
+    assert.equal(map.part.frameCameraIf(null, inView), true, `turned ${turn.toFixed(2)}: framed`);
     map.scene.render();
     assert.equal(inView(), true, `turned ${turn.toFixed(2)}: in view as kept`);
   }
@@ -274,7 +274,7 @@ test('galaxies: on a map the viewer turned, a Fleet row\'s framing tries the ope
   map.camera.beta = 1.1;
   map.scene.render();
   const turned = map.state();
-  assert.equal(map.part.frameCameraIf(() => false), false);
+  assert.equal(map.part.frameCameraIf(null, () => false), false);
   map.scene.render();
   assert.deepEqual(map.state(), turned, 'no framing holds: the viewer\'s angles come back with the rest');
 });
