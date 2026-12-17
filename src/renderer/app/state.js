@@ -242,6 +242,7 @@
     agentFocus: {
       shipId: null,
       pendingShipId: null,
+      entry: /** @type {number | null} */ (null), // the route generation of the system an entry is opening
       previousFocus: null,
       lastFlightUpdate: 0,
       environment: 'exterior',

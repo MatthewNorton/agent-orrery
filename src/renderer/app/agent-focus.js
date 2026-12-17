@@ -155,9 +155,12 @@
     S.agentFocus.pendingShipId = id;
     A.renderAgents();
     if (S.current.view !== 'system' || S.current.projectId !== selected.project) {
-      await A.openSystem(selected.project);
+      const opening = A.openSystem(selected.project);
+      const entry = S.agentFocus.entry = S.routeRequestGeneration; // this entry's, not another's for the same ship
+      await opening;
       // Left while the system was on its way (a Fleet row's body showed a ship on the map).
-      if (S.agentFocus.pendingShipId !== id) { A.renderAgents(); return; }
+      if (S.agentFocus.entry !== entry) { A.renderAgents(); return; }
+      S.agentFocus.entry = null;
     }
 
     const ship = S.store.ships.get(id);
@@ -183,6 +186,7 @@
   A.exitAgentFocus = function exitAgentFocus(restoreFocus) {
     const id = S.agentFocus.shipId || S.agentFocus.pendingShipId;
     S.agentFocus.pendingShipId = null;
+    S.agentFocus.entry = null;
     if (S.activeView && typeof S.activeView.clearShipFocus === 'function') S.activeView.clearShipFocus();
     S.agentFocus.shipId = null;
     document.body.classList.remove('agent-focus-active');

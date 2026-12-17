@@ -249,3 +249,28 @@ test('cockpit: a ship view left while its system was on its way does not open wh
   await entering;
   assert.deepEqual([S.agentFocus.shipId, S.agentFocus.pendingShipId, focused, p.bar.inert], [null, null, [], false]);
 });
+
+test('cockpit: glyph, body, glyph on one ship follows it once the second entry\'s system comes, whichever answer lands first', async () => {
+  const p = enterable();
+  const S = p.app.state, answers = [], focused = [];
+  S.current = { view: 'universe', projectId: null };
+  S.routeRequestGeneration = 0;
+  S.activeView.focusShip = (id) => { focused.push(id); return true; };
+  // As app/route.js's: each call is a new route, and an answer for a route since dropped shows nothing.
+  p.app.openSystem = async () => {
+    const request = ++S.routeRequestGeneration, answer = deferred();
+    answers.push(answer);
+    await answer.promise;
+    if (request === S.routeRequestGeneration) S.current = { view: 'system', projectId: 'p' };
+  };
+  const first = p.app.enterAgentFocus('s');
+  p.app.exitAgentFocus(false); // the body: leaves the entry and drops its route (showShipOnMap)
+  S.routeRequestGeneration += 1;
+  const second = p.app.enterAgentFocus('s');
+  answers[0].resolve();
+  await first;
+  assert.equal(S.agentFocus.pendingShipId, 's', 'the first answer does not end the second entry');
+  answers[1].resolve();
+  await second;
+  assert.deepEqual([S.agentFocus.shipId, S.agentFocus.pendingShipId, focused], ['s', null, ['s']]);
+});
