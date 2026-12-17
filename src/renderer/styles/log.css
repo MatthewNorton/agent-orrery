@@ -1,7 +1,8 @@
 /* log.css — The SHIP'S LOG (app/panels/log.js) in the system view's right rail: filter chips and
-   Export .md, then one section per session, newest first: a provider dot, the ship and how it ended; its span
-   and stats in mono; where an unfinished session left off; its rows, each a button with a mono time,
-   a sentence, a dimmer mono object and a planet chip. Every value is a token from tokens.css. */
+   Export .md, then one section per session, newest first: a provider dot, the ship and how it
+   ended; what it was asked, when the log records words; its span and stats in mono; where an
+   unfinished session left off; its rows, each a button with a mono time, a sentence, a dimmer mono
+   object and a planet chip. Every value is a token from tokens.css. */
 .log-panel { flex: 0 1 auto; min-height: var(--header-h); max-height: 44%; }
 .log-note { min-width: 0; }
 .log-project { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
@@ -28,6 +29,13 @@
   color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 16px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* What the session was asked, its title: one line under the header, the label as "Where it left off"'s. */
+.log-asked {
+  padding: 1px var(--space-3) 1px calc(var(--space-3) + 14px);
+  color: var(--ink-2); font-size: 12.5px; line-height: 16px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.log-asked-label { color: var(--ink-3); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .log-left-off { margin: 6px var(--space-3) 2px calc(var(--space-3) + 14px); padding: 6px var(--space-2); border: 1px solid var(--hair); border-left: 2px solid var(--hair-2); }
 .log-left-off-label { color: var(--ink-3); font-size: 12px; font-weight: 600; line-height: 15px; letter-spacing: 0.06em; text-transform: uppercase; }
 .log-left-off-line { margin-top: 2px; color: var(--ink-2); font-size: 12.5px; line-height: 16px; overflow-wrap: anywhere; }

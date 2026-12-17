@@ -10,8 +10,10 @@
 .log-export,
 #settings-tab-projects,
 #settings-tab-backup,
+#settings-tab-log,
 #settings-pane-projects,
-#settings-pane-backup {
+#settings-pane-backup,
+#settings-pane-log {
   display: none !important;
 }
 

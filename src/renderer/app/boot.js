@@ -46,6 +46,7 @@
     A.wireProjectSearch();
     A.wireProjectDirectory();
     A.wireProjectSettings();
+    A.wireLogLevel();
     A.wireKeys();
 
     // Subscribe before taking the snapshot. Every tracker event has a

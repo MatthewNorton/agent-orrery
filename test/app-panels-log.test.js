@@ -134,11 +134,24 @@ test('ship\'s log: an empty log, an unreadable one and a capped one say so in pl
   assert.equal(textOf(withClass($('log-list'), 'log-more')[0]), 'The newest 1 of 45 entries');
 });
 
+test('ship\'s log: a session main sends with a title says what it was asked, under its header; one with none says nothing', () => {
+  const { app, $ } = loadPanel();
+  const asked = session({ id: 'b2', title: 'Add a CSV export to the invoices page' });
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: [asked, session({ title: null })] } } });
+  const sections = withClass($('log-list'), 'log-session');
+  assert.deepEqual(sections.map((s) => withClass(s, 'log-asked').map(textOf)), [['Asked "Add a CSV export to the invoices page"'], []]);
+  const line = withClass(sections[0], 'log-asked')[0];
+  assert.deepEqual([sections[0].children.indexOf(line), withClass(line, 'log-asked-label')[0].textContent, line.title],
+    [1, 'Asked', 'Add a CSV export to the invoices page'], 'right under the header, the label apart, the whole title on hover');
+});
+
 test('ship\'s log: what main sends is shown as text, never as markup', () => {
   const { app, $ } = loadPanel();
   const hostile = '<img src=x onerror=alert(1)>';
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [session({ ship: hostile, rows: [row({ object: hostile, files: [hostile] })] })] } } });
   assert.equal(withClass($('log-list'), 'log-ship')[0].textContent, hostile);
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 2, total: 1, sessions: [session({ title: hostile })] } } });
+  assert.equal(withClass($('log-list'), 'log-asked-title')[0].textContent, `"${hostile}"`);
   assert.doesNotMatch(readRenderer('app/panels/log.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });
 
