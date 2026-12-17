@@ -1,5 +1,5 @@
 /* settings.css — The settings dialog, in tabs: graphics, the panels' look, recovering or
-   forgetting moved projects, and backups.
+   forgetting moved projects, backups, and what the ship's log records.
    Values come from tokens.css only. */
 /* Pinned under the top bar, so the tabs stay put when a tab's pane is shorter or taller. */
 .settings-dialog {
@@ -195,3 +195,21 @@
 .key-group h4 { margin: 0 0 4px; color: var(--ink-3); font-size: 12px; font-weight: 500; }
 .key-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 30px; border-bottom: 1px solid var(--hair); color: var(--ink-2); font-size: 12.5px; }
 .key-or { padding: 0 2px; color: var(--ink-3); font-size: 12px; }
+/* Ship's log: a native radio per recording level, its name, a quiet tag and what it keeps; the
+   chosen level's box takes the plate. */
+.log-levels { margin-top: var(--space-4); display: grid; gap: var(--space-2); }
+.log-level {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-0);
+  cursor: pointer;
+}
+.log-level:has(input:checked) { border-color: var(--hair-2); background: var(--plate); }
+.log-level:has(input[aria-disabled="true"]) { cursor: default; opacity: 0.6; }
+.log-level input { margin: 2px 0 0; accent-color: var(--ink); }
+.log-level input:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.log-level-name { color: var(--ink); font-size: 13px; font-weight: 600; }
+.log-level-tag { margin-left: var(--space-2); color: var(--ink-3); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.log-level-note { display: block; margin-top: 4px; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; }
+.log-level-caution { color: var(--ink-2); }

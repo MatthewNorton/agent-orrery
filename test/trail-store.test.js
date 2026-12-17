@@ -305,3 +305,95 @@ test('trail store: the days its changes touch are those of the crumbs added, cha
   store.describe(trail, { model: 'claude-sonnet-4-5' });
   assert.deepEqual([...days], ['2026-07-21'], 'a new header changes the newest crumb\'s day');
 });
+
+test('trail store: a title is kept only while the log records words, only as one plain line, and only on a session with a crumb', () => {
+  let words = true;
+  const changed = [];
+  const store = createTrailStore({ now: () => T0, keepsTitles: () => words, onChange: (ts, session) => changed.push(session.session) });
+  const trail = store.session(ref());
+  store.describe(trail, { title: 'Before any crumb' });
+  assert.equal(Object.hasOwn(trail, 'title'), false, 'one the log does not hold yet');
+  store.enter(trail, T0);
+  words = false;
+  store.describe(trail, { title: 'Signals only' });
+  assert.equal(Object.hasOwn(trail, 'title'), false, 'level 1');
+  words = true;
+  changed.length = 0;
+  for (const bad of [42, null, '', ' a', 'a ', 'a\nb', 'a\u0000b', 'a\u202eb', 'a  b', 'x'.repeat(121), 'é'.repeat(241), ['a']]) {
+    store.describe(trail, { title: bad });
+  }
+  assert.deepEqual([Object.hasOwn(trail, 'title'), changed], [false, []]);
+  store.describe(trail, { title: 'Add a CSV export' });
+  store.describe(trail, { title: 'Add a CSV export' });
+  assert.deepEqual([trail.title, changed], ['Add a CSV export', ['s-1']], 'one change');
+  // As the adapter cuts a long one: 119 characters and an ellipsis, one of them a surrogate pair.
+  const cut = `\u{1F680}${'x'.repeat(117)}…`;
+  store.describe(trail, { title: cut });
+  assert.equal(trail.title, cut);
+  // A ref never brings a title in.
+  assert.equal(Object.hasOwn(store.session({ ...ref('s-2'), title: 'Sneaked in' }), 'title'), false);
+  assert.deepEqual(store.clearTitles().map((session) => session.session), ['s-1']);
+  assert.deepEqual([Object.hasOwn(trail, 'title'), store.clearTitles()], [false, []]);
+});
+
+test('trail store: a session read back keeps its title only while the log records words, and says when its file must lose one', () => {
+  let words = true;
+  const store = createTrailStore({ now: () => T0, keepsTitles: () => words });
+  const saved = (title, ts, session = 's-1') => ({
+    provider: 'claude', project: 'orion-api', session, kind: 'main', parent: null, model: null, alias: 'Claude-1', dropped: 0,
+    crumbs: [{ ts, kind: 'enter', resumed: false }], ...(title ? { title } : {}),
+  });
+  assert.equal(store.restore(saved('Newest', T0)), false);
+  assert.equal(store.restore(saved('Older', T0 - SEC)), true, 'its file holds a title the session no longer has');
+  assert.equal(store.restore(saved('Newest', T0 - 2 * SEC)), false);
+  assert.equal(store.session(ref()).title, 'Newest', 'the newer header wins');
+  store.restore(saved(null, T0 + SEC, 's-2'));
+  store.restore(saved('Older', T0, 's-2'));
+  assert.equal(store.session(ref('s-2')).title, 'Older', 'an older one fills a session that has none');
+  words = false;
+  assert.equal(store.restore(saved('Unkept', T0 + 2 * SEC, 's-3')), true);
+  assert.equal(store.restore({ ...saved('Unkept', T0, 's-4'), crumbs: [] }), true, 'with no crumb left, its file still holds it');
+  assert.equal(store.restore(saved('Unkept', T0 + 3 * SEC)), true);
+  assert.equal(store.restore(saved('Newest', T0 + 4 * SEC)), true, 'the one still held is no title to keep either');
+  assert.equal(store.restore(saved(null, T0 + 3 * SEC, 's-5')), false);
+  assert.deepEqual(store.list().map((session) => [session.session, session.title]),
+    [['s-1', 'Newest'], ['s-2', 'Older'], ['s-3', undefined], ['s-5', undefined]], 'one kept before stays until cleared');
+});
+
+test('trail store: a newer day read after an older one replaces its title, and the older day is changed', () => {
+  const { store, days } = open({ keepsTitles: () => true });
+  const saved = (title, ts) => ({
+    provider: 'claude', project: 'orion-api', session: 's-1', kind: 'main', parent: null, model: null, alias: 'Claude-1', dropped: 0,
+    crumbs: [{ ts, kind: 'enter', resumed: false }], title,
+  });
+  assert.equal(store.restore(saved('Replaced', T0 - DAY)), false);
+  assert.deepEqual([...days], [], 'reading a day back is no change');
+  assert.equal(store.restore(saved('Newest', T0)), false);
+  assert.deepEqual([store.session(ref()).title, [...days]], ['Newest', [dayOfTs(T0 - DAY)]]);
+});
+
+test('trail store: two days of one session read back, in either order: a day is written again exactly when its title is not the session\'s then', () => {
+  const saved = (title, ts) => ({
+    provider: 'claude', project: 'orion-api', session: 's-1', kind: 'main', parent: null, model: null, alias: 'Claude-1', dropped: 0,
+    crumbs: [{ ts, kind: 'enter', resumed: false }], ...(title ? { title } : {}),
+  });
+  const TITLES = [undefined, 'Alpha', 'Beta'];
+  for (const keeps of [true, false]) {
+    for (const olderFirst of [true, false]) {
+      for (const older of TITLES) {
+        for (const newer of TITLES) {
+          const { store, days } = open({ keepsTitles: () => keeps });
+          const files = [{ title: older, ts: T0 - DAY }, { title: newer, ts: T0 }];
+          const order = olderFirst ? files : [...files].reverse();
+          const flagged = new Map(order.map((file) => [file, store.restore(saved(file.title, file.ts))]));
+          const held = store.session(ref()).title;
+          const form = JSON.stringify({ keeps, olderFirst, older, newer });
+          assert.equal(held, keeps ? newer ?? older : undefined, form);
+          for (const file of files) {
+            assert.equal(flagged.get(file) || days.has(dayOfTs(file.ts)), file.title !== held, `${form}: the day of ${file.title}`);
+          }
+        }
+      }
+    }
+  }
+});

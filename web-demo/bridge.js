@@ -363,6 +363,8 @@
       universeExport: unavailable('FAILED'),
       universeImport: unavailable('FAILED'),
       trailExport: unavailable('WRITE_FAILED'),
+      // The demo's log records signals only, as the app's does by default; there is no file to change it in.
+      trailSettings: async (change) => (change === undefined ? { ok: true, level: 1 } : { ok: false, code: 'UNAVAILABLE' }),
       onProjectVcsStatusChanged: ignore,
       replay: async () => {
         const c = await ready;

@@ -6,16 +6,22 @@
 // Security: the renderer sends a project id and nothing else, and gets back only the file's name or
 // a failure code; main finds the project among those the window can see and writes only where the
 // viewer chose in the system's own save dialog. One export runs at a time.
+// And the log's recording level (trail/settings.js), which Settings reads and changes.
 
 const path = require('path');
 const { writeFileAtomic } = require('../shared/atomic-write');
 const { errorText } = require('../shared/values');
 const { projectMarkdown } = require('../trail/markdown');
+const { isTrailLevel } = require('../trail/settings');
+const { plainObject } = require('../transcripts/fields');
 const { EXPORT, isoDay } = require('../trail/words');
 const { createDialogFlight } = require('./dialog-flight');
 const guards = require('./guards');
 
-/** @import { Failure, TrailExportFailureCode, TrailExportResult } from '../../types/contract' */
+/**
+ * @import { Failure, TrailExportFailureCode, TrailExportResult, TrailSettingsFailureCode, TrailSettingsResult }
+ *   from '../../types/contract'
+ */
 
 const FILE_FILTERS = [{ name: 'Markdown', extensions: ['md'] }];
 const NAME_CHARS = 60;
@@ -107,7 +113,34 @@ function createTrailIpc(ctx, electron = require('electron'), now = Date.now) {
     }, () => failure('BUSY'));
   }
 
-  return { handleTrailExport };
+  /**
+   * No change: the level held. A change: saved, then applied (trail/log.js setLevel).
+   * @param {unknown} change
+   * @returns {TrailSettingsResult}
+   */
+  function handleTrailSettings(event, change) {
+    /** @param {TrailSettingsFailureCode} code @returns {Failure<TrailSettingsFailureCode>} */
+    const refused = (code) => ({ ok: false, code });
+    // Security: only the app's own page asks, and a change is exactly { level: 1 | 2 }, its one own
+    // field, so nothing else the page sends is read or saved.
+    if (!guards.trustedMainFrame(ctx, event)) return refused('INVALID');
+    let level;
+    if (change !== undefined) {
+      if (!plainObject(change) || Object.keys(change).join() !== 'level' || !isTrailLevel(change.level)) return refused('INVALID');
+      level = change.level;
+    }
+    if (!ctx.tracker) return refused('UNAVAILABLE');
+    try {
+      const held = ctx.tracker.trailLevel(level);
+      return held === null ? { ok: true } : { ok: true, level: held };
+    } catch (error) {
+      // Main's console only: the window gets the code.
+      console.warn(`[trail] the log's settings could not be saved: ${errorText(error)}`);
+      return refused('WRITE_FAILED');
+    }
+  }
+
+  return { handleTrailExport, handleTrailSettings };
 }
 
 module.exports = { createTrailIpc, exportFileName };

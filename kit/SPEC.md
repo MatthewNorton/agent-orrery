@@ -187,9 +187,13 @@ system as it stands, and hands it to a planet it opens.
 `src/types/contract.d.ts` (with `calls.d.ts`, which it exports again) is the type-checked version of
 this section; where they differ, it wins.
 
-The ship's log (`src/main/trail/`, `src/types/trail.d.ts`) is recorded in the main process. It
-holds signals only (times, kinds, project-relative file names, counts per status, ship names and
-models, session and project ids) and only what the live Tracker saw, never history playback. What
+The ship's log (`src/main/trail/`, `src/types/trail.d.ts`) is recorded in the main process. At
+recording level 1, the default, it holds signals only (times, kinds, project-relative file names,
+counts per status, ship names and models, session and project ids); at level 2, which the user
+turns on in Settings (`AU.trailSettings`, below), also each Claude Code session's title, the
+newest `custom-title` record of its transcript or else `ai-title`, as one plain line of at most 120
+characters (Codex transcripts carry no session title). It holds only what the live Tracker saw,
+never history playback. What
 a project id spells, and what a project at or above the home folder keeps of its edits: the top of
 `src/types/trail.d.ts`. The app keeps it in a file per UTC day in userData `trail/` (test modes keep
 it in memory): the newest 180 days with crumbs, 40,000 crumbs at most. The renderer gets it only
@@ -197,7 +201,7 @@ in words (`src/main/trail/words.js`): a getSystem answer's `trail`, and LIVE `tr
 (below). A `trail` event names its project by the id the window already holds for every project;
 no session id crosses (a session is named by a hash), and no file's absolute path (a file is
 relative to its project, and not named under the home-folder rule). An outside string (a ship,
-model, drone, file or folder name) is one plain line with a cap (`plainLine` in
+model, drone, file or folder name, a session's title) is one plain line with a cap (`plainLine` in
 `src/main/shared/values.js`: tabs and line breaks are a space; other control characters, format
 characters such as bidi marks, and the line and paragraph separators go).
 
@@ -293,7 +297,30 @@ AU.trailExport(projectId)              -> Promise<{ok:true, name} | {ok:false, c
    // off), then its rows oldest first as `- HH:MM <words> <object>` with its files under it. Times
    // are local. Every outside string (project, ship, model, drone, folder, file) is one plain line
    // with a cap in a code span whose fence is longer than any backtick run in it, so none makes a
-   // heading, list, link, image or HTML.
+   // heading, list, link, image or HTML. A session's title, kept at level 2, is its `- Asked:` line.
+
+// The SHIP'S LOG's recording level (Settings > Ship's log), LIVE and history
+AU.trailSettings(change?)              -> Promise<{ok:true, level} | {ok:false, code}>
+   // No argument answers the level main holds; { level: 1 | 2 } saves it and applies it, and
+   // answers the level then held. code: INVALID (not the app's own page, or a change that is
+   // not exactly { level: 1 } or { level: 2 }), UNAVAILABLE (no live Tracker), WRITE_FAILED (the
+   // file could not be written: a move to level 2 has then changed nothing, and a move to level 1
+   // holds all the same until the app closes, so the page asks again for the level held). Main
+   // keeps the level in `trail-settings.json` beside `universe-state.json` (test modes keep it in
+   // memory), a versioned file like the log's own; one that is missing, unreadable, from a later
+   // version or holds anything but level 2 reads as level 1. While one could not be read when the
+   // app started the log records signals only, and the day files wait, unread and unwritten, until it can be
+   // read or a level is chosen; while they wait the answer holds no level (`{ok:true}` alone),
+   // so the pane shows no choice and either can be chosen. A new title changes every day file
+   // that names its session, and a day file read back whose title is not its session's
+   // now (another, or none) is written again, for a session with a crumb left in it. Level 1 records signals only; level
+   // 2 also a Claude Code session's title. Back at level 1 main takes every title from the log
+   // and writes the days that held one at once. A day file read at level 1 loses its titles at
+   // the next save. Turning level 2 on titles the sessions of ships still followed at once.
+   // Either way each session the change retitled or untitled is sent as a `trail` event while
+   // the window shows LIVE; in history, where main sends none, the page reads the open system's
+   // log again (`A.reloadShipLog`). A title a day file holds that the read does not keep goes
+   // from the file at the next save, at either level.
 
 // Universe backup (settings dialog)
 AU.universeExport()                    -> Promise<{ok, canceled, path, projects, ideas}>
@@ -432,13 +459,14 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   day (about 0.5 MB at the caps with plain names, 2 MB at the very worst), measured; a fetch of
 //   its own would be a new bridge call.
 //   { rev, total, sessions: TrailSessionView[] }: the newest 20 sessions, newest first, of `total`;
-//   a session { id, ship, provider, kind, parent, model, from, to, span, ending, endingText, stats,
-//   leftOff, rows, rowTotal } with its newest 30 rows, newest first; a row { ts, time, kind, words,
-//   object, planet, key, files, more } with its first 6 files. `id` is a hash, the same in every
-//   answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck (a ship
-//   flies it now), or unknown; `leftOff` { time, words, object } is set when it went quiet, was
-//   stopped or has no end seen. An edit row's `planet`/`key` are the bucket and planet key its
-//   edits named (null under the home-folder rule). Times of day are the machine's local time.
+//   a session { id, ship, provider, kind, parent, model, title, from, to, span, ending, endingText,
+//   stats, leftOff, rows, rowTotal } with its newest 30 rows, newest first; a row { ts, time, kind,
+//   words, object, planet, key, files, more } with its first 6 files. `id` is a hash, the same in
+//   every answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck
+//   (a ship flies it now), or unknown; `title` is the session's title at recording level 2, else
+//   null; `leftOff` { time, words, object } is set when it went quiet, was stopped or has no end
+//   seen. An edit row's `planet`/`key` are the bucket and planet key its edits named (null under
+//   the home-folder rule). Times of day are the machine's local time.
 Planet     = { name, key, files, builds, procedural? }   // name '(root)' possible
 // key: which planet this is, decided by main (`planetKey` in `src/main/build-buckets.js`): one
 //   key for every casing main counts as the folder. A Planet, a PlanetData and a `build` event
@@ -604,9 +632,9 @@ Design tokens (put in `:root`):
   gives way to an ellipsis, then the name), so the controls on the right stay on screen. The
   chrome's other width rules count the text size too: PROJECTS opens at the window's edge, not
   beside the right rail, once the chrome has 1040 layout px or fewer across.
-  A persistent gear opens Settings, one tab at a time: Graphics · Panels · Shortcuts · Projects · Backup
-  (`app/settings-tabs.js`; arrow keys, Home and End move between the tabs, the last tab chosen
-  stays chosen while the app runs, and Settings opens on Projects while a project folder is
+  A persistent gear opens Settings, one tab at a time: Graphics · Panels · Shortcuts · Projects ·
+  Backup · Ship's log (`app/settings-tabs.js`; arrow keys, Home and End move between the tabs the page shows, the
+  last tab chosen stays chosen while the app runs, and Settings opens on Projects while a project folder is
   missing). On Graphics, quality is a
   stepped slider over `AUR.app.const.RENDER_QUALITIES` (Low · Balanced · High), kept per
   viewer in localStorage; High is the default and the look every gate grades (§9). Below it,
@@ -630,7 +658,18 @@ Design tokens (put in `:root`):
   can be recovered with a bounded scan beneath a user-chosen parent or a
   native `Locate…` picker. Scan matches require explicit confirmation, remaps
   keep the original project ID/history, and path changes are LIVE-only. Backup exports the
-  universe to one file and merges one back in (`app/project/backup.js`).
+  universe to one file and merges one back in (`app/project/backup.js`). Ship's log
+  (`app/panels/log-level.js`) picks what the log records, as main keeps it (`AU.trailSettings`,
+  §3), with two native radio choices: `1 · Signals only` (Default) and `2 · Plus words from the
+  conversation` (Opt in), the second with a caution that a title can hold anything the user typed
+  and is written to the log's files and to exports. The choice shown is the level main holds, asked each time Settings opens, and none while main
+  has not said. The choices hold still while a save is out (`aria-disabled`, so the keyboard keeps its place); a
+  choice main could not save says `The ship's log setting could not be saved. Nothing changed.`
+  and the one before stays chosen; a move to level 1 it could not save holds all the same, is
+  shown chosen, and says it may record words again the next time the app starts; when main cannot say
+  which level it holds then, the pane says so, shows no choice, and either can be chosen again. The message
+  goes when Settings closes. The panel's titles come and go with the `trail` events main sends; in history the pane has
+  the open system's log read again after a change.
 - **Right sidebar** (fixed ~330px, full height under top bar, panel style):
   - `ACTIVE AGENTS` header with right-aligned `N Running`.
     Rows: small ship glyph (inline SVG, tinted from the provider palette), name
@@ -661,7 +700,9 @@ Design tokens (put in `:root`):
     the 20 main sends). Under it the filter chips All, Edits, Waits and Endings, buttons with
     `aria-pressed`; a session with no row of the kind picked is left out. One section per session,
     newest first: its provider's dot, its ship (and `drone of <parent>` for a drone), and how it
-    ended at the right; its span and model, then its stats, in mono; a `WHERE IT LEFT OFF` box when
+    ended at the right; when main sends its title (recording level 2), one line `ASKED: "<title>"`,
+    the label as the box's below and the whole title on hover; its span and model, then its stats,
+    in mono; a `WHERE IT LEFT OFF` box when
     it went quiet, was stopped or has no end seen; then its rows, newest first, each a `<button>`
     with `aria-pressed`: the time (mono), the sentence, its object (mono, dimmer) and its planet in a
     chip. Picking a row marks it, lists its files under it (`+ N more` past six) and lights its

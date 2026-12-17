@@ -21,6 +21,9 @@ const { loadForgotten } = require('./forgotten');
 // ACTIVE_WINDOW_MS comes from shared/values.js and is passed on below.
 const HOT_WINDOW_MS = 15 * 60 * 1000;     // only files this fresh get tailed
 const HEAD_BYTES = 32 * 1024;             // a transcript's head: its cwd and first message
+// How far before a startup tail a session's title is looked for. Claude Code writes the title again
+// as a session goes on: in 48 transcripts measured (December 2026) the newest sat within 150 KB of the end.
+const TITLE_SEEK_BYTES = 256 * 1024;
 const READ_LIMIT_BYTES = 8 * 1024 * 1024; // most read from one file per poll
 const LINE_LIMIT_BYTES = 1024 * 1024;     // longer lines are skipped, never parsed
 
@@ -105,6 +108,7 @@ module.exports = {
   ACTIVE_WINDOW_MS,
   HOT_WINDOW_MS,
   HEAD_BYTES,
+  TITLE_SEEK_BYTES,
   READ_LIMIT_BYTES,
   LINE_LIMIT_BYTES,
   createLiveModel,

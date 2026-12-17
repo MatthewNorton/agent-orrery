@@ -146,3 +146,21 @@ test('trail format: a day keeps its newest spans', (t) => {
   assert.deepEqual([watched.length, watched[0][0], watched.at(-2)[1], JSON.stringify(watched.at(-1))],
     [MAX_SPANS, spans[3][0], spans.at(-1)[1], JSON.stringify([T0, T0 + 30 * SEC])]);
 });
+
+test('trail format: a title reads back as it was saved; one the gate refuses reads as none, and a day file written before titles reads as before', (t) => {
+  const dir = tempDir(t, 'au-trail-');
+  const file = path.join(dir, `${TODAY}.json`);
+  const titled = (title, session) => ({ ...sessionOf([end(at(TODAY, 1))], session), title });
+  const refused = [42, null, '', ' a', 'a\nb', 'a\u0000b', 'a\u2028b', 'a  b', 'x'.repeat(121), ['a'], { text: 'a' }];
+  fs.writeFileSync(file, dayFile(TODAY, [
+    titled('Add a CSV export', 's-1'), ...refused.map((title, i) => titled(title, `bad-${i}`)), sessionOf([end(at(TODAY, 2))], 'before'),
+  ]));
+  const first = open(dir, { keepsTitles: () => true });
+  const titles = () => first.store.list().filter((session) => Object.hasOwn(session, 'title')).map((session) => [session.session, session.title]);
+  assert.deepEqual(titles(), [['s-1', 'Add a CSV export']]);
+  assert.equal(first.store.list().length, refused.length + 2, 'a refused title costs its session nothing else');
+  first.save(T0 + 30 * SEC, true);
+  const written = read(file).sessions;
+  assert.deepEqual(written.filter((session) => 'title' in session).map((session) => session.session), ['s-1']);
+  assert.equal(written.find((session) => session.session === 'before').title, undefined);
+});
