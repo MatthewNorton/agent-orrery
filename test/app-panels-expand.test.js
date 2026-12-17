@@ -307,3 +307,12 @@ test('expand: a header\'s two buttons never share a verb, and the label alone sa
   assert.deepEqual([verbs('agents'), verbs('galaxies')], [['Open', 'Expand'], ['Fold', 'Put']]);
   for (const key of [...CARDS, 'feed']) assert.equal(buttonOf(key).getAttribute('aria-pressed'), null, key);
 });
+
+test('expand: the Needs you alert folds and opens beside an expanded Tasks without putting it back', () => {
+  const { app, S, buttonOf, folded } = page();
+  buttonOf('tasks').fire('click');
+  app.setModuleCollapsed('needs-you', true);
+  assert.deepEqual([S.panels.expanded, folded(['needs-you'])], ['tasks', ['needs-you']]);
+  app.setModuleCollapsed('needs-you', false);
+  assert.deepEqual([S.panels.expanded, folded(['needs-you'])], ['tasks', []]);
+});

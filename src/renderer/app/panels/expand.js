@@ -3,8 +3,9 @@
 // right, one at a time, from the expand button left of the fold chevron in its header. Expanded,
 // its rail widens (app/panels/resize.js keeps that width apart), it takes the rail's height, and
 // the rail's other panels show folded without changing their own state (app/modules.js asks
-// A.foldedByExpanded). Folding or hiding it, a view hiding it, folding its rail, opening one of the
-// rail's other panels, expanding another panel or Escape puts it back. The feed adds its own
+// A.foldedByExpanded): all but the Needs you alert, which stays as it is. Folding or hiding it, a
+// view hiding it, folding its rail, opening one of the rail's other panels (the alert excepted),
+// expanding another panel or Escape puts it back. The feed adds its own
 // expanded list (app/panels/feed.js) through A.onExpandChange.
 'use strict';
 

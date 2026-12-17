@@ -230,6 +230,8 @@ body:has(#sidebar.is-collapsed) { --sidebar-effective-w: var(--sidebar-compact-w
 /* An expanded panel (app/panels/expand.js) takes its rail's height; after .is-sized, which it overrides. */
 .mod.is-wide:not(.is-collapsed) { flex: 1 1 auto; max-height: none; }
 .mod.is-wide + .panel-grip { display: none; }
+/* The Needs you alert stays open above an expanded panel: its rows scroll rather than crowd it out. */
+.mod--alert:not(.is-sized, .is-collapsed):has(~ .mod.is-wide) { flex: 0 1 auto; max-height: 40%; }
 /* The expanded event feed (app/panels/feed.js): each event's time of day, whole sentences, a search
    and filters above, a count below, and a jump back to the newest events. */
 .feed-panel:not(.is-wide) :is(.feed-tools, .feed-foot) { display: none; }
