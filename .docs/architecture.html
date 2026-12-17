@@ -435,8 +435,8 @@ const NODES = {
     job: 'Galaxy map: one glyph per project, galaxy discs, ships orbiting suns, label de-cluttering, search dimming, git markers. scene/universe/view.js builds one view object and merges its parts from AUR.sceneParts.universe (galaxies, glyphs, labels, ships, stars, stats in scene/universe/; created by scene/common.js).',
     issues: ['updateLabelLayout (scene/universe/labels.js) is one 158-line function', 'A live project add resets your camera zoom',
       'Ship-building code is duplicated in all three scenes'] },
-  vsys: { label: 'scene/system/view.js', lines: 234, note: 'solar system · + 6 parts', layer: 'view', path: 'src/renderer/scene/system/view.js',
-    job: 'Planets, asteroid belt (thin instances), ships that fly to the planet they edit, first-person focus camera, and markPlanet, the planet a SHIP\'S LOG row lights. Parts on AUR.sceneParts.system: belt, exhaust, focus, planets, ships and worlds in scene/system/; a new planet is fetched through AUR.fetchSystem.' },
+  vsys: { label: 'scene/system/view.js', lines: 234, note: 'solar system · + 7 parts', layer: 'view', path: 'src/renderer/scene/system/view.js',
+    job: 'Planets, asteroid belt (thin instances), ships that fly to the planet they edit, first-person focus camera, markPlanet, the planet a SHIP\'S LOG row lights, and showRoute, a SHIP\'S LOG session\'s route. Parts on AUR.sceneParts.system: belt, exhaust, focus, planets, route, ships and worlds in scene/system/; a new planet is fetched through AUR.fetchSystem.' },
   vplan: { label: 'scene/planet/view.js', lines: 213, note: 'planet close-up', layer: 'view', path: 'src/renderer/scene/planet/view.js',
     job: 'Planet close-up with atmosphere, moons and the project’s ships.' },
   util: { label: 'util.js', lines: 396, note: 'creates window.AUR · + util-scene 389', layer: 'view', path: 'src/renderer/util.js',
@@ -1133,7 +1133,7 @@ const SIZES_MAIN = [
   ['shared/atomic-write.js', 48], ['shared/plain-file.js', 50], ['shared/throttle.js', 33], ['shared/app-name.js', 8], ['shared/values.js', 86], ['shared/ids.js', 48], ['shared/build-histogram.js', 55], ['shared/byte-names.js', 39], ['user-data.js', 52],
 ];
 const SIZES_REN = [
-  ['styles/*.css', 2148, 0, 'shell'], ['scene/universe/view.js', 296, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
+  ['styles/*.css', 2189, 0, 'shell'], ['scene/universe/view.js', 296, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
   ['scene/universe/galaxies.js', 214, 0, 'view'], ['scene/universe/glyphs.js', 145, 0, 'view'], ['scene/universe/ships.js', 49, 0, 'view'], ['scene/universe/stars.js', 262, 0, 'view'],
   ['scene/system/view.js', 234, 0, 'view'], ['scene/system/planets.js', 67, 0, 'view'], ['scene/system/ships.js', 218, 0, 'view'], ['scene/system/route.js', 272, 0, 'view'], ['scene/system/focus.js', 283, 0, 'view'], ['scene/system/belt.js', 43, 0, 'view'], ['scene/system/exhaust.js', 102, 0, 'view'], ['scene/system/worlds.js', 100, 0, 'view'],
   ['scene/common.js', 166, 0, 'view'], ['scene/sky.js', 72, 0, 'view'], ['scene/travel.js', 139, 0, 'view'],

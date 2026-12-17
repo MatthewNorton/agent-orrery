@@ -27,10 +27,11 @@
 
   /** What the line under the header says while the route shows. @param {TrailSessionView} session @param {number} drawn */
   function noteText(session, drawn) {
-    const stops = session.route.stops.length, earlier = session.route.earlier;
+    const stops = session.route.stops.length, { earlier, whole } = session.route;
     return `Route on the map: ${AUR.counted(stops, 'stop')}` +
       (drawn < stops ? `, ${stops - drawn} on planets not drawn` : '') +
-      (earlier ? `; ${AUR.counted(earlier, 'earlier stop')} not shown` : '');
+      (earlier ? `; ${AUR.counted(earlier, 'earlier stop')} not shown` : '') +
+      (whole ? '' : '; the log did not keep where it started');
   }
 
   /**
@@ -69,18 +70,20 @@
       S.shipLog.route.drawn = count;
       repaint(id);
     };
-    const drawn = S.activeView.showRoute(session.route.stops, AUR.providerMeta(session.provider).color, session.route.earlier + 1, redrawn);
+    const { stops, earlier, whole } = session.route;
+    const drawn = S.activeView.showRoute(stops, AUR.providerMeta(session.provider).color, earlier + 1, whole, redrawn);
     S.shipLog.route = { session, drawn };
   }
 
   /**
    * Whether two wordings of a session draw the same route: exactly what showRoute draws from
-   * (scene/system/route.js): each stop's key and planet, the number of the first, and the tint.
+   * (scene/system/route.js): each stop's key and planet, the number of the first, whether it is
+   * whole, and the tint.
    * @param {TrailSessionView} a @param {TrailSessionView} b
    */
   function sameRoute(a, b) {
     const x = a.route.stops, y = b.route.stops;
-    return a.provider === b.provider && a.route.earlier === b.route.earlier && x.length === y.length &&
+    return a.provider === b.provider && a.route.earlier === b.route.earlier && a.route.whole === b.route.whole && x.length === y.length &&
       x.every((stop, i) => stop.key === y[i].key && stop.planet === y[i].planet);
   }
 

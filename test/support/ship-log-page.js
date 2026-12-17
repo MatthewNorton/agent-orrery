@@ -20,13 +20,13 @@ const stop = (planet) => ({ key: planet.toLowerCase(), planet });
 const session = (over = {}) => ({
   id: 'a1', ship: 'Orion-1', provider: 'claude', kind: 'main', parent: null, model: 'opus', from: 0, to: 2000,
   span: 'Dec 16 · 14:02–14:40', ending: 'done', endingText: 'Finished', stats: '2 edits · 1 planet · 0 drones',
-  leftOff: null, rows: [row()], rowTotal: 1, route: { stops: [], earlier: 0 }, ...over,
+  leftOff: null, rows: [row()], rowTotal: 1, route: { stops: [], earlier: 0, whole: true }, ...over,
 });
 const trailEvent = (s, rev, over = {}) => ({ type: 'trail', project: 'p', rev, total: 2, id: s ? s.id : 'a1', session: s, ...over });
 
 // With `layout`, the real folds and layout (app/modules.js, app/panels/layout.js) say whether the
 // panel is open; without, `panel.state` does. The view records the planets lit (`marked`) and the
-// routes it was asked to draw and take away (`routes`: ['show', stops, color, first] or ['clear']);
+// routes it was asked to draw and take away (`routes`: ['show', stops, color, first, whole] or ['clear']);
 // it draws `view.drawn(stops)` of a route's stops, all of them unless the test says.
 function loadPanel({ layout = false } = {}) {
   const document = fakeDocument(IDS);
@@ -39,7 +39,7 @@ function loadPanel({ layout = false } = {}) {
     onDrawn: null,
     markPlanet: (...args) => { marked.push(args); return true; },
     // What it is told when a planet drawn later changes how many stops are drawn: `view.onDrawn`.
-    showRoute: (stops, color, first, onDrawn) => { routes.push(['show', stops, color, first]); view.onDrawn = onDrawn; return view.drawn(stops); },
+    showRoute: (stops, color, first, whole, onDrawn) => { routes.push(['show', stops, color, first, whole]); view.onDrawn = onDrawn; return view.drawn(stops); },
     clearRoute: () => { routes.push(['clear']); },
   };
   app.state.activeView = view;

@@ -161,10 +161,14 @@ export interface TrailRouteStop {
   planet: string;
 }
 
-/** A session's route: its newest stops, oldest first, and how many earlier ones are left out. */
+/**
+ * A session's route: its newest stops, oldest first, how many earlier ones are left out, and whether
+ * it is whole (the log dropped none of the session's crumbs, so its first stop is where it started).
+ */
 export interface TrailRoute {
   stops: TrailRouteStop[];
   earlier: number;
+  whole: boolean;
 }
 
 /** "Last edited" + "src/app.js" at "15:38". */

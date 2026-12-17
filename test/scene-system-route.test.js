@@ -75,19 +75,21 @@ test('route plan: the planets in order, a mark per planet with all its numbers, 
   const { route } = loadPart();
   const find = (s) => (s.key === 'gone' ? null : s.key);
   const stops = ['src', 'docs', 'gone', 'src', 'test', 'docs'].map(stop);
-  assert.deepEqual(route.plan(stops, find, 1), {
+  assert.deepEqual(route.plan(stops, find, 1, true), {
     path: ['src', 'docs', 'src', 'test', 'docs'],
     marks: [{ planet: 'src', text: 'Start · 1 · 4' }, { planet: 'docs', text: '2 · 6' }, { planet: 'test', text: '5' }],
   }, 'a stop whose planet is not drawn is skipped and keeps its number');
   // Earlier stops left out: numbering goes on from them, and no stop is the start.
-  assert.deepEqual(route.plan(['src', 'docs'].map(stop), find, 13).marks.map((m) => m.text), ['13', '14']);
-  assert.deepEqual(route.plan([], find, 1), { path: [], marks: [] });
+  assert.deepEqual(route.plan(['src', 'docs'].map(stop), find, 13, true).marks.map((m) => m.text), ['13', '14']);
+  // A route the log did not keep whole: its stop 1 is not where the session started.
+  assert.deepEqual(route.plan(['src', 'docs', 'src'].map(stop), find, 1, false).marks.map((m) => m.text), ['1 · 3', '2']);
+  assert.deepEqual(route.plan([], find, 1, true), { path: [], marks: [] });
   // Up to three visits read in full; past that a badge stays short whatever the route: the first,
   // the last and how many, as for a session back and forth between two folders.
-  assert.deepEqual(route.plan(['src', 'docs', 'src', 'docs', 'src'].map(stop), find, 1).marks.map((m) => m.text), ['Start · 1 · 3 · 5', '2 · 4']);
+  assert.deepEqual(route.plan(['src', 'docs', 'src', 'docs', 'src'].map(stop), find, 1, true).marks.map((m) => m.text), ['Start · 1 · 3 · 5', '2 · 4']);
   const alternating = Array.from({ length: 30 }, (_, i) => stop(i % 2 ? 'test' : 'src'));
-  assert.deepEqual(route.plan(alternating, find, 1).marks.map((m) => m.text), ['Start · 1 – 29 ×15', '2 – 30 ×15']);
-  assert.deepEqual(route.plan(alternating, find, 91).marks.map((m) => m.text), ['91 – 119 ×15', '92 – 120 ×15']);
+  assert.deepEqual(route.plan(alternating, find, 1, true).marks.map((m) => m.text), ['Start · 1 – 29 ×15', '2 – 30 ×15']);
+  assert.deepEqual(route.plan(alternating, find, 91, true).marks.map((m) => m.text), ['91 – 119 ×15', '92 – 120 ×15']);
 });
 
 test('route legs: a leg across the sun bends around it; one wide of it stays straight; each leg is sampled whole', () => {
@@ -138,8 +140,18 @@ test('route: one strip through the planets in the tint, out of the glow; a badge
   assert.deepEqual([pill.background, pill.children[0].color, pill.children[0].fontSize >= 13, name.fontSize >= 13, mark.linked],
     ['#d97757', '#0b0e14', true, true, made.marks[0].linked], 'a filled badge with dark numerals, at least 13 px');
   // Made as the scene's labels are (AUR.label): their faces, and the name their outline.
-  assert.deepEqual([pill.children[0].fontFamily, pill.children[0].outlineWidth, name.fontFamily, name.outlineWidth, name.resizeToFit],
-    [AUR.LABEL_FONTS.mono, 0, AUR.LABEL_FONTS.sans, 3, true]);
+  // The numerals at a weight the mono face ships (400 and 500, styles/tokens.css): medium.
+  assert.deepEqual([pill.children[0].fontFamily, pill.children[0].fontStyle, pill.children[0].outlineWidth, name.fontFamily, name.outlineWidth, name.resizeToFit],
+    [AUR.LABEL_FONTS.mono, '500', 0, AUR.LABEL_FONTS.sans, 3, true]);
+  // Inert to the pointer in every part: Babylon GUI's Container._processPicking asks the children
+  // before the container's own isHitTestVisible.
+  assert.deepEqual([mark, pill, pill.children[0], name].map((c) => c.isHitTestVisible), [false, false, false, false]);
+});
+
+test('route: a route the log did not keep whole has no Start badge', () => {
+  const { part, made } = loadPart();
+  part.showRoute(['src', 'docs', 'src'].map(stop), '#d97757', 1, false);
+  assert.deepEqual(made.marks.map(badgeOf), [['1 · 3', 'src'], ['2', 'docs']]);
 });
 
 test('route: each frame the strip follows the planets in one array, written straight into its vertex buffer; a badge sits beside its planet and names it only when its own label is down', () => {
@@ -222,7 +234,7 @@ test('route: a planet drawn after the route is shown joins it, and the count dra
   const { part, made, planets } = loadPart(['src', 'docs']);
   const planet = (name) => ({ name, key: name, dia: 1, label: { isVisible: false }, mesh: { position: { x: 30, y: 0, z: 5 }, scaling: { x: 1 } } });
   const reported = [];
-  assert.equal(part.showRoute(['src', 'lib', 'docs'].map(stop), '#fff', 1, (drawn) => reported.push(drawn)), 2);
+  assert.equal(part.showRoute(['src', 'lib', 'docs'].map(stop), '#fff', 1, true, (drawn) => reported.push(drawn)), 2);
   part.animateRoute();
   assert.deepEqual([reported, made.marks.map(badgeOf)], [[], [['Start · 1', 'src'], ['3', 'docs']]], 'nothing reported as it is shown');
   planets.set('web', planet('web'));

@@ -83,7 +83,7 @@ that cannot be built leaves the view shown, and its route, as they were.
 Views may also implement `resize`,
 `setQuality`, `setSkyLook`, `setOrbitRings`, `setSearchMatches`, `setShipFocus`, `focusShip`, `shipFocusState`,
 `travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)`, `markPlanet(key, bucket)`,
-`showRoute(stops, color, first, onDrawn)` and `clearRoute()`;
+`showRoute(stops, color, first, whole, onDrawn)` and `clearRoute()`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
 `markPlanet` is the system view's light for a SHIP'S LOG row (§8): it finds the planet by key as a
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
@@ -102,10 +102,11 @@ the planets' labels. GreasedLine is not used: moving its points means `setPoints
 buffers again each call. Beside each planet, on the side away from the sun on screen and clear of
 its disc (measured in the GUI layer's pixels, the display's), a badge (Babylon GUI, linked to the
 planet, shown once the GUI has measured it): a filled rectangle in `color` with dark numerals (13
-CSS px, mono, bold) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet
+CSS px, mono, medium) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet
 visited twice, up to three in full, past that the first, the last and how many: `1 – 29 ×15`;
-`Start · 1` on the session's first stop), and under it the planet's name (13 CSS px); both made with
-`AUR.label`, as the scene's labels are, the name with their outline. It is left out while the
+`Start · 1` on the session's first stop, only when the route is `whole`: the log kept the session's
+start), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
+labels are, the name with their outline, and no part of it takes the pointer. It is left out while the
 planet's own label is up (hover, the heaviest planets). Unlike the scene's labels, whose sizes are
 GUI pixels, the badge (text, padding, gap) is sized in CSS pixels on any display: scaled by the GUI
 layer's pixels to a CSS pixel. The view's own planet labels, hover and `markPlanet` are not changed. A stop whose planet is
@@ -113,8 +114,8 @@ not drawn is skipped and keeps its number; when the view draws a planet later (a
 live or in playback), the route is planned again, drawn again if its path changed, and `onDrawn`
 is told the new count. A route of fewer than two drawn stops has badges and no line. Nothing of it
 animates; on a camera travel out of the view its line fades with the badges (`setTravelFade`). It
-returns how many stops are drawn. What it draws from is each stop's key and planet, `first` and
-`color`; the panel compares exactly these to know whether to draw again. `clearRoute` takes it
+returns how many stops are drawn. What it draws from is each stop's key and planet, `first`,
+`whole` and `color`; the panel compares exactly these to know whether to draw again. `clearRoute` takes it
 away; disposing the view does too (the badges with the GUI layer, the strip with the scene).
 Camera travel (`app/travel.js`, its setting, Esc and the test runs' hold in `app/travel-controls.js`,
 `travel-math.js`, `scene/travel.js`): the routes the viewer asks
@@ -491,9 +492,10 @@ SystemData = { project: Project, planets: Planet[], beltDensity: number, planetT
 //   { rev, total, sessions: TrailSessionView[] }: the newest 20 sessions, newest first, of `total`;
 //   a session { id, ship, provider, kind, parent, model, title, from, to, span, ending, endingText,
 //   stats, leftOff, rows, rowTotal, route } with its newest 30 rows, newest first; a row { ts, time, kind,
-//   words, object, planet, key, files, more } with its first 6 files. `route` { stops, earlier }:
+//   words, object, planet, key, files, more } with its first 6 files. `route` { stops, earlier, whole }:
 //   where its edits went, across all its crumbs (not only the rows sent), its newest 30 stops oldest
-//   first and how many earlier ones are left out; a stop { key, planet } is a run of edits on one
+//   first, how many earlier ones are left out, and whether the log still holds the session's first
+//   crumbs (`dropped` 0; the per-session cap drops the oldest, stops among them); a stop { key, planet } is a run of edits on one
 //   planet (key and folder), which crumbs of other kinds and edits no planet holds do not split,
 //   its `planet` as a row's. `id` is a hash, the same in
 //   every answer and event; `ending` is done|aborted|quiet (its last ends), running|waiting|stuck
@@ -740,10 +742,12 @@ Design tokens (put in `:root`):
     <ship> on the map*, *Hide the route*; no `aria-pressed`, as the expand buttons). On, it draws
     the session's route on the map (the view's `showRoute`, §2) in its provider's tint, numbered on
     from the stops left out, and a line under the header says `Route on the map: N stops`, adding
-    `, N on planets not drawn` and `; N earlier stops not shown` when so. One route at a time: turning
+    `, N on planets not drawn`, `; N earlier stops not shown` and, for a route that is not whole,
+    `; the log did not keep where it started` when so. One route at a time: turning
     one on draws it in place of the other. It survives a redraw of the log (a filter, a fold, another session's
     event), follows its session when it is worded again (a `trail` event, the log read again), drawn
-    again only when its stops (planet and key), the stops left out or its tint changed, its line said
+    again only when its stops (planet and key), the stops left out, whether it is whole or its tint
+    changed, its line said
     again when the view draws a planet of it later, and goes when its session leaves the log, or the
     system view is left or built again. A route
     button that had focus in a redrawn section gets it back. When main sends its title (recording level 2), one line `ASKED: "<title>"`,

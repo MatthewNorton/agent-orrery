@@ -548,7 +548,7 @@ contract), `AUR_SHORTCUTS` and `AUR_TRAVEL` (typed from their files), and `AUR`,
 | `scene/universe/labels.js` | 271 | Dirty-driven label layout (`updateLabelLayout`) |
 | `scene/universe/ships.js` | 49 | Ships orbiting their project's glyph |
 | `scene/universe/stats.js` | 165 | Measured metrics for the harness and gates |
-| `scene/system/view.js` | 234 | Solar system + first-person focus camera (`focusShip`); `markPlanet`, the planet a SHIP'S LOG row lights |
+| `scene/system/view.js` | 234 | Solar system + first-person focus camera (`focusShip`); `markPlanet`, the planet a SHIP'S LOG row lights; `showRoute`, a SHIP'S LOG session's route (`scene/system/route.js`) |
 | `scene/system/planets.js` | 67 | `buildPlanet`: a planet's ring, world and label, built whole or not at all |
 | `scene/system/belt.js` | 43 | Asteroid belt (thin instances) |
 | `scene/system/exhaust.js` | 102 | Engine plumes: one ribbon per stern nozzle of a ship's hull (a model's named nozzles, else the glow discs at a hull file's stern, else the end of its hull on its axis), in the ship's tint and trailing its motion; a dart trails from its tail until its hull arrives, and so does a hull that shows no geometry |

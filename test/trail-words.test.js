@@ -229,7 +229,14 @@ test('trail words: a session\'s route is its runs of edits on one planet, in tim
   assert.equal(long.rows.length, PANEL.rows);
   assert.equal(long.route.stops.length, ROUTE_STOPS);
   // A session with no edit on a planet has an empty route.
-  assert.deepEqual(view(trail([enter(L(9, 0)), work(L(9, 1), { Exploring: 1 }), end(L(9, 2), 'done')])).route, { stops: [], earlier: 0 });
+  assert.deepEqual(view(trail([enter(L(9, 0)), work(L(9, 1), { Exploring: 1 }), end(L(9, 2), 'done')])).route, { stops: [], earlier: 0, whole: true });
+});
+
+test('trail words: a route whose session lost its oldest crumbs to the log\'s cap says it is not whole', () => {
+  const crumbs = [build(L(9, 1), 'src/a.js'), build(L(9, 2), 'docs/b.md')];
+  assert.equal(view(trail(crumbs)).route.whole, true);
+  // Fewer than ROUTE_STOPS kept, so nothing is counted earlier: only `whole` says its start is gone.
+  assert.deepEqual(view(trail(crumbs, { dropped: 40 })).route, { stops: [{ key: 'src', planet: 'src' }, { key: 'docs', planet: 'docs' }], earlier: 0, whole: false });
 });
 
 test('trail words: case-twin folders share a key but are two planets, two stops', () => {

@@ -3,7 +3,8 @@
 // session's tint through the planets it edited, in order, each leg a curve that bends around the
 // sun, following the planets round their orbits; and beside each planet it stopped at, a badge in
 // the tint with the numbers of its stops ("1 · 4" for a planet visited twice, "1 – 29 ×15" past
-// three visits, "Start · 1" on the session's first stop) over the planet's name. A stop whose planet
+// three visits, "Start · 1" on the session's first stop, when the log still holds it) over the
+// planet's name. A stop whose planet
 // is not drawn is left out and keeps its number, and the route is planned again when the view draws
 // a planet. Nothing of it moves on its own, so reduced motion asks nothing more.
 //
@@ -24,14 +25,16 @@
 
   /**
    * Where a route goes in a view: the planets of its stops in order, those `find` has, and one mark
-   * per planet with the numbers of its stops, the first numbered `first`.
+   * per planet with the numbers of its stops, the first numbered `first`. Stop 1 is marked "Start"
+   * only when the route is `whole`: the log may have dropped where the session started.
    * @template P
    * @param {{ key: string, planet: string }[]} stops
    * @param {(stop: { key: string, planet: string }) => P | null} find
    * @param {number} first
+   * @param {boolean} whole
    * @returns {{ path: P[], marks: { planet: P, text: string }[] }}
    */
-  function routePlan(stops, find, first) {
+  function routePlan(stops, find, first, whole) {
     /** @type {P[]} */
     const path = [];
     /** @type {Map<P, number[]>} */
@@ -42,19 +45,18 @@
       path.push(planet);
       AUR.memo(numbers, planet, () => []).push(first + i);
     });
-    const marks = [...numbers].map(([planet, list]) => ({ planet, text: markText(list) }));
+    const marks = [...numbers].map(([planet, list]) => ({ planet, text: (whole && list[0] === 1 ? 'Start · ' : '') + markText(list) }));
     return { path, marks };
   }
 
   /**
    * A badge's numbers: all of them up to MARK_NUMBERS, past that the first, the last and how many
    * ("1 – 29 ×15"; an ellipsis sits on the baseline in the mono face and reads as "_"), so a badge
-   * stays short whatever the route; "Start" on the session's first stop.
+   * stays short whatever the route.
    * @param {number[]} list
    */
   function markText(list) {
-    const numbers = list.length <= MARK_NUMBERS ? list.join(' · ') : `${list[0]} – ${list[list.length - 1]} ×${list.length}`;
-    return (list[0] === 1 ? 'Start · ' : '') + numbers;
+    return list.length <= MARK_NUMBERS ? list.join(' · ') : `${list[0]} – ${list[list.length - 1]} ×${list.length}`;
   }
 
   /**
@@ -134,11 +136,15 @@
       Object.assign(mark, { isVertical: true, adaptWidthToChildren: true, isHitTestVisible: false, alpha: 0 });
       const pill = new BABYLON.GUI.Rectangle('log-route-badge');
       Object.assign(pill, { background: color, color: color, thickness: 0, cornerRadius: 3, adaptWidthToChildren: true, adaptHeightToChildren: true });
-      const numbers = AUR.label(pill, text, { color: BADGE_INK, fontSize: 13, mono: true, weight: '700', outline: 0 });
+      // Medium (500): the mono face ships at 400 and 500 only (styles/tokens.css).
+      const numbers = AUR.label(pill, text, { color: BADGE_INK, fontSize: 13, mono: true, weight: '500', outline: 0 });
       Object.assign(numbers, { paddingLeft: '5px', paddingRight: '5px', paddingTop: '1px', paddingBottom: '1px' });
       mark.addControl(pill);
       const name = AUR.label(mark, planet.name, { fontSize: 13, weight: '600' });
       name.paddingTop = '2px';
+      // Inert, every part of it: a container hands picking to its children before it asks its own
+      // isHitTestVisible (Babylon GUI's Container._processPicking).
+      for (const part of [pill, numbers, name]) part.isHitTestVisible = false;
       gui.addControl(mark); // first: a control links to a mesh only once it is in the layer
       mark.linkWithMesh(planet.mesh);
       return { planet, mark, name, offset: NaN };
@@ -187,18 +193,19 @@
 
     /**
      * Draws a session's route in `color` (its provider's tint), in place of any other; `first` is
-     * the number of its first stop (1 unless earlier stops were left out). Returns how many stops
+     * the number of its first stop (1 unless earlier stops were left out), and stop 1 is the
+     * session's start only when the route is `whole` (TrailRoute `whole`). Returns how many stops
      * have their planet drawn; when a planet drawn later changes that, it is planned again and
-     * `onDrawn` told the new count. What it draws from is each stop's key and planet, `first` and
-     * `color`: the panel compares exactly these to know whether to draw again
+     * `onDrawn` told the new count. What it draws from is each stop's key and planet, `first`,
+     * `whole` and `color`: the panel compares exactly these to know whether to draw again
      * (app/panels/log-route.js sameRoute), so the two change together.
      * @param {{ key: string, planet: string }[]} stops @param {string} color @param {number} [first]
-     * @param {((drawn: number) => void) | null} [onDrawn]
+     * @param {boolean} [whole] @param {((drawn: number) => void) | null} [onDrawn]
      */
-    function showRoute(stops, color, first = 1, onDrawn = null) {
+    function showRoute(stops, color, first = 1, whole = true, onDrawn = null) {
       clearRoute();
-      const asked = { stops, color, first, onDrawn };
-      draw(asked, routePlan(stops, planetOf, first));
+      const asked = { stops, color, first, whole, onDrawn };
+      draw(asked, routePlan(stops, planetOf, first, whole));
       return shown.path.length;
     }
 
@@ -207,7 +214,7 @@
     function replan() {
       const { asked, path } = shown;
       shown.planetCount = planets.size;
-      const plan = routePlan(asked.stops, planetOf, asked.first);
+      const plan = routePlan(asked.stops, planetOf, asked.first, asked.whole);
       if (plan.path.length === path.length && plan.path.every((planet, i) => planet === path[i])) return;
       clearRoute();
       draw(asked, plan);
