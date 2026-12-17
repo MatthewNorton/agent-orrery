@@ -85,10 +85,10 @@ Views may also implement `resize`,
 `travelAnchor(route)`, `setTravelFade(level)`, `setTravelPose(light, level)`, `markPlanet(key, bucket)`,
 `showRoute(stops, color, first, whole, onDrawn)` and `clearRoute()`;
 the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app/boot.js`).
-`markPlanet` is the system view's light for a SHIP'S LOG row (§8): it finds the planet by key as a
+`markPlanet` is the system view's light for a SHIP'S LOG row (§4): it finds the planet by key as a
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
 once; a null key, or a planet not drawn, takes the light back. It returns whether a planet is lit.
-`showRoute` draws a SHIP'S LOG session's route (§8; `scene/system/route.js`), in place of any other:
+`showRoute` draws a SHIP'S LOG session's route (§4; `scene/system/route.js`), in place of any other:
 a 2 px line (a strip of its own turned to the camera each frame, alpha 0.9, unlit, out of the glow
 pass) in `color` through the planets of its `stops` (`{ key, planet }`, found as `markPlanet` finds
 one) in order. Each leg is a quadratic curve sampled at 16 points; where the straight leg would come
@@ -104,7 +104,7 @@ its disc (measured in the GUI layer's pixels, the display's), a badge (Babylon G
 planet, shown once the GUI has measured it): a filled rectangle in `color` with dark numerals (13
 CSS px, mono, medium) giving the numbers of its stops, the first numbered `first` (`1 · 4` for a planet
 visited twice, up to three in full, past that the first, the last and how many: `1 – 29 ×15`;
-`Start · 1` on the session's first stop, only when the route is said `whole`, as §6 defines it: the
+`Start · 1` on the session's first stop, only when the route is said `whole`, as §3 defines it: the
 log still keeps the session from its first crumb on and no cap dropped any of it; a route that does
 not say is not), and under it the planet's name (13 CSS px); both made with `AUR.label`, as the scene's
 labels are, the name with their outline, and no part of it takes the pointer. It is left out while the

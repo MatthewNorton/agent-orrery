@@ -222,6 +222,7 @@ test('route: a new badge shows only once the GUI has measured it; its offset is 
   const { part, made, planets } = loadPart();
   part.showRoute(['src'].map(stop), '#fff');
   const [mark] = made.marks;
+  assert.deepEqual(made.marks.map(badgeOf), [['1', 'src']], 'a route that does not say it is whole claims no start');
   assert.equal(mark.alpha, 0, 'not shown before it is measured');
   mark.widthInPixels = 0; // as Babylon GUI has it until its first layout
   part.animateRoute();
