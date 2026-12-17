@@ -271,11 +271,11 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now, ke
   }
 
   /**
-   * Puts back a session read from a day file. Not a change, and no limit applies until the next
-   * `retain`. The header of whichever has the newer crumb wins; a title, while the log keeps them,
-   * also fills a session that has none.
+   * Puts back a session read from a day file. Not a change, but for a title it sets, which changes
+   * the days read before; no limit applies until the next `retain`. The header of whichever has the
+   * newer crumb wins; a title, while the log keeps them, also fills a session that has none.
    * @param {TrailSession} saved its crumbs already through the day file's reader
-   * @returns {boolean} whether the file holds a title that is not the session's now (none, while the log keeps none), so must be written again
+   * @returns {boolean} whether the file's title, or its lack of one, is not what the log keeps for the session now (none at all, while it keeps none), so the file must be written again
    */
   function restore(saved) {
     const unkept = Boolean(saved.title) && !keepsTitles();
@@ -287,9 +287,8 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now, ke
       Object.assign(target, { kind: saved.kind, parent: saved.parent ?? target.parent, model: saved.model ?? target.model });
       target.alias = saved.alias || target.alias;
     }
-    const titled = saved.title && !unkept && (wins || !target.title);
-    if (titled && target.title && target.title !== saved.title) titleChanged(target); // the days read before hold the title this replaces
-    if (titled) target.title = saved.title;
+    const titled = saved.title && !unkept && (wins || !target.title) && saved.title !== target.title;
+    if (titled) titleChanged(Object.assign(target, { title: saved.title })); // the days read before hold another title, or none
     target.dropped = Math.max(target.dropped, saved.dropped);
     if (target.crumbs.length === 0) sessions.set(keyOf(target), target);
     // One stable sort, not an insert each: a day file need not list its crumbs in order. A crumb
@@ -299,7 +298,7 @@ function createTrailStore({ limits = {}, onChange = () => {}, now = Date.now, ke
       count(crumb, 1);
     }
     target.crumbs.sort((a, b) => a.ts - b.ts);
-    return Boolean(saved.title) && saved.title !== target.title;
+    return (saved.title || undefined) !== (keepsTitles() ? target.title : undefined);
   }
 
   /** Drops every title, as the log records signals only again. @returns {TrailSession[]} the sessions that had one, each changed on every day it has a crumb */

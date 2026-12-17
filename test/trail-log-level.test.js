@@ -392,7 +392,13 @@ test('trail level: a session renamed on a later day is renamed in every day file
   assert.deepEqual(titled(), [[NAMED], [NAMED]]);
 });
 
-test('trail level: a day file that holds a title its session no longer has is written again with the newer one', (t) => {
+// As a run that ended between a rename, or a first title, and its save left the files.
+for (const [which, spoil] of [
+  ['the older day holds the title before', ([older]) => { older.title = CANARY; }],
+  ['the older day holds none', ([older]) => { delete older.title; }],
+  ['the newer day holds none', ([, newer]) => { delete newer.title; }],
+]) {
+  test(`trail level: two day files of one session are written again with its title when ${which}`, (t) => {
   const session = started(t);
   const { dir, tracker, world, stateDir } = session;
   tracker.trailLevel(2);
@@ -400,16 +406,17 @@ test('trail level: a day file that holds a title its session no longer has is wr
   appendAndPoll(session, [edit(dir, T0 + DAY + SEC, 'toolu_e2')], T0 + DAY + SEC);
   tracker.trail.save();
   tracker.stop();
-  // As a run that ended between a rename and its save left it: the older day still names the old title.
   const folder = path.join(stateDir, 'trail');
   const [older, newer] = fs.readdirSync(folder).filter((name) => /^\d{4}-\d{2}-\d{2}\.json$/.test(name)).sort().map((name) => path.join(folder, name));
-  const day = read(older);
-  day.sessions[0].title = CANARY;
-  fs.writeFileSync(older, JSON.stringify(day));
+  const days = [read(older), read(newer)];
+  spoil(days.map((day) => day.sessions[0]));
+  fs.writeFileSync(older, JSON.stringify(days[0]));
+  fs.writeFileSync(newer, JSON.stringify(days[1]));
   world.clock.set(T0 + DAY + 2 * SEC);
   const next = world.live({ trail: true }).tracker;
   next.trail.load();
   next.trail.save();
   assert.deepEqual([read(older).sessions[0].title, read(newer).sessions[0].title], [NAMED, NAMED]);
   next.stop();
-});
+  });
+}

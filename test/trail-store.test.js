@@ -354,6 +354,7 @@ test('trail store: a session read back keeps its title only while the log record
   assert.equal(store.restore(saved('Unkept', T0 + 2 * SEC, 's-3')), true);
   assert.equal(store.restore({ ...saved('Unkept', T0, 's-4'), crumbs: [] }), true, 'with no crumb left, its file still holds it');
   assert.equal(store.restore(saved('Unkept', T0 + 3 * SEC)), true);
+  assert.equal(store.restore(saved('Newest', T0 + 4 * SEC)), true, 'the one still held is no title to keep either');
   assert.equal(store.restore(saved(null, T0 + 3 * SEC, 's-5')), false);
   assert.deepEqual(store.list().map((session) => [session.session, session.title]),
     [['s-1', 'Newest'], ['s-2', 'Older'], ['s-3', undefined], ['s-5', undefined]], 'one kept before stays until cleared');
@@ -369,4 +370,30 @@ test('trail store: a newer day read after an older one replaces its title, and t
   assert.deepEqual([...days], [], 'reading a day back is no change');
   assert.equal(store.restore(saved('Newest', T0)), false);
   assert.deepEqual([store.session(ref()).title, [...days]], ['Newest', [dayOfTs(T0 - DAY)]]);
+});
+
+test('trail store: two days of one session read back, in either order: a day is written again exactly when its title is not the session\'s then', () => {
+  const saved = (title, ts) => ({
+    provider: 'claude', project: 'orion-api', session: 's-1', kind: 'main', parent: null, model: null, alias: 'Claude-1', dropped: 0,
+    crumbs: [{ ts, kind: 'enter', resumed: false }], ...(title ? { title } : {}),
+  });
+  const TITLES = [undefined, 'Alpha', 'Beta'];
+  for (const keeps of [true, false]) {
+    for (const olderFirst of [true, false]) {
+      for (const older of TITLES) {
+        for (const newer of TITLES) {
+          const { store, days } = open({ keepsTitles: () => keeps });
+          const files = [{ title: older, ts: T0 - DAY }, { title: newer, ts: T0 }];
+          const order = olderFirst ? files : [...files].reverse();
+          const flagged = new Map(order.map((file) => [file, store.restore(saved(file.title, file.ts))]));
+          const held = store.session(ref()).title;
+          const form = JSON.stringify({ keeps, olderFirst, older, newer });
+          assert.equal(held, keeps ? newer ?? older : undefined, form);
+          for (const file of files) {
+            assert.equal(flagged.get(file) || days.has(dayOfTs(file.ts)), file.title !== held, `${form}: the day of ${file.title}`);
+          }
+        }
+      }
+    }
+  }
 });
