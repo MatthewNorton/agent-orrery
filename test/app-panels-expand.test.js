@@ -88,7 +88,10 @@ function page() {
   runApp(['app/modules.js', 'app/panels/layout.js', 'app/panels/resize.js', 'app/panels/expand.js', 'app/panels/feed.js',
     'app/keys.js', 'app/project/tasks.js'], app, {
     document, window,
-    aur: { isShown: (el) => Boolean(el) && !el.classList.contains('hidden') && !el.classList.contains('is-dismissed') },
+    aur: {
+      isShown: (el) => Boolean(el) && !el.classList.contains('hidden') && !el.classList.contains('is-dismissed'),
+      storedJson: (key, fallback) => fallback, storeJson() {},
+    },
     globals: { getComputedStyle, innerWidth: WINDOW_W, requestAnimationFrame() {}, navigator: { platform: 'Win32' }, Element: class {} },
   });
   app.wireKeys();
@@ -251,11 +254,11 @@ test('expand: the feed keeps its own ways in, Shift E and the panels menu\'s ent
   assert.deepEqual([shifted.prevented, S.panels.expanded, wide('feed'), button('feed')], [1, 'feed', true, ['true', 'Put the event feed back', 'Put the event feed back (Shift E)']]);
   assert.deepEqual(folded(RIGHT), ['agents', 'galaxies', 'log', 'ideas']);
   assert.equal(withClass($('feed-list'), 'feed-clock').length, 2);
-  assert.equal(app.feedExpandLabel(), 'Put the event feed back');
-  app.toggleFeedExpanded(); // the panels menu's entry
-  assert.deepEqual([S.panels.expanded, app.feedExpandLabel(), withClass($('feed-list'), 'feed-clock').length], [null, 'Expand the event feed', 0]);
-  assert.deepEqual([app.setFeedExpanded(true), app.setFeedExpanded(true), S.panels.expanded], [true, false, 'feed']);
-  assert.deepEqual([app.setFeedExpanded(false), app.setFeedExpanded(false), S.panels.expanded], [true, false, null]);
+  assert.equal(app.expandLabel('feed'), 'Put the event feed back');
+  app.toggleExpanded('feed'); // the panels menu's entry
+  assert.deepEqual([S.panels.expanded, app.expandLabel('feed'), withClass($('feed-list'), 'feed-clock').length], [null, 'Expand the event feed', 0]);
+  assert.deepEqual([app.setExpanded('feed', true), app.setExpanded('feed', true), S.panels.expanded], [true, false, 'feed']);
+  assert.deepEqual([app.setExpanded('feed', false), app.setExpanded('feed', false), S.panels.expanded], [true, false, null]);
 });
 
 test('expand: a rail width dragged while one of its panels is expanded is kept apart, for either rail', () => {
@@ -266,4 +269,29 @@ test('expand: a rail width dragged while one of its panels is expanded is kept a
   assert.equal(width('left'), '500px');
   buttonOf('agents').fire('click');
   assert.deepEqual([width('left'), width('right')], ['296px', '520px']);
+});
+
+test('expand: a rail drag ends as the expanded panel goes back under it, and the rail\'s own width is left alone', () => {
+  const { app, S, document, $, buttonOf, width } = page();
+  // The fake DOM's style lacks removeProperty, which a panel with no kept height asks for.
+  for (const panel of L.PANELS) if ($(panel.id)) $(panel.id).style.removeProperty = () => {};
+  app.wirePanelSizes();
+  const rail = $('rail-left');
+  const grip = withClass(rail, 'rail-grip')[0];
+  rail.getBoundingClientRect = () => ({ width: parseFloat(width('left')) });
+  let captured = null;
+  grip.removeEventListener = () => {};
+  grip.setPointerCapture = (id) => { captured = id; };
+  grip.releasePointerCapture = (id) => { if (captured === id) { captured = null; grip.fire('lostpointercapture'); } };
+  buttonOf('tasks').fire('click');
+  const wide = parseFloat(width('left'));
+  grip.fire('pointerdown', { button: 0, clientX: wide, pointerId: 1 });
+  grip.fire('pointermove', { clientX: wide - 40, pointerId: 1 });
+  assert.deepEqual([S.panels.sizes.rails.leftExpanded, width('left')], [wide - 40, `${wide - 40}px`]);
+  // Tasks goes back mid-drag (Escape, or a poll that could not read the task file).
+  app.putBackExpanded();
+  assert.equal(width('left'), '296px');
+  grip.fire('pointermove', { clientX: wide - 20, pointerId: 1 });
+  assert.deepEqual([S.panels.sizes.rails.left, S.panels.sizes.rails.leftExpanded, width('left'), captured], [undefined, wide - 40, '296px', null]);
+  assert.equal(document.documentElement.classList.contains('is-resizing'), false);
 });

@@ -120,7 +120,7 @@
     'rail-left': () => foldRail('rail-left'),
     'rail-right': () => foldRail('rail-right'),
     rails: () => A.toggleAllRails(),
-    feed: () => A.toggleFeedExpanded(),
+    feed: () => A.toggleExpanded('feed'),
   };
 
   /** @param {KeyboardEvent} event */

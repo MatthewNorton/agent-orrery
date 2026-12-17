@@ -51,8 +51,7 @@
     const label = A.expandLabel(key), on = S.panels.expanded === key;
     button.setAttribute('aria-pressed', String(on));
     button.setAttribute('aria-label', label);
-    if (EXPANDS[key]) A.titleWithKey(button, label, EXPANDS[key]);
-    else button.title = label;
+    A.titleWithKey(button, label, EXPANDS[key]);
     button.innerHTML = on ? PUT_BACK : EXPAND;
   }
 
@@ -80,7 +79,10 @@
   A.toggleExpanded = (key) => A.setExpanded(key, S.panels.expanded !== key);
 
   /** Escape: puts back the panel expanded; whether there was one. */
-  A.putBackExpanded = () => Boolean(S.panels.expanded) && A.setExpanded(/** @type {string} */ (S.panels.expanded), false);
+  A.putBackExpanded = () => {
+    const key = S.panels.expanded;
+    return key !== null && A.setExpanded(key, false);
+  };
 
   /**
    * After a panel folds, opens, hides or shows (A.panelsChanged), or a view hides one: the expanded

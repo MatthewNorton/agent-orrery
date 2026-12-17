@@ -32,12 +32,6 @@
   };
   const newest = () => (S.store.feed.length ? S.store.feed[S.store.feed.length - 1].ts : 0);
 
-  // The feed's entries to the expanded panel, for the panels menu and Shift E.
-  A.feedExpandLabel = () => A.expandLabel('feed');
-  A.toggleFeedExpanded = () => A.toggleExpanded('feed');
-  /** Expands the event feed, or puts it back; whether it changed. @param {boolean} on */
-  A.setFeedExpanded = (on) => A.setExpanded('feed', on);
-
   /**
    * One event: its kind's mark, the sentence and its age, and its time of day while expanded. A click
    * opens the event's system, unless it ends a selection of the row's text.
