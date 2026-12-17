@@ -252,17 +252,19 @@ test('trail words: a session\'s route is its runs of edits on one planet, in tim
   assert.equal(long.rows.length, PANEL.rows);
   assert.equal(long.route.stops.length, ROUTE_STOPS);
   // A session with no edit on a planet has an empty route.
-  assert.deepEqual(view(trail([enter(L(9, 0)), work(L(9, 1), { Exploring: 1 }), end(L(9, 2), 'done')])).route, { stops: [], earlier: 0, whole: true });
+  assert.deepEqual(view(trail([enter(L(9, 0)), work(L(9, 1), { Exploring: 1 }), end(L(9, 2), 'done')])).route, { stops: [], earlier: 0, cut: false });
 });
 
-test('trail words: a route whose session lost its oldest crumbs to the log\'s cap says it is not whole', () => {
+test('trail words: a route is cut only when the log let go of some of what it held of the session', () => {
   const crumbs = [enter(L(9, 0)), build(L(9, 1), 'src/a.js'), build(L(9, 2), 'docs/b.md')];
-  assert.equal(view(trail(crumbs)).route.whole, true);
-  // A day dropped for age, or for the total, takes the session's first crumb and counts nothing dropped.
-  assert.equal(view(trail(crumbs.slice(1))).route.whole, false, 'its first crumb is gone');
-  assert.equal(view(trail([enter(L(9, 0), true), ...crumbs.slice(1)])).route.whole, false, 'a coming back is not its first crumb');
-  // Fewer than ROUTE_STOPS kept, so nothing is counted earlier: only `whole` says its start is gone.
-  assert.deepEqual(view(trail(crumbs, { dropped: 40 })).route, { stops: [{ key: 'src', planet: 'src' }, { key: 'docs', planet: 'docs' }], earlier: 0, whole: false });
+  // Kept from the first time the log saw it, nothing dropped: not cut, and the route has no field
+  // that says where the session started (it may have been under way when the app first saw it).
+  assert.deepEqual(view(trail(crumbs)).route, { stops: [{ key: 'src', planet: 'src' }, { key: 'docs', planet: 'docs' }], earlier: 0, cut: false });
+  // A cap dropped crumbs: fewer than ROUTE_STOPS kept, so nothing is counted earlier; only `cut` says so.
+  assert.equal(view(trail(crumbs, { dropped: 40 })).route.cut, true);
+  // A day dropped for age, or for the total, takes the first time the log saw it and counts nothing dropped.
+  assert.equal(view(trail(crumbs.slice(1))).route.cut, true, 'the first enter is gone');
+  assert.equal(view(trail([enter(L(9, 0), true), ...crumbs.slice(1)])).route.cut, true, 'a coming back is not the first enter');
 });
 
 test('trail words: case-twin folders share a key but are two planets, two stops', () => {

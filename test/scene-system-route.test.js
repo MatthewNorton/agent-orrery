@@ -71,30 +71,34 @@ const stop = (planet) => ({ key: planet.toLowerCase(), planet });
 /** The numbers on a mark's badge, and the name under it. */
 const badgeOf = (mark) => [mark.children[0].children[0].text, mark.children[1].text];
 
-test('route plan: the planets in order, a mark per planet with all its numbers, the start read as such', () => {
+test('route plan: the planets in order, a mark per planet with all its numbers, stop 1 like any other', () => {
   const { route } = loadPart();
   const find = (s) => (s.key === 'gone' ? null : s.key);
   const stops = ['src', 'docs', 'gone', 'src', 'test', 'docs'].map(stop);
-  assert.deepEqual(route.plan(stops, find, 1, true), {
+  assert.deepEqual(route.plan(stops, find, 1), {
     path: ['src', 'docs', 'src', 'test', 'docs'],
-    marks: [{ planet: 'src', text: 'Start · 1 · 4' }, { planet: 'docs', text: '2 · 6' }, { planet: 'test', text: '5' }],
+    marks: [{ planet: 'src', text: '1 · 4' }, { planet: 'docs', text: '2 · 6' }, { planet: 'test', text: '5' }],
   }, 'a stop whose planet is not drawn is skipped and keeps its number');
-  // Earlier stops left out: numbering goes on from them, and no stop is the start.
-  assert.deepEqual(route.plan(['src', 'docs'].map(stop), find, 13, true).marks.map((m) => m.text), ['13', '14']);
-  // A route the log did not keep whole: its stop 1 is not where the session started.
-  assert.deepEqual(route.plan(['src', 'docs', 'src'].map(stop), find, 1, false).marks.map((m) => m.text), ['1 · 3', '2']);
-  assert.deepEqual(route.plan([], find, 1, true), { path: [], marks: [] });
-  // Start needs `whole` said as true: left out, or anything else in its place (a callback, as a
-  // caller of the older four arguments would pass), the badge claims no start.
-  for (const whole of [undefined, null, 1, 'yes', () => {}]) {
-    assert.deepEqual(route.plan(['src'].map(stop), find, 1, whole).marks.map((m) => m.text), ['1'], String(whole));
-  }
+  // Earlier stops left out: numbering goes on from them.
+  assert.deepEqual(route.plan(['src', 'docs'].map(stop), find, 13).marks.map((m) => m.text), ['13', '14']);
+  assert.deepEqual(route.plan([], find, 1), { path: [], marks: [] });
   // Up to three visits read in full; past that a badge stays short whatever the route: the first,
   // the last and how many, as for a session back and forth between two folders.
-  assert.deepEqual(route.plan(['src', 'docs', 'src', 'docs', 'src'].map(stop), find, 1, true).marks.map((m) => m.text), ['Start · 1 · 3 · 5', '2 · 4']);
+  assert.deepEqual(route.plan(['src', 'docs', 'src', 'docs', 'src'].map(stop), find, 1).marks.map((m) => m.text), ['1 · 3 · 5', '2 · 4']);
   const alternating = Array.from({ length: 30 }, (_, i) => stop(i % 2 ? 'test' : 'src'));
-  assert.deepEqual(route.plan(alternating, find, 1, true).marks.map((m) => m.text), ['Start · 1 – 29 ×15', '2 – 30 ×15']);
-  assert.deepEqual(route.plan(alternating, find, 91, true).marks.map((m) => m.text), ['91 – 119 ×15', '92 – 120 ×15']);
+  assert.deepEqual(route.plan(alternating, find, 1).marks.map((m) => m.text), ['1 – 29 ×15', '2 – 30 ×15']);
+  assert.deepEqual(route.plan(alternating, find, 91).marks.map((m) => m.text), ['91 – 119 ×15', '92 – 120 ×15']);
+});
+
+test('route plan: no badge claims where a session started, whatever is said of the route', () => {
+  const { route } = loadPart();
+  // The log cannot tell a session it saw start from one already under way when the app first saw
+  // it, so no badge says "Start": not for a route cut or not, nor anything else passed after `first`.
+  for (const said of [false, true, undefined, null, () => {}]) {
+    const texts = route.plan(['src', 'docs', 'src'].map(stop), (s) => s.key, 1, said).marks.map((m) => m.text);
+    assert.deepEqual(texts, ['1 · 3', '2'], String(said));
+    assert.ok(texts.every((text) => !/start/i.test(text)), String(said));
+  }
 });
 
 test('route legs: a leg across the sun bends around it; one wide of it stays straight; each leg is sampled whole', () => {
@@ -132,14 +136,14 @@ test('route strip: two vertices a point, as far apart as a 2 px line at that dis
 
 test('route: one strip through the planets in the tint, out of the glow; a badge beside each planet with its numbers and name', () => {
   const { AUR, part, made } = loadPart();
-  assert.equal(part.showRoute(['src', 'docs', 'src', 'missing'].map(stop), '#d97757', 1, true), 3, 'stops with a planet drawn');
+  assert.equal(part.showRoute(['src', 'docs', 'src', 'missing'].map(stop), '#d97757', 1), 3, 'stops with a planet drawn');
   const [line] = made.meshes;
   const points = 2 * 16 + 1;
   assert.deepEqual([made.meshes.length, line.updatable, line.data.positions.length, line.data.indices.length],
     [1, true, points * 6, (points - 1) * 6]);
   assert.deepEqual([line.material.color, line.material.alpha, line.material.backFaceCulling, line.isPickable], [{ hex: '#d97757' }, 0.9, false, false]);
   assert.deepEqual(made.excluded, [line]);
-  assert.deepEqual(made.marks.map(badgeOf), [['Start · 1 · 3', 'src'], ['2', 'docs']]);
+  assert.deepEqual(made.marks.map(badgeOf), [['1 · 3', 'src'], ['2', 'docs']], 'stop 1 badged as any other');
   const [mark] = made.marks;
   const [pill, name] = mark.children;
   assert.deepEqual([pill.background, pill.children[0].color, pill.children[0].fontSize >= 13, name.fontSize >= 13, mark.linked],
@@ -151,12 +155,6 @@ test('route: one strip through the planets in the tint, out of the glow; a badge
   // Inert to the pointer in every part: Babylon GUI's Container._processPicking asks the children
   // before the container's own isHitTestVisible.
   assert.deepEqual([mark, pill, pill.children[0], name].map((c) => c.isHitTestVisible), [false, false, false, false]);
-});
-
-test('route: a route the log did not keep whole has no Start badge', () => {
-  const { part, made } = loadPart();
-  part.showRoute(['src', 'docs', 'src'].map(stop), '#d97757', 1, false);
-  assert.deepEqual(made.marks.map(badgeOf), [['1 · 3', 'src'], ['2', 'docs']]);
 });
 
 test('route: each frame the strip follows the planets in one array, written straight into its vertex buffer; a badge sits beside its planet and names it only when its own label is down', () => {
@@ -181,8 +179,8 @@ test('route: each frame the strip follows the planets in one array, written stra
 
 test('route: a route of one stop, or none drawn, draws no line; a new route or clearRoute takes the old one away; it fades with travel', () => {
   const { part, made } = loadPart();
-  assert.equal(part.showRoute(['src'].map(stop), '#fff', 1, true), 1);
-  assert.deepEqual([made.meshes.length, made.marks.map(badgeOf)], [0, [['Start · 1', 'src']]]);
+  assert.equal(part.showRoute(['src'].map(stop), '#fff', 1), 1);
+  assert.deepEqual([made.meshes.length, made.marks.map(badgeOf)], [0, [['1', 'src']]]);
   part.animateRoute();
   part.showRoute(['docs', 'test'].map(stop), '#fff');
   assert.deepEqual(made.marks.map((m) => m.disposed), [true, false, false]);
@@ -222,7 +220,6 @@ test('route: a new badge shows only once the GUI has measured it; its offset is 
   const { part, made, planets } = loadPart();
   part.showRoute(['src'].map(stop), '#fff');
   const [mark] = made.marks;
-  assert.deepEqual(made.marks.map(badgeOf), [['1', 'src']], 'a route that does not say it is whole claims no start');
   assert.equal(mark.alpha, 0, 'not shown before it is measured');
   mark.widthInPixels = 0; // as Babylon GUI has it until its first layout
   part.animateRoute();
@@ -240,24 +237,16 @@ test('route: a planet drawn after the route is shown joins it, and the count dra
   const { part, made, planets } = loadPart(['src', 'docs']);
   const planet = (name) => ({ name, key: name, dia: 1, label: { isVisible: false }, mesh: { position: { x: 30, y: 0, z: 5 }, scaling: { x: 1 } } });
   const reported = [];
-  assert.equal(part.showRoute(['src', 'lib', 'docs'].map(stop), '#fff', 1, true, (drawn) => reported.push(drawn)), 2);
+  assert.equal(part.showRoute(['src', 'lib', 'docs'].map(stop), '#fff', 1, (drawn) => reported.push(drawn)), 2);
   part.animateRoute();
-  assert.deepEqual([reported, made.marks.map(badgeOf)], [[], [['Start · 1', 'src'], ['3', 'docs']]], 'nothing reported as it is shown');
+  assert.deepEqual([reported, made.marks.map(badgeOf)], [[], [['1', 'src'], ['3', 'docs']]], 'nothing reported as it is shown');
   planets.set('web', planet('web'));
   part.animateRoute();
   assert.deepEqual([made.meshes.length, made.marks.length, reported], [1, 2, []], 'not on the route: nothing drawn again');
   planets.set('lib', planet('lib')); // the refetch after its first build drew it (scene/system/ships.js)
   part.animateRoute();
   assert.deepEqual([reported, made.meshes.length, made.meshes[0].disposed, made.meshes[1].updates.length], [[3], 2, [false, true], 1]);
-  assert.deepEqual(made.marks.filter((m) => !m.disposed).map(badgeOf), [['Start · 1', 'src'], ['2', 'lib'], ['3', 'docs']]);
+  assert.deepEqual(made.marks.filter((m) => !m.disposed).map(badgeOf), [['1', 'src'], ['2', 'lib'], ['3', 'docs']]);
   part.animateRoute();
   assert.deepEqual([reported, made.meshes.length], [[3], 2]);
-});
-
-test('route: planned again for a new planet, a route that is not whole still has no Start', () => {
-  const { part, made, planets } = loadPart(['src', 'docs']);
-  part.showRoute(['src', 'lib', 'docs'].map(stop), '#fff', 1, false);
-  planets.set('lib', { name: 'lib', key: 'lib', dia: 1, label: { isVisible: false }, mesh: { position: { x: 30, y: 0, z: 5 }, scaling: { x: 1 } } });
-  part.animateRoute();
-  assert.deepEqual(made.marks.filter((m) => !m.disposed).map(badgeOf), [['1', 'src'], ['2', 'lib'], ['3', 'docs']]);
 });

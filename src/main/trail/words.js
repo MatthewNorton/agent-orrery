@@ -223,18 +223,19 @@ function statsOf(session) {
  * The session's route for the system map: its stops in time order across all its crumbs, the newest
  * ROUTE_STOPS kept. A stop is a run of edits on one planet (its key and folder, as a row groups
  * them: case-twin folders share a key); crumbs of other kinds, and edits no planet holds (no key),
- * come between them without splitting the run, and make no stop. `whole` says that the log still
- * keeps the session from its first crumb on (the first time it came into view, an `enter` not
- * `resumed`, which a day dropped for age or for the total takes) and that no cap dropped any of its
- * crumbs (`dropped` 0): otherwise its first stop may not be where it started.
+ * come between them without splitting the run, and make no stop. `cut` says only what the log knows
+ * it let go of this session: a cap dropped some of its crumbs (`dropped`), or the crumbs it keeps
+ * lack the first time the log saw the session (an `enter` not `resumed`), which a day dropped for
+ * age or for the total takes. It says nothing about what came before the log first saw a session:
+ * one already under way then (tailed from its end at startup, or read as catch-up) is not `cut`.
  * @param {TrailSession} session @returns {TrailRoute}
  */
 function routeOf(session) {
   /** @type {{ key: PlanetKey, bucket: string }[]} */
   const stops = [];
-  let fromFirst = false;
+  let firstSeen = false;
   for (const crumb of session.crumbs) {
-    if (crumb.kind === 'enter' && !crumb.resumed) fromFirst = true;
+    if (crumb.kind === 'enter' && !crumb.resumed) firstSeen = true;
     if (crumb.kind !== 'build' || crumb.key === null) continue;
     const last = stops[stops.length - 1];
     if (!last || last.key !== crumb.key || last.bucket !== crumb.bucket) stops.push({ key: crumb.key, bucket: crumb.bucket });
@@ -243,7 +244,7 @@ function routeOf(session) {
   return {
     stops: kept.map(({ key, bucket }) => ({ key, planet: planetName(bucket) })),
     earlier: stops.length - kept.length,
-    whole: fromFirst && session.dropped === 0,
+    cut: !firstSeen || session.dropped > 0,
   };
 }
 
