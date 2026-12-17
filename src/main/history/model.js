@@ -14,7 +14,7 @@ const { safeId } = require('../transcripts/fields');
 const { proceduralSystem, systemData } = require('../universe/planets');
 const { historyProject, historyShip } = require('../universe/public-shape');
 const { createShipRecord } = require('../universe/ships');
-const { buildFilePath } = require('../universe/builds');
+const { buildFeedLine, buildFilePath } = require('../universe/builds');
 const { applyRecord } = require('./apply-record');
 
 /**
@@ -197,8 +197,7 @@ function createHistoryModel({ batchSize, onBatch, preferredProjectId }) {
     queue({ type: 'build', project: project.id, bucket, key, file: relative, shipId: ship.id, isNew, ts }, emit);
     if (isNew) pushFeed('form',
       `Planet formation started: ${bucket} in ${project.name}`, project.id, ts, emit);
-    pushFeed('build', `${ship.name} building ${relative} in ${project.name}`,
-      project.id, ts, emit);
+    pushFeed('build', buildFeedLine(ship.name, relative, project.name), project.id, ts, emit);
   }
 
   function advanceLifecycle(now, emit) {

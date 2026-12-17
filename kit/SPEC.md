@@ -538,7 +538,10 @@ Event batch entries (from `AU.onEvents`):
    // casing under a Windows path) counts as the same path in the project, for bucket, file and
    // the feed alike (`projectFileOf` in `src/main/build-buckets.js`): `.claude/worktrees/fix-x/
    // src/a.js` is file `src/a.js`, bucket `src`; one at the worktree's top is a '(root)' file.
-   // Any other path under `.claude/` stays in `.claude`. isNew => planet formation. A folder whose name can be no bucket (`isBucketName`),
+   // Any other path under `.claude/` stays in `.claude`.
+   // The feed's line for a build shows the file as one plain line, its last 120 characters at most
+   // (`buildFeedLine` in `src/main/universe/builds.js`); the event's file is the whole path.
+   // isNew => planet formation. A folder whose name can be no bucket (`isBucketName`),
    // or a new one in a project that has 10,000, starts none: the build counts in the project's
    // and the ship's builds only, with isNew false and key null, so it is on no planet and no
    // planet card counts it. Under a Windows path main keeps one bucket for a folder's casings, so

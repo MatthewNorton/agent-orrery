@@ -1,12 +1,14 @@
 // @ts-check
 'use strict';
 
-// Which files of a Codex build its session counts: one rule and one bound for live and history.
+// Which files of a Codex build its session counts, and the feed's line for a build: one rule and
+// one bound for live and history.
 
 const { relativeInside } = require('../path-safety');
 const { namesIgnoreCase } = require('../build-buckets');
 const { safeId } = require('../transcripts/fields');
 const { MAX_BUILD_FILES } = require('../transcripts/codex');
+const { plainLine } = require('../shared/values');
 
 /** @import { CountedBuilds } from '../../types/live-model' */
 
@@ -100,7 +102,21 @@ function buildFilePath(value) {
   return typeof value === 'string' ? value : null;
 }
 
+// The most characters of a file's path the feed shows: its end, where the file's own name is.
+const FEED_FILE_CHARS = 120;
+
+/**
+ * The feed's line for a build.
+ * Security: a file's path is a transcript's text; the feed shows it as one plain line, cut to its end.
+ * @param {string} shipName
+ * @param {string} file
+ * @param {string} projectName
+ */
+function buildFeedLine(shipName, file, projectName) {
+  return `${shipName} building ${plainLine(file, FEED_FILE_CHARS, true)} in ${projectName}`;
+}
+
 module.exports = {
-  COUNTED_FILES_LIMIT, COUNTED_BUILDS_LIMIT, createCountedBuilds, copyCountedBuilds, uncountedBuildFiles,
-  buildFilePath,
+  COUNTED_FILES_LIMIT, COUNTED_BUILDS_LIMIT, FEED_FILE_CHARS, createCountedBuilds, copyCountedBuilds, uncountedBuildFiles,
+  buildFilePath, buildFeedLine,
 };

@@ -8,7 +8,7 @@ const { bucketOf, countBuild, projectFileOf } = require('../build-buckets');
 const { queue, pushFeed } = require('./events');
 const { countBuild: countHistogramBuild } = require('../shared/build-histogram');
 const { wholeCount } = require('../shared/values');
-const { uncountedBuildFiles } = require('../universe/builds');
+const { buildFeedLine, uncountedBuildFiles } = require('../universe/builds');
 
 /** @import { CountedBuilds, LiveModel, LiveProject, LiveShip } from '../../types/live-model' */
 
@@ -32,7 +32,7 @@ function addBuild(model, project, ship, edited, ts, catchup) {
   if (catchup) return;
   queue(model, { type: 'build', project: project.id, bucket, key, file: rel, shipId: ship.id, isNew, ts });
   if (isNew) pushFeed(model, 'form', `Planet formation started: ${bucket} in ${project.name}`, project.id);
-  pushFeed(model, 'build', `${ship.name} building ${rel} in ${project.name}`, project.id);
+  pushFeed(model, 'build', buildFeedLine(ship.name, rel, project.name), project.id);
 }
 
 /**
