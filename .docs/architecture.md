@@ -84,10 +84,10 @@ or the record of how the app was built.
 
 | Folder | Files (tracked) | Size | What it is | Part of the running app? |
 |---|---|---|---|---|
-| `src/main/` + `src/preload.js` | 130 | 20,583 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
+| `src/main/` + `src/preload.js` | 130 | 20,584 lines JS (1,623 of it test harness) | Main process | **Yes** (harness runs only with test flags) |
 | `src/renderer/` | 135 | 18,394 lines JS + 3,437 HTML/CSS | Renderer (UI + 3D) | **Yes** |
 | `assets/` | 553 | ~370 MB | Planet / skybox / asteroid textures, ship GLBs | Partly — see §8 |
-| `test/` | 238 | 42,108 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
+| `test/` | 238 | 42,118 lines JS | Unit tests (`npm test`, Node's runner, no Electron) | No |
 | `kit/` | 26 | — | Kit tooling, three pending kits **and** 15 regression gate scripts | No (gates matter, see §9) |
 | `scripts/` | 23 | — | One-step setup (run by the root `Install Agent Orrery.cmd` / `.command`), ship generators, the fleet-v2 LOD build, launcher shortcuts, demo screenshots and their synthetic profile, a VCS UI lab, the browser demo's build and its feed's capture | No |
 | `docs/` | 15 | — | Feature notes and plans; four of them are also gate fixtures | No |
@@ -210,7 +210,7 @@ in a closure, and anything shared is a field of `ctx`.
 |---|---|---|---|---|
 | `tracker.js` | 333 | `class Tracker extends EventEmitter` | Façade over `live/`: creates the one live model, runs its timers (five, and the Ollama poll), exposes `snapshot` / `getSystem` / `getPlanet`, and sends a notification's click at once (`answerAttention`). `tracker.projects`, `.ships`, `.files` are the model's Maps; `tracker.model` is the model itself; `tracker.trail` is the ship's log, read at `start()` before the first scan and fed every event batch before it goes out; `trailView` is a project's log in words for a system answer (LIVE by the project's id, from history by its path, the id `trailProjectId` finds; the export words the whole log through `trail.view`), and while the window shows LIVE (`trailShown`, which `app-context.js` gives it) a `trail` event follows each batch that changed the log, with the sessions it changed or let go; `trailLevel` reads the log's recording level, or saves and applies a new one (kept in `trail-settings.json` beside the state file for the app's own Tracker only) and sends what that changed | `live/*`, `trail/log`, `trail/settings`, `provider-adapters`, `universe/galaxy`, `universe/public-shape` |
 | `live/model.js` | 115 | factory | `createLiveModel`: the LiveModel object every live module takes as its first argument (maps, counters, time windows, read limits); `TITLE_SEEK_BYTES`, the 256 KB before a startup tail in which a session's title is looked for | `live/state-file`, `live/forgotten`, `shared/build-histogram`, `shared/values` |
-| `live/events.js` | 73 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep; `warnOnce`, a `warning` feed entry once a run, kept in `snapshot.warnings` (the drift canary's, the providers' and the ship's log's, each tagged for the console) | `shared/ids` |
+| `live/events.js` | 74 | functions | Event queue (`seq` assigned on queue), feed, one flush per scan / poll / sweep; `warnOnce`, a `warning` feed entry once a run, kept in `snapshot.warnings` (the drift canary's, the providers' and the ship's log's, each tagged for the console) | `shared/ids` |
 | `live/attention.js` | 82 | functions | `classifyAttention` | `live/events`, `universe/public-shape` |
 | `live/state-file.js` | 142 | functions | Load / save `universe-state.json` | `provider-adapters`, `shared/atomic-write`, `shared/values`, `transcripts/fields`, `path-safety`, `path-rule`, `live/saved-project` |
 | `live/saved-project.js` | 73 | functions | `savedProject`, the one reader of a saved project (an entry of `universe-state.json` or of a backup): each field checked once, a plain-text name, whole counts (a total at least the largest bucket), buckets a build could start (`isBucketName`) and whether they were counted under a path (`bucketsCounted`); `validKey` for a key or name from a file | `build-buckets`, `shared/ids`, `shared/values`, `transcripts/fields` |

@@ -46,10 +46,11 @@ function pushFeed(model, kind, text, projectId) {
  * @param {string} [tag] the console's
  */
 function warnOnce(model, text, tag = 'providers') {
-  if (model.providerWarnings.has(text)) return;
-  model.providerWarnings.add(text);
-  console.warn(`[${tag}] ${text}`);
-  pushFeed(model, 'warning', text, '');
+  const line = oneLine(text); // the one text the snapshot, the console and the feed all carry
+  if (model.providerWarnings.has(line)) return;
+  model.providerWarnings.add(line);
+  console.warn(`[${tag}] ${line}`);
+  pushFeed(model, 'warning', line, '');
 }
 
 /** @param {LiveModel} model */
