@@ -1,8 +1,9 @@
 // @ts-check
 'use strict';
 
-// The ship's log as the Tracker holds it: the store, the recorder that feeds it and, when the
-// Tracker gives it a folder, the day files it is saved in; and the log in words for the chrome
+// The ship's log as the Tracker holds it: the store, the recorder that feeds it, how much it
+// records (trail/settings.js) and, when the Tracker gives it a folder, the day files it is saved
+// in; and the log in words for the chrome
 // (trail/words.js). The log must never break the Tracker: each hook, and each event of a batch,
 // catches its own failure and logs it once per message. A session is worded for the panel only
 // when it changed: the worded session is kept, stamped with what its words depend on.
@@ -14,11 +15,12 @@ const { isCanonicalPath, isInsidePath, pathFlavor } = require('../path-safety');
 const { createTrailStore, keyOf } = require('./store');
 const { createTrailRecorder } = require('./recorder');
 const { createTrailDisk } = require('./disk');
+const { createTrailSettings } = require('./settings');
 // The module, not its functions: a test counts the sessions worded.
 const words = require('./words');
 
 /**
- * @import { TrailEvent } from '../../types/contract'
+ * @import { TrailEvent, TrailLevel } from '../../types/contract'
  * @import { ForgottenProject, LiveEvent, LiveShip } from '../../types/live-model'
  * @import { TrailSession, TrailSessionView, TrailView } from '../../types/trail'
  * @import { Running, WordOptions } from './words'
@@ -55,15 +57,16 @@ function realHomeOf(home, realPath) {
 }
 
 /**
- * @param {{ dir: string | null, shipRecord: (shipId: string) => LiveShip | undefined,
+ * @param {{ dir: string | null, settingsFile?: string | null, shipRecord: (shipId: string) => LiveShip | undefined,
  *   projectPath: (projectId: string) => string | null | undefined, forgotten: () => Record<string, ForgottenProject>,
  *   notice?: (text: string) => void, now?: () => number, fsImpl?: typeof import('node:fs'),
  *   realPath?: (at: string) => string }} options
- *   `dir` null keeps the log in memory only; `notice` tells the viewer what it should see;
+ *   `dir` null keeps the log in memory only, and `settingsFile` null its level (trail/settings.js); `notice`
+ *   tells the viewer what it should see;
  *   `realPath`: how the home folder's real path is resolved (tests stub it).
  */
 function createTrailLog({
-  dir, shipRecord, projectPath, forgotten, notice, now = Date.now, fsImpl, realPath = (at) => fs.realpathSync.native(at),
+  dir, settingsFile = null, shipRecord, projectPath, forgotten, notice, now = Date.now, fsImpl, realPath = (at) => fs.realpathSync.native(at),
 }) {
   const warned = new Set();
   /** @param {unknown} error */
@@ -74,6 +77,7 @@ function createTrailLog({
     console.warn(`[trail] ${message}`);
   };
   const disk = dir === null ? null : createTrailDisk(dir, { forgotten, log: warn, notice, fsImpl });
+  const settings = createTrailSettings({ file: settingsFile, fsImpl });
   // The log's revision counts its changes, so the chrome can tell a newer worded session from an
   // older one. The store says which session each change was in (a crumb added, merged or cut, a
   // session dropped): those go out as the next batch's updates.
@@ -86,7 +90,7 @@ function createTrailLog({
   const changedAt = new Map();
   /** @type {Map<string, { stamp: string, view: TrailSessionView }>} the panel's worded sessions, oldest use first */
   const worded = new Map();
-  const store = createTrailStore({ now, onChange: (ts, session) => {
+  const store = createTrailStore({ now, keepsTitles: () => settings.level() === 2, onChange: (ts, session) => {
     revision++;
     const key = keyOf(session);
     touched.set(key, session);
@@ -97,12 +101,12 @@ function createTrailLog({
 
   /**
    * A session as the panel words it, from the kept wording while nothing it depends on changed:
-   * its crumbs (a day file read back adds crumbs without a change), its ship in view, its parent's name.
+   * its crumbs (a day file read back adds crumbs without a change), its title, its ship in view, its parent's name.
    * @param {TrailSession} session @param {WordOptions} options
    */
   const wordFor = (session, options) => {
     const key = keyOf(session);
-    const stamp = JSON.stringify([changedAt.get(key) ?? 0, session.crumbs.length, options.running, options.parent]);
+    const stamp = JSON.stringify([changedAt.get(key) ?? 0, session.crumbs.length, session.title, options.running, options.parent]);
     const kept = worded.get(key);
     worded.delete(key);
     const view = kept && kept.stamp === stamp ? kept.view : words.sessionView(session, options);
@@ -164,6 +168,21 @@ function createTrailLog({
       if (disk && !stopped) disk.forgetProject(store, projectId, now());
       else store.forgetProject(projectId);
     }),
+    /** The recording level: 1, signals only; 2, also a session's title. */
+    level: () => settings.level(),
+    /**
+     * Saves the recording level, then applies it: at 2 the sessions in view are titled; at 1 every
+     * title the log holds goes from memory, and from the day files at once. A save that fails
+     * throws and changes nothing.
+     * @param {TrailLevel} level
+     */
+    setLevel(level) {
+      settings.set(level);
+      if (level === 2) return guarded(recorder.retitle)();
+      worded.clear();
+      for (const session of store.clearTitles()) for (const crumb of session.crumbs) if (disk) disk.touch(crumb.ts);
+      if (disk && !stopped) guarded(() => disk.save(store, now()))();
+    },
     /** The last save, which ends this run's span; a second stop does nothing. */
     stop: guarded(() => {
       if (stopped) return;

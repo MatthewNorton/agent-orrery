@@ -48,6 +48,7 @@ const CALLS = {
   'au:universe-export': [[], INVALID],
   'au:universe-import': [[], INVALID],
   'au:trail-export': [['alpha'], INVALID],
+  'au:trail-settings': [[{ level: 2 }], INVALID],
   'au:replay': [[{ action: 'seek', ts: 5_000 }], null],
 };
 
@@ -151,6 +152,7 @@ test('every handler rejects a call from any frame but the trusted main frame, wi
   assert.deepEqual(ctx.rootTaskCoordinator.calls, []);
   assert.deepEqual(ctx.tracker.remapped, []);
   assert.deepEqual(ctx.tracker.forgotten, []);
+  assert.deepEqual(ctx.tracker.levels, []);
   assert.deepEqual(ctx.replaySource.calls, []);
   assert.deepEqual(ctx.harness.openedProjects, []);
   assert.equal(ctx.activeSource, ctx.tracker);
@@ -172,6 +174,7 @@ test('the same calls from the trusted main frame reach their services', async (t
   ]);
   assert.equal(launches.length, process.platform === 'win32' || process.platform === 'darwin' ? 1 : 0);
   assert.deepEqual(callNames(ctx.replaySource), ['seek', 'pause']);
+  assert.deepEqual(ctx.tracker.levels, [2]);
   assert.equal(ctx.activeSource, ctx.replaySource);
 });
 

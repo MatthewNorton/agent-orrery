@@ -1,0 +1,164 @@
+'use strict';
+
+// src/main/trail/log.js's recording level (trail/settings.js), through a live Tracker that saves its
+// log: at level 1 a session's title is kept nowhere; at level 2 it is kept with the session until
+// the level goes back to 1, which takes it from memory and from the day files at once.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const words = require('../src/main/trail/words');
+const { projectMarkdown } = require('../src/main/trail/markdown');
+const { SETTINGS_FILE } = require('../src/main/trail/settings');
+const { SEC, MIN, T0, SLUG, SHIP_ID, CLAUDE_SESSION, appendJsonl, createWorld, claude } = require('./support/transcripts');
+const { startClaude, appendAndPoll, sweepAt } = require('./support/live-session');
+const { TODAY, read } = require('./support/trail');
+
+// Made-up titles whose marks no other text in a test's files holds.
+const CANARY = 'Canary 7f3e: invoices for Acme';
+const NAMED = 'Named 9b1c for Acme';
+const LEAK = /7f3e|9b1c/;
+const titles = () => [{ type: 'ai-title', aiTitle: CANARY, sessionId: 's' }, { type: 'custom-title', customTitle: NAMED, sessionId: 's' }];
+
+// A live Claude session whose Tracker saves its log, and every `trail` event it sends.
+function started(t, options = {}) {
+  const session = startClaude(t, { ...options, trackerOptions: { trail: true } });
+  const sent = [];
+  session.tracker.on('trail', (updates) => sent.push(...updates));
+  const stateDir = path.dirname(session.world.statePath);
+  return { ...session, sent, stateDir, dayFile: path.join(stateDir, 'trail', `${TODAY}.json`) };
+}
+
+// What the log shows of the project: its store, its events, the window's answer and the export.
+function shown({ tracker, sent }) {
+  const exported = projectMarkdown(tracker.trail.view(SLUG, tracker.trailRunning(), words.EXPORT), { project: 'demo', now: T0 });
+  return JSON.stringify([tracker.trail.store.list(), sent, tracker.trailView(tracker.projects.get(SLUG), true), exported]);
+}
+
+// Every file under the state folder, as text.
+const files = (stateDir) => fs.readdirSync(stateDir, { recursive: true }).map((name) => path.join(stateDir, name))
+  .filter((file) => fs.statSync(file).isFile()).map((file) => fs.readFileSync(file, 'utf8')).join('\n');
+
+const edit = (dir, ts, id = 'toolu_e1') => claude.tool(dir, ts, id, 'Edit', { file_path: path.join(dir, 'src', 'a.js') });
+
+test('trail level: at level 1, the default, a title is kept nowhere: not in the log, its events, the window\'s answer, an export or a file', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, sent, stateDir } = session;
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  assert.equal(tracker.ships.get(SHIP_ID).title, NAMED, 'the live ship has it, for the log to read');
+  assert.equal(tracker.trailLevel(), 1);
+  assert.ok(sent.some((update) => update.session), 'the session went out');
+  tracker.trail.save();
+  assert.doesNotMatch(shown(session), LEAK);
+  assert.doesNotMatch(JSON.stringify(tracker.snapshot()), LEAK);
+  world.clock.set(T0 + 2 * SEC);
+  tracker.stop();
+  assert.doesNotMatch(files(stateDir), LEAK);
+  assert.equal(fs.existsSync(path.join(stateDir, SETTINGS_FILE)), false, 'no level was set, so no file');
+});
+
+test('trail level: at level 2 the title goes with the session everywhere; back at level 1 it goes from all of it at once', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, sent, stateDir, dayFile } = session;
+  assert.equal(tracker.trailLevel(2), 2);
+  assert.equal(fs.readFileSync(path.join(stateDir, SETTINGS_FILE), 'utf8'), '{"level":2}\n');
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  assert.equal(sent.at(-1).session.title, NAMED, 'the name the person gave it, before Claude\'s own');
+  assert.equal(tracker.trailView(tracker.projects.get(SLUG), true).sessions[0].title, NAMED);
+  assert.match(projectMarkdown(tracker.trail.view(SLUG, tracker.trailRunning(), words.EXPORT), { project: 'demo', now: T0 }),
+    /^- Asked: `Named 9b1c for Acme`$/m);
+  tracker.trail.save();
+  assert.equal(read(dayFile).sessions[0].title, NAMED);
+
+  sent.length = 0;
+  assert.equal(tracker.trailLevel(1), 1);
+  assert.equal(fs.readFileSync(path.join(stateDir, SETTINGS_FILE), 'utf8'), '{"level":1}\n');
+  assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK, 'the day file is written again at once');
+  assert.doesNotMatch(shown(session), LEAK);
+  // And titles that come after are not kept.
+  appendAndPoll(session, [...titles(), edit(dir, T0 + 2 * SEC, 'toolu_e2')], T0 + 2 * SEC);
+  world.clock.set(T0 + 3 * SEC);
+  tracker.stop();
+  assert.doesNotMatch(shown(session), LEAK);
+  assert.doesNotMatch(files(stateDir), LEAK);
+});
+
+test('trail level: turning level 2 on titles the session in view at once, and the next run reads the level back', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, sent } = session;
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  sent.length = 0;
+  tracker.trailLevel(2);
+  assert.deepEqual(sent.map((update) => update.session.title), [NAMED]);
+  world.clock.set(T0 + 2 * SEC);
+  tracker.stop();
+
+  const next = world.live({ trail: true });
+  assert.equal(next.tracker.trailLevel(), 2);
+  next.tracker.trail.load();
+  assert.equal(next.tracker.trail.store.list()[0].title, NAMED, 'read back from the day file');
+});
+
+test('trail level: a day file that holds a title, read at level 1, is written again without it at the next save', (t) => {
+  const session = started(t);
+  const { dir, tracker, world, dayFile } = session;
+  tracker.trailLevel(2);
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  tracker.trail.save();
+  tracker.stop();
+  // A run whose level file says 1, as one that lost the file does.
+  fs.writeFileSync(path.join(session.stateDir, SETTINGS_FILE), '{"level":1}\n');
+  world.clock.set(T0 + 2 * SEC);
+  const next = world.live({ trail: true });
+  next.tracker.trail.load();
+  assert.equal(Object.hasOwn(next.tracker.trail.store.list()[0], 'title'), false);
+  next.tracker.trail.save();
+  assert.doesNotMatch(fs.readFileSync(dayFile, 'utf8'), LEAK);
+});
+
+test('trail level: a Tracker not asked to save its log holds its level in memory and writes no file', (t) => {
+  const session = startClaude(t);
+  const { tracker, world } = session;
+  assert.equal(tracker.trailLevel(2), 2);
+  assert.equal(tracker.trailLevel(), 2);
+  tracker.stop();
+  assert.deepEqual(fs.readdirSync(path.dirname(world.statePath)), ['universe-state.json']);
+});
+
+test('trail level: a level that could not be saved throws and changes nothing in the log', (t) => {
+  const session = started(t);
+  const { dir, tracker, stateDir } = session;
+  tracker.trailLevel(2);
+  appendAndPoll(session, [...titles(), edit(dir, T0 + SEC)], T0 + SEC);
+  fs.rmSync(path.join(stateDir, SETTINGS_FILE));
+  fs.mkdirSync(path.join(stateDir, SETTINGS_FILE));
+  assert.throws(() => tracker.trailLevel(1));
+  assert.equal(tracker.trailLevel(), 2);
+  assert.equal(tracker.trail.store.list()[0].title, NAMED);
+});
+
+test('trail level: a session titled before its first work comes into view with its title; one retitled before it warps out keeps the new one', (t) => {
+  const world = createWorld(t);
+  const { tracker } = world.live();
+  tracker.trailLevel(2);
+  tracker.scan(true);
+  const sent = [];
+  tracker.on('trail', (updates) => sent.push(...updates));
+  const dir = world.projectDir;
+  appendJsonl(world.claudeFile(), [{ type: 'ai-title', aiTitle: 'First words', sessionId: 's' }, claude.prompt(dir, T0 + SEC)], T0 + SEC);
+  world.clock.set(T0 + SEC);
+  tracker.scan(false);
+  tracker.pollFiles();
+  const trail = () => tracker.trail.store.list().find((each) => each.session === CLAUDE_SESSION);
+  assert.equal(trail().title, 'First words');
+  assert.equal(sent.at(-1).session.title, 'First words');
+
+  // A prompt shows work but sends no event: the title it brings is read as the ship warps out.
+  appendJsonl(world.claudeFile(), [{ type: 'ai-title', aiTitle: 'Last words', sessionId: 's' }, claude.prompt(dir, T0 + 2 * SEC)], T0 + 2 * SEC);
+  world.clock.set(T0 + 2 * SEC);
+  tracker.pollFiles();
+  assert.equal(tracker.ships.get(SHIP_ID).title, 'Last words');
+  sweepAt({ world, tracker, take: () => [] }, T0 + 2 * SEC + 5 * MIN + 1);
+  assert.equal(trail().title, 'Last words');
+});

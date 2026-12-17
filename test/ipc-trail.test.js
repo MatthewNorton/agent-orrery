@@ -214,3 +214,59 @@ test('trail export: the file name offered keeps only plain characters of the pro
     assert.doesNotMatch(exportFileName(name, NOW), /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i, name);
   }
 });
+
+// ---- the log's recording level (au:trail-settings) ----
+
+function levels(t) {
+  const session = startClaude(t, { trackerOptions: { trail: true } });
+  const ctx = fakeCtx({ tracker: session.tracker });
+  const { handleTrailSettings } = createTrailIpc(ctx, {}, () => NOW);
+  const event = trustedEvent(ctx.win);
+  const file = path.join(path.dirname(session.world.statePath), 'trail-settings.json');
+  return { ...session, ctx, event, file, ask: (...args) => handleTrailSettings(event, ...args), handleTrailSettings };
+}
+
+test('trail settings: no argument answers the level; a change is saved, applied and answered', (t) => {
+  const { tracker, file, ask } = levels(t);
+  assert.deepEqual(ask(), { ok: true, level: 1 });
+  assert.deepEqual(ask({ level: 2 }), { ok: true, level: 2 });
+  assert.deepEqual([ask(), tracker.trailLevel(), fs.readFileSync(file, 'utf8')], [{ ok: true, level: 2 }, 2, '{"level":2}\n']);
+  assert.deepEqual(ask({ level: 1 }), { ok: true, level: 1 });
+  assert.equal(tracker.trailLevel(), 1);
+});
+
+test('trail settings: anything but no argument or exactly { level: 1 | 2 } is refused, and changes nothing', (t) => {
+  const { tracker, file, ask } = levels(t);
+  const bad = [
+    null, 2, '2', true, [], [2], {}, { level: 3 }, { level: 0 }, { level: '2' }, { level: 2.5 }, { level: null },
+    { level: 2, more: 1 }, { Level: 2 }, Object.assign(Object.create({ level: 2 }), {}),
+  ];
+  for (const change of bad) assert.deepEqual(ask(change), failed('INVALID'), JSON.stringify(change));
+  assert.equal(tracker.trailLevel(), 1);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('trail settings: a call from any frame but the app\'s own page changes nothing, and learns nothing', (t) => {
+  const { ctx, tracker, file, handleTrailSettings } = levels(t);
+  for (const change of [undefined, { level: 2 }]) {
+    assert.deepEqual(handleTrailSettings(untrustedEvent(ctx.win), change), failed('INVALID'));
+  }
+  assert.equal(tracker.trailLevel(), 1);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('trail settings: a level that could not be saved says so, in main\'s console too, and the level stays', (t) => {
+  const { tracker, file, ask } = levels(t);
+  const warned = t.mock.method(console, 'warn', () => {});
+  fs.mkdirSync(file);
+  assert.deepEqual(ask({ level: 2 }), failed('WRITE_FAILED'));
+  assert.equal(tracker.trailLevel(), 1);
+  assert.match(String(warned.mock.calls.at(-1).arguments[0]), /^\[trail\] the log's settings could not be saved: /);
+});
+
+test('trail settings: with no live Tracker the call is unavailable', () => {
+  const ctx = fakeCtx();
+  ctx.tracker = null;
+  const { handleTrailSettings } = createTrailIpc(ctx, {});
+  assert.deepEqual(handleTrailSettings(trustedEvent(ctx.win)), failed('UNAVAILABLE'));
+});

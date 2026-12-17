@@ -35,6 +35,7 @@ const { pollOllama, stopOllama } = require('./live/ollama-source');
 const { warnOnce } = require('./live/events');
 const { createTrailLog } = require('./trail/log');
 const { keyOf: trailKeyOf } = require('./trail/store');
+const { SETTINGS_FILE: TRAIL_SETTINGS_FILE } = require('./trail/settings');
 
 /**
  * @import { BuildHistogram, FeedEntry, PlanetData, Project, RootTaskItem, Ship, SystemData } from '../types/contract'
@@ -60,10 +61,11 @@ class Tracker extends EventEmitter {
     this.statePath = statePath;
     /** Whether the window shows LIVE (app-context.js says): the log words its changes only then. */
     this.trailShown = options.trailShown || (() => true);
-    // The ship's log is saved in day files beside the state file (trail/disk.js) only when asked:
-    // test runs and other Trackers keep it in memory.
+    // The ship's log is saved in day files beside the state file (trail/disk.js), and its level
+    // beside them (trail/settings.js), only when asked: test runs and other Trackers keep both in memory.
     this.trail = createTrailLog({
       dir: options.trail ? path.join(path.dirname(statePath), 'trail') : null,
+      settingsFile: options.trail ? path.join(path.dirname(statePath), TRAIL_SETTINGS_FILE) : null,
       // A ship that came and went inside one batch is read from the records that left in it.
       shipRecord: (shipId) => this.model.ships.get(shipId) ?? this.model.departed.get(shipId),
       projectPath: (projectId) => this.model.projects.get(projectId)?.path,
@@ -230,6 +232,20 @@ class Tracker extends EventEmitter {
    */
   trailView(project, live) {
     return this.trail.view(this.trailProjectId(project, live), this.trailRunning());
+  }
+
+  /**
+   * The log's recording level (trail/settings.js); given one, it is saved and applied first, and
+   * what that changed in the log goes to the window. Throws when the save fails.
+   * @param {1 | 2} [level]
+   * @returns {1 | 2}
+   */
+  trailLevel(level) {
+    if (level !== undefined) {
+      this.trail.setLevel(level);
+      this.sendTrail();
+    }
+    return this.trail.level();
   }
 
   // ---------- projects ----------

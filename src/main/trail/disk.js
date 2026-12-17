@@ -195,7 +195,8 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
       const crumbs = saved.crumbs.filter((crumb) => crumb.ts > gone);
       if (crumbs.length < saved.crumbs.length) dirty.add(day);
       for (const crumb of crumbs) if (crumb.kind === 'wait' && crumb.until === null) open.push(crumb);
-      store.restore({ ...saved, crumbs });
+      // A title the log no longer records goes from the file at the next save.
+      if (store.restore({ ...saved, crumbs })) dirty.add(day);
       entries += crumbs.length;
     }
     return { bytes: read.bytes, entries, ok: true };

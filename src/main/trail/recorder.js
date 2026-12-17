@@ -6,7 +6,8 @@
 // build's or a tool call's project, the ship's as an update shows it; a departure, the visit's),
 // so a ship that moves ends its visit in the old project's trail and enters the new project's at
 // the first event that names it, however many moves one batch holds. A ship's session, kind and
-// parent come from its record. A ship's `detail` is never read.
+// parent come from its record, and its session's title too: the store keeps that only while the
+// log records words (trail/settings.js). A ship's `detail` is never read.
 
 /**
  * @import { Attention, Ship } from '../../types/contract'
@@ -51,12 +52,15 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
   }
 
   /**
-   * The ship comes into view in the trail: named, then entered.
+   * The ship comes into view in the trail: named, entered, then titled, as a title is kept only on
+   * a trail that has a crumb.
    * @param {TrailSession} trail @param {{ model: string | null, name: string }} ship @param {number} at
+   * @param {LiveShip} record
    */
-  function arrive(trail, ship, at) {
+  function arrive(trail, ship, at, record) {
     store.describe(trail, { model: ship.model, alias: ship.name });
     store.enter(trail, at);
+    store.describe(trail, { title: record.title });
   }
 
   /**
@@ -77,7 +81,7 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
     }
     Object.assign(entry, { project, since: when, attention: null });
     const trail = resolve(entry);
-    if (trail) arrive(trail, ship, when);
+    if (trail) arrive(trail, ship, when, entry.record);
     return trail;
   }
 
@@ -109,7 +113,7 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
     if (!trail) return;
     followed.set(ship.id, entry);
     if (parent) store.drone(trail, ship.lastEvent, 'launched', ship.name);
-    else arrive(trail, ship, since);
+    else arrive(trail, ship, since, record);
   }
 
   /** @param {Ship} ship @param {boolean} catchup */
@@ -118,7 +122,7 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
     if (!entry || entry.parent) return;
     const trail = trailIn(entry, ship.project, ship.lastEvent, ship);
     if (!trail) return;
-    store.describe(trail, { model: ship.model });
+    store.describe(trail, { model: ship.model, title: entry.record.title });
     const outcome = ship.turnOutcome || null;
     if (catchup) {
       // A rollout read from its start replays turns that ended before the app saw it: a stopped
@@ -149,6 +153,7 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
     const trail = resolve(entry);
     // One forgotten or emptied meanwhile is not made again.
     if (!trail || !trail.crumbs.length) return;
+    if (!entry.parent) store.describe(trail, { title: entry.record.title });
     if (entry.parent) {
       store.drone(trail, ts, entry.record.returned ? 'returned' : 'timed-out', entry.record.name);
     } else if (isWait(entry.attention)) {
@@ -202,7 +207,15 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
     }
   }
 
-  return { observe };
+  /** Titles the trails of the ships in view, when the log starts recording words. */
+  function retitle() {
+    for (const entry of followed.values()) {
+      const trail = entry.parent ? null : resolve(entry);
+      if (trail) store.describe(trail, { title: entry.record.title });
+    }
+  }
+
+  return { observe, retitle };
 }
 
 module.exports = { createTrailRecorder };
