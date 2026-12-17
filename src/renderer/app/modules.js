@@ -32,7 +32,8 @@
     const title = section.querySelector(':scope > .mod-h .mod-title');
     if (!toggle) return;
     toggle.setAttribute('aria-expanded', String(!collapsed));
-    toggle.setAttribute('aria-label', (collapsed ? 'Expand ' : 'Collapse ') + (title ? title.textContent : 'module'));
+    // "Open" and "Fold", the panels button's words: "Expand" is the header's other button (app/panels/expand.js).
+    toggle.setAttribute('aria-label', (collapsed ? 'Open ' : 'Fold ') + (title ? title.textContent : 'module'));
   }
 
   // The panels button reads as pressed while both rails are folded.

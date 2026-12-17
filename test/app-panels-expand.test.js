@@ -104,7 +104,7 @@ function page() {
   const panelOf = (key) => $(L.panel(key).id);
   const buttonOf = (key) => withClass(panelOf(key), 'mod-btn')[0];
   /** What the button says: pressed, its label and its title. */
-  const button = (key) => [buttonOf(key).getAttribute('aria-pressed'), buttonOf(key).getAttribute('aria-label'), buttonOf(key).title];
+  const button = (key) => [String(buttonOf(key).classList.contains('is-on')), buttonOf(key).getAttribute('aria-label'), buttonOf(key).title];
   const wide = (key) => panelOf(key).classList.contains('is-wide');
   /** The panels shown folded, of `keys`. */
   const folded = (keys) => keys.filter((key) => panelOf(key).classList.contains('is-collapsed'));
@@ -148,7 +148,8 @@ test('expand: each card expands from its button, widens its rail, folds its rail
     assert.notEqual(buttonOf(key).innerHTML, shut, `${key}: the icon turns to put back`);
     // 46% of a 1600 px window is past 640: the rail is 640 px; the other rail keeps its width.
     assert.deepEqual([width(side), width(side === 'left' ? 'right' : 'left')], ['640px', side === 'left' ? '312px' : '296px'], key);
-    assert.deepEqual(folded(others), others, `${key}: its rail's other panels show folded`);
+    // All but the Needs you alert, which never hides while an agent waits.
+    assert.deepEqual(folded(others), others.filter((other) => other !== 'needs-you'), `${key}: its rail's other panels show folded`);
     assert.deepEqual([folded([key]), folded(across)], [[], []], `${key}: itself and the other rail open`);
     assert.equal(S.modules.collapsed.size, 0, `${key}: no panel's own fold changed`);
     buttonOf(key).fire('click');
@@ -189,7 +190,8 @@ test('expand: one card at a time, on the same rail or across, and the feed is pu
   // The feed went back as it does from its own button: its short list, at its newest event.
   assert.deepEqual([withClass(list, 'feed-clock').length, withClass(list, 'feed-row').length, list.scrollTop, list.classList.contains('is-scrolled')], [0, 1, 0, false]);
   assert.deepEqual(folded(RIGHT), [], 'the right rail\'s panels open again');
-  assert.deepEqual(folded(LEFT), ['needs-you', 'summary']);
+  // The Needs you alert stays open beside an expanded panel: it never hides while an agent waits.
+  assert.deepEqual(folded(LEFT), ['summary']);
 });
 
 test('expand: Escape puts the expanded card back, and with none expanded goes on to the toast', () => {
@@ -294,4 +296,14 @@ test('expand: a rail drag ends as the expanded panel goes back under it, and the
   grip.fire('pointermove', { clientX: wide - 20, pointerId: 1 });
   assert.deepEqual([S.panels.sizes.rails.left, S.panels.sizes.rails.leftExpanded, width('left'), captured], [undefined, wide - 40, '296px', null]);
   assert.equal(document.documentElement.classList.contains('is-resizing'), false);
+});
+
+test('expand: a header\'s two buttons never share a verb, and the label alone says which way the expand button goes', () => {
+  const { app, buttonOf, panelOf } = page();
+  app.refreshModules();
+  const verbs = (key) => [withClass(panelOf(key), 'mod-x')[0], buttonOf(key)].map((el) => el.getAttribute('aria-label').split(' ')[0]);
+  assert.deepEqual(verbs('agents'), ['Fold', 'Expand']);
+  buttonOf('galaxies').fire('click'); // Fleet shows folded beside it
+  assert.deepEqual([verbs('agents'), verbs('galaxies')], [['Open', 'Expand'], ['Fold', 'Put']]);
+  for (const key of [...CARDS, 'feed']) assert.equal(buttonOf(key).getAttribute('aria-pressed'), null, key);
 });

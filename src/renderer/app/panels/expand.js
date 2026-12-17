@@ -37,10 +37,13 @@
     return S.panels.expanded === key ? `Put the ${name} back` : `Expand the ${name}`;
   };
 
-  /** While a panel is expanded, its rail's other panels show folded. @param {string} key */
+  /**
+   * While a panel is expanded, its rail's other panels show folded: all but one that never hides
+   * (the Needs you alert), whose rows stay in sight. @param {string} key
+   */
   A.foldedByExpanded = function foldedByExpanded(key) {
     const expanded = S.panels.expanded, panel = L.panel(key);
-    return Boolean(expanded && panel && key !== expanded && panel.rail === sideOf(expanded));
+    return Boolean(expanded && panel && key !== expanded && panel.rail === sideOf(expanded) && panel.never !== 'hidden');
   };
 
   /** @param {string} key @param {() => void} run */
@@ -49,7 +52,8 @@
   /** @param {string} key @param {HTMLElement} button */
   function syncButton(key, button) {
     const label = A.expandLabel(key), on = S.panels.expanded === key;
-    button.setAttribute('aria-pressed', String(on));
+    // The label says which way the button goes, so it carries no aria-pressed to say it twice.
+    button.classList.toggle('is-on', on);
     button.setAttribute('aria-label', label);
     A.titleWithKey(button, label, EXPANDS[key]);
     button.innerHTML = on ? PUT_BACK : EXPAND;

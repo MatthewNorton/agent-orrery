@@ -72,7 +72,7 @@ body { counter-reset: mod; }
 }
 .mod-x:hover, .mod-btn:hover { background: var(--plate); color: var(--ink); }
 .mod-x:focus-visible, .mod-btn:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
-.mod-btn[aria-pressed="true"] { color: var(--ink); }
+.mod-btn.is-on { color: var(--ink); }
 .mod-x::before {
   content: "";
   width: 7px; height: 7px;
