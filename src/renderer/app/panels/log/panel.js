@@ -4,24 +4,31 @@
 // getSystem answer carries (SystemData.trail) as the system view opens, and in LIVE the `trail`
 // events after it, each a session worded again at a newer revision of the log, or one it let go.
 // An event redraws only its session's section; the list is built only while the panel is open
-// (folded or hidden, only its header line keeps up). A row is a button: picking it marks it, lists
-// its files and lights its planet in the scene (the view's markPlanet). Export .md asks main to
-// save the project's whole log as a file (AU.trailExport). Every word from main goes in as text,
-// never as markup.
+// (folded or hidden, only its header line keeps up). A session leads with what it did
+// (app/panels/log/did.js), its rows in a Timeline under it (app/panels/log/timeline.js): closed by
+// default, open for every session while a filter other than All is chosen, and as the viewer left it
+// through a redraw. A row or planet line is a button: picking it marks it, lists a row's files and
+// lights its planet in the scene (the view's markPlanet); a session's route button draws where its
+// edits went on the map (app/panels/log/route.js). Export .md asks main to save the project's whole
+// log as a file (AU.trailExport). Every word from main goes in as text, never as markup.
 'use strict';
 
 /**
- * @import { TrailEvent, TrailExportResult } from '../../../types/contract'
- * @import { TrailRowView, TrailSessionView, TrailView } from '../../../types/trail'
+ * @import { TrailEvent, TrailExportResult } from '../../../../types/contract'
+ * @import { TrailSessionView, TrailView } from '../../../../types/trail'
+ * @import { RouteControl } from './route.js'
+ * @typedef {{ planet: string | null, key: string | null, files: string[], more: number }} Pickable
+ *   what picking a row or a planet line lights in the scene and lists under it
+ * @typedef {{ button: HTMLElement, row: Pickable, list: HTMLElement, after: HTMLElement | null }} DrawnRow
+ *   a pickable button, and where a picked row's files go (none for a planet line, whose files show)
+ * @typedef {{ el: HTMLElement, pickables: Map<string, DrawnRow>, route: RouteControl | null, timeline: HTMLElement }} DrawnSession
+ *   a session's section: its planet lines and rows by key, its route control and its Timeline button
  */
-
-/** @typedef {{ button: HTMLElement, row: TrailRowView, list: HTMLElement, after: HTMLElement | null }} DrawnRow a row's button, and the next row's in its section */
-/** @typedef {{ el: HTMLElement, rows: Map<string, DrawnRow> }} DrawnSession */
 
 (function () {
   const AUR = window.AUR;
   const A = AUR.app;
-  if (!A) throw new Error('app/state.js must load before app/panels/log.js');
+  if (!A) throw new Error('app/state.js must load before app/panels/log/panel.js');
   const S = A.state;
   /** @type {[string, string][]} a filter's row kind ('all' for every row) and its chip */
   const FILTERS = [['all', 'All'], ['edit', 'Edits'], ['wait', 'Waits'], ['end', 'Endings']];
@@ -35,16 +42,12 @@
     filtered: 'No entries of that kind in these sessions.',
   };
 
-  /**
-   * A row's key, the same in each wording of its session: a work row's words grow and a wait's
-   * change as it ends, so only an edit's planet, a drone's words and name or an end's words tell
-   * rows of one time apart.
-   * @param {TrailSessionView} session @param {TrailRowView} row
-   */
-  const rowKey = (session, row) => [session.id, row.ts, row.kind,
-    row.kind === 'edit' ? row.planet || '' : row.kind === 'end' ? row.words : row.kind === 'drone' ? `${row.words}|${row.object}` : ''].join('|');
   /** The rows of a session the filter lets through. @param {TrailSessionView} session */
   const shownRows = (session) => session.rows.filter((row) => S.shipLog.filter === 'all' || row.kind === S.shipLog.filter);
+  /** Whether a session is drawn: every one under All, else one with a row the filter lets through. @param {TrailSessionView} session */
+  const sessionShown = (session) => S.shipLog.filter === 'all' || shownRows(session).length > 0;
+  /** Whether a session's Timeline is open: as the viewer left it, else while a filter other than All is chosen. @param {TrailSessionView} session */
+  const timelineOpen = (session) => S.shipLog.timelines.get(session.id) ?? S.shipLog.filter !== 'all';
 
   /** @param {unknown} trail @returns {trail is TrailView} */
   const isLog = (trail) => Boolean(trail) && typeof trail === 'object' &&
@@ -118,7 +121,7 @@
     const trail = projectId && shown && shown.system ? shown.system.trail : null;
     Object.assign(log, {
       projectId, trail: isLog(trail) ? { ...trail, sessions: trail.sessions.slice() } : null,
-      revs: new Map(), stale: new Set(), drawn: null, picked: null,
+      revs: new Map(), stale: new Set(), drawn: null, picked: null, route: null, timelines: new Map(), // a new view draws no route
     });
     for (const ev of log.recent) merge(ev);
     log.recent = [];
@@ -131,7 +134,7 @@
 
   /**
    * Reads the shown project's log again from main and draws it: for a change main sends no `trail`
-   * event for, which is every change while the window is not on LIVE (app/panels/log-level.js).
+   * event for, which is every change while the window is not on LIVE (app/panels/log/level.js).
    */
   A.reloadShipLog = async function reloadShipLog() {
     const log = S.shipLog;
@@ -144,10 +147,10 @@
     A.renderShipLog();
   };
 
-  /** The drawn row of a key, in any section drawn. @param {string} key */
+  /** The drawn row or planet line of a key, in any section drawn. @param {string} key */
   function drawnRow(key) {
     for (const section of S.shipLog.drawn?.values() || []) {
-      const hit = section.rows.get(key);
+      const hit = section.pickables.get(key);
       if (hit) return hit;
     }
     return null;
@@ -162,17 +165,13 @@
     S.shipLog.filesEl?.remove();
     S.shipLog.filesEl = null;
     if (!on || (!row.files.length && !row.more)) return;
-    const el = AUR.el('ul', 'log-files');
-    el.setAttribute('aria-label', 'Files');
-    for (const file of row.files) el.appendChild(AUR.el('li', '', file));
-    if (row.more) el.appendChild(AUR.el('li', 'log-files-more', `+ ${row.more} more`));
-    S.shipLog.filesEl = list.insertBefore(el, after);
+    S.shipLog.filesEl = list.insertBefore(A.shipLogFiles(row.files, row.more), after);
   }
 
   /**
-   * Picks a row, or lets it go when it is the one picked: the row is marked, its files listed and
-   * its planet lit in the system view. Nothing else is drawn again.
-   * @param {string} key @param {TrailRowView} row
+   * Picks a row or planet line, or lets it go when it is the one picked: it is marked, a row's files
+   * listed and its planet lit in the system view. Nothing else is drawn again.
+   * @param {string} key @param {Pickable} row
    */
   function pick(key, row) {
     const log = S.shipLog;
@@ -183,21 +182,15 @@
     if (log.picked !== null) markRow(drawnRow(log.picked), true);
   }
 
-  /** A sentence and what it is about, as spans in `parent`. @param {HTMLElement} parent @param {string} words @param {string} object */
-  function said(parent, words, object) {
-    parent.appendChild(AUR.el('span', 'log-words', words));
-    if (object) parent.append(' ', AUR.el('span', 'log-object', object));
-  }
-
   /**
    * One session: its provider's mark, its ship and how it ended; what it was asked (its title, which
-   * main sends only while the log records words); its span, model and stats; where it left off; then
-   * its rows the filter lets through. Null when the filter lets none through.
+   * main sends only while the log records words); its span, model and stats; where it left off; what
+   * it did; then its Timeline of the rows the filter lets through. Null when the filter lets none through.
    * @param {TrailSessionView} session @returns {DrawnSession | null}
    */
   function sessionEl(session) {
+    if (!sessionShown(session)) return null;
     const rows = shownRows(session);
-    if (!rows.length && S.shipLog.filter !== 'all') return null;
     const el = AUR.el('section', 'log-session');
     el.setAttribute('aria-label', session.ship);
     const head = el.appendChild(AUR.el('div', 'log-head'));
@@ -205,6 +198,11 @@
     head.appendChild(AUR.el('span', 'log-ship', session.ship));
     if (session.kind === 'drone') head.appendChild(AUR.el('span', 'log-drone', session.parent ? `drone of ${session.parent}` : 'drone'));
     head.appendChild(AUR.el('span', `log-ending is-${session.ending}`, session.endingText));
+    const route = A.shipLogRouteControl(session); // its route on the map (app/panels/log/route.js)
+    if (route) {
+      head.appendChild(route.button);
+      el.appendChild(route.note);
+    }
     if (session.title) {
       const asked = el.appendChild(AUR.el('div', 'log-asked'));
       asked.title = session.title;
@@ -217,33 +215,26 @@
       box.appendChild(AUR.el('div', 'log-left-off-label', 'Where it left off'));
       const line = box.appendChild(AUR.el('div', 'log-left-off-line'));
       line.append(AUR.el('span', 'log-time', session.leftOff.time), ' ');
-      said(line, session.leftOff.words, session.leftOff.object);
+      A.shipLogSaid(line, session.leftOff.words, session.leftOff.object);
     }
-    const list = el.appendChild(AUR.el('div', 'log-rows'));
-    const buttons = rows.map((row) => {
-      const key = rowKey(session, row);
-      const button = AUR.button('log-row', null, () => pick(key, row));
-      button.dataset.key = key;
-      button.setAttribute('aria-pressed', 'false');
-      button.setAttribute('aria-label', [row.time, row.words, row.object].filter(Boolean).join(' ') +
-        (row.planet ? `, planet ${row.planet}` : ''));
-      button.appendChild(AUR.el('span', 'log-time', row.time));
-      said(button.appendChild(AUR.el('span', 'log-text')), row.words, row.object);
-      if (row.planet) button.appendChild(AUR.el('span', 'log-planet', row.planet));
-      return list.appendChild(button);
+    const did = A.shipLogDid(session, pick);
+    const timeline = A.shipLogTimeline(session, rows, {
+      open: timelineOpen(session), count: S.shipLog.filter === 'all' ? session.rowTotal : rows.length, pick,
+      toggle: (open) => {
+        S.shipLog.timelines.set(session.id, open);
+        if (!open) releaseGone(); // a picked row it hid is let go
+      },
     });
-    /** @type {Map<string, DrawnRow>} */
-    const drawn = new Map(rows.map((row, i) => [buttons[i].dataset.key || '', { button: buttons[i], row, list, after: buttons[i + 1] || null }]));
-    if (session.rowTotal > session.rows.length) {
-      el.appendChild(AUR.el('div', 'log-more', `The newest ${session.rows.length} of ${session.rowTotal} entries`));
-    }
-    if (S.shipLog.picked !== null) markRow(drawn.get(S.shipLog.picked) || null, true);
-    return { el, rows: drawn };
+    el.append(did.el, timeline.button, timeline.body);
+    const pickables = new Map([...did.lines, ...timeline.rows]);
+    if (S.shipLog.picked !== null) markRow(pickables.get(S.shipLog.picked) || null, true);
+    return { el, pickables, route, timeline: timeline.button };
   }
 
   /**
    * Draws one session's section again, where the log's order puts it, or takes it away; the other
-   * sections stay as they are. A row that had focus keeps it, or focus stays in the list.
+   * sections stay as they are. A control that had focus (a row, a planet line, the route or the
+   * Timeline button) keeps it, or focus stays in the list.
    * @param {string} id @param {HTMLElement} list @param {Map<string, DrawnSession>} drawn the sections drawn
    */
   function drawSession(id, list, drawn) {
@@ -261,7 +252,9 @@
       list.insertBefore(next.el, before);
       drawn.set(id, next);
     }
-    if (focused !== null) (next?.rows.get(focused)?.button || list).focus();
+    if (focused === null) return;
+    const keyed = next ? [...next.pickables.values()].map((each) => each.button).concat(next.route?.button || [], next.timeline) : [];
+    (keyed.find((button) => button.dataset.key === focused) || list).focus();
   }
 
   /**
@@ -281,12 +274,18 @@
     return drawn;
   }
 
-  /** The picked row, when it is no longer among the rows shown, is let go and its planet's light taken back. */
+  /**
+   * The picked row or planet line, when it is no longer among those shown (its session left out by
+   * the filter, or a row in a closed Timeline), is let go, unmarked and its planet's light taken back.
+   */
   function releaseGone() {
     const log = S.shipLog;
     if (log.picked === null) return;
-    const shown = (log.trail ? log.trail.sessions : []).some((session) => shownRows(session).some((row) => rowKey(session, row) === log.picked));
+    const shown = (log.trail ? log.trail.sessions : []).some((session) => sessionShown(session) &&
+      (session.did.planets.some((planet) => A.shipLogDidKey(session, planet) === log.picked) ||
+        (timelineOpen(session) && shownRows(session).some((row) => A.shipLogRowKey(session, row) === log.picked))));
     if (shown) return;
+    markRow(drawnRow(log.picked), false);
     log.picked = null;
     S.activeView.markPlanet(null);
   }
@@ -304,6 +303,7 @@
     // With no log read, main still answers an export (EMPTY or WRITE_FAILED).
     els.exportButton.disabled = trail !== null && trail.total === 0;
     releaseGone();
+    A.syncShipLogRoute();
     const stale = log.stale;
     log.stale = new Set();
     if (A.panelState('log') !== 'open') {
@@ -322,8 +322,7 @@
       const upward = [...stale].sort((a, b) => (at.get(b) ?? -1) - (at.get(a) ?? -1));
       for (const id of upward) drawSession(id, els.list, drawn);
     }
-    const rows = [...drawn.values()].some((section) => section.rows.size > 0);
-    const note = !trail ? NOTES.none : !sessions.length ? NOTES.empty : !rows && log.filter !== 'all' ? NOTES.filtered : '';
+    const note = !trail ? NOTES.none : !sessions.length ? NOTES.empty : !drawn.size ? NOTES.filtered : '';
     els.note = note ? els.list.appendChild(AUR.el('div', 'empty-note', note)) : null;
   };
 
@@ -338,8 +337,7 @@
     /** @type {[HTMLElement, string][]} */
     const pairs = FILTERS.map(([key, label]) => [chips.appendChild(AUR.button('btn btn--line chip', label)), key]);
     const press = AUR.choiceButtons(pairs, (/** @type {string} */ key) => {
-      S.shipLog.filter = key;
-      S.shipLog.drawn = null;
+      Object.assign(S.shipLog, { filter: key, drawn: null, timelines: new Map() }); // each Timeline as the filter opens it
       press(key);
       A.renderShipLog();
     });

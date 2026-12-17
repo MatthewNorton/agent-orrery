@@ -69,26 +69,28 @@ async function runShotMode(ctx, driver) {
       leftRailState = { ...folded, unfolded, allFolded, allOpen };
     }
     if (view === 'system') {
-      // The ship's log opened (it starts folded), and its first row with a planet picked.
+      // The ship's log opened (it starts folded), and its first planet line with a planet picked:
+      // what a viewer sees, since each session's rows wait in its closed Timeline.
+      const pressed = `'.log-row[aria-pressed="true"], .log-did-planet[aria-pressed="true"]'`;
       shipLogState = await rendererEval(`(() => {
         const panel = document.getElementById('log-panel');
         if (!panel || panel.classList.contains('hidden')) return { shown: false };
         if (panel.classList.contains('is-collapsed')) panel.querySelector('.mod-h .mod-x')?.click();
-        const rows = Array.from(panel.querySelectorAll('.log-row'));
-        (rows.find((row) => row.querySelector('.log-planet')) || rows[0])?.click();
+        const lines = Array.from(panel.querySelectorAll('.log-did-planet'));
+        lines.find((line) => line.querySelector('.log-planet'))?.click();
         return {
           shown: true, open: !panel.classList.contains('is-collapsed'),
-          sessions: panel.querySelectorAll('.log-session').length, rows: rows.length,
-          picked: panel.querySelectorAll('.log-row[aria-pressed="true"]').length,
+          sessions: panel.querySelectorAll('.log-session').length, rows: panel.querySelectorAll('.log-row').length,
+          planetLines: lines.length, picked: panel.querySelectorAll(${pressed}).length,
           chips: Array.from(panel.querySelectorAll('.log-tools .chip')).map((chip) => [chip.textContent, chip.getAttribute('aria-pressed')]),
         };
       })()`);
       await capture('shot-system-log', 400);
-      // As found, for the captures after this one: the row let go, the panel folded.
+      // As found, for the captures after this one: the line let go, the panel folded.
       await rendererEval(`(() => {
         const panel = document.getElementById('log-panel');
         if (!panel) return;
-        panel.querySelector('.log-row[aria-pressed="true"]')?.click();
+        panel.querySelector(${pressed})?.click();
         if (!panel.classList.contains('is-collapsed')) panel.querySelector('.mod-h .mod-x')?.click();
       })()`);
       const asteroidPreview = await rendererEval(`(() => {

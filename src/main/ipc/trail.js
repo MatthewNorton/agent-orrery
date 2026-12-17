@@ -14,7 +14,8 @@ const { errorText } = require('../shared/values');
 const { projectMarkdown } = require('../trail/markdown');
 const { isTrailLevel } = require('../trail/settings');
 const { plainObject } = require('../transcripts/fields');
-const { EXPORT, isoDay } = require('../trail/words');
+const { EXPORT } = require('../trail/words');
+const { isoDay } = require('../trail/plain');
 const { createDialogFlight } = require('./dialog-flight');
 const guards = require('./guards');
 

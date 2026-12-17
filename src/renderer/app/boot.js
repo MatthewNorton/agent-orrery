@@ -251,7 +251,7 @@
   const VIEW_DEFAULTS = {
     resize() {}, setQuality() {}, setSkyLook() {}, setOrbitRings() {}, setSearchMatches() {}, setShipFocus() {},
     focusShip: () => false, shipFocusState: () => null, travelAnchor: () => null, setTravelFade() {}, setTravelPose() {},
-    markPlanet: () => false, markShip: () => false,
+    markPlanet: () => false, markShip: () => false, showRoute: () => 0, clearRoute() {},
   };
 
   function makeCtx() {
