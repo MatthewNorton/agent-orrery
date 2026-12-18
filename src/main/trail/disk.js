@@ -372,7 +372,7 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
   function forgetProjects(store, projectIds, now) {
     const ids = new Set(projectIds);
     if (state === 'pending') firstRead = { ids, now };
-    // Security: a load that throws still leaves the projects out of the store, with a cutoff for the days it did not reach.
+    // Security: a load that throws still leaves the projects out of the store, with a cutoff kept for each.
     try { if (firstRead) load(store, now); } catch (error) { for (const id of ids) { store.forgetProject(id); cutoffs.forget(id, now, false); } throw error; } finally { firstRead = null; }
     // Security: a cutoff only for a project that can have crumbs on disk, so ids no day file holds (a
     // backup's, say) never fill the record: one with crumbs in the store or the read took, or any while a

@@ -340,7 +340,7 @@ test('trail disk forget: a forget whose load throws still leaves the projects ou
   store.restore = () => { throw new Error('a load that throws'); };
   assert.throws(() => disk.forgetProjects(store, ['orion-api'], T0), /a load that throws/);
   assert.deepEqual(projectsOf(store), []);
-  // The days the load did not reach may hold the project: its cutoff is kept and saved.
+  // Its cutoff is kept and saved.
   disk.save(store, T0 + 1 * MIN);
   assert.deepEqual(read(recordOf(dir)).projects, { 'orion-api': T0 });
 });
