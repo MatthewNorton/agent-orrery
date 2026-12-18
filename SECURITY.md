@@ -25,12 +25,13 @@ guessed at, and a transcript that stops being recognised raises a visible
 warning (see `docs/MULTI-PROVIDER.md`). Beside a Claude Code session's own
 transcript, the live view reads its helpers' (`<session>/subagents/*.jsonl`,
 looked for only beside a session written in the last 15 minutes), and takes
-only their file edits from them. The session's folder and its `subagents` must
-be plain folders and each transcript a plain file, by lstat, so no link or
-junction leads a read out of `~/.claude/projects`; each transcript is looked at
-again by lstat on every poll. A folder swapped for a link after the scan looked
-at it is read through, which takes a process that can write there. Reports in
-these areas are especially welcome:
+only their file edits from them. The scan takes one only when the session's
+folder and its `subagents` are plain folders and the transcript a plain file,
+by lstat, and each poll reads it only while lstat still finds a plain file
+there, so a link or junction found in their place is not followed out of
+`~/.claude/projects`. A folder or transcript swapped for a link between a check
+and the read after it is read through, which takes a process that can write
+there. Reports in these areas are especially welcome:
 
 - Path handling for transcript-supplied working directories (UNC, device, or
   traversal paths). A working folder, a remembered or imported project path and a Locate choice

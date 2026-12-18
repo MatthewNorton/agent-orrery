@@ -244,6 +244,34 @@ test('helper: a transcript swapped for a link after it was tailed is no longer r
   assert.equal(helper.tracker.snapshot().projects[0].totalBuilds, 0);
 });
 
+// Where a test run cannot make a link to a file: lstat says the helper's transcript is one.
+function lstatSaysLink(t, file) {
+  const real = fs.lstatSync;
+  t.mock.method(fs, 'lstatSync', (at, ...rest) => {
+    const st = real(at, ...rest);
+    return at === file ? Object.assign(st, { isFile: () => false, isSymbolicLink: () => true }) : st;
+  });
+}
+
+test('helper: a transcript lstat finds to be a link is not read, found by a scan or polled', async (t) => {
+  await t.test('found by a scan', (st) => {
+    const session = startClaude(st);
+    const file = session.world.helperFile();
+    appendJsonl(file, [edit(session.dir, T0 + SEC, 'toolu_h', path.join(session.dir, 'src', 'a.js'))], T0 + SEC);
+    lstatSaysLink(st, file);
+    session.world.clock.set(T0 + SEC);
+    session.tracker.scan(false);
+    assert.equal(session.tracker.files.has(file), false);
+    assert.equal(session.tracker.model.claudeTails.has(file), false);
+  });
+  await t.test('polled', (st) => {
+    const helper = withHelper(st);
+    lstatSaysLink(st, helper.file);
+    appendAndPoll(helper, [edit(helper.dir, T0 + SEC, 'toolu_h', path.join(helper.dir, 'src', 'a.js'))], T0 + SEC);
+    assert.deepEqual([helper.tracker.files.has(helper.file), buildsOf(helper.tracker)], [false, [0, 0]]);
+  });
+});
+
 test('helper: only the folder of a session fresh enough to tail is looked in', (t) => {
   const world = createWorld(t);
   const dir = world.projectDir;
