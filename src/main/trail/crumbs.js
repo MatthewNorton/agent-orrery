@@ -7,7 +7,8 @@
 // safe integers within the bounds the caller gives.
 
 const { hasControlChars, validProjectId } = require('../shared/ids');
-const { boundedInteger, wholeCount } = require('../shared/values');
+const { boundedInteger, plainLine, wholeCount } = require('../shared/values');
+const { TITLE_CHARS } = require('../transcripts/claude');
 const { plainObject } = require('../transcripts/fields');
 const { modelName } = require('../transcripts/model');
 
@@ -53,6 +54,14 @@ const kindOf = (value) => (value === 'main' || value === 'drone' ? value : null)
 const parentOf = (value) => (typeof value === 'string' && validProjectId(value) ? value : null);
 /** @param {unknown} value @returns {string} '' for none */
 const aliasOf = (value) => (text(value, NAME_LIMIT) ? value : '');
+/**
+ * Security: a session's title is words the person typed. It is kept only as the adapter makes it
+ * (transcripts/claude.js claudeTitle): one plain line of at most TITLE_CHARS characters.
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+const titleOf = (value) => (typeof value === 'string' && value.length <= 2 * TITLE_CHARS && value !== '' &&
+  plainLine(value, TITLE_CHARS) === value ? value : null);
 
 /**
  * Security: a file as the build event names it, relative to its project. A root, a drive or a `..`
@@ -122,13 +131,16 @@ function readHeader(value) {
   const parent = parentOf(value.parent);
   if ((provider !== 'claude' && provider !== 'codex') || !validProjectId(project) || !validProjectId(session) ||
     !kind || (value.parent !== null && !parent)) return null;
+  const title = titleOf(value.title);
   return {
     provider, project, session, kind, parent,
     model: modelName(value.model),
     alias: aliasOf(value.alias),
+    // None is no field, so a log that records no words writes its day files as before.
+    ...(title ? { title } : {}),
     dropped: wholeCount(value.dropped),
     crumbs: [],
   };
 }
 
-module.exports = { DAY_MS, time, dayOf, dayStart, kindOf, parentOf, aliasOf, readCrumb, readHeader };
+module.exports = { DAY_MS, time, dayOf, dayStart, kindOf, parentOf, aliasOf, titleOf, readCrumb, readHeader };

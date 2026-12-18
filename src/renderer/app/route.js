@@ -45,7 +45,7 @@
     const data = await AUR.fetchSystem(projectId);
     if (request !== S.routeRequestGeneration || !A.sameEpoch(requestedEpoch, S.streamEpoch)) return;
     // None: main has no such system, its answer lists no planets, or the call failed (logged there).
-    if (!data) { AUR.log('no system data for', projectId); return A.showUniverse(); }
+    if (!data) { AUR.log('no system data for', projectId); return A.fallBack(() => A.showUniverse()); }
     A.setView('system', { system: data, projectId, store: S.store }, trip);
   };
 
@@ -63,7 +63,7 @@
     try { data = await AU.getPlanet(projectId, name); } catch (e) { AUR.log('getPlanet err', e && e.message); }
     const held = await systemRequest;
     if (request !== S.routeRequestGeneration || !A.sameEpoch(requestedEpoch, S.streamEpoch)) return;
-    if (!data) { AUR.log('no planet data for', projectId, name); return A.openSystem(projectId); }
+    if (!data) { AUR.log('no planet data for', projectId, name); return A.fallBack(() => A.openSystem(projectId)); }
     S.planetSystem.data = held;
     // Main answers with the name the system view draws the planet under; its casing can differ.
     A.setView('planet', { planet: data, projectId, name: data.name, store: S.store }, trip);
@@ -75,12 +75,50 @@
     else A.goUniverse();
   }
 
-  // Direct project links (feed, recent, task views) jump to the system. Agent
-  // rows use the agent-focus flow (app/agent-focus.js).
+  // Direct project links (feed, recent, task views) jump to the system. A Fleet row's glyph uses the
+  // agent-focus flow (app/agent-focus.js), the rest of the row showShipOnMap.
   A.jumpToProject = function jumpToProject(projectId) {
     if (!projectId || !S.store.projects.has(projectId)) return;
     if (S.current.view === 'system' && S.current.projectId === projectId) return;
     A.goSystem(projectId);
+  };
+
+  /**
+   * A Fleet row's body: marks ship `id` where the view shown draws it (the universe, or its own
+   * system, brought into view), else travels to the universe and marks it there. The ship view,
+   * shown or on its way, is left first, and a route on its way is dropped, except a rebuild of the
+   * view shown (A.rebuildRoute, after a history seek): that lands, and this runs again in the view it
+   * built; until then the view shown marks the ship if it can, and nothing else is done. A ship the
+   * map does not draw, or one no framing puts in view, is said in a toast: "behind a panel" only
+   * where the universe drew it under the chrome. Whether a ship was marked.
+   * @param {string} id
+   */
+  A.showShipOnMap = function showShipOnMap(id) {
+    const key = String(id);
+    const ship = S.store.ships.get(key);
+    if (!ship) return false;
+    const had = document.activeElement;
+    if (S.agentFocus.shipId || S.agentFocus.pendingShipId) A.exitAgentFocus(false);
+    const rebuild = A.rebuildOnItsWay();
+    if (rebuild) rebuild.after = () => A.showShipOnMap(key);
+    else A.beginRoute();
+    /** @type {boolean | 'covered' | 'away'} true once marked; else why not (a view's markShip) */
+    let marked = S.activeView ? S.activeView.markShip(key, ship.name) : false;
+    const waits = marked !== true && Boolean(rebuild); // the view rebuilt answers, through `after`
+    if (marked !== true && !waits && S.current.view !== 'universe') {
+      A.goUniverse();
+      marked = S.current.view === 'universe' ? S.activeView.markShip(key, ship.name) : false;
+    }
+    // Drawing the Fleet again (a view switch, the ship view left) took focus off the body clicked.
+    if (had && !had.isConnected) {
+      const body = A.fleetRowButton(key, 'agent-body');
+      if (body) body.focus({ preventScroll: true });
+    }
+    if (waits) return false;
+    if (marked === false) A.showToast(`${ship.name} is not on the map.`);
+    else if (marked === 'covered') A.showToast(`${ship.name} is behind a panel.`);
+    else if (marked !== true) A.showToast(`${ship.name} could not be brought into view.`);
+    return marked === true;
   };
 
   A.wireBackButton = function wireBackButton() {

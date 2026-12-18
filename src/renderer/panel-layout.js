@@ -105,7 +105,7 @@
   }
 
   /**
-   * The right rail's width while the event feed is expanded, in a window `windowW` CSS px wide: the
+   * A rail's width while one of its panels is expanded, in a window `windowW` CSS px wide: the
    * width kept for it, else a share of the window up to 640 px, and never narrower than the rail is.
    */
   function expandedWidth(windowW, own, kept) {
@@ -113,14 +113,14 @@
   }
 
   /**
-   * Stored sizes, keeping only whole numbers at or above their floor: `rails` (left, right, and the
-   * right rail's width while the event feed is expanded) and `panels` (heights by panel key).
+   * Stored sizes, keeping only whole numbers at or above their floor: `rails` (left, right, and each
+   * rail's width while one of its panels is expanded) and `panels` (heights by panel key).
    */
   function normalizeSizes(raw) {
     const sizes = { rails: {}, panels: {} };
     const ok = (value, min) => Number.isFinite(value) && value >= min;
     const rails = raw && raw.rails, panels = raw && raw.panels;
-    for (const side of ['left', 'right', 'rightExpanded']) {
+    for (const side of ['left', 'right', 'leftExpanded', 'rightExpanded']) {
       if (rails && ok(rails[side], RAIL_MIN)) sizes.rails[side] = Math.round(rails[side]);
     }
     for (const p of PANELS) {

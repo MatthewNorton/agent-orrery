@@ -114,6 +114,17 @@
     return online.size;
   };
 
+  /**
+   * A Fleet row's button for ship `id`, its glyph or its body (renderAgents), or null.
+   * @param {string} id
+   * @param {'agent-glyph' | 'agent-body'} part
+   * @returns {HTMLElement | null}
+   */
+  A.fleetRowButton = function fleetRowButton(id, part) {
+    const row = document.querySelector(`.agent-row[data-ship-id="${CSS.escape(String(id))}"]`);
+    return row ? row.querySelector('.' + part) : null;
+  };
+
   A.renderAgents = function renderAgents() {
     const list = document.getElementById('agents-list');
     const count = document.getElementById('agents-count');
@@ -131,34 +142,37 @@
       list.appendChild(AUR.el('div', 'empty-note', 'No agents in flight'));
       return;
     }
-    for (const s of ships) {
+    ships.forEach((s, index) => {
       const provider = AUR.providerMeta(s.provider);
       const tint = AUR.shipTint(s.id, s.provider);
       const attention = AUR.attentionMeta(s.attention);
       const focused = S.agentFocus.shipId === String(s.id);
       const pending = S.agentFocus.pendingShipId === String(s.id);
-      const row = AUR.button(
-        'agent-row clickable' + (s.kind === 'drone' ? ' drone' : '') +
-          (focused ? ' focused' : '') + (pending ? ' pending' : ''),
-        null,
-        () => A.enterAgentFocus(s.id)
-      );
+      // Two targets: the glyph enters the ship view, the rest shows the ship on the map.
+      const row = AUR.el('div', 'agent-row' + (s.kind === 'drone' ? ' drone' : '') +
+        (focused ? ' focused' : '') + (pending ? ' pending' : ''));
       row.dataset.shipId = String(s.id);
       row.dataset.provider = provider.key;
-      row.setAttribute('aria-pressed', String(focused));
-      row.setAttribute('aria-busy', String(pending));
-      row.setAttribute('aria-label', focused
-        ? `Exit agent focus for ${s.name}`
-        : `Enter agent focus for ${s.name} in ${A.projectName(s.project)}`);
       if (attention) {
         row.classList.add('has-attention');
         row.style.setProperty('--attention-color', attention.color);
       }
-      row.title = focused ? 'Exit agent focus' : 'Enter agent focus';
-      const glyph = AUR.el('div', 'agent-glyph');
+      const glyph = AUR.button('agent-glyph', null, () => A.enterAgentFocus(s.id));
+      glyph.setAttribute('aria-pressed', String(focused));
+      glyph.setAttribute('aria-busy', String(pending));
+      glyph.setAttribute('aria-label', focused
+        ? `Exit agent focus for ${s.name}`
+        : `Enter agent focus for ${s.name} in ${A.projectName(s.project)}`);
+      glyph.title = focused ? 'Exit agent focus' : 'Enter agent focus';
       glyph.innerHTML = AUR.shipSvg(tint, AUR.isSignalEntity(s));
-      const body = AUR.el('div', 'agent-body');
-      const nameLine = AUR.el('div', 'agent-name-line');
+      const body = AUR.button('agent-body', null, () => A.showShipOnMap(s.id));
+      body.setAttribute('aria-label', `Show ${s.name} on the map`);
+      body.title = 'Show on the map';
+      // Its label is the action, so what the row shows is its description: ids by the row's place,
+      // safe whatever the ship's id holds.
+      /** @type {HTMLElement[]} */
+      const described = [];
+      const nameLine = AUR.el('span', 'agent-name-line');
       const dot = AUR.el('span', 'agent-dot');
       const dotColor = attention ? attention.color : AUR.statusColor(s.status);
       dot.style.background = dotColor;
@@ -171,10 +185,15 @@
         badge.style.borderColor = attention.color;
         badge.style.backgroundColor = attention.color + '1f';
         nameLine.appendChild(badge);
+        described.push(badge);
       }
       const modelLabel = AUR.modelLabel(s);
-      if (modelLabel) nameLine.appendChild(AUR.el('span', 'agent-model-tag' + (s.local ? ' local' : ''), modelLabel));
-      const sub = AUR.el('div', 'agent-sub');
+      if (modelLabel) {
+        const model = AUR.el('span', 'agent-model-tag' + (s.local ? ' local' : ''), modelLabel);
+        nameLine.appendChild(model);
+        described.push(model);
+      }
+      const sub = AUR.el('span', 'agent-sub');
       const providerTag = AUR.el('span', 'agent-provider-tag', provider.label.toUpperCase());
       providerTag.dataset.provider = provider.key;
       providerTag.style.color = provider.color;
@@ -184,10 +203,13 @@
         'span', 'agent-sub-text', s.status + ' · ' + A.projectName(s.project)
       );
       sub.append(providerTag, subText);
+      described.push(sub);
+      described.forEach((el, part) => { el.id = `fleet-row-${index}-${part}`; });
+      body.setAttribute('aria-describedby', described.map((el) => el.id).join(' '));
       body.append(nameLine, sub);
       row.append(glyph, body);
       list.appendChild(row);
-    }
+    });
   };
 
   function statBlock(num, label) {

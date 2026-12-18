@@ -7,18 +7,19 @@
 const fs = require('fs');
 const path = require('path');
 const { keyedProjectPath } = require('../path-rule');
-const { claudeRecordToSignals, claudeRecordFacts, claudeTool } = require('../transcripts/claude');
+const { claudeRecordToSignals, claudeRecordFacts, claudeTitle, claudeTool, mayBeClaudeTitle } = require('../transcripts/claude');
 const { plainObject } = require('../transcripts/fields');
 const { oneLine } = require('../shared/ids');
 const { relativeInside } = require('../path-safety');
 const { liveShip } = require('../universe/public-shape');
 const { queue, pushFeed } = require('./events');
-const { READ_LIMIT_BYTES, LINE_LIMIT_BYTES } = require('./model');
+const { READ_LIMIT_BYTES, LINE_LIMIT_BYTES, TITLE_SEEK_BYTES } = require('./model');
 const { adoptProjectPath, confirmProjectPath } = require('./projects');
-const { ensureShip, spawnDrone, setModel, addPending, departShip } = require('./ships');
+const { ensureShip, claudeShipId, spawnDrone, setModel, addPending, departShip } = require('./ships');
 const { addBuild } = require('./builds');
+const { projectFileOf } = require('../build-buckets');
 const { noteRecord, noteHead, checkDrift } = require('./drift');
-const { completeLines, readHead, safeTimestamp } = require('../history/jsonl');
+const { completeLines, parseJsonLine, readHead, readSpan, safeTimestamp } = require('../history/jsonl');
 
 /**
  * @import { LiveModel, LiveProject, LiveShip, LiveTail } from '../../types/live-model'
@@ -98,14 +99,62 @@ function countHead(tail, file) {
 }
 
 /**
+ * Keeps a title record's title on its tail, the newest of each kind.
+ * @param {Pick<LiveTail, 'titles'>} tail
+ * @param {unknown} record
+ * @returns {boolean} whether the record was a title
+ */
+function keepTitle(tail, record) {
+  const title = claudeTitle(record);
+  if (title) (tail.titles || (tail.titles = { ai: null, custom: null }))[title.kind] = title.text;
+  return title !== null;
+}
+
+/**
+ * Gives a ship its session's title, which the ship's log reads there: the name the person gave the
+ * session before Claude's own. A tail that has read none leaves the ship's as it is.
+ * @param {LiveShip} ship @param {Pick<LiveTail, 'titles'>} tail
+ */
+function titleShip(ship, tail) {
+  if (tail.titles) ship.title = tail.titles.custom || tail.titles.ai;
+}
+
+/**
+ * A tail begun at the end of its file (startup, or a session cold at startup that resumes) is past
+ * the session's title, which Claude Code writes again only as the session goes on. So the newest
+ * of each kind is read once, as the tail's file is first tailed, from the TITLE_SEEK_BYTES before
+ * where the tail began (`titleSeek`); the canary counts none of it. A file that cannot be read just
+ * then is not tried again: the next title its tail reads names the session.
+ * @param {Pick<LiveTail, 'titles' | 'titleSeek'>} tail
+ * @param {string} file
+ */
+function seekTitles(tail, file) {
+  const end = tail.titleSeek || 0;
+  tail.titleSeek = 0;
+  const from = Math.max(0, end - TITLE_SEEK_BYTES);
+  const span = readSpan(file, from, end - from);
+  if (span === null) return;
+  for (const line of completeLines(span, from > 0)) {
+    if (mayBeClaudeTitle(line)) keepTitle(tail, parseJsonLine(line));
+  }
+}
+
+/**
  * @param {LiveModel} model
  * @param {string} line
- * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'drift'>} tail
+ * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'drift' | 'titles'>} tail
  */
 function parseLine(model, line, tail) {
   const record = noteRecord(tail, line, claudeRecordFacts);
   // Only a JSON object is a record; the canary has counted any other line.
   if (!plainObject(record)) return;
+  // A title is undated, and its ship may not be made yet: the tail keeps it for the record that
+  // makes one. A ship already there is named now: no work may follow its last title.
+  if (keepTitle(tail, record)) {
+    const ship = model.ships.get(claudeShipId(tail.project, tail.session));
+    if (ship) titleShip(ship, tail);
+    return;
+  }
   const project = model.projects.get(tail.project);
   if (!project) return;
   // A record is applied only when history's own test dates it, with the clock for history's index
@@ -143,7 +192,7 @@ function parseLine(model, line, tail) {
 /**
  * @param {LiveModel} model
  * @param {LiveProject} project
- * @param {{ project: string, session: string, catchup?: boolean }} tail
+ * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'titles'>} tail
  * @param {ClaudeSession} session
  * @param {number} ts
  * @returns {LiveShip}
@@ -160,6 +209,7 @@ function applyClaudeSession(model, project, tail, session, ts) {
   if (ts > project.lastActivity) project.lastActivity = ts;
   const ship = ensureShip(model, tail.project, tail.session, session.kind === 'drone', ts, tail.catchup === true);
   ship.lastEvent = Math.max(ship.lastEvent, ts);
+  titleShip(ship, tail);
   return ship;
 }
 
@@ -178,7 +228,8 @@ function onToolUse(model, project, ship, signal, ts, catchup) {
   const { filePath } = signal;
   const rel = filePath && relativeInside(project.path, filePath);
   // Security: a file's name is a transcript's text too; the detail is shown as one plain line.
-  ship.detail = filePath === null ? signal.detail : oneLine(rel || path.basename(filePath)) || null;
+  ship.detail = filePath === null ? signal.detail
+    : oneLine(rel ? projectFileOf(project, rel, path.sep) : path.basename(filePath)) || null;
   queue(model, { type: 'ship-updated', ship: liveShip(ship) });
 
   if (build && rel) {
@@ -217,4 +268,4 @@ function onToolResult(model, toolUseId, ts) {
   departShip(model, drone, ts, `returned to ${drone.parentName}`);
 }
 
-module.exports = { pollClaudeFile, parseLine };
+module.exports = { pollClaudeFile, parseLine, seekTitles, titleShip };

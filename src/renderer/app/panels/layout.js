@@ -50,7 +50,7 @@
     if (opened && OPEN_ONLY[key]) A.renderChromeNow(C.CHROME[OPEN_ONLY[key]]);
     A.syncPanelsToggle();
     A.syncPanelsMenu();
-    A.syncFeedExpanded(key, opened);
+    A.syncExpanded(key, opened);
   };
 
   /** @param {string} key @param {string} state */
@@ -99,6 +99,7 @@
     }
     A.applyPanelLayout(A.launchLayout());
     A.wirePanelSizes();
+    A.wireExpand();
     A.wireFeed();
     A.wirePanelsMenu();
     A.wireLaunchLayout();

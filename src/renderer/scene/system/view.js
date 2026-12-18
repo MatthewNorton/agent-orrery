@@ -1,7 +1,7 @@
 // One project's solar system: central sun, orbit rings and generated planets. The asteroid belt,
 // the ships, their engine plumes, agent focus (its camera and the fade of the other ships), the
-// planets' worlds and the planets themselves are the belt, ships, exhaust, focus, worlds and
-// planets parts in this folder.
+// planets' worlds, the planets themselves and a SHIP'S LOG session's route are the belt, ships,
+// exhaust, focus, worlds, planets and route parts in this folder.
 'use strict';
 
 (function () {
@@ -27,6 +27,26 @@
       lowerRadiusLimit: 18, upperRadiusLimit: outer * 3.4 + 40,
       lowerBetaLimit: 0.15, upperBetaLimit: 1.45, panningSensibility: 0,
     });
+    // The opening distance and tilt (the target stays on the sun: the camera does not pan): where a
+    // ship shown from the Fleet out of view is brought (the ships part's markShip). The opening angle
+    // first, then turned so `mesh` stands beyond the sun (high in the middle of the view), before it
+    // (low), then to either side; the first turn after which `fits()` holds is kept, and if none does
+    // the camera goes back where it was. Whether one was kept.
+    const home = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius };
+    const frameHomeIf = (mesh, fits) => {
+      const before = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius };
+      const point = mesh.getAbsolutePosition();
+      const facing = Math.atan2(point.z, point.x);
+      for (const alpha of [home.alpha, facing + Math.PI, facing, facing + Math.PI / 2, facing - Math.PI / 2]) {
+        Object.assign(camera, home, { alpha });
+        if (fits()) {
+          AUR.stillCamera(camera);
+          return true;
+        }
+      }
+      Object.assign(camera, before);
+      return false;
+    };
 
     const sunLight = new BABYLON.PointLight('sunl', BABYLON.Vector3.Zero(), scene);
     sunLight.intensity = 1.5;
@@ -79,13 +99,13 @@
     ringRoot.setEnabled(ctx.orbitRings);
     const view = {
       scene, gui, sys, projectId, orbitR, outer, beltR, beltWidth: 3.4, planets, ships, ringRoot,
-      camera, canvas, glow, shipFocus: null, sysBehind: false,
+      camera, canvas, frameHomeIf, glow, shipFocus: null, sysBehind: false,
       // The stream the app shows this view in; null once it is closed or another view has its place.
       shown: () => (scene.isDisposed ? null : ctx.shown(scene)),
       sun, sunHex, sunDia, worldMaps: ctx.worldMaps, quality: ctx.quality,
     };
     const parts = AUR.sceneParts.system;
-    Object.assign(view, parts.exhaust(view), parts.ships(view), parts.focus(view), parts.worlds(view), parts.planets(view));
+    Object.assign(view, parts.exhaust(view), parts.ships(view), parts.focus(view), parts.worlds(view), parts.planets(view), parts.route(view));
 
     scene.metadata = {
       view: 'system',
@@ -113,7 +133,7 @@
 
     // ---- interaction ----
     let hovered = null;
-    // The planet a SHIP'S LOG row lights (app/panels/log.js): its label stays up, as on hover.
+    // The planet a SHIP'S LOG row lights (app/panels/log/panel.js): its label stays up, as on hover.
     let marked = null;
     const showLabel = (planet) => Object.assign(planet.label, { isVisible: true, alpha: 0.98 });
     // Takes back the hovered planet's label and cursor.
@@ -182,6 +202,7 @@
         p.mesh.scaling.setAll(sc);
         p.world.update(dt);
       }
+      view.animateRoute();
       belt.rotation.y += dt * 0.03;
 
       view.animateShips(dt, now, t);
@@ -193,7 +214,9 @@
       // The system as last fetched: the ships part fetches it again when a build starts a planet.
       get systemData() { return view.sys; },
       update: view.update,
-      focusShip: view.focusShip,
+      // The chase camera shows no Fleet row's mark.
+      focusShip(id, settings) { view.markShip(null); return view.focusShip(id, settings); },
+      markShip: view.markShip,
       setShipFocus: view.setShipFocus,
       clearShipFocus: view.clearShipFocus,
       shipFocusState: view.shipFocusState,
@@ -204,6 +227,8 @@
       setSkyLook: sky.setLook,
       setOrbitRings(on) { ringRoot.setEnabled(on); },
       markPlanet,
+      showRoute: view.showRoute,
+      clearRoute: view.clearRoute,
       travelAnchor(route) {
         if (route.view === 'universe') {
           if (anchored) view.sunFx.setGlare(1);
@@ -219,11 +244,12 @@
       // Flying at a planet, the sun and its glare dim with the travel: the planet view draws neither.
       setTravelFade(level) {
         gui.rootContainer.alpha = 1 - level;
+        view.fadeRoute(level);
         if (anchored) view.sunFx.setGlare(1 - level);
       },
       dispose() {
         view.clearShipFocus();
-        AUR.disposeView(scene, gui);
+        AUR.disposeView(scene, gui); // the route too: its badges with the GUI layer, its strip with the scene
       },
     };
   };

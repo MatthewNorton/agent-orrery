@@ -22,6 +22,7 @@ function projectsTab({ projects = [], AU = {} } = {}) {
     closeProjectDirectory() {},
     showSettingsTab() {},
     focusSettingsTab() {},
+    syncLogLevel() {},
     wireSettingsTabs() {},
     wireUniverseBackup() {},
     renderUniverseBackup() {},

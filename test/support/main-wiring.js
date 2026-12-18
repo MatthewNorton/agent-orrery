@@ -107,6 +107,12 @@ function fakeTracker({ projects = [], ships = [] } = {}) {
   tracker.trailView = (project, live) => ({ rev: 0, total: 0, sessions: [], asked: [project && project.id, live] });
   tracker.trailProjectId = (project, live) => (project && live && tracker.projects.has(project.id) ? project.id : null);
   tracker.hasUnconfirmedPath = () => false;
+  // The log's recording level: each level set, in order.
+  tracker.levels = [];
+  tracker.trailLevel = (level) => {
+    if (level !== undefined) tracker.levels.push(level);
+    return tracker.levels.at(-1) ?? 1;
+  };
   tracker.remapProjectPath = (id, projectPath) => {
     tracker.remapped.push({ id, path: projectPath });
     const project = { ...tracker.projects.get(id), path: projectPath, exists: true };

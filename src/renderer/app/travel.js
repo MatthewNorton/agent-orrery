@@ -94,7 +94,7 @@
       const trip = S.travel.trip;
       if (trip && ((trip.leg && trip.leg.scene === scene) || (trip.next && trip.next.scene === scene))) A.endTravel();
     });
-    Object.assign(camera, { inertialAlphaOffset: 0, inertialBetaOffset: 0, inertialRadiusOffset: 0, inertialPanningX: 0, inertialPanningY: 0 });
+    AUR.stillCamera(camera);
     scene.activeCamera = leg.rig.camera;
     camera.detachControl();
   }

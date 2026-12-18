@@ -63,6 +63,7 @@
     if (missingPathProjects().length > 0) A.showSettingsTab('projects');
     els.dialog.showModal();
     A.renderProjectSettings();
+    A.syncLogLevel();
     requestAnimationFrame(A.focusSettingsTab);
   };
 

@@ -155,7 +155,11 @@
     S.agentFocus.pendingShipId = id;
     A.renderAgents();
     if (S.current.view !== 'system' || S.current.projectId !== selected.project) {
-      await A.openSystem(selected.project);
+      const opening = A.openSystem(selected.project);
+      const entry = S.agentFocus.entry = S.routeRequestGeneration; // this entry's, not another's for the same ship
+      await opening;
+      // Left while the system was on its way (a Fleet row's body showed a ship on the map).
+      if (S.agentFocus.entry !== entry) { A.renderAgents(); return; }
     }
 
     const ship = S.store.ships.get(id);
@@ -181,6 +185,7 @@
   A.exitAgentFocus = function exitAgentFocus(restoreFocus) {
     const id = S.agentFocus.shipId || S.agentFocus.pendingShipId;
     S.agentFocus.pendingShipId = null;
+    S.agentFocus.entry = null;
     if (S.activeView && typeof S.activeView.clearShipFocus === 'function') S.activeView.clearShipFocus();
     S.agentFocus.shipId = null;
     document.body.classList.remove('agent-focus-active');
@@ -193,9 +198,8 @@
     }
     requestAnimationFrame(() => {
       const previous = S.agentFocus.previousFocus;
-      const fallback = id
-        ? document.querySelector(`.agent-row[data-ship-id="${CSS.escape(String(id))}"]`)
-        : null;
+      // The Fleet row's glyph, the button that enters and leaves the ship view.
+      const fallback = id ? A.fleetRowButton(id, 'agent-glyph') : null;
       const target = previous && previous.isConnected ? previous : fallback;
       if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
       A.sayWhatWaited();

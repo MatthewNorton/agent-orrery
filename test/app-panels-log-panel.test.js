@@ -1,65 +1,14 @@
 'use strict';
 
-// src/renderer/app/panels/log.js, the SHIP'S LOG, with the real state (app/state.js), event
+// src/renderer/app/panels/log/panel.js, the SHIP'S LOG, with the real state (app/state.js), event
 // reducer (app/store.js) and chrome queue (app/chrome-queue.js): the log a system's answer carries,
 // its filters, a picked row, the empty states, and the LIVE `trail` events that keep it current.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { appLayer, logsOf, readRenderer, runApp, settled } = require('./support/renderer-source');
-const { fakeDocument, textOf, withClass } = require('./support/fake-dom');
-
-const IDS = ['log-panel', 'log-list', 'log-project', 'log-count', 'log-tools', 'compact-log-button'];
-
-/** A row as main words it (src/main/trail/words.js). */
-const row = (over = {}) => ({
-  ts: 1000, time: '14:02', kind: 'edit', words: 'Edited 2 files in', object: 'docs', planet: 'docs', key: 'docs',
-  files: ['docs/a.md', 'docs/b.md'], more: 0, ...over,
-});
-/** A session as main words it. */
-const session = (over = {}) => ({
-  id: 'a1', ship: 'Orion-1', provider: 'claude', kind: 'main', parent: null, model: 'opus', from: 0, to: 2000,
-  span: 'Dec 16 · 14:02–14:40', ending: 'done', endingText: 'Finished', stats: '2 edits · 1 planet · 0 drones',
-  leftOff: null, rows: [row()], rowTotal: 1, ...over,
-});
-const trailEvent = (s, rev, over = {}) => ({ type: 'trail', project: 'p', rev, total: 2, id: s ? s.id : 'a1', session: s, ...over });
-
-// With `layout`, the real folds and layout (app/modules.js, app/panels/layout.js) say whether the
-// panel is open; without, `panel.state` does.
-function loadPanel({ layout = false } = {}) {
-  const document = fakeDocument(IDS);
-  const app = appLayer();
-  const marked = [];
-  app.state.store.projects.set('p', { id: 'p', name: 'orion-api' });
-  app.state.current = { view: 'system', projectId: 'p', planetName: null };
-  app.state.activeView = { markPlanet: (...args) => { marked.push(args); return true; } };
-  const counts = [], toasts = [], exports = [];
-  const panel = { state: 'open' };
-  Object.assign(app, {
-    projectName: (id) => (app.state.store.projects.get(id) || { name: id }).name,
-    setRailCount: (...args) => counts.push(args),
-    showToast: (text) => toasts.push(text),
-    ...(layout
-      ? { syncPanelsMenu() {}, syncFeedExpanded() {}, foldedByFeed: () => false, titleWithKey() {}, keyChips: () => '', dismissToast() {} }
-      : { panelState: (key) => (key === 'log' ? panel.state : 'open') }),
-  });
-  // The bridge's export: each call's arguments, answered by `bridge.answer`.
-  const bridge = { answer: async () => ({ ok: true, name: 'log.md' }) };
-  const window = { AU: { trailExport: (...args) => { exports.push(args); return bridge.answer(...args); } } };
-  if (layout) window.AUR_PANEL_LAYOUT = require('../src/renderer/panel-layout.js');
-  const files = [...(layout ? ['app/modules.js', 'app/panels/layout.js'] : []), 'app/chrome-queue.js', 'app/store.js', 'app/panels/log.js'];
-  const AUR = runApp(files, app, { document, window });
-  const logs = logsOf({ AUR });
-  app.wireShipLog();
-  const $ = (id) => document.getElementById(id);
-  const rows = () => withClass($('log-list'), 'log-row');
-  const chip = (label) => withClass($('log-tools'), 'chip').find((b) => b.textContent === label);
-  // A LIVE batch as boot.js takes it: the reducer, then the chrome it dirties, drawn now.
-  const live = (ev) => { app.applyEvent(ev); app.renderChromeNow(app.chromeMaskFor(ev)); };
-  const exportButton = () => withClass($('log-tools'), 'log-export')[0];
-  const sections = () => withClass($('log-list'), 'log-session');
-  return { AUR, app, document, $, rows, chip, marked, counts, live, S: app.state, toasts, exports, bridge, logs, exportButton, panel, sections };
-}
+const { readRenderer, settled } = require('./support/renderer-source');
+const { textOf, withClass } = require('./support/fake-dom');
+const { loadPanel, row, session, trailEvent } = require('./support/ship-log-page');
 
 test('ship\'s log: a system\'s answer draws its sessions, newest first, each with its ending, span, stats and rows as buttons', () => {
   const { app, $, rows, counts } = loadPanel();
@@ -134,12 +83,25 @@ test('ship\'s log: an empty log, an unreadable one and a capped one say so in pl
   assert.equal(textOf(withClass($('log-list'), 'log-more')[0]), 'The newest 1 of 45 entries');
 });
 
+test('ship\'s log: a session main sends with a title says what it was asked, under its header; one with none says nothing', () => {
+  const { app, $ } = loadPanel();
+  const asked = session({ id: 'b2', title: 'Add a CSV export to the invoices page' });
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: [asked, session({ title: null })] } } });
+  const sections = withClass($('log-list'), 'log-session');
+  assert.deepEqual(sections.map((s) => withClass(s, 'log-asked').map(textOf)), [['Asked: "Add a CSV export to the invoices page"'], []]);
+  const line = withClass(sections[0], 'log-asked')[0];
+  assert.deepEqual([sections[0].children.indexOf(line), withClass(line, 'log-asked-label')[0].textContent, line.title],
+    [1, 'Asked:', 'Add a CSV export to the invoices page'], 'right under the header, the label apart, the whole title on hover');
+});
+
 test('ship\'s log: what main sends is shown as text, never as markup', () => {
   const { app, $ } = loadPanel();
   const hostile = '<img src=x onerror=alert(1)>';
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 1, sessions: [session({ ship: hostile, rows: [row({ object: hostile, files: [hostile] })] })] } } });
   assert.equal(withClass($('log-list'), 'log-ship')[0].textContent, hostile);
-  assert.doesNotMatch(readRenderer('app/panels/log.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 2, total: 1, sessions: [session({ title: hostile })] } } });
+  assert.equal(withClass($('log-list'), 'log-asked-title')[0].textContent, `"${hostile}"`);
+  assert.doesNotMatch(readRenderer('app/panels/log/panel.js'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });
 
 test('ship\'s log: a LIVE trail event words a session again, newer revisions only, for the project shown', () => {
@@ -229,7 +191,7 @@ test('ship\'s log: Export .md sends main the project id alone, and the toast say
 });
 
 test('ship\'s log: an event redraws only its session; the other sections, and a pick, replace no node', () => {
-  const { app, $, rows, live, sections } = loadPanel();
+  const { app, $, rows, live, sections, openTimelines } = loadPanel();
   const three = [session({ id: 'a1', to: 3000 }), session({ id: 'b2', ship: 'Vega-2', to: 2000 }), session({ id: 'c3', ship: 'Lyra-3', to: 1000 })];
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 3, sessions: three } } });
   const [a, b, c] = sections();
@@ -238,7 +200,8 @@ test('ship\'s log: an event redraws only its session; the other sections, and a 
   assert.deepEqual([after[0] === a, after[1] === b, after[2] === c], [true, false, true]);
   assert.equal(withClass(after[1], 'log-ship')[0].textContent, 'Vega-2b');
 
-  // A pick marks its row and lists its files in place.
+  // A pick marks its row and lists its files in place, as does opening the Timeline that shows it.
+  openTimelines();
   const before = sections();
   const buttons = rows();
   buttons[1].fire('click');
@@ -291,14 +254,16 @@ test('ship\'s log: an event that changes nothing schedules no redraw', () => {
 });
 
 test('ship\'s log: a picked row no longer shown, after a redraw or a filter change, is let go and its planet\'s light taken back', () => {
-  const { app, rows, chip, live, marked, S } = loadPanel();
+  const { app, rows, chip, live, marked, S, openTimelines } = loadPanel();
   const two = [session({ id: 'a1', to: 3000 }), session({ id: 'b2', ship: 'Vega-2', to: 2000 })];
   app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: two } } });
+  openTimelines();
   rows()[0].fire('click');
   chip('Waits').fire('click');
   assert.deepEqual([S.shipLog.picked, marked.at(-1)], [null, [null]], 'filtered out');
 
   chip('All').fire('click');
+  openTimelines();
   rows()[1].fire('click');
   live(trailEvent(session({ id: 'b2', ship: 'Vega-2', to: 2100, rows: [row({ ts: 1500 })] }), 2));
   assert.deepEqual([S.shipLog.picked, marked.at(-1)], [null, [null]], 'its row gone from its session');
@@ -404,4 +369,31 @@ test('ship\'s log: two drones of one moment are two rows to pick', () => {
   rows()[1].fire('click');
   assert.deepEqual(rows().map((b) => b.getAttribute('aria-pressed')), ['false', 'true']);
   assert.equal(marked.length, 2);
+});
+
+test('ship\'s log: read again from main, the log drawn is the fresh answer; an answer for a project no longer shown is dropped', async () => {
+  const { AUR, app, $ } = loadPanel();
+  const asked = () => withClass($('log-list'), 'log-asked').length;
+  const answer = (title) => ({ planets: [], trail: { rev: 9, total: 1, sessions: [session({ title })] } });
+  app.showShipLog({ projectId: 'p', system: answer('Add a CSV export') });
+  assert.equal(asked(), 1);
+  const fetched = [];
+  AUR.fetchSystem = async (id) => { fetched.push(id); return answer(null); };
+  await app.reloadShipLog();
+  assert.deepEqual([fetched, asked(), app.state.shipLog.trail.rev], [['p'], 0, 9]);
+  // Another system opened while main answered.
+  AUR.fetchSystem = async () => {
+    app.showShipLog({ projectId: 'q', system: { planets: [], trail: { rev: 1, total: 0, sessions: [] } } });
+    return answer('Late words');
+  };
+  await app.reloadShipLog();
+  assert.deepEqual([app.state.shipLog.projectId, asked()], ['q', 0]);
+  // No answer leaves the log as it was; no project shown asks nothing.
+  app.showShipLog({ projectId: 'p', system: answer('Add a CSV export') });
+  AUR.fetchSystem = async () => null;
+  await app.reloadShipLog();
+  assert.equal(asked(), 1);
+  app.showShipLog(null);
+  AUR.fetchSystem = async () => { throw new Error('asked with no project'); };
+  await app.reloadShipLog();
 });

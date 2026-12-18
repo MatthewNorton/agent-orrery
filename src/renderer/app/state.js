@@ -90,7 +90,7 @@
       FOCUS: 1 << 10,
       HISTORY: 1 << 11,
       NEEDS_YOU: 1 << 12, // the Needs you rows alone; AGENTS draws them with the Fleet
-      LOG: 1 << 13, // the SHIP'S LOG (app/panels/log.js)
+      LOG: 1 << 13, // the SHIP'S LOG (app/panels/log/panel.js)
     }),
   };
 
@@ -136,6 +136,8 @@
     // planet of project `awaited` was opening (`missed`) (app/project/control.js).
     planetSystem: { data: null, loading: false, stale: false, awaited: null, missed: false },
     routeRequestGeneration: 0,
+    // The rebuild of the view shown on its way (A.rebuildRoute): its route, and what to run once it lands.
+    rebuild: /** @type {{ request: number, after: (() => void) | null } | null} */ (null),
     // Camera travel (app/travel.js, app/travel-controls.js): the Settings choice, the test runs' hold, and the travel under way.
     travel: { mode: 'system', testHold: false, trip: null, streak: null },
     booting: true,
@@ -216,23 +218,27 @@
       els: null,
     },
     modules: { collapsed: new Set() }, // data-module keys of the modules folded to their header
-    // the panels hidden in this run (app/panels/layout.js) and the sizes the viewer dragged
-    // (app/panels/resize.js, panel-layout.js normalizeSizes)
-    panels: { hidden: new Set(), sizes: { rails: {}, panels: {} }, feedExpanded: false },
+    // the panels hidden in this run (app/panels/layout.js), the sizes the viewer dragged
+    // (app/panels/resize.js, panel-layout.js normalizeSizes) and the panel expanded (app/panels/expand.js)
+    panels: { hidden: new Set(), sizes: { rails: {}, panels: {} }, expanded: /** @type {string | null} */ (null) },
     commandRail: { els: null },
-    // The SHIP'S LOG (app/panels/log.js): the project the system view shows and its log as main
+    // The SHIP'S LOG (app/panels/log/panel.js): the project the system view shows and its log as main
     // worded it (SystemData.trail), kept current by LIVE `trail` events; the revision each session
     // was last worded at; the sessions changed since drawn, and the sections drawn (null: the list
-    // is not built); the filter, the row picked and its file list; the system being opened and its
+    // is not built); the filter, the row or planet line picked and its file list, the Timelines opened or closed; the system being opened and its
     // trail events since, for a log fetched before they came.
     shipLog: {
       projectId: /** @type {string | null} */ (null),
       trail: /** @type {import('../../types/trail').TrailView | null} */ (null),
       revs: /** @type {Map<string, number>} */ (new Map()),
       stale: /** @type {Set<string>} */ (new Set()),
-      drawn: /** @type {Map<string, { el: HTMLElement, rows: Map<string, { button: HTMLElement, row: import('../../types/trail').TrailRowView, list: HTMLElement, after: HTMLElement | null }> }> | null} */ (null),
+      drawn: /** @type {Map<string, import('./panels/log/panel.js').DrawnSession> | null} */ (null),
       filter: 'all',
       picked: /** @type {string | null} */ (null),
+      // Each session's Timeline the viewer opened (true) or closed (false) since the view or the filter changed (app/panels/log/panel.js).
+      timelines: /** @type {Map<string, boolean>} */ (new Map()),
+      // The session whose route the map shows (app/panels/log/route.js): the wording drawn, and how many of its stops are on the map.
+      route: /** @type {{ session: import('../../types/trail').TrailSessionView, drawn: number } | null} */ (null),
       filesEl: /** @type {HTMLElement | null} */ (null),
       opening: /** @type {string | null} */ (null),
       recent: /** @type {import('../../types/contract').TrailEvent[]} */ ([]),
@@ -242,6 +248,7 @@
     agentFocus: {
       shipId: null,
       pendingShipId: null,
+      entry: /** @type {number | null} */ (null), // the route generation of the system an entry is opening
       previousFocus: null,
       lastFlightUpdate: 0,
       environment: 'exterior',

@@ -91,6 +91,8 @@
     const changedEpoch = nextEpoch != null && !A.sameEpoch(nextEpoch, S.streamEpoch);
     if (snap && (forceReset || changedEpoch || S.streamEpoch == null)) {
       const previousRoute = { ...S.current };
+      // A seek is no route the viewer picked: what waited on a rebuild goes on to the next one.
+      const waiting = A.rebuildOnItsWay();
       S.routeRequestGeneration++;
       if (S.streamEpoch != null && changedEpoch) retireEpoch(S.streamEpoch);
       if (nextEpoch != null) S.streamEpoch = nextEpoch;
@@ -100,7 +102,7 @@
       // A complete route rebuild is the safe reconciliation point: it removes
       // projects, galaxies, and ships that do not exist at the new cursor
       // without adding reset branches to each scene.
-      if (!S.booting && S.activeView) A.rebuildRoute(previousRoute);
+      if (!S.booting && S.activeView) A.rebuildRoute(previousRoute, waiting && waiting.after);
       else if (!S.booting) A.renderChrome();
       drainDeferredEpochEvents();
       return;
@@ -114,17 +116,52 @@
     adoptReplayResult(result, true);
   };
 
-  A.rebuildRoute = function rebuildRoute(route) {
+  /**
+   * Builds `route`'s view again. Returns the opening, which its callers leave unhandled: a rebuild
+   * that fails is said as an uncaught rejection (the console, the test runs' RENDERER_ERRORS).
+   * `after` is what waited on a rebuild this one replaces: it waits on this one, or runs once the
+   * universe is shown when this opens none.
+   * @param {{ view: string, projectId: string | null, planetName: string | null } | null} route
+   * @param {(() => void) | null} [after]
+   */
+  A.rebuildRoute = function rebuildRoute(route, after = null) {
     if (!route || route.view === 'universe' || !route.projectId ||
         !S.store.projects.has(route.projectId)) {
       A.showUniverse();
+      // In a task of its own, as after a rebuild that lands: the caller finishes first, and a route
+      // begun meanwhile drops it.
+      const request = S.routeRequestGeneration;
+      if (after) queueMicrotask(() => { if (request === S.routeRequestGeneration) after(); });
       return;
     }
-    if (route.view === 'planet' && route.planetName) {
-      A.openPlanet(route.projectId, route.planetName);
-      return;
-    }
-    A.openSystem(route.projectId);
+    const opening = route.view === 'planet' && route.planetName
+      ? A.openPlanet(route.projectId, route.planetName) : A.openSystem(route.projectId);
+    // What is asked while this is on its way leaves it to land and sets `after` (the last ask wins),
+    // which runs once it has, wherever its own fallbacks took it (A.fallBack), unless another route
+    // began meanwhile.
+    const rebuild = S.rebuild = { request: S.routeRequestGeneration, after };
+    const landed = () => {
+      const live = A.rebuildOnItsWay() === rebuild;
+      if (S.rebuild === rebuild) S.rebuild = null;
+      if (live && rebuild.after) rebuild.after();
+    };
+    // In a task of its own, so a throw there cannot take the place of the opening's own rejection.
+    return opening.finally(() => queueMicrotask(landed));
+  };
+
+  // The rebuild of the view shown on its way (rebuildRoute), still the latest route, or null.
+  A.rebuildOnItsWay = () => (S.rebuild && S.rebuild.request === S.routeRequestGeneration ? S.rebuild : null);
+
+  /**
+   * The latest route falling back to another view (`open`, which begins a route): a rebuild on its
+   * way goes on with the route it falls back to, which no viewer asked for.
+   * @template T @param {() => T} open @returns {T}
+   */
+  A.fallBack = function fallBack(open) {
+    const rebuild = A.rebuildOnItsWay();
+    const next = open();
+    if (rebuild) rebuild.request = S.routeRequestGeneration;
+    return next;
   };
 
   function drainDeferredEpochEvents() {

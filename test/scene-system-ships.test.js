@@ -1,7 +1,8 @@
 'use strict';
 
 // The system view's ships part (src/renderer/scene/system/ships.js): which planet a build goes to,
-// and the system fetched again when a build starts a planet the view does not draw.
+// the system fetched again when a build starts a planet the view does not draw, and the mark a Fleet
+// row's body puts on a ship (markShip).
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -15,7 +16,7 @@ function loadPart(planets) {
   const asked = [], built = [], logged = [];
   const window = { AU: { getSystem: () => { asked.push(deferred()); return asked.at(-1).promise; } } };
   runRenderer('util.js', { window, document: {} });
-  Object.assign(window.AUR, { sceneParts: { system: {} }, SHIP_SIZE: { system: 1 }, log: (...args) => logged.push(args.join(' ')) });
+  Object.assign(window.AUR, { sceneParts: { system: {} }, SHIP_SIZE: { system: 1 }, log: (...args) => logged.push(args.join(' ')), shipMarker: () => ({}) });
   runRenderer('scene/system/ships.js', { window, BABYLON: { Vector3: function Vector3() {} } });
   const view = {
     scene: { isDisposed: false }, gui: {}, ships: new Map(), projectId: 'p', outer: 10, beltR: 6, beltWidth: 3, sys: null, sysBehind: false,
@@ -225,4 +226,44 @@ test('system ships: a view the app cannot place is not left fetching', async () 
   view.shown = shown;
   build('lib', 'lib', { isNew: true });
   assert.equal(asked.length, 1, 'the next planet fetches');
+});
+
+// The part over ships a and b of project p, with AUR.shipMarker recording what it is given and what
+// it is asked to drop.
+function markablePart() {
+  const window = {}, dropped = [];
+  let marker = null;
+  runRenderer('util.js', { window, document: {} });
+  Object.assign(window.AUR, {
+    sceneParts: { system: {} }, SHIP_SIZE: { system: 1 }, disposeMeshAndMaterial() {},
+    shipMarker: (view, frameIf, onUp) => {
+      marker = { view, frameIf, onUp, markShip() {}, dropShip: (id) => dropped.push(id) };
+      return marker;
+    },
+  });
+  runRenderer('scene/system/ships.js', { window, BABYLON: { Vector3: function Vector3() {} } });
+  const ship = (id) => ({ id, mesh: { name: 'mesh-' + id }, label: { alpha: 1, dispose() {} }, suffix: { alpha: 1, dispose() {} } });
+  const view = {
+    scene: {}, gui: {}, projectId: 'p', outer: 10, beltR: 6, beltWidth: 3, planets: new Map(), shipFocus: null,
+    ships: new Map(['a', 'b'].map((id) => [id, ship(id)])), detachExhaust() {},
+    frameHomeIf() { return true; },
+  };
+  const part = window.AUR.sceneParts.system.ships(view);
+  return { part, view, marker, dropped };
+}
+
+test('system ships: the mark is AUR.shipMarker\'s over the system\'s ships, turning the opening framing to face one, and goes with its ship as it departs', () => {
+  const { part, view, marker, dropped } = markablePart();
+  assert.deepEqual([marker.view === view, marker.frameIf === view.frameHomeIf, part.markShip === marker.markShip], [true, true, true]);
+  part.update([{ type: 'ship-departed', shipId: 'b' }]);
+  assert.deepEqual(dropped, ['b']);
+});
+
+test('system ships: the marked ship\'s own label and suffix step aside while its mark is up, and come back as it goes', () => {
+  const { view, marker } = markablePart();
+  const shown = (id) => [view.ships.get(id).label.alpha, view.ships.get(id).suffix.alpha];
+  marker.onUp(view.ships.get('a'), true);
+  assert.deepEqual([shown('a'), shown('b')], [[0, 0], [1, 1]]);
+  marker.onUp(view.ships.get('a'), false);
+  assert.deepEqual(shown('a'), [1, 1]);
 });

@@ -2,11 +2,12 @@
 
 // src/renderer/app/agent-focus.js: the cockpit's status line, which tells the followed agent's terminal
 // request, and the hidden live region that says it; and the live regions in the chrome the cockpit makes
-// inert, which wait until it exits.
+// inert, which wait until it exits; the Fleet row's glyph, which gets focus back on exit; and an entry
+// left before its system came.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readRenderer, runApp } = require('./support/renderer-source');
+const { fleetRowButton, readRenderer, runApp } = require('./support/renderer-source');
 const { fakeDocument, fakeFrames, fakeTimers, spyText } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
 const { TERMINAL_NOT_FOUND: NOT_FOUND } = require('./support/needs-you-page');
@@ -40,7 +41,7 @@ function cockpit() {
     agentFocus: { shipId: 's' }, unheard: new Map(),
   };
   const app = {
-    state, const: C, projectName: (id) => id, scheduleChrome() {}, clearNeedsYouNote() {},
+    state, const: C, projectName: (id) => id, scheduleChrome() {}, clearNeedsYouNote() {}, fleetRowButton: fleetRowButton(document),
     renderChromeNow() { app.renderAgentFocus(); },
   };
   runApp(['app/toast.js', 'app/project/control.js', 'app/agent-focus.js'], app, {
@@ -212,4 +213,64 @@ test('cockpit: the status line and its hidden live region are two elements, told
   assert.ok(html.includes('<p id="agent-focus-action-status" aria-hidden="true"></p>'), 'the status line, styled by its id');
   assert.ok(html.includes('<p class="sr-status" id="agent-focus-action-region" role="status" aria-live="polite" aria-atomic="true"></p>'),
     'the region, hidden by .sr-status');
+});
+
+test('cockpit: leaving gives focus back to the Fleet row\'s glyph, the button that entered, when the row was drawn again', async () => {
+  const p = enterable();
+  const fleetRow = () => {
+    const row = Object.assign(p.document.createElement('div'), { className: 'agent-row' });
+    row.append(Object.assign(p.document.createElement('button'), { className: 'agent-glyph' }),
+      Object.assign(p.document.createElement('button'), { className: 'agent-body' }));
+    return p.document.body.appendChild(row);
+  };
+  const old = fleetRow();
+  old.children[0].focus();
+  await p.app.enterAgentFocus('s');
+  old.remove(); // the Fleet drawn again
+  const fresh = fleetRow();
+  const query = p.document.querySelector;
+  p.document.querySelector = (selector) => (selector === '.agent-row[data-ship-id="s"]' ? fresh : query(selector));
+  p.app.exitAgentFocus(true);
+  p.runFrames();
+  assert.equal(p.document.activeElement.className, 'agent-glyph');
+  assert.ok(p.document.activeElement === fresh.children[0], 'the glyph of the row on the page');
+});
+
+test('cockpit: a ship view left while its system was on its way does not open when the system comes', async () => {
+  const p = enterable();
+  const S = p.app.state, answer = deferred(), focused = [];
+  S.current = { view: 'universe', projectId: null };
+  S.activeView.focusShip = (id) => { focused.push(id); return true; };
+  p.app.openSystem = async () => { await answer.promise; S.current = { view: 'system', projectId: 'p' }; };
+  const entering = p.app.enterAgentFocus('s');
+  assert.equal(S.agentFocus.pendingShipId, 's');
+  p.app.exitAgentFocus(false); // a Fleet row's body, showing a ship on the map
+  answer.resolve();
+  await entering;
+  assert.deepEqual([S.agentFocus.shipId, S.agentFocus.pendingShipId, focused, p.bar.inert], [null, null, [], false]);
+});
+
+test('cockpit: glyph, body, glyph on one ship follows it once the second entry\'s system comes, whichever answer lands first', async () => {
+  const p = enterable();
+  const S = p.app.state, answers = [], focused = [];
+  S.current = { view: 'universe', projectId: null };
+  S.routeRequestGeneration = 0;
+  S.activeView.focusShip = (id) => { focused.push(id); return true; };
+  // As app/route.js's: each call is a new route, and an answer for a route since dropped shows nothing.
+  p.app.openSystem = async () => {
+    const request = ++S.routeRequestGeneration, answer = deferred();
+    answers.push(answer);
+    await answer.promise;
+    if (request === S.routeRequestGeneration) S.current = { view: 'system', projectId: 'p' };
+  };
+  const first = p.app.enterAgentFocus('s');
+  p.app.exitAgentFocus(false); // the body: leaves the entry and drops its route (showShipOnMap)
+  S.routeRequestGeneration += 1;
+  const second = p.app.enterAgentFocus('s');
+  answers[0].resolve();
+  await first;
+  assert.equal(S.agentFocus.pendingShipId, 's', 'the first answer does not end the second entry');
+  answers[1].resolve();
+  await second;
+  assert.deepEqual([S.agentFocus.shipId, S.agentFocus.pendingShipId, focused], ['s', null, ['s']]);
 });

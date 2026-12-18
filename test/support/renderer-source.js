@@ -66,6 +66,13 @@ function runApp(files, app, { document = {}, window = {}, aur = {}, globals = {}
   return window.AUR;
 }
 
+/** app/chrome.js's A.fleetRowButton over `document`, for an app layer that does not load the rest of the chrome. */
+function fleetRowButton(document) {
+  const app = { state: {} };
+  runApp(['app/chrome.js'], app, { document, window: { AUR_PANEL_LAYOUT: { panelsOn: () => [] } }, globals: { CSS: { escape: String } } });
+  return app.fleetRowButton;
+}
+
 /** Sorted `<dir>/...` paths of every file under src/renderer/<dir> that passes `keep`. */
 function rendererFiles(dir, keep = (file) => file.endsWith('.js')) {
   return fs.readdirSync(path.join(RENDERER, dir), { recursive: true })
@@ -101,6 +108,6 @@ async function settled(act) {
 }
 
 module.exports = {
-  appLayer, loadUtilLayer, logsOf, readRenderer, rendererFiles, rendererSource,
+  appLayer, fleetRowButton, loadUtilLayer, logsOf, readRenderer, rendererFiles, rendererSource,
   runApp, runRenderer, scriptTags, settled, turns, withoutBoot,
 };

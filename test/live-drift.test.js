@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const { DRIFT_LINES, noteLine, noteVersion, checkDrift } = require('../src/main/live/drift');
 const { warnOnce } = require('../src/main/live/events');
 const { claudeRecordFacts } = require('../src/main/transcripts/claude');
+const { parseLine } = require('../src/main/live/claude-records');
 const { codexRecordFacts } = require('../src/main/transcripts/codex');
 const {
   SEC, MIN, T0, CODEX_SESSION, iso, appendJsonl, createWorld, ofType, claude, codex,
@@ -88,6 +89,16 @@ test('drift: warnOnce reaches the console and the feed once per text, with no sy
   assert.equal(console.warn.mock.calls[0].arguments[0], '[providers] provider config must contain a watch array');
 });
 
+test('drift: a warning is the same plain line in the snapshot\'s warnings, the console and the feed', (t) => {
+  const model = quietModel(t);
+  warnOnce(model, 'Ollama home folder C:\\models\\a\u202Egnp not found');
+  warnOnce(model, 'Ollama home folder C:\\models\\agnp not found');
+  const plain = 'Ollama home folder C:\\models\\agnp not found';
+  assert.deepEqual([...model.providerWarnings], [plain]);
+  assert.deepEqual(model.feed.map((entry) => entry.text), [plain]);
+  assert.deepEqual(console.warn.mock.calls.map((call) => call.arguments[0]), [`[providers] ${plain}`]);
+});
+
 test('drift: each adapter says which records are of a kind it reads, and the version they name', (t) => {
   const { projectDir } = createWorld(t);
   assert.deepEqual(claudeRecordFacts({ ...claude.prompt(projectDir, T0), version: '2.1.0' }), { known: true, version: '2.1.0' });
@@ -103,6 +114,17 @@ test('drift: each adapter says which records are of a kind it reads, and the ver
   assert.deepEqual(codexRecordFacts(codex.event(T0, 'agent_message')), { known: true, version: null });
   assert.deepEqual(codexRecordFacts({ timestamp: iso(T0), type: 'thread_event', payload: {} }), { known: false, version: null });
   assert.deepEqual(codexRecordFacts('not a record'), { known: false, version: null });
+});
+
+test('drift: a Claude title record is counted as known when the tail reads it, whether or not it holds a title', () => {
+  const tail = { provider: 'claude', project: 'p', session: 's' };
+  const records = [
+    { type: 'ai-title', aiTitle: 'A title', version: '2.1.0' }, { type: 'custom-title', customTitle: 'Named' },
+    { type: 'custom-title', customTitle: 42 }, { type: 'ai-title' },
+  ];
+  for (const record of records) parseLine({ projects: new Map(), ships: new Map() }, JSON.stringify(record), tail);
+  assert.deepEqual(tail.drift, { lines: 4, recognised: 4, version: '2.1.0' });
+  assert.deepEqual(tail.titles, { ai: 'A title', custom: 'Named' });
 });
 
 test('drift: through the Tracker, a Claude transcript of unknown records warns once and the snapshot keeps it', (t) => {

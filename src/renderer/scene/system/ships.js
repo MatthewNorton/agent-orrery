@@ -14,6 +14,9 @@
     const shipLookTarget = new BABYLON.Vector3();
     const standoff = new BABYLON.Vector3();
     let refetching = false, refetchAgain = false;
+    // The ship a Fleet row shows on the map; its own small label and suffix step aside while the
+    // mark's pill names it.
+    const { markShip, dropShip } = AUR.shipMarker(view, view.frameHomeIf, (r, up) => { r.label.alpha = r.suffix.alpha = up ? 0 : 1; });
 
     function attentionSuffix(attention) {
       if (AUR.needsYou(attention)) return '· needs you';
@@ -58,6 +61,7 @@
     function removeShip(id) {
       const r = ships.get(id);
       if (!r) return;
+      dropShip(id);
       if (view.shipFocus && view.shipFocus.shipId === id) view.clearShipFocus();
       else if (view.shipFocus) view.shipFocus.saved.delete(id);
       if (r.fly && r.fly.beam) disposeMeshAndMaterial(r.fly.beam);
@@ -213,6 +217,6 @@
       });
     }
 
-    return { buildShip, animateShips, update };
+    return { buildShip, animateShips, update, markShip };
   };
 })();

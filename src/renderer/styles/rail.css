@@ -64,23 +64,36 @@ body:has(#sidebar.is-collapsed) { --sidebar-effective-w: var(--sidebar-compact-w
 
 .agents-list, .feed-list { overflow-y: auto; padding: 0; flex: 1 1 auto; min-height: 0; scrollbar-width: thin; }
 
-/* agent row: ship glyph, name · status, provider · project; two lines on the row rhythm */
+/* agent row: ship glyph, name · status, provider · project; two lines on the row rhythm. Two buttons:
+   the glyph enters the ship view, the body shows the ship on the map. */
 .agent-row {
   position: relative;
-  display: flex; align-items: center; gap: var(--space-2);
-  width: 100%; min-height: var(--row-h); margin: 0; padding: 4px 12px;
-  color: inherit; background: transparent;
-  border: 0; border-bottom: 1px solid var(--hair);
-  font: inherit; text-align: left;
+  display: flex; align-items: stretch;
+  width: 100%; min-height: var(--row-h);
+  border-bottom: 1px solid var(--hair);
 }
 .agent-row:last-child { border-bottom: 0; }
-.agent-row.has-attention::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--attention-color); }
+.agent-row.has-attention::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--attention-color); pointer-events: none; }
 .agent-row.drone { opacity: 0.72; }
 .agent-row.focused { background: var(--plate); box-shadow: inset 2px 0 var(--orange); }
-.agent-row.pending { cursor: wait; opacity: 0.62; }
-.agent-row:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
-.agent-glyph { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 28px; height: 24px; }
-.agent-body { flex: 1 1 auto; min-width: 0; }
+.agent-row.pending { opacity: 0.62; }
+.agent-glyph, .agent-body {
+  margin: 0; padding: 4px 0; border: 0;
+  color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer;
+}
+/* only the glyph waits: the body stays live, and a click there leaves the entry for the map */
+.agent-row.pending .agent-glyph { cursor: wait; }
+.agent-glyph:hover, .agent-body:hover { background: var(--plate); }
+.agent-glyph:focus-visible, .agent-body:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+.agent-glyph {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+  width: calc(28px + 12px + var(--space-2) / 2); padding-left: 12px; padding-right: calc(var(--space-2) / 2);
+}
+/* stretch: the lines fill the button, so the model tag ends at its right edge and a long status ellipsizes */
+.agent-body {
+  flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; align-items: stretch; min-width: 0;
+  padding-left: calc(var(--space-2) / 2); padding-right: 12px;
+}
 .agent-name-line { display: flex; align-items: center; gap: 6px; }
 .agent-dot { width: 7px; height: 7px; border-radius: var(--radius-dot); flex: 0 0 auto; box-shadow: none !important; }
 .agent-dot.attention-pulse { animation: attention-dot-pulse 1s ease-in-out infinite; }
@@ -181,8 +194,8 @@ body:has(#sidebar.is-collapsed) { --sidebar-effective-w: var(--sidebar-compact-w
   border-bottom: 1px solid var(--hair);
 }
 .feed-row:last-child { border-bottom: 0; }
-.agent-row.clickable, .feed-row.clickable { cursor: pointer; }
-.agent-row.clickable:hover, .feed-row.clickable:hover { background: var(--plate); }
+.feed-row.clickable { cursor: pointer; }
+.feed-row.clickable:hover { background: var(--plate); }
 .feed-dot { width: 7px; height: 7px; margin-top: 4px; flex: 0 0 auto; }
 .feed-body { flex: 1 1 auto; min-width: 0; }
 .feed-text {
@@ -227,10 +240,18 @@ body:has(#sidebar.is-collapsed) { --sidebar-effective-w: var(--sidebar-compact-w
 /* no easing while a size follows the pointer */
 .is-resizing :is(.sidebar, .command-section) { transition: none; }
 
-/* The expanded event feed (app/panels/feed.js): the rail's height, each event's time of day, whole
-   sentences, a search and filters above, a count below, and a jump back to the newest events. */
-.mod.feed-panel.is-wide:not(.is-collapsed) { flex: 1 1 auto; max-height: none; }
-.feed-panel.is-wide + .panel-grip, .feed-panel:not(.is-wide) :is(.feed-tools, .feed-foot) { display: none; }
+/* An expanded panel (app/panels/expand.js) takes its rail's height; after .is-sized, which it overrides. */
+.mod.is-wide:not(.is-collapsed) { flex: 1 1 auto; max-height: none; }
+.mod.is-wide + .panel-grip { display: none; }
+/* The Needs you alert stays open above an expanded panel, at the height it was given or its rows' own,
+   and 40% of the rail at most: its rows scroll rather than crowd the panel out, and its height grip
+   waits. It does not shrink: the expanded panel's list, however long, takes what is left and scrolls.
+   --panel-h is set on a panel the viewer sized only (app/panels/resize.js). */
+.mod--alert:not(.is-collapsed):has(~ .mod.is-wide) { flex: 0 0 var(--panel-h, auto); max-height: 40%; }
+.mod--alert:has(~ .mod.is-wide) + .panel-grip { display: none; }
+/* The expanded event feed (app/panels/feed.js): each event's time of day, whole sentences, a search
+   and filters above, a count below, and a jump back to the newest events. */
+.feed-panel:not(.is-wide) :is(.feed-tools, .feed-foot) { display: none; }
 .feed-wrap { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 /* at its top the list shows events as they come in; scrolled, the browser keeps the viewer's place */
 .feed-list:not(.is-scrolled) { overflow-anchor: none; }

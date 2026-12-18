@@ -1,7 +1,8 @@
 // The ship's log (src/main/trail/): what each Claude Code or Codex session did in the live view, as
-// crumbs the Tracker's events leave. Signals only: times, kinds, the project-relative files the
-// Tracker already reads, counts, and session and project ids; never a prompt, a reply or a tool's
-// own text.
+// crumbs the Tracker's events leave. At recording level 1, the default (trail/settings.js), signals
+// only: times, kinds, the project-relative files the Tracker already reads, counts, and session and
+// project ids. Level 2 adds one thing: a Claude Code session's title, words the person may have
+// typed. Never a prompt, a reply or a tool's own text.
 //
 // A project id is kept as the live model has it: a Claude Code id is Claude's folder name for the
 // project, which spells the project's path. The home-folder rule: a project whose folder is the
@@ -108,6 +109,12 @@ export interface TrailSession {
   model: string | null;
   /** The ship name it last flew under; names are renumbered each run. */
   alias: string;
+  /**
+   * Level 2 only, a Claude Code session's newest title (the name the person gave it before
+   * Claude's own): one plain line of at most 120 characters. No field when there is none, and none
+   * is kept at level 1, in memory or in a day file.
+   */
+  title?: string;
   /** Crumbs the per-session cap dropped. */
   dropped: number;
   /** In time order. */
@@ -143,6 +150,73 @@ export interface TrailRowView {
   more: number;
 }
 
+/**
+ * One stop of a session's route on the system map: a run of its edits on one planet, the crumbs of
+ * other kinds between them aside.
+ */
+export interface TrailRouteStop {
+  /** The planet's key (contract.d.ts PlanetKey), as the log's gate passed it: one line, at most 256 characters. */
+  key: PlanetKey;
+  /** The planet as the rows word it (a row's `planet`). */
+  planet: string;
+}
+
+/**
+ * A session's route: its newest stops, oldest first, how many earlier ones are left out, and whether
+ * it is cut: the log once held more of the session and let it go (a cap dropped crumbs, `dropped`
+ * above 0, or the first time the log saw it is no longer kept). Nothing in it says whether the log
+ * saw the session from its start: one already under way when the app first saw it is not cut.
+ */
+export interface TrailRoute {
+  stops: TrailRouteStop[];
+  earlier: number;
+  cut: boolean;
+}
+
+/** A planet the session edited, in what it did (TrailDid). */
+export interface TrailDidPlanet {
+  /** The planet's key, as a row's; null for the edits no planet holds. */
+  key: PlanetKey | null;
+  /** The planet as a row names it; null with `key`. */
+  planet: string | null;
+  /**
+   * Fixed words with counts, no name in them: "Formed it with 7 edits to 3 files"; with `key` null,
+   * "4 edits to 2 files off the map", or "Made 3 edits" for those the home-folder rule kept no file for.
+   */
+  words: string;
+  /** Its distinct files, relative to the project, newest edit first, the first few; none under the home-folder rule. */
+  files: string[];
+  /** The files past `files`. */
+  more: number;
+}
+
+/** One line of what a session did, worded by main: a renderer shows `words` and classes it by `kind`. */
+export interface TrailDidLine {
+  /**
+   * `tools`: its other tool calls, commonest first, counted by kind, delegations past its drones only:
+   * "Read or searched files ×40, ran commands ×12". `waits`: its waits summed, closed ones timed:
+   * "Waited on you twice, 5 min in all · seemed stuck once, 28 min"; an open one "waiting on you now" or
+   * "seems stuck now" only while its ending is waiting or stuck, else "no end seen". `drones`:
+   * "Drones: 3 sent, 2 came back, 1 timed out".
+   */
+  kind: 'tools' | 'waits' | 'drones';
+  words: string;
+}
+
+/**
+ * What a session did, across all its crumbs (src/main/trail/did.js): fixed words with counts and no
+ * clock time, so a moved feed (web-demo/bridge.js) keeps it. Shown in order: the planets with a key,
+ * then "+ N more planets" when `morePlanets`, then those with key null, then `lines`.
+ */
+export interface TrailDid {
+  /** Its edits by planet, in the order it first edited each, its first 12 (the export: all); then at most two with key null, named files first. */
+  planets: TrailDidPlanet[];
+  /** The planets with a key past those listed. */
+  morePlanets: number;
+  /** Only the lines with something to say, in the order to show them. */
+  lines: TrailDidLine[];
+}
+
 /** "Last edited" + "src/app.js" at "15:38". */
 export interface TrailLeftOff {
   time: string;
@@ -159,6 +233,8 @@ export interface TrailSessionView {
   /** A drone session's parent's ship name, when the log holds the parent. */
   parent: string | null;
   model: string | null;
+  /** What the session was asked, its title (TrailSession `title`); null at level 1 and when it has none. */
+  title: string | null;
   /** Its first crumb's time and the newest time its crumbs reach. */
   from: number;
   to: number;
@@ -175,6 +251,10 @@ export interface TrailSessionView {
   rows: TrailRowView[];
   /** How many rows the session has. */
   rowTotal: number;
+  /** Where its edits went, across all its crumbs, for the system map (its newest 30 stops). */
+  route: TrailRoute;
+  /** What it did, across all its crumbs: the summary the panel and the export lead with. */
+  did: TrailDid;
 }
 
 /** A project's log in a getSystem answer: the newest sessions, newest first. */

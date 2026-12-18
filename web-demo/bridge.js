@@ -104,7 +104,8 @@
    * One worded session of the ship's log moved by `shift` ms, a whole number of minutes: its times,
    * and the words made of them. The one clock time that comes with no timestamp (where the session
    * left off) was worded in UTC, as the capture records: it stands for the last such minute at or
-   * before the session's end, and that minute is worded again where it moves to.
+   * before the session's end, and that minute is worded again where it moves to. What it did (`did`)
+   * holds no time, and goes as it is.
    * @param {TrailSessionView} session
    * @param {number} shift
    * @returns {TrailSessionView}
@@ -365,6 +366,8 @@
       universeExport: unavailable('FAILED'),
       universeImport: unavailable('FAILED'),
       trailExport: unavailable('WRITE_FAILED'),
+      // The demo's log records signals only, as the app's does by default; there is no file to change it in.
+      trailSettings: async (change) => (change === undefined ? { ok: true, level: 1 } : { ok: false, code: 'UNAVAILABLE' }),
       onProjectVcsStatusChanged: ignore,
       replay: async () => {
         const c = await ready;
