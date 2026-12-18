@@ -1,35 +1,22 @@
 'use strict';
 
 // src/main/live/claude-source.js and claude-records.js, through the Tracker: a session's helpers
-// (subagents), whose transcripts Claude Code writes to `<session>/subagents/agent-<id>.jsonl`.
-// Their verified edits count as the session's own; nothing else in them is applied.
+// (subagents), whose transcripts Claude Code writes to `<session>/subagents/agent-<hex>.jsonl`.
+// Their verified edits count as the session's own; nothing else in them is applied. Where they are
+// read from: live-claude-source-helpers-folders.test.js.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const {
   SEC, MIN, T0, SLUG, SHIP_ID, CLAUDE_SESSION, appendJsonl, createWorld, ofType, pick, claude,
 } = require('./support/transcripts');
 const { startClaude, appendAndPoll, pollAt, sweepAt, shipOf } = require('./support/live-session');
+const { edit, buildsOf, writtenSince, withHelper } = require('./support/helper-session');
 const { resolveTerminalTarget } = require('../src/main/terminal/target');
 
-const edit = (dir, ts, id, file) => claude.helper(claude.tool(dir, ts, id, 'Edit', { file_path: file }));
 const inWorktree = (dir, ...parts) => path.join(dir, '.claude', 'worktrees', 'helper-one', ...parts);
-
-// A session docked at startup whose helper begins while the app runs, read up to its end.
-function withHelper(t, options) {
-  const session = startClaude(t, options);
-  const helper = { ...session, file: session.world.helperFile() };
-  appendJsonl(helper.file, [claude.helper(claude.prompt(session.dir, T0, 'private brief'))], T0);
-  session.tracker.scan(false);
-  session.tracker.pollFiles();
-  session.take();
-  return helper;
-}
-
-const buildsOf = (tracker) => [tracker.snapshot().projects[0].totalBuilds, tracker.ships.get(SHIP_ID)?.builds];
 
 test('helper: an edit counts as its session\'s own: one build on the session\'s ship, from a worktree onto the real folder', (t) => {
   const helper = withHelper(t);
@@ -180,6 +167,7 @@ test('helper: one that appears while the app runs is caught up without announcin
     claude.helper(claude.prompt(dir, T0)),
     edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js')),
   ], T0 + SEC);
+  writtenSince(helper.file);
   world.clock.set(T0 + SEC);
   tracker.scan(false);
   tracker.pollFiles();
@@ -190,143 +178,43 @@ test('helper: one that appears while the app runs is caught up without announcin
     [{ file: path.join('src', 'b.js'), isNew: false, shipId: SHIP_ID }]);
 });
 
-// A link to a file needs a privilege on Windows that a test run may not have; false when it cannot be made.
-function fileLink(target, link) {
-  try {
-    fs.symlinkSync(target, link, 'file');
-    return true;
-  } catch (error) {
-    if (error && error.code === 'EPERM') return false;
-    throw error;
-  }
-}
-
-test('helper: no link is followed: not a session folder, a `subagents` or a transcript that is one', async (t) => {
-  // Each case puts a helper's edit outside where Claude Code writes it, and a link to it there.
-  const cases = {
-    'subagents folder': (world, elsewhere) => {
-      fs.mkdirSync(path.dirname(path.dirname(world.helperFile())), { recursive: true });
-      fs.symlinkSync(elsewhere, path.dirname(world.helperFile()), 'junction');
-    },
-    'session folder': (world, elsewhere) => {
-      fs.mkdirSync(path.join(elsewhere, 'subagents'));
-      fs.renameSync(path.join(elsewhere, path.basename(world.helperFile())), path.join(elsewhere, 'subagents', path.basename(world.helperFile())));
-      fs.symlinkSync(elsewhere, path.dirname(path.dirname(world.helperFile())), 'junction');
-    },
-    transcript: (world, elsewhere, st) => {
-      fs.mkdirSync(path.dirname(world.helperFile()), { recursive: true });
-      if (!fileLink(path.join(elsewhere, path.basename(world.helperFile())), world.helperFile())) st.skip('no file links here');
-    },
-  };
-  for (const [name, link] of Object.entries(cases)) {
-    await t.test(name, (st) => {
-      const session = startClaude(st);
-      const elsewhere = path.join(session.world.root, 'elsewhere');
-      appendJsonl(path.join(elsewhere, path.basename(session.world.helperFile())),
-        [edit(session.dir, T0 + SEC, 'toolu_h', path.join(session.dir, 'src', 'a.js'))], T0 + SEC);
-      link(session.world, elsewhere, st);
-      session.world.clock.set(T0 + SEC);
-      session.tracker.scan(false);
-      session.tracker.pollFiles();
-      assert.deepEqual([...session.tracker.files.keys()], [session.file]);
-      assert.equal(session.tracker.snapshot().projects[0].totalBuilds, 0);
-    });
-  }
-});
-
-test('helper: a transcript swapped for a link after it was tailed is no longer read', (t) => {
-  const helper = withHelper(t);
-  const elsewhere = path.join(helper.world.root, 'elsewhere.jsonl');
-  appendJsonl(elsewhere, [edit(helper.dir, T0 + SEC, 'toolu_h', path.join(helper.dir, 'src', 'a.js'))], T0 + SEC);
-  fs.rmSync(helper.file);
-  if (!fileLink(elsewhere, helper.file)) return t.skip('no file links here');
-  pollAt(helper, T0 + SEC);
-  assert.equal(helper.tracker.files.has(helper.file), false);
-  assert.equal(helper.tracker.snapshot().projects[0].totalBuilds, 0);
-});
-
-// Where a test run cannot make a link to a file: lstat says the helper's transcript is one.
-function lstatSaysLink(t, file) {
+test('helper: one whose birth time is its change time counts as made before startup, and is read from its end', (t) => {
+  const session = startClaude(t);
+  const { dir, tracker, world } = session;
+  const helper = { ...session, file: world.helperFile() };
+  appendJsonl(helper.file, [edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js'))], T0 + SEC);
+  writtenSince(helper.file);
+  // As libuv gives it where Linux has no statx: the change time in place of the birth time.
   const real = fs.lstatSync;
   t.mock.method(fs, 'lstatSync', (at, ...rest) => {
     const st = real(at, ...rest);
-    return at === file ? Object.assign(st, { isFile: () => false, isSymbolicLink: () => true }) : st;
+    return at === helper.file ? Object.assign(st, { birthtimeMs: st.ctimeMs }) : st;
   });
-}
-
-test('helper: a transcript lstat finds to be a link is not read, found by a scan or polled', async (t) => {
-  await t.test('found by a scan', (st) => {
-    const session = startClaude(st);
-    const file = session.world.helperFile();
-    appendJsonl(file, [edit(session.dir, T0 + SEC, 'toolu_h', path.join(session.dir, 'src', 'a.js'))], T0 + SEC);
-    lstatSaysLink(st, file);
-    session.world.clock.set(T0 + SEC);
-    session.tracker.scan(false);
-    assert.equal(session.tracker.files.has(file), false);
-    assert.equal(session.tracker.model.claudeTails.has(file), false);
-  });
-  await t.test('polled', (st) => {
-    const helper = withHelper(st);
-    lstatSaysLink(st, helper.file);
-    appendAndPoll(helper, [edit(helper.dir, T0 + SEC, 'toolu_h', path.join(helper.dir, 'src', 'a.js'))], T0 + SEC);
-    assert.deepEqual([helper.tracker.files.has(helper.file), buildsOf(helper.tracker)], [false, [0, 0]]);
-  });
-});
-
-test('helper: a session folder swapped for a junction after its helper was tailed is no longer read', (t) => {
-  const helper = withHelper(t);
-  const { world, tracker, dir } = helper;
-  const sessionDir = path.dirname(path.dirname(helper.file));
-  const elsewhere = path.join(world.root, 'elsewhere');
-  const outside = path.join(elsewhere, 'subagents', path.basename(helper.file));
-  appendJsonl(outside, [claude.helper(claude.prompt(dir, T0))], T0);
-  fs.renameSync(sessionDir, `${sessionDir}.moved`);
-  fs.symlinkSync(elsewhere, sessionDir, 'junction');
-  appendJsonl(outside, [edit(dir, T0 + SEC, 'toolu_out', path.join(dir, 'src', 'a.js'))], T0 + SEC);
   world.clock.set(T0 + SEC);
   tracker.scan(false);
   tracker.pollFiles();
-  assert.deepEqual([tracker.files.has(helper.file), tracker.model.claudeTails.has(helper.file)], [false, false]);
-  assert.deepEqual(buildsOf(tracker), [0, 0]);
+  assert.deepEqual(buildsOf(tracker), [0, 0], 'its earlier edit is not replayed');
+  appendAndPoll(helper, [edit(dir, T0 + 2 * SEC, 'toolu_h2', path.join(dir, 'src', 'b.js'))], T0 + 2 * SEC);
+  assert.deepEqual(buildsOf(tracker), [1, 1]);
 });
 
-test('helper: a session file named `...jsonl` takes no folder beside its slug for its helpers', (t) => {
-  const world = createWorld(t);
-  const dir = world.projectDir;
-  appendJsonl(path.join(world.claudeRoot, SLUG, '...jsonl'), [claude.prompt(dir, T0)], T0);
-  const { tracker } = world.live();
-  tracker.scan(true);
-  // `<projects>/subagents` is another slug's folder, holding that project's session.
-  const other = path.join(world.claudeRoot, 'subagents', 'b0000000-0000-4000-8000-000000000002.jsonl');
-  appendJsonl(other, [claude.prompt(path.join(world.root, 'workspace', 'other'), T0 + SEC)], T0 + SEC);
-  world.clock.set(T0 + SEC);
+test('helper: one that resumes while its session is quiet and its ship gone is still read', (t) => {
+  const helper = withHelper(t);
+  const { dir, tracker, world } = helper;
+  appendAndPoll(helper, [edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js'))], T0 + SEC);
+  // The session waits on its helper, which is quiet too: both go cold, and the ship warps out.
+  assert.equal(ofType(sweepAt(helper, T0 + 20 * MIN), 'ship-departed').length, 1);
+  pollAt(helper, T0 + 20 * MIN);
+  assert.equal(tracker.files.has(helper.file), false);
+  appendJsonl(helper.file, [edit(dir, T0 + 21 * MIN, 'toolu_h2', path.join(dir, 'src', 'b.js'))], T0 + 21 * MIN);
+  world.clock.set(T0 + 21 * MIN);
   tracker.scan(false);
-  assert.equal(tracker.files.get(other)?.helperOf, undefined);
+  tracker.pollFiles();
+  assert.deepEqual(ofType(helper.take(), 'build').map((event) => event.file), [path.join('src', 'b.js')]);
+  assert.deepEqual(buildsOf(tracker), [2, 1], 'a new visit of the same ship');
 });
 
-test('helper: a `subagents` junction spelled by volume id, which lstat takes for a folder, is not read', {
-  skip: process.platform !== 'win32' && 'a Windows junction',
-}, (t) => {
-  const session = startClaude(t);
-  const subagents = path.dirname(session.world.helperFile());
-  fs.mkdirSync(path.dirname(subagents), { recursive: true });
-  const elsewhere = path.join(session.world.root, 'elsewhere');
-  appendJsonl(path.join(elsewhere, path.basename(session.world.helperFile())),
-    [edit(session.dir, T0 + SEC, 'toolu_v', path.join(session.dir, 'src', 'a.js'))], T0 + SEC);
-  try {
-    const volume = execFileSync('mountvol', [`${elsewhere.slice(0, 2)}\\`, '/L'], { encoding: 'utf8' }).trim();
-    execFileSync('cmd', ['/c', 'mklink', '/J', subagents, volume + elsewhere.slice(3)], { stdio: 'ignore' });
-  } catch {
-    return t.skip('no volume-id junction here');
-  }
-  assert.equal(fs.lstatSync(subagents).isSymbolicLink(), false, 'lstat takes it for a folder');
-  session.world.clock.set(T0 + SEC);
-  session.tracker.scan(false);
-  session.tracker.pollFiles();
-  assert.deepEqual([session.tracker.files.has(session.world.helperFile()), buildsOf(session.tracker)[0]], [false, 0]);
-});
-
-test('helper: only the folder of a session fresh enough to tail is looked in', (t) => {
+test('helper: an old session\'s folder is not looked in', (t) => {
   const world = createWorld(t);
   const dir = world.projectDir;
   appendJsonl(world.claudeFile(), [claude.prompt(dir, T0)], T0);

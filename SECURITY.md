@@ -23,8 +23,9 @@ paths, tool output) is treated as untrusted input. Those files are also not a
 published interface: a record the app does not recognise is skipped, never
 guessed at, and a transcript that stops being recognised raises a visible
 warning (see `docs/MULTI-PROVIDER.md`). Beside a Claude Code session's own
-transcript, the live view reads its helpers' (`<session>/subagents/*.jsonl`,
-looked for only beside a session written in the last 15 minutes), and takes
+transcript, the live view reads its helpers' (`<session>/subagents/agent-<hex>.jsonl`,
+no other file there, looked for only beside a session written in the last 15
+minutes or one whose helpers it has read this run), and takes
 only their file edits inside the project's folder from them (a helper's `cwd` is
 never adopted). A session whose name is empty, `.` or `..` has none. The scan
 takes a helper's transcript, and each poll (once a second) reads it, only while
@@ -32,7 +33,8 @@ the real path of its `subagents` folder is the projects folder's own real path
 with `<slug>/<session>/subagents` after it (compared without case on Windows),
 so no symbolic link or junction on the way, one spelled by volume id included,
 which lstat takes for a folder, leads a read out of `~/.claude/projects`; when
-a poll finds the folder elsewhere, the helper's tail is dropped. The transcript
+a poll finds the folder elsewhere, the helper is not read again until a scan
+finds the folder in place, and then reads on from where it stopped. The transcript
 must also be a plain file by lstat, not a symbolic link. A hard link is not detected, as for a
 session's own transcript. A folder or transcript swapped for a link between a
 poll's check and its read is read through for that poll, which takes a process

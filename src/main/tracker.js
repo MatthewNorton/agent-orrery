@@ -144,9 +144,9 @@ class Tracker extends EventEmitter {
     for (const [fp, tail] of this.files) {
       // Security: a helper's transcript is read only while its folder is where its name says
       // (helperFolders), and below only while lstat finds a plain file there, not a symbolic link.
+      // Its tail is kept, so it reads on from where it stopped once a scan finds it in place again.
       if (tail.helperOf && !helperInPlace(path.dirname(fp))) {
         this.files.delete(fp);
-        this.model.claudeTails.delete(fp);
         continue;
       }
       let st;
