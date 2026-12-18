@@ -111,7 +111,7 @@ function createTrailFolder(dir, { fsImpl = fs, log, notice = log }) {
 
   /**
    * Security: past the forget record's cap, sets aside each day that may hold a project the record
-   * left out; `notice` says how many, once.
+   * left out; `notice` says how many, at each save that sets one aside.
    * @param {Iterable<string>} days @returns {string[]} the days with no file left
    */
   function setAsideCapped(days) {

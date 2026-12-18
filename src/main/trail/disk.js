@@ -162,11 +162,11 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     watched.add(day, result.watched);
     // A title the read did not keep goes from the file at the next save, whatever the log records.
     if (result.refused) dirty.add(day);
-    let entries = 0;
+    let entries = 0, clean = true;
     for (const saved of result.sessions) {
       const gone = forgottenAt(saved.project);
       const crumbs = saved.crumbs.filter((crumb) => crumb.ts > gone);
-      if (crumbs.length < saved.crumbs.length) dirty.add(day);
+      if (crumbs.length < saved.crumbs.length) { dirty.add(day); clean = false; }
       // Security: a forget that reads the folder first took these, so its project has crumbs on disk; the
       // day is dirty, and the forget's if its write fails.
       if (crumbs.length < saved.crumbs.length && firstRead?.ids.has(saved.project)) cutoffs.forget(saved.project, firstRead.now);
@@ -176,6 +176,7 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
       if (store.restore({ ...saved, crumbs })) dirty.add(day);
       entries += crumbs.length;
     }
+    if (clean) forgetting.delete(day); // read in with no forgotten crumb: not a forget's day (forgetProjects)
     return { bytes: read.bytes, entries, ok: true };
   }
 
@@ -351,17 +352,17 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
         watched.wrote(day, end);
       } catch (error) {
         log(`a day of the log could not be saved (${codeOf(error)})`);
-        // Security: with no forget record saved, a forgotten project's crumbs must not outlive the run in a
-        // file that kept failing (set aside, or deleted if that fails), nor in one the log could not read.
-        if (final && forgetting.has(day) && cutoffs.unsaved && folder.setAsideDay(day) === 'kept') folder.remove(`${day}.json`);
       }
     }
     // Security: past the cap, a day the log could not read, left past the load's budget, or the forget's and not written
     // is set aside now, not left to a stop a kill skips; one that cannot be goes at the stop, but for one past the budget.
+    // With no forget record saved, a forgotten project's crumbs must not outlive the run in a day the log could not read
+    // (deleted) or the forget's and still not written (set aside, or deleted if that fails).
     const unwritten = [...forgetting].filter((day) => dirty.has(day) && !future.has(day));
     const gone = capped ? folder.setAsideCapped([...unread, ...overBudget, ...unwritten]) : [];
     for (const day of gone) for (const set of [held, overBudget, unread]) set.delete(day);
     if (final && cutoffs.unsaved) for (const day of unread) folder.remove(`${day}.json`);
+    if (final && cutoffs.unsaved) for (const day of unwritten) if (folder.setAsideDay(day) === 'kept') folder.remove(`${day}.json`);
   }
 
   /**
@@ -371,8 +372,8 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
   function forgetProjects(store, projectIds, now) {
     const ids = new Set(projectIds);
     if (state === 'pending') firstRead = { ids, now };
-    // Security: a load that throws still leaves the projects out of the store, never written again.
-    try { if (firstRead) load(store, now); } catch (error) { for (const id of ids) store.forgetProject(id); throw error; } finally { firstRead = null; }
+    // Security: a load that throws still leaves the projects out of the store, with a cutoff for the days it did not reach.
+    try { if (firstRead) load(store, now); } catch (error) { for (const id of ids) { store.forgetProject(id); cutoffs.forget(id, now, false); } throw error; } finally { firstRead = null; }
     // Security: a cutoff only for a project that can have crumbs on disk, so ids no day file holds (a
     // backup's, say) never fill the record: one with crumbs in the store or the read took, or any while a
     // day the store lacks is left (unread, held, dropped not deleted) or none is read yet, or once the save

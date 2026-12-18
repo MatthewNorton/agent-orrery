@@ -104,6 +104,25 @@ test('trail disk forget: with no record saved, the stop sets aside a day the for
   assert.deepEqual(stopped(), [], 'deleted when it cannot be set aside');
 });
 
+test('trail disk forget: a day unread at a forget, then read in without the project, is not the forget\'s: the stop leaves it', (t) => {
+  const dir = tempDir(t, 'au-trail-');
+  const today = path.join(dir, `${TODAY}.json`);
+  fs.writeFileSync(today, dayFile(TODAY, [sessionOf([end(at(TODAY, 0, 10))], 's-2', 'vega-ui')]));
+  const state = { locked: true, dayFails: false };
+  const fsImpl = { ...lockedOpen(`${TODAY}.json`, () => state.locked), renameSync: (from, to) => {
+    if (path.basename(to) === 'forgotten.json' || (state.dayFails && to === today)) throw busy('EBUSY');
+    return fs.renameSync(from, to);
+  } };
+  const log = open(dir, { fsImpl });
+  log.forget('orion-api');
+  state.locked = false;
+  log.save(T0 + 1 * MIN);
+  log.store.end(log.store.session({ provider: 'claude', project: 'vega-ui', session: 's-3', kind: 'main', parent: null }), at(TODAY, 0, 20), 'done');
+  state.dayFails = true;
+  log.save(T0 + 2 * MIN, true);
+  assert.deepEqual(fs.readdirSync(dir).filter((name) => name.startsWith(TODAY)), [`${TODAY}.json`]);
+});
+
 test('trail disk forget: while a day file the store lacks is left, every forgotten id is kept', (t) => {
   const cases = [
     ['unread', (dir) => {
@@ -269,6 +288,16 @@ test('trail disk forget: a day the forget could not write is set aside by the la
   assert.equal(readsBack(dir), false);
 });
 
+test('trail disk forget: at a stop that hits the cap, the notice counts the day the forget could not write', (t) => {
+  const { file, first, fail } = cutDay(t);
+  fail.record = true;
+  first.disk.forgetProjects(first.store, [...FAKE_IDS, 'orion-api'], first.clock.now);
+  fail.record = false;
+  first.save(T0 + 1 * MIN, true);
+  assert.equal(fs.existsSync(`${file}.unreadable`), true);
+  assert.deepEqual(first.notices.map((said) => /\((\d+)\)/.exec(said)?.[1]), ['1']);
+});
+
 test('trail disk forget: past the cap, a day the forget\'s save reads in but cannot write is set aside at once', (t) => {
   const dir = tempDir(t, 'au-trail-');
   const day = path.join(dir, '2026-07-20.json');
@@ -311,6 +340,9 @@ test('trail disk forget: a forget whose load throws still leaves the projects ou
   store.restore = () => { throw new Error('a load that throws'); };
   assert.throws(() => disk.forgetProjects(store, ['orion-api'], T0), /a load that throws/);
   assert.deepEqual(projectsOf(store), []);
+  // The days the load did not reach may hold the project: its cutoff is kept and saved.
+  disk.save(store, T0 + 1 * MIN);
+  assert.deepEqual(read(recordOf(dir)).projects, { 'orion-api': T0 });
 });
 
 test('trail disk forget: past the cap, a day not written yet has no file to set aside, and no warning says it is kept', (t) => {
