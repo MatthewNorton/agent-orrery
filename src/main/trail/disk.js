@@ -51,6 +51,8 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
   const dirty = new Set();
   /** @type {Set<string>} days whose file is never written over */
   const held = new Set();
+  /** @type {Set<string>} the held days left unread past the load's budget */
+  const overBudget = new Set();
   /** @type {Set<string>} days whose file is dated after tomorrow: read once their day comes, written after */
   const future = new Set();
   /** @type {Set<string>} days whose file could not be read yet: tried at each save, not written till then */
@@ -198,7 +200,7 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
         break;
       }
       if (budget !== null && bytes >= budget) {
-        for (const older of days.slice(i)) held.add(older);
+        for (const older of days.slice(i)) { held.add(older); overBudget.add(older); }
         log(`the log read its newest ${megabytes(LOAD_BYTES)} of day files; older ones are left as they are`);
         break;
       }
@@ -331,8 +333,9 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     // Security: the forget record first, so a day the forget changed that fails to write reads back without the project.
     try { cutoffs.save(); } catch (error) {
       log(`the log's forget record could not be saved (${codeOf(error)})`);
-      // Security: past the cap, a day the log could not read goes now, not at a stop an app killed never reaches.
-      if (codeOf(error) === 'EFBIG') for (const day of unread) folder.remove(`${day}.json`);
+      // Security: past the cap, a day the log could not read, or left past the load's budget, is set aside
+      // now, never read again, not left to a stop an app killed never reaches; one that cannot be goes at the stop.
+      if (codeOf(error) === 'EFBIG') for (const day of [...unread, ...overBudget]) folder.setAsideDay(day);
     }
     const byDay = sessionsByDay(store, dirty);
     for (const day of [...dirty]) {
@@ -366,15 +369,12 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
    */
   function forgetProjects(store, projectIds, now) {
     const ids = new Set(projectIds);
-    if (state === 'pending') {
-      firstRead = { ids, now };
-      try { load(store, now); } finally { firstRead = null; }
-    }
+    if (state === 'pending') firstRead = { ids, now };
+    try { if (firstRead) load(store, now); } finally { firstRead = null; }
     // Security: a cutoff only for a project that can have crumbs on disk, so ids no day file holds (a
-    // backup's, say) never fill the record: one with crumbs in the store or the read just took, or any
-    // while a day file the store lacks is left (unread, held, or dropped and not yet deleted), none
-    // could be read yet, or a day the save could not write may hold crumbs the store dropped. A day
-    // dated ahead needs none: its crumbs are later than the forget.
+    // backup's, say) never fill the record: one with crumbs in the store or the read took, or any while a
+    // day the store lacks is left (unread, held, dropped not deleted) or none is read yet, or once the save
+    // could not write a day, which may hold crumbs the store dropped. A day dated ahead needs none.
     const anyOnDisk = state !== 'ready' || unread.size + held.size > 0 || sweepThrough !== '';
     for (const trail of store.list()) {
       if (!ids.has(trail.project)) continue;
@@ -383,9 +383,13 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     }
     for (const projectId of ids) { store.forgetProject(projectId); if (anyOnDisk) cutoffs.forget(projectId, now, false); }
     save(store, now);
-    if (anyOnDisk || ![...dirty].some((day) => !future.has(day))) return;
+    const left = [...dirty].filter((day) => !future.has(day));
+    if (anyOnDisk || !left.length) return;
+    for (const day of left) forgetting.add(day);
     for (const projectId of ids) cutoffs.forget(projectId, now, false);
     save(store, now);
+    // Security: past the cap (unsaved, not changed), a day still unwritten is set aside; the store keeps its crumbs.
+    if (cutoffs.unsaved && !cutoffs.changed) for (const day of left) if (dirty.has(day)) folder.setAsideDay(day);
   }
 
   return { touch, load, save, forgetProjects };

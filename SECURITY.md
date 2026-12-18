@@ -271,13 +271,19 @@ especially welcome:
   first load reads it first, and records each project it finds there), or when the forget's save
   could not write a day, which may still hold crumbs the log dropped; so projects a backup added,
   which have no crumbs, leave none while every day file is read in and written. The record is
-  never written over the 4 MB it is read under: past it, only the projects found with crumbs are
-  written, the others stay unsaved, each day the log could not read is deleted at once, and the
-  record is not tried again until another forget or a prune changes it. When the record cannot be
-  written, the stop deletes each day file the forget changed but could not write and each day the
-  log could not read; a forget whose record was never written (`forgotten.json` could not be read
-  or would be over 4 MB, the app was killed first, or the forget was made in a run that does not
-  hold the lock) holds only while `universe-state.json` keeps its own record of it. A forget does
+  never written over the 4 MB it is read under. Past it, only the cutoffs the log is sure of (the
+  projects found with crumbs, and those the record already held) are written, and none when those
+  alone are over 4 MB; the others stay unsaved. Each day the log could not read, each day left past
+  the load's budget and each day the forget could not write is then set aside as `.unreadable` at
+  once, never read again and kept until the log's retention passes its day (a day the forget could
+  not write is written again from the log in memory); one that cannot be set aside is deleted at
+  the stop, but for a day left past the budget. The record is not tried again until another forget
+  or a prune changes it. When the record cannot be written, the stop deletes each day file the
+  forget changed but could not write and each day the log could not read; a forget whose record
+  was never written (`forgotten.json` could not be read, the app was killed first, or the forget
+  was made in a run that does not hold the lock), or whose cutoff the cap left out while a day file
+  from a later version is kept as it is, holds only while `universe-state.json`
+  keeps its own record of it. A forget does
   not reach the files the app refuses to read: `.unreadable` copies, a file from a later version,
   one over 4 MB, a link in a day's place, and, until they are read, days past the 16 MB the load
   reads. Nor does it reach a day file dated after tomorrow: its crumbs are later than the forget,
