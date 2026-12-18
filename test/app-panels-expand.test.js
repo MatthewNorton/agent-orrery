@@ -190,7 +190,7 @@ test('expand: the ship\'s log expands while empty or unreadable, and a folded lo
   assert.deepEqual([S.panels.expanded, textOf($('log-list'))], ['log', 'The ship\'s log could not be read.']);
 });
 
-test('expand: a picked planet line, a drawn route and its line under the header stay through expanding, a redraw and putting back', () => {
+test('expand: a picked planet line or Timeline row, a drawn route and its line under the header stay through expanding, a redraw and putting back', () => {
   const { app, S, $, buttonOf, wide, routes } = page();
   const routed = session({ route: { stops: [stop('docs'), stop('src')], earlier: 0, cut: false }, did: did({ planets: [didPlanet()] }) });
   app.showShipLog(shown('p', [routed]));
@@ -210,6 +210,21 @@ test('expand: a picked planet line, a drawn route and its line under the header 
   buttonOf('log').fire('click');
   assert.deepEqual([wide('log'), held()], [false, before], 'put back');
   assert.deepEqual(routes, ['show'], 'the route was drawn once and never taken away');
+
+  // A Timeline row picked, its files listed under it, the same way.
+  first('log-timeline').fire('click');
+  first('log-row').fire('click');
+  const rowHeld = () => [first('log-timeline').getAttribute('aria-expanded'), first('log-row').getAttribute('aria-pressed'),
+    withClass(first('log-rows'), 'log-files').map(textOf)];
+  const picked = ['true', 'true', ['docs/a.mddocs/b.md']];
+  assert.deepEqual(rowHeld(), picked);
+  buttonOf('log').fire('click');
+  assert.deepEqual(rowHeld(), picked, 'expanded');
+  app.takeShipLogEvent(trailEvent({ ...routed, ship: 'Orion-1c', to: 3100 }, 3, { total: 1 }));
+  app.renderShipLog();
+  assert.deepEqual([textOf(first('log-ship')), rowHeld()], ['Orion-1c', picked], 'redrawn');
+  buttonOf('log').fire('click');
+  assert.deepEqual([wide('log'), rowHeld(), S.shipLog.route && S.shipLog.route.session.id], [false, picked, 'a1'], 'put back');
 });
 
 test('expand: with a neighbor expanded the ship\'s log shows folded, its own fold and its route left as they were', () => {
@@ -329,7 +344,7 @@ test('expand: the style sheet caps the Needs you alert above an expanded panel a
   assert.match(html, /class="mod mod--alert[^"]*" id="needs-you-panel"/);
 });
 
-test('expand: the ship\'s log, expanded, drops its height cap, and cuts its project name and planet chips short only past wider caps', () => {
+test('expand: the ship\'s log keeps its name beside the expand button, and expanded drops its height cap and cuts its project name and planet chips short only past wider caps', () => {
   const px = (value) => parseFloat(value);
   // Put back, 44% of the rail at most; expanded, the rail's height (a rule that outranks .log-panel's).
   assert.equal(rule('styles/log.css', '.log-panel')['max-height'], '44%');
@@ -337,6 +352,10 @@ test('expand: the ship\'s log, expanded, drops its height cap, and cuts its proj
   for (const part of ['.log-project', '.log-planet']) {
     assert.ok(px(rule('styles/log.css', `.log-panel.is-wide ${part}`)['max-width']) > px(rule('styles/log.css', part)['max-width']), part);
   }
+  // Put back, the header is narrow with the expand button in it: the panel's name keeps its width,
+  // and the project's name, which may shrink to nothing, gives way first.
+  assert.equal(rule('styles/log.css', '.log-panel .mod-title').flex, 'none');
+  assert.equal(rule('styles/log.css', '.log-project')['min-width'], '0');
   // The header's fold chevron sits in its actions, where app/panels/expand.js puts the expand button before it.
   assert.match(readRenderer('index.html'),
     /<span class="panel-head-actions">\s*<span class="panel-note log-note">[^]*?<\/span><\/span>\s*<button class="mod-x" type="button" aria-controls="log-list">/);

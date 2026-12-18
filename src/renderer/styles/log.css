@@ -4,6 +4,8 @@
    unfinished session left off; what it did; its Timeline of rows, each a button with a mono time, a
    sentence, a dimmer mono object and a planet chip. Every value is a token from tokens.css. */
 .log-panel { flex: 0 1 auto; min-height: var(--header-h); max-height: 44%; }
+/* the panel's name keeps its width beside the expand button; the project's name gives way first */
+.log-panel .mod-title { flex: none; }
 .log-note { min-width: 0; }
 .log-project { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 .log-project:not(:empty) + span:not(:empty)::before { content: "·"; margin-right: 7px; color: var(--ink-3); }

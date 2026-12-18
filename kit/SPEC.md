@@ -808,7 +808,7 @@ Design tokens (put in `:root`):
   - **SHIP'S LOG** (`app/panels/log/panel.js`, `styles/log.css`; right rail, system view only, folded at
     launch). What each Claude Code and Codex session did in the project shown, in main's words
     (§3 `SystemData.trail`). The header gives the project and `N sessions` (`N of M sessions` past
-    the 20 main sends). Under it the filter chips All, Edits, Waits and Endings, buttons with
+    the 20 main sends; in a narrow rail the project's name is cut short first, never the panel's own title). Under it the filter chips All, Edits, Waits and Endings, buttons with
     `aria-pressed`; they filter the Timeline rows: a session with no row of the kind picked is left
     out, a chip other than All opens every Timeline shown (its count then the rows it lets through),
     and choosing a chip sets each Timeline back to what that chip opens. One section per session,

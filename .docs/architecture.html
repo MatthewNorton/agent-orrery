@@ -427,7 +427,7 @@ const NODES = {
   appstate: { label: 'app/state.js', lines: 284, note: 'AUR.app.state', layer: 'app', path: 'src/renderer/app/state.js',
     job: 'Creates AUR.app.state (one shared mutable object: store, view, epochs, replay flags, per-panel state) and AUR.app.const.',
     issues: ['Every module reads and writes the same object; ownership is by convention only'] },
-  shell: { label: 'index.html + styles/*.css', lines: 2909, note: '683 + 2,226', layer: 'app', path: 'src/renderer/',
+  shell: { label: 'index.html + styles/*.css', lines: 2911, note: '683 + 2,228', layer: 'app', path: 'src/renderer/',
     job: 'Every panel exists in the HTML from the start; modules show and hide them. styles/ holds every style, in 14 files.',
     issues: ['The test harness drives the app through its element ids'] },
 
@@ -1133,7 +1133,7 @@ const SIZES_MAIN = [
   ['shared/atomic-write.js', 48], ['shared/plain-file.js', 50], ['shared/throttle.js', 33], ['shared/app-name.js', 8], ['shared/values.js', 86], ['shared/ids.js', 48], ['shared/build-histogram.js', 55], ['shared/byte-names.js', 39], ['user-data.js', 52],
 ];
 const SIZES_REN = [
-  ['styles/*.css', 2226, 0, 'shell'], ['scene/universe/view.js', 297, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
+  ['styles/*.css', 2228, 0, 'shell'], ['scene/universe/view.js', 297, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
   ['scene/universe/galaxies.js', 240, 0, 'view'], ['scene/universe/glyphs.js', 145, 0, 'view'], ['scene/universe/ships.js', 56, 0, 'view'], ['scene/universe/stars.js', 262, 0, 'view'],
   ['scene/system/view.js', 256, 0, 'view'], ['scene/system/planets.js', 67, 0, 'view'], ['scene/system/ships.js', 222, 0, 'view'], ['scene/system/route.js', 276, 0, 'view'], ['scene/system/focus.js', 283, 0, 'view'], ['scene/system/belt.js', 43, 0, 'view'], ['scene/system/exhaust.js', 102, 0, 'view'], ['scene/system/worlds.js', 100, 0, 'view'],
   ['scene/common.js', 317, 0, 'view'], ['scene/sky.js', 72, 0, 'view'], ['scene/travel.js', 139, 0, 'view'],
