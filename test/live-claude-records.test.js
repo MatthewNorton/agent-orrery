@@ -252,6 +252,16 @@ test('claude: a poll that cannot stat a transcript (a sharing violation, say) ke
   assert.equal(tracker.snapshot().projects[0].totalBuilds, 2, 'a.js once, then b.js');
 });
 
+test('claude: a session being read is read no more once a scan finds its transcript gone', (t) => {
+  const session = startClaude(t);
+  const { tracker } = session;
+  assert.equal(tracker.files.has(session.file), true);
+  fs.rmSync(session.file);
+  tracker.scan(false);
+  assert.equal(tracker.files.has(session.file), false);
+  assert.equal(tracker.model.claudeTails.has(session.file), false);
+});
+
 test('claude: a tail kept through a stat error goes once a scan finds its transcript gone', (t) => {
   const session = startClaude(t);
   const { tracker } = session;

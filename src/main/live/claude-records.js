@@ -225,8 +225,9 @@ function applyHelperLine(model, line, tail) {
     const session = model.claudeTails.get(tail.helperOf || '');
     if (session) {
       // A session cold at startup has not yet looked for its title behind its tail.
-      // Security: its transcript is opened only while a plain file is at its path (a pipe put there
-      // would block the open, and the app with it).
+      // Security: its transcript is opened only when a stat just before finds a plain file at its
+      // path (a pipe there would block the open, and the app with it); one swapped in between still
+      // blocks it, as on every read of a session's transcript, which takes a process that can write there.
       if (session.titleSeek && plainFile(tail.helperOf || '')) seekTitles(session, tail.helperOf || '');
       session.titleSeek = 0;
       titleShip(ship, session);

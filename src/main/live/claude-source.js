@@ -137,6 +137,7 @@ function scanClaude(model, isStartup) {
     if (!absent(file)) continue;
     model.claudeHelpersUnnoted.delete(file);
     model.claudeTails.delete(file);
+    model.files.delete(file);
     for (const fp of kept) { model.claudeTails.delete(fp); model.files.delete(fp); }
   }
 }
