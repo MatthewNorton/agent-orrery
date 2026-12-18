@@ -49,7 +49,10 @@ export interface BuildCrumb extends CrumbBase {
    * (crumbs.js keptKey), and under the home-folder rule.
    */
   key: string | null;
-  /** One of the edits started a planet; false where the planet's key was not kept. */
+  /**
+   * One of the edits started a planet; false when no bucket holds the edit or keptKey drops its key
+   * (the home-folder rule keeps the event's value, with no key).
+   */
   isNew: boolean;
   count: number;
   /** The last edit's time. */
