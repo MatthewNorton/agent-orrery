@@ -138,25 +138,43 @@ test('helper: one on disk at startup is not replayed; its new edits count once, 
   assert.equal(session.tracker.snapshot().projects[0].totalBuilds, 2);
 });
 
-test('helper: one made before startup under a session cold then is read from its end once the session resumes', (t) => {
-  // The clock runs ahead of the disk's, so the files made here were made before the startup scan.
-  const now = Date.now() + 60 * MIN;
-  const world = createWorld(t, { now });
+test('helper: one at work at startup beside a session quiet then is read on from there, live', (t) => {
+  const world = createWorld(t);
   const dir = world.projectDir;
-  appendJsonl(world.claudeFile(), [claude.prompt(dir, now - 60 * MIN)], now - 60 * MIN);
+  // The session launched its helper 20 minutes ago and has written nothing since.
+  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 - 20 * MIN)], T0 - 20 * MIN);
   const helperFile = world.helperFile();
-  appendJsonl(helperFile, [edit(dir, now - 60 * MIN, 'toolu_old', path.join(dir, 'src', 'old.js'))], now - 60 * MIN);
+  appendJsonl(helperFile, [edit(dir, T0 - MIN, 'toolu_old', path.join(dir, 'src', 'old.js'))], T0 - MIN);
   const session = { world, file: helperFile, dir, ...world.live() };
   session.tracker.scan(true);
+  session.take();
+  const events = appendAndPoll(session, [edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js'))], T0 + SEC);
+  assert.deepEqual(ofType(events, 'build').map((event) => [event.file, event.shipId]), [[path.join('src', 'a.js'), SHIP_ID]]);
+  assert.equal(session.tracker.snapshot().projects[0].totalBuilds, 1, 'its edit from before startup is not counted');
+});
 
-  world.clock.set(now + MIN);
-  appendJsonl(world.claudeFile(), [claude.prompt(dir, now + MIN)], now + MIN);
-  appendJsonl(helperFile, [claude.helper(claude.prompt(dir, now + MIN))], now + MIN);
+test('helper: one quiet at startup beside a session quiet then reads on from where it ended at startup', (t) => {
+  const world = createWorld(t);
+  const dir = world.projectDir;
+  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 - 60 * MIN)], T0 - 60 * MIN);
+  const helperFile = world.helperFile();
+  appendJsonl(helperFile, [edit(dir, T0 - 60 * MIN, 'toolu_old', path.join(dir, 'src', 'old.js'))], T0 - 60 * MIN);
+  const session = { world, file: helperFile, dir, ...world.live() };
+  session.tracker.scan(true);
+  // It resumes while its session is still quiet: a known limit, it is found once the session writes.
+  appendJsonl(helperFile, [edit(dir, T0 + MIN, 'toolu_quiet', path.join(dir, 'src', 'a.js'))], T0 + MIN);
+  world.clock.set(T0 + MIN);
   session.tracker.scan(false);
   session.tracker.pollFiles();
-  assert.equal(session.tracker.snapshot().projects[0].totalBuilds, 0, 'its old edit is not counted');
-  const events = appendAndPoll(session, [edit(dir, now + 2 * MIN, 'toolu_new', path.join(dir, 'src', 'a.js'))], now + 2 * MIN);
-  assert.deepEqual(ofType(events, 'build').map((event) => event.file), [path.join('src', 'a.js')]);
+  assert.equal(session.tracker.files.has(helperFile), false);
+  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 + 2 * MIN)], T0 + 2 * MIN);
+  world.clock.set(T0 + 2 * MIN);
+  session.tracker.scan(false);
+  session.tracker.pollFiles();
+  assert.deepEqual(ofType(session.take(), 'build').map((event) => event.file), [path.join('src', 'a.js')],
+    'its edit since startup, late, and not its old one');
+  const events = appendAndPoll(session, [edit(dir, T0 + 3 * MIN, 'toolu_new', path.join(dir, 'src', 'b.js'))], T0 + 3 * MIN);
+  assert.deepEqual(ofType(events, 'build').map((event) => event.file), [path.join('src', 'b.js')]);
 });
 
 test('helper: one that appears while the app runs is caught up without announcing, then counted live', (t) => {
@@ -167,7 +185,6 @@ test('helper: one that appears while the app runs is caught up without announcin
     claude.helper(claude.prompt(dir, T0)),
     edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js')),
   ], T0 + SEC);
-  writtenSince(helper.file);
   world.clock.set(T0 + SEC);
   tracker.scan(false);
   tracker.pollFiles();
@@ -178,27 +195,7 @@ test('helper: one that appears while the app runs is caught up without announcin
     [{ file: path.join('src', 'b.js'), isNew: false, shipId: SHIP_ID }]);
 });
 
-test('helper: one whose birth time is its change time counts as made before startup, and is read from its end', (t) => {
-  const session = startClaude(t);
-  const { dir, tracker, world } = session;
-  const helper = { ...session, file: world.helperFile() };
-  appendJsonl(helper.file, [edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js'))], T0 + SEC);
-  writtenSince(helper.file);
-  // As libuv gives it where Linux has no statx: the change time in place of the birth time.
-  const real = fs.lstatSync;
-  t.mock.method(fs, 'lstatSync', (at, ...rest) => {
-    const st = real(at, ...rest);
-    return at === helper.file ? Object.assign(st, { birthtimeMs: st.ctimeMs }) : st;
-  });
-  world.clock.set(T0 + SEC);
-  tracker.scan(false);
-  tracker.pollFiles();
-  assert.deepEqual(buildsOf(tracker), [0, 0], 'its earlier edit is not replayed');
-  appendAndPoll(helper, [edit(dir, T0 + 2 * SEC, 'toolu_h2', path.join(dir, 'src', 'b.js'))], T0 + 2 * SEC);
-  assert.deepEqual(buildsOf(tracker), [1, 1]);
-});
-
-test('helper: one that resumes while its session is quiet and its ship gone is still read', (t) => {
+test('helper: beside a session quiet and its ship gone, a helper that resumes and one that begins are read', (t) => {
   const helper = withHelper(t);
   const { dir, tracker, world } = helper;
   appendAndPoll(helper, [edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js'))], T0 + SEC);
@@ -207,32 +204,40 @@ test('helper: one that resumes while its session is quiet and its ship gone is s
   pollAt(helper, T0 + 20 * MIN);
   assert.equal(tracker.files.has(helper.file), false);
   appendJsonl(helper.file, [edit(dir, T0 + 21 * MIN, 'toolu_h2', path.join(dir, 'src', 'b.js'))], T0 + 21 * MIN);
+  const second = world.helperFile('a0000000000000002');
+  appendJsonl(second, [edit(dir, T0 + 21 * MIN, 'toolu_s1', path.join(dir, 'src', 'c.js'))], T0 + 21 * MIN);
   world.clock.set(T0 + 21 * MIN);
   tracker.scan(false);
   tracker.pollFiles();
-  assert.deepEqual(ofType(helper.take(), 'build').map((event) => event.file), [path.join('src', 'b.js')]);
-  assert.deepEqual(buildsOf(tracker), [2, 1], 'a new visit of the same ship');
+  assert.deepEqual(ofType(helper.take(), 'build').map((event) => event.file), [path.join('src', 'b.js')],
+    'the one that resumes, live; the new one caught up');
+  assert.deepEqual(buildsOf(tracker), [3, 2], 'a new visit of the same ship');
 });
 
-test('helper: an old session\'s folder is not looked in', (t) => {
+test('helper: an old session\'s folder is looked in at startup only', (t) => {
   const world = createWorld(t);
   const dir = world.projectDir;
   appendJsonl(world.claudeFile(), [claude.prompt(dir, T0)], T0);
   const old = 'b0000000-0000-4000-8000-000000000001';
   appendJsonl(world.claudeFile(SLUG, old), [claude.prompt(dir, T0 - 60 * MIN)], T0 - 60 * MIN);
-  appendJsonl(world.helperFile(undefined, SLUG, old), [claude.helper(claude.prompt(dir, T0))], T0);
+  appendJsonl(world.helperFile(undefined, SLUG, old), [claude.helper(claude.prompt(dir, T0 - 60 * MIN))], T0 - 60 * MIN);
   appendJsonl(world.helperFile(), [claude.helper(claude.prompt(dir, T0))], T0);
-  const listed = t.mock.method(fs, 'readdirSync');
-  const looked = t.mock.method(fs, 'lstatSync');
-  const resolved = t.mock.method(fs.realpathSync, 'native');
+  const spies = [t.mock.method(fs, 'readdirSync'), t.mock.method(fs, 'lstatSync'), t.mock.method(fs.realpathSync, 'native')];
+  const oldFolder = path.join(world.claudeRoot, SLUG, old);
+  const touchedOld = () => {
+    const names = spies.flatMap((spy) => spy.mock.calls.map((call) => String(call.arguments[0])));
+    spies.forEach((spy) => spy.mock.resetCalls());
+    return names.filter((name) => name.startsWith(oldFolder));
+  };
   const { tracker } = world.live();
   tracker.scan(true);
+  assert.ok(touchedOld().includes(path.dirname(world.helperFile(undefined, SLUG, old))), 'startup lists it');
   world.clock.set(T0 + SEC);
+  const listed = spies[0];
   tracker.scan(false);
-  const oldFolder = path.join(world.claudeRoot, SLUG, old);
-  const touched = [...listed.mock.calls, ...looked.mock.calls, ...resolved.mock.calls].map((call) => String(call.arguments[0]));
-  assert.deepEqual(touched.filter((name) => name.startsWith(oldFolder)), []);
-  assert.ok(listed.mock.calls.some((call) => call.arguments[0] === path.dirname(world.helperFile())), 'the fresh session\'s is');
+  const fresh = listed.mock.calls.some((call) => call.arguments[0] === path.dirname(world.helperFile()));
+  assert.deepEqual(touchedOld(), [], 'a later scan does not');
+  assert.ok(fresh, 'the fresh session\'s is');
 });
 
 test('helper: Open Terminal looks for a session by its own transcript, never a helper\'s', (t) => {

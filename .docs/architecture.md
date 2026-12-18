@@ -371,7 +371,7 @@ Everything is **polling**; nothing uses `fs.watch`.
 
 | Timer (`tracker.js` `start`) | Interval | Does |
 |---|---|---|
-| `scan` | 3 s | Find project folders and session files; stat everything; list the `subagents` folder of each hot Claude session, and of one whose helpers were tailed this run (its helpers' `agent-<hex>.jsonl` transcripts, tailed for their edits) |
+| `scan` | 3 s | Find project folders and session files; stat everything; list the `subagents` folder of every Claude session at startup, then of each hot one and each one whose helpers were tailed this run (its helpers' `agent-<hex>.jsonl` transcripts, tailed for their edits) |
 | `pollFiles` | 1 s | Read new bytes from "hot" files (modified in the last **15 min**), ≤ 8 MiB per poll |
 | `sweepShips` | 5 s | Re-evaluate attention, depart idle ships |
 | `saveState` | 60 s | Write `universe-state.json` (temp file + rename) |

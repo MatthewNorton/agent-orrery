@@ -22,7 +22,8 @@ const { seekTitles, titleShip } = require('./claude-records');
 
 /** @import { LiveModel, LiveTail } from '../../types/live-model' */
 
-// A helper's (subagent's) transcript, as Claude Code names it in a session's `subagents` folder.
+// A helper's (subagent's) transcript in a session's `subagents` folder: Claude Code 2.1 names it
+// `agent-a` and 16 hex digits (`agent-a02ab282db8d747be.jsonl`); any run of hex digits is taken.
 const HELPER_FILE = /^agent-[0-9a-f]+\.jsonl$/;
 
 /**
@@ -30,7 +31,6 @@ const HELPER_FILE = /^agent-[0-9a-f]+\.jsonl$/;
  * @param {boolean} isStartup
  */
 function scanClaude(model, isStartup) {
-  if (isStartup) model.claudeStartedAt = Date.now();
   let dirs;
   try {
     dirs = fs.readdirSync(model.claudeProjectsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
@@ -40,7 +40,7 @@ function scanClaude(model, isStartup) {
   const now = Date.now();
   const inPlace = helperFolders(model);
   const helped = new Set();
-  for (const tail of model.claudeTails.values()) if (tail.helperOf) helped.add(tail.helperOf);
+  for (const tail of model.claudeTails.values()) if (tail.helperOf && tail.polled) helped.add(tail.helperOf);
   for (const d of dirs) {
     const slug = d.name;
     const dirPath = path.join(model.claudeProjectsDir, slug);
@@ -103,13 +103,13 @@ function scanClaude(model, isStartup) {
     project.totalBytes = totalBytes + (project.codexBytes || 0);
     if (newest > project.lastActivity) project.lastActivity = newest;
 
-    // Tail any file fresh enough to matter; at startup, note where every file ends. Helpers are
-    // looked for beside a session fresh enough to be tailed, and beside one whose helpers were
-    // tailed this run: a session waiting on a long helper writes nothing meanwhile.
+    // Tail any file fresh enough to matter; at startup, note where every file ends, helpers' too.
+    // Later, helpers are looked for beside a session fresh enough to be tailed, and beside one whose
+    // helpers have been polled this run: a session waiting on a long helper writes nothing meanwhile.
     for (const { fp, st } of stats) {
       const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
       if (!model.files.has(fp) && (hot || isStartup)) tailSession(model, fp, st, project.id, hot, isStartup, now);
-      if (hot || helped.has(fp)) tailHelpers(model, fp, project.id, isStartup, now, inPlace);
+      if (hot || isStartup || helped.has(fp)) tailHelpers(model, fp, project.id, isStartup, now, inPlace);
     }
   }
 }
@@ -138,12 +138,11 @@ function tailSession(model, fp, st, projectId, hot, isStartup, now) {
 /**
  * A session hands work to helpers (subagents), and Claude Code writes each helper's transcript
  * beside the session's own: `<session>/subagents/agent-<hex id>.jsonl`; no other file there is
- * read. A fresh one is tailed as a session's is, for its edits alone (live/claude-records.js): from
- * its end when it was made before the startup scan (by its birth time), else from zero in catch-up,
- * as a session file appearing while the app runs is. A birth time of 0, or one equal to the change
- * time (libuv gives the change time where Linux has no statx), is unknown and counts as before: a
- * file whose two are equal has not been written since the clock tick it was made in, so only what
- * was written then (a helper's first record is its brief) is skipped. A cold one is not kept.
+ * read. A helper's transcript is tailed as a session's is, for its edits alone
+ * (live/claude-records.js): the startup scan looks beside every session and notes where each one
+ * ends, so a helper on disk then reads on from there whenever it is next written; one a later scan
+ * finds with no tail kept was made while the app runs, and is read from zero in catch-up, as a
+ * session file appearing then is. A later scan keeps no tail for a cold one.
  * @param {LiveModel} model
  * @param {string} sessionFile the session's own transcript
  * @param {string} projectId
@@ -167,10 +166,12 @@ function tailHelpers(model, sessionFile, projectId, isStartup, now, inPlace) {
     if (!entry.isFile() || !HELPER_FILE.test(entry.name) || model.files.has(fp)) continue;
     let st;
     try { st = fs.lstatSync(fp); } catch { continue; }
-    if (!st.isFile() || now - st.mtimeMs > HOT_WINDOW_MS) continue;
-    const born = st.birthtimeMs === st.ctimeMs ? 0 : st.birthtimeMs;
-    const fromEnd = isStartup || !(born > model.claudeStartedAt);
-    model.files.set(fp, claudeTail(model, fp, projectId, st.size, fromEnd, sessionFile));
+    const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
+    if (!st.isFile() || !(hot || isStartup)) continue;
+    const tail = claudeTail(model, fp, projectId, st.size, isStartup, sessionFile);
+    if (!hot) continue;
+    tail.polled = true;
+    model.files.set(fp, tail);
   }
 }
 

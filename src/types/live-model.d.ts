@@ -172,6 +172,8 @@ export interface LiveTail {
   titleSeek?: number;
   /** Claude: on a helper's (subagent's) transcript, its session's own; only its edits are applied (live/claude-records.js). */
   helperOf?: string;
+  /** Claude: on a helper's tail, set once it has been polled this run; its session's `subagents` is then looked in on every scan (live/claude-source.js). */
+  polled?: boolean;
 }
 
 /** One model the local server lists as loaded. */
@@ -238,8 +240,6 @@ export interface LiveModel {
   files: Map<string, LiveTail>;
   /** Absolute Claude transcript path -> its tail, kept while the file is cold. */
   claudeTails: Map<string, LiveTail>;
-  /** When the startup scan of Claude transcripts ran (Date.now()); 0 before it. */
-  claudeStartedAt: number;
   persisted: PersistedState;
   /** Canonical project path -> project id, saved across runs. */
   pathIds: Record<string, string>;

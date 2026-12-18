@@ -11,7 +11,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { SEC, T0, SLUG, appendJsonl, createWorld, ofType, claude } = require('./support/transcripts');
 const { startClaude, appendAndPoll, pollAt } = require('./support/live-session');
-const { edit, buildsOf, writtenSince, withHelper, fileLink } = require('./support/helper-session');
+const { edit, buildsOf, withHelper, fileLink } = require('./support/helper-session');
 
 test('helper: no link is followed: not a session folder, a `subagents` or a transcript that is one', async (t) => {
   // Each case puts a helper's edit outside where Claude Code writes it, and a link to it there.
@@ -124,6 +124,25 @@ test('helper: a folder out of place for one poll reads on from where it stopped 
   assert.deepEqual(buildsOf(tracker), [2, 2], 'the earlier edit counted once');
 });
 
+test('helper: one poll that cannot lstat its transcript keeps its tail, so no edit counts twice', (t) => {
+  const helper = withHelper(t);
+  const { dir, tracker } = helper;
+  appendAndPoll(helper, [edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js'))], T0 + SEC);
+  // One poll cannot look at the file (a sharing violation, say).
+  const real = fs.lstatSync;
+  const busy = t.mock.method(fs, 'lstatSync', (at, ...rest) => {
+    if (at === helper.file) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return real(at, ...rest);
+  });
+  pollAt(helper, T0 + 2 * SEC);
+  assert.equal(tracker.files.has(helper.file), false);
+  busy.mock.restore();
+  tracker.scan(false);
+  const events = appendAndPoll(helper, [edit(dir, T0 + 3 * SEC, 'toolu_h2', path.join(dir, 'src', 'b.js'))], T0 + 3 * SEC);
+  assert.deepEqual(ofType(events, 'build').map((event) => event.file), [path.join('src', 'b.js')]);
+  assert.deepEqual(buildsOf(tracker), [2, 2], 'the earlier edit counted once');
+});
+
 test('helper: only a transcript named as Claude Code names a helper\'s is read', (t) => {
   const session = startClaude(t);
   const { dir, tracker, world } = session;
@@ -131,7 +150,6 @@ test('helper: only a transcript named as Claude Code names a helper\'s is read',
   const names = ['agent-acompact-1.jsonl', 'notes.jsonl', 'agent-.jsonl', 'agent-A1B2.jsonl', path.basename(world.helperFile())];
   names.forEach((name, index) => {
     appendJsonl(path.join(folder, name), [edit(dir, T0 + SEC, `toolu_${index}`, path.join(dir, 'src', `${index}.js`))], T0 + SEC);
-    writtenSince(path.join(folder, name));
   });
   world.clock.set(T0 + SEC);
   tracker.scan(false);

@@ -13,21 +13,11 @@ const edit = (dir, ts, id, file) => claude.helper(claude.tool(dir, ts, id, 'Edit
 /** The project's builds and the session ship's, as [project, ship]. */
 const buildsOf = (tracker) => [tracker.snapshot().projects[0].totalBuilds, tracker.ships.get(SHIP_ID)?.builds];
 
-// Claude Code writes a helper's transcript again after it makes it. A file whose change time is
-// still its birth time reads as made before startup, so the test moves its change time on.
-function writtenSince(file) {
-  for (let st = fs.statSync(file); st.ctimeMs === st.birthtimeMs; st = fs.statSync(file)) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
-    fs.utimesSync(file, st.atime, st.mtime);
-  }
-}
-
 // A session docked at startup whose helper begins while the app runs, read up to its end.
 function withHelper(t, options) {
   const session = startClaude(t, options);
   const helper = { ...session, file: session.world.helperFile() };
   appendJsonl(helper.file, [claude.helper(claude.prompt(session.dir, T0, 'private brief'))], T0);
-  writtenSince(helper.file);
   session.tracker.scan(false);
   session.tracker.pollFiles();
   session.take();
@@ -45,4 +35,4 @@ function fileLink(target, link) {
   }
 }
 
-module.exports = { edit, buildsOf, writtenSince, withHelper, fileLink };
+module.exports = { edit, buildsOf, withHelper, fileLink };
