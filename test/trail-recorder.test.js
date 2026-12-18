@@ -302,11 +302,11 @@ test('trail recorder: an edit whose folded key is longer than the gate keeps is 
   const { store, observe, ship } = followed();
   // A Windows-path project folds U+0130 to two UTF-16 units: a 255-unit folder, a 510-unit key.
   const bucket = '\u0130'.repeat(255);
-  observe({ ...edit(ship, T0 + 1 * SEC, bucket), key: bucket.toLowerCase() }, edit(ship, T0 + 2 * SEC),
+  observe({ ...edit(ship, T0 + 1 * SEC, bucket), key: bucket.toLowerCase(), isNew: true }, { ...edit(ship, T0 + 2 * SEC), isNew: true },
     // Any other key the gate refuses, the same: an empty one, one with a control character.
     { ...edit(ship, T0 + 3 * SEC, 'docs'), key: '' }, { ...edit(ship, T0 + 4 * SEC, 'kit'), key: '\u0001kit' });
-  assert.deepEqual(store.list()[0].crumbs.filter((crumb) => crumb.kind === 'build').map((crumb) => [crumb.bucket, crumb.key]),
-    [[bucket, null], ['src', 'src'], ['docs', null], ['kit', null]]);
+  assert.deepEqual(store.list()[0].crumbs.filter((crumb) => crumb.kind === 'build').map((crumb) => [crumb.bucket, crumb.key, crumb.isNew]),
+    [[bucket, null, false], ['src', 'src', true], ['docs', null, false], ['kit', null, false]]);
 });
 
 const shown = (trail) => [trail.project, trail.kind, trail.parent, ...trail.crumbs.map((crumb) =>

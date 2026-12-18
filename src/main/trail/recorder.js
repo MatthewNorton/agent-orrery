@@ -206,7 +206,9 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
         // Security: the home-folder rule (src/types/trail.d.ts): nothing of where the edit is.
         store.build(trail, { ts: event.ts, file: null, bucket: '.', key: null, isNew: event.isNew });
       } else {
-        store.build(trail, { ts: event.ts, file: event.file, bucket: event.bucket, key: keptKey(event.key), isNew: event.isNew });
+        // An edit with no planet to point at formed none the log can name (as trail/reread.js reads one).
+        const key = keptKey(event.key);
+        store.build(trail, { ts: event.ts, file: event.file, bucket: event.bucket, key, isNew: key !== null && event.isNew });
       }
     }
   }
