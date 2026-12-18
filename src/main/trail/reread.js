@@ -8,7 +8,7 @@
 // live build of that file gets now. The store and its day files keep every crumb as it was stored.
 
 const { bucketOf, isBucketName, namesIgnoreCase, planetKey, projectFileOf } = require('../build-buckets');
-const { KEY_LIMIT } = require('./crumbs');
+const { keptKey } = require('./crumbs');
 
 /** @import { BuildCrumb, TrailSession } from '../../types/trail' */
 
@@ -21,7 +21,7 @@ const { KEY_LIMIT } = require('./crumbs');
  * planet it says the edit formed was `.claude`, and whether the folder's own one was new then is
  * not known, so it says none was.
  * Security: folding a folder's case can make its key longer than the gate keeps for a recorded
- * crumb (crumbs.js KEY_LIMIT); such a folder has no key either.
+ * crumb; such a folder has no key either (crumbs.js keptKey, as the recorder reads a live build).
  * @param {BuildCrumb} crumb
  * @param {{ path: string }} project
  * @returns {BuildCrumb}
@@ -32,8 +32,8 @@ function buildToday(crumb, project) {
     const file = projectFileOf(project, crumb.file, separator);
     if (file === crumb.file) continue;
     const bucket = bucketOf(file, separator);
-    const key = isBucketName(bucket) ? planetKey(project, bucket) : null;
-    return { ...crumb, file, bucket, key: key !== null && key.length <= KEY_LIMIT ? key : null, isNew: false };
+    const key = isBucketName(bucket) ? keptKey(planetKey(project, bucket)) : null;
+    return { ...crumb, file, bucket, key, isNew: false };
   }
   return crumb;
 }

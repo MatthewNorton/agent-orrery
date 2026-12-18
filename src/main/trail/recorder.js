@@ -9,6 +9,8 @@
 // parent come from its record, and its session's title too: the store keeps that only while the
 // log records words (trail/settings.js). A ship's `detail` is never read.
 
+const { keptKey } = require('./crumbs');
+
 /**
  * @import { Attention, Ship } from '../../types/contract'
  * @import { LiveEvent, LiveShip } from '../../types/live-model'
@@ -204,7 +206,7 @@ function createTrailRecorder(store, shipRecord, keepsNoFiles) {
         // Security: the home-folder rule (src/types/trail.d.ts): nothing of where the edit is.
         store.build(trail, { ts: event.ts, file: null, bucket: '.', key: null, isNew: event.isNew });
       } else {
-        store.build(trail, { ts: event.ts, file: event.file, bucket: event.bucket, key: event.key, isNew: event.isNew });
+        store.build(trail, { ts: event.ts, file: event.file, bucket: event.bucket, key: keptKey(event.key), isNew: event.isNew });
       }
     }
   }
