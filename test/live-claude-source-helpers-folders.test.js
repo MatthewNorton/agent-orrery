@@ -319,6 +319,18 @@ test('helper: one kept while its session folder resolves elsewhere is forgotten 
   assert.equal(tracker.model.claudeTails.has(helper.file), false);
 });
 
+test('helper: one being read is read no more once a scan finds its session\'s transcript gone', (t) => {
+  const helper = withHelper(t);
+  const { dir, tracker, world } = helper;
+  fs.rmSync(world.claudeFile());
+  tracker.scan(false);
+  assert.equal(tracker.files.has(helper.file), false);
+  assert.equal(tracker.model.claudeTails.has(helper.file), false);
+  appendJsonl(helper.file, [edit(dir, T0 + SEC, 'toolu_gone', path.join(dir, 'src', 'a.js'))], T0 + SEC);
+  pollAt(helper, T0 + SEC);
+  assert.equal(tracker.snapshot().projects[0].totalBuilds, 0);
+});
+
 test('helper: only a transcript named as Claude Code names a helper\'s is read', (t) => {
   const session = startClaude(t);
   const { dir, tracker, world } = session;

@@ -40,9 +40,11 @@ a poll finds the folder elsewhere or cannot resolve it just then, the helper is
 not read again until a scan finds the folder in place, and then reads on from
 where it stopped; when a poll finds the folder gone, or in place with the
 transcript gone or not a plain file, or a scan finds the session's own
-transcript gone, it forgets the helper, and a transcript there again, the same
-one moved back included, is read from its start and its edits count again, as
-for a session's own transcript. The transcript
+transcript gone, it forgets the helper and reads it no more, and a transcript
+there again, the same one moved back included, is taken for a helper not seen
+before: read from its start with its edits counting again, as for a session's
+own transcript, or, beside a session whose helpers the startup look could not
+note, from its end when it was last written before startup. The transcript
 must also be a plain file by lstat, not a symbolic link. A hard link is not detected, as for a
 session's own transcript. A folder or transcript swapped for a link between a
 poll's check and its read is read through for that poll, which takes a process

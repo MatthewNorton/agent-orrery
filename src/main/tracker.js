@@ -149,7 +149,9 @@ class Tracker extends EventEmitter {
       // is cold, so it reads on from where it stopped once a scan finds it in place again (a scan
       // drops it once its session's transcript is gone). Once dropped, here (folder or file gone, or
       // not a plain file) or by a scan, a transcript there again, the same one moved back included,
-      // is read from its start and its edits count again, as for a session's own transcript.
+      // is taken for a helper not seen before (claude-source.js tailHelpers): read from its start,
+      // its edits counting again, as for a session's own transcript; or from its end where the
+      // startup look could not note the session's helpers and it was last written before startup.
       const place = tail.helperOf ? helperInPlace(path.dirname(fp)) : 'here';
       if (place !== 'here') {
         this.files.delete(fp);
@@ -165,7 +167,7 @@ class Tracker extends EventEmitter {
         this.files.delete(fp);
         // Security: a helper's tail goes when its file is gone from a folder found in place just
         // above (ENOENT, ENOTDIR); a transcript there again, the same one moved back included, is
-        // read from its start. Any other error (EBUSY, say) keeps it.
+        // taken for a helper not seen before. Any other error (EBUSY, say) keeps it.
         const gone = error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
         if (!tail.helperOf || gone) this.model.claudeTails.delete(fp);
         continue;

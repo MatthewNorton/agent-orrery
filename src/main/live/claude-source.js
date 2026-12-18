@@ -129,11 +129,12 @@ function scanClaude(model, isStartup) {
       if (hot || isStartup || helped.has(fp)) tailHelpers(model, fp, project.id, isStartup, now, inPlace);
     }
   }
-  // A session whose transcript is gone has no helpers left to note, and its helpers' tails go.
+  // A session whose transcript is gone has no helpers left to note; its helpers' tails go, and one
+  // being read is read no more.
   for (const [file, kept] of unseen) {
     if (!absent(file)) continue;
     model.claudeHelpersUnnoted.delete(file);
-    for (const fp of kept) model.claudeTails.delete(fp);
+    for (const fp of kept) { model.claudeTails.delete(fp); model.files.delete(fp); }
   }
 }
 
