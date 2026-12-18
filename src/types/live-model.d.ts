@@ -66,6 +66,11 @@ export interface LiveShip {
    * be far older (a resumed or forked session opens with the records it copied).
    */
   seenAt?: number;
+  /**
+   * Live, a Claude ship: the newest edit its session's helpers made after its turn ended, which keeps
+   * it from departing as idle (departIdleShips) without undoing 'done' (it is not `lastEvent`).
+   */
+  helperEditAt?: number;
   taskId?: string;
   turnOutcome?: string;
   /**
@@ -170,6 +175,14 @@ export interface LiveTail {
   titles?: { ai: string | null; custom: string | null };
   /** Claude: where a tail begun past its file's start began, until its title has been looked for behind it; 0 after. */
   titleSeek?: number;
+  /** Claude: on a helper's (subagent's) transcript, its session's own; only its edits are applied (live/claude-records.js). */
+  helperOf?: string;
+  /**
+   * Claude: on a helper's tail, when (Date.now()) a scan last handed it to the poller or a poll last
+   * read bytes from it; its session's `subagents` is looked in by each scan that finds the session
+   * for 4 hours after (HELPER_WAIT_MS, live/claude-source.js).
+   */
+  polledAt?: number;
 }
 
 /** One model the local server lists as loaded. */
@@ -234,8 +247,21 @@ export interface LiveModel {
   departed: Map<string, LiveShip>;
   /** Absolute transcript path -> tail, for every file polled. */
   files: Map<string, LiveTail>;
-  /** Absolute Claude transcript path -> its tail, kept while the file is cold. */
+  /**
+   * Absolute Claude transcript path -> its tail, kept while the file is cold. A poll drops one when
+   * its file is gone (not on another error), and a helper's also when its folder is gone or the file
+   * is not a plain one (tracker.js); a scan drops a session's when its transcript is gone, and its
+   * helpers' with it (live/claude-source.js).
+   */
   claudeTails: Map<string, LiveTail>;
+  /**
+   * Claude session transcripts beside which the startup scan could not note every helper's end (the
+   * `subagents` folder not resolved or not listed just then, a helper not lstat'ed); each scan that
+   * finds the session looks there until one notes them all, or the folder or the session's
+   * transcript is gone (live/claude-source.js). A folder that resolves elsewhere is not in it. It
+   * only shrinks after startup.
+   */
+  claudeHelpersUnnoted: Set<string>;
   persisted: PersistedState;
   /** Canonical project path -> project id, saved across runs. */
   pathIds: Record<string, string>;

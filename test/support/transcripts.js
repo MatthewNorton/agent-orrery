@@ -21,6 +21,7 @@ const CODEX_SESSION = '019f0000-0000-7000-8000-000000000201';
 const CODEX_LATER = '019f0000-0000-7000-8000-000000000299';
 const CODEX_PARENT = '019f0000-0000-7000-8000-000000000111';
 const TASK_ID = '3f2a6c1e-8b4d-4e5f-9a6b-7c8d9e0f1a2b';
+const HELPER_AGENT = 'a1b2c3d4e5f600001';
 const SHIP_ID = `ship:${SLUG}:${CLAUDE_SESSION}`;
 const codexShipId = (sessionId) => `ship:codex:${sessionId}`;
 // A build event's file with '/' between its folders, as history writes it and live does on POSIX.
@@ -105,6 +106,10 @@ function createWorld(t, { now = T0 } = {}) {
     claudeFile(slug = SLUG, session = CLAUDE_SESSION) {
       return path.join(claudeRoot, slug, `${session}.jsonl`);
     },
+    // A helper's (subagent's) transcript, beside its session's own as Claude Code writes it.
+    helperFile(agentId = HELPER_AGENT, slug = SLUG, session = CLAUDE_SESSION) {
+      return path.join(claudeRoot, slug, session, 'subagents', `agent-${agentId}.jsonl`);
+    },
     codexFile(sessionId = CODEX_SESSION, dir = codexRoot) {
       return path.join(dir, '2026', '07', '21', `rollout-2026-07-21T12-00-00-${sessionId}.jsonl`);
     },
@@ -166,6 +171,8 @@ const claude = {
   turnDone: (cwd, ts) => ({ type: 'system', subtype: 'turn_duration', timestamp: iso(ts), cwd }),
   // Claude Code 2.1's copy of one message of an API request: no timestamp, no cwd.
   blob: (record) => ({ type: 'api-request-blob', hash: 'blob-fixture', sessionId: CLAUDE_SESSION, message: record.message }),
+  // A record as a helper's transcript holds it: its session's id, and the helper's own.
+  helper: (record, agentId = HELPER_AGENT) => ({ ...record, isSidechain: true, sessionId: CLAUDE_SESSION, agentId }),
 };
 
 // A Codex patch's `changes`: every file under the same change.

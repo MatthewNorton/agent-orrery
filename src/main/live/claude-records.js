@@ -57,6 +57,7 @@ function pollClaudeFile(model, fp, tail, st) {
     fs.closeSync(fd);
     chunk = buf.toString('utf8', 0, n);
     tail.offset += n;
+    if (tail.helperOf) tail.polledAt = Date.now();
   } catch {
     return;
   }
@@ -139,12 +140,21 @@ function seekTitles(tail, file) {
   }
 }
 
+/** @param {string} file */
+function plainFile(file) {
+  try { return fs.statSync(file).isFile(); } catch { return false; }
+}
+
 /**
  * @param {LiveModel} model
  * @param {string} line
- * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'drift' | 'titles'>} tail
+ * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'drift' | 'titles' | 'helperOf'>} tail
  */
 function parseLine(model, line, tail) {
+  if (tail.helperOf) {
+    applyHelperLine(model, line, tail);
+    return;
+  }
   const record = noteRecord(tail, line, claudeRecordFacts);
   // Only a JSON object is a record; the canary has counted any other line.
   if (!plainObject(record)) return;
@@ -186,6 +196,48 @@ function parseLine(model, line, tail) {
     } else if (signal.type === 'tool-end' && signal.callId) {
       onToolResult(model, signal.callId, ts);
     }
+  }
+}
+
+/**
+ * A line of a helper's (subagent's) transcript. Only its verified edits inside the project count,
+ * each as the session's own would, on the session's ship, made as the session's own records make it
+ * when there is none (a main ship, though a helper's records say `isSidechain`) and titled from the
+ * session's tail; one made after the session's turn ended leaves the ship's `lastEvent`, and so its
+ * 'done', as they are. Nothing else in it touches the ship or the project, and the format canary
+ * counts none of it: the session's own transcript, in the same format, is what it counts.
+ * @param {LiveModel} model
+ * @param {string} line
+ * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'helperOf'>} tail
+ */
+function applyHelperLine(model, line, tail) {
+  const record = parseJsonLine(line);
+  const project = model.projects.get(tail.project);
+  const ts = record && project ? safeTimestamp(record.timestamp, Date.now()) : null;
+  if (ts === null) return;
+  for (const signal of claudeRecordToSignals(record)) {
+    if (signal.type !== 'tool-start' || !claudeTool(signal.tool).build) continue;
+    // Security: a helper's record can only count an edit inside the project's own folder; its
+    // cwd is never adopted, so it cannot give a project a folder or move one.
+    const rel = signal.filePath && relativeInside(project.path, signal.filePath);
+    if (!rel) continue;
+    const ship = ensureShip(model, tail.project, tail.session, false, ts, tail.catchup === true);
+    const session = model.claudeTails.get(tail.helperOf || '');
+    if (session) {
+      // A session cold at startup has not yet looked for its title behind its tail.
+      // Security: its transcript is opened only when a stat just before finds a plain file at its
+      // path (a pipe there would block the open, and the app with it); one swapped in between still
+      // blocks it, as on every read of a session's transcript, which takes a process that can write there.
+      if (session.titleSeek && plainFile(tail.helperOf || '')) seekTitles(session, tail.helperOf || '');
+      session.titleSeek = 0;
+      titleShip(ship, session);
+    }
+    // The edit is the session's work: its ship stays while its helpers edit. A helper left at work
+    // after the turn ended does not undo or announce again the turn's 'done' (helperEditAt).
+    if (ship.turnDone === true) ship.helperEditAt = Math.max(ship.helperEditAt || 0, ts);
+    else ship.lastEvent = Math.max(ship.lastEvent, ts);
+    if (ts > project.lastActivity) project.lastActivity = ts;
+    addBuild(model, project, ship, rel, ts, tail.catchup);
   }
 }
 
