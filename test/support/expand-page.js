@@ -9,10 +9,10 @@ const L = require('../../src/renderer/panel-layout.js');
 const K = require('../../src/renderer/shortcuts.js');
 const { appLayer, runApp } = require('./renderer-source');
 const { fakeDocument, fakeElement, withClass } = require('./fake-dom');
+const { logParts, LOG_FILES } = require('./ship-log-page');
 
 const RIGHT = ['agents', 'galaxies', 'feed', 'log', 'ideas'];
 const LEFT = ['needs-you', 'tasks', 'summary'];
-const LOG_FILES = ['app/panels/log/panel.js', 'app/panels/log/route.js', 'app/panels/log/did.js', 'app/panels/log/timeline.js'];
 const WINDOW_W = 1600;
 
 /** `before` and `after`, which the fake DOM lacks, on an element made by the page. */
@@ -59,14 +59,21 @@ function page() {
       const panel = L.panel(key);
       const el = railEl.appendChild(moduleEl('section', panel.id, key));
       el.className = 'panel mod';
+      // As index.html has them: the Needs you alert's and the Summary's chevron right in the header
+      // (app/modules.js moduleHead), every other panel's after its note in the header's actions.
       const head = el.appendChild(Object.assign(document.createElement('header'), { className: 'mod-h' }));
       head.append(Object.assign(document.createElement('h2'), { className: 'mod-title', textContent: panel.name }));
+      const fold = Object.assign(document.createElement('button'), { className: 'mod-x' });
+      if (key === 'needs-you' || key === 'summary') {
+        head.appendChild(fold);
+        continue;
+      }
       const actions = head.appendChild(Object.assign(document.createElement('span'), { className: 'panel-head-actions' }));
-      actions.appendChild(Object.assign(document.createElement('button'), { className: 'mod-x' }));
+      const note = actions.appendChild(Object.assign(document.createElement('span'), { className: key === 'log' ? 'panel-note log-note' : 'panel-note' }));
+      actions.appendChild(fold);
       if (key === 'feed') el.appendChild(Object.assign(document.createElement('div'), { id: 'feed-list', className: 'feed-list' }));
       if (key === 'log') {
-        const note = head.insertBefore(document.createElement('span'), actions);
-        for (const id of ['log-project', 'log-count']) note.appendChild(Object.assign(document.createElement('span'), { id }));
+        for (const id of ['log-project', 'log-count']) note.appendChild(Object.assign(document.createElement('span'), { id, className: id }));
         for (const id of ['log-tools', 'log-list']) el.appendChild(Object.assign(document.createElement('div'), { id, className: id }));
       }
     }
@@ -78,7 +85,7 @@ function page() {
 
   const app = appLayer();
   Object.assign(app.state, { projectSettings: { open: false }, current: { view: 'system', projectId: 'p' } });
-  const toasts = [], dismissed = [], routes = [];
+  const dismissed = [], routes = [];
   // The system view, as the ship's log asks it to light a planet and draw or take away a route.
   app.state.activeView = {
     markPlanet() {}, showRoute: (stops) => { routes.push('show'); return stops.length; }, clearRoute: () => { routes.push('clear'); },
@@ -87,7 +94,7 @@ function page() {
     uiZoom: () => 1, syncPanelsMenu() {}, closePanelsMenu: () => false,
     // Of the chrome, only the ship's log draws here (app/chrome-queue.js).
     renderChromeNow: (mask) => { if (mask & app.const.CHROME.LOG) app.renderShipLog(); },
-    showToast: (text) => toasts.push(text), dismissToast: () => { dismissed.push(1); return false; },
+    showToast() {}, dismissToast: () => { dismissed.push(1); return false; },
     setRailCount() {}, playbackReferenceTs: () => 10_000, projectName: (id) => id,
   });
   const tokens = { '--rail-l': '296px', '--rail-r': '312px', '--dock-h': '52px', '--space-3': '12px', '--sidebar-compact-w': '56px' };
@@ -121,7 +128,7 @@ function page() {
   const press = (key, mods = {}) => document.fire('keydown', {
     key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, target: null, defaultPrevented: false, ...mods,
   });
-  return { AUR, app, S, document, $, panelOf, buttonOf, button, wide, folded, width, press, toasts, dismissed, routes };
+  return { AUR, app, S, document, $, panelOf, buttonOf, button, wide, folded, width, press, dismissed, routes, ...logParts($) };
 }
 
 module.exports = { page, LEFT, RIGHT };

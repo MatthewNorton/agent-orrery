@@ -313,7 +313,7 @@ const NODES = {
   agentl: { label: 'agent-launcher.js', lines: 398, note: 'factory', layer: 'main', path: 'src/main/agent-launcher.js',
     job: 'Finds the native codex binary on PATH (never inside the project) and spawns codex exec detached.',
     issues: ['The task-text prompt path never runs in production: the coordinator does not pass text'] },
-  terml: { label: 'terminal/*.js', lines: 492, note: 'target · focus · launcher', layer: 'main', path: 'src/main/terminal/',
+  terml: { label: 'terminal/*.js', lines: 511, note: 'target · focus · launcher', layer: 'main', path: 'src/main/terminal/',
     job: 'target.js finds the live session\'s own terminal and focus.js brings it forward (with process.js and macos.js); for a dormant project, launcher.js builds and spawns the terminal command for its folder: shell:false, detached, unref.',
     issues: ['launcher.js: unit tests cover macOS and Linux only; Windows only via grade-control'] },
   pathsafety: { label: 'path-safety.js', lines: 395, note: 'functions', layer: 'main', path: 'src/main/path-safety.js',

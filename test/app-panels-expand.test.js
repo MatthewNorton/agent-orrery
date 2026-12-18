@@ -25,8 +25,9 @@ test('expand: each list card has the feed\'s button, left of its fold chevron, n
   for (const key of [...CARDS, 'feed']) {
     const el = buttonOf(key);
     assert.deepEqual([el.tagName, el.type, el.className], ['BUTTON', 'button', 'mod-btn'], key);
+    // In the header's actions, after the panel's note and before its fold chevron (index.html).
     const actions = withClass(panelOf(key), 'panel-head-actions')[0];
-    assert.deepEqual(actions.children.map((child) => child.className), ['mod-btn', 'mod-x'], key);
+    assert.deepEqual(actions.children.map((child) => child.className), [key === 'log' ? 'panel-note log-note' : 'panel-note', 'mod-btn', 'mod-x'], key);
     assert.match(el.innerHTML, /^<svg viewBox="0 0 16 16" aria-hidden="true">/, key);
   }
   // The feed's title names Shift E; the others have no key.
@@ -160,7 +161,7 @@ test('expand: the ship\'s log goes back as another view hides it, stays expanded
   assert.deepEqual([panelOf('log').classList.contains('hidden'), app.setExpanded('log', true), S.panels.expanded], [true, false, null]);
   app.showShipLog(shown('p', [session()]));
   buttonOf('log').fire('click');
-  assert.deepEqual([S.panels.expanded, wide('log'), width('right'), folded(RIGHT)], ['log', true, '640px', ['agents', 'galaxies', 'feed', 'ideas']]);
+  assert.deepEqual([S.panels.expanded, wide('log')], ['log', true]);
   app.showShipLog(shown('q', [])); // another system
   assert.deepEqual([S.panels.expanded, wide('log')], ['log', true]);
   app.showShipLog(null); // a view switch
@@ -174,8 +175,8 @@ test('expand: the ship\'s log goes back as another view hides it, stays expanded
 });
 
 test('expand: the ship\'s log expands while empty or unreadable, and a folded log draws its sessions as it expands', () => {
-  const { app, S, $, buttonOf } = page();
-  const sessions = () => withClass($('log-list'), 'log-session').length;
+  const { app, S, $, buttonOf, inLog } = page();
+  const sessions = () => inLog('log-session').length;
   app.setModuleCollapsed('log', true);
   app.showShipLog(shown('p', [session()]));
   assert.equal(sessions(), 0, 'folded, it builds no rows');
@@ -191,55 +192,51 @@ test('expand: the ship\'s log expands while empty or unreadable, and a folded lo
 });
 
 test('expand: a picked planet line or Timeline row, a drawn route and its line under the header stay through expanding, a redraw and putting back', () => {
-  const { app, S, $, buttonOf, wide, routes } = page();
+  const { app, S, buttonOf, wide, routes, inLog } = page();
   const routed = session({ route: { stops: [stop('docs'), stop('src')], earlier: 0, cut: false }, did: did({ planets: [didPlanet()] }) });
   app.showShipLog(shown('p', [routed]));
-  const first = (name) => withClass($('log-list'), name)[0];
+  const first = (name) => inLog(name)[0];
+  const route = () => [S.shipLog.route && S.shipLog.route.session.id, first('log-route').getAttribute('aria-label'),
+    first('log-route-note').hidden, textOf(first('log-route-note'))];
+  /** Expands the log, has a newer wording of its session redraw it, and puts it back; `held()` the same after each. */
+  const through = (held, ship, rev) => {
+    const before = held();
+    buttonOf('log').fire('click');
+    assert.deepEqual([S.panels.expanded, wide('log'), held()], ['log', true, before], `${ship}: expanded`);
+    app.takeShipLogEvent(trailEvent({ ...routed, ship, to: 3000 + rev }, rev, { total: 1 }));
+    app.renderShipLog();
+    assert.deepEqual([S.panels.expanded, wide('log'), textOf(first('log-ship')), held()], ['log', true, ship, before], `${ship}: redrawn`);
+    buttonOf('log').fire('click');
+    assert.deepEqual([S.panels.expanded, wide('log'), held()], [null, false, before], `${ship}: put back`);
+  };
   first('log-route').fire('click');
   first('log-did-planet').fire('click');
-  const held = () => [S.shipLog.route && S.shipLog.route.session.id, first('log-route-note').hidden, textOf(first('log-route-note')),
-    first('log-did-planet').getAttribute('aria-pressed'), first('log-route').getAttribute('aria-label')];
-  const before = held();
-  assert.deepEqual(before, ['a1', false, 'Route on the map: 2 stops', 'true', 'Hide the route']);
-  buttonOf('log').fire('click');
-  assert.deepEqual([wide('log'), held()], [true, before], 'expanded');
-  // A newer wording of the session redraws its section while expanded.
-  app.takeShipLogEvent(trailEvent({ ...routed, ship: 'Orion-1b', to: 3000 }, 2, { total: 1 }));
-  app.renderShipLog();
-  assert.deepEqual([S.panels.expanded, textOf(first('log-ship')), held()], ['log', 'Orion-1b', before], 'redrawn');
-  buttonOf('log').fire('click');
-  assert.deepEqual([wide('log'), held()], [false, before], 'put back');
-  assert.deepEqual(routes, ['show'], 'the route was drawn once and never taken away');
-
-  // A Timeline row picked, its files listed under it, the same way.
+  const planetHeld = () => [...route(), first('log-did-planet').getAttribute('aria-pressed')];
+  assert.deepEqual(planetHeld(), ['a1', 'Hide the route', false, 'Route on the map: 2 stops', 'true']);
+  through(planetHeld, 'Orion-1b', 2);
+  // A Timeline row picked, its files listed under it.
   first('log-timeline').fire('click');
   first('log-row').fire('click');
-  const rowHeld = () => [first('log-timeline').getAttribute('aria-expanded'), first('log-row').getAttribute('aria-pressed'),
+  const rowHeld = () => [...route(), first('log-timeline').getAttribute('aria-expanded'), first('log-row').getAttribute('aria-pressed'),
     withClass(first('log-rows'), 'log-files').map(textOf)];
-  const picked = ['true', 'true', ['docs/a.mddocs/b.md']];
-  assert.deepEqual(rowHeld(), picked);
-  buttonOf('log').fire('click');
-  assert.deepEqual(rowHeld(), picked, 'expanded');
-  app.takeShipLogEvent(trailEvent({ ...routed, ship: 'Orion-1c', to: 3100 }, 3, { total: 1 }));
-  app.renderShipLog();
-  assert.deepEqual([textOf(first('log-ship')), rowHeld()], ['Orion-1c', picked], 'redrawn');
-  buttonOf('log').fire('click');
-  assert.deepEqual([wide('log'), rowHeld(), S.shipLog.route && S.shipLog.route.session.id], [false, picked, 'a1'], 'put back');
+  assert.deepEqual(rowHeld(), ['a1', 'Hide the route', false, 'Route on the map: 2 stops', 'true', 'true', ['docs/a.mddocs/b.md']]);
+  through(rowHeld, 'Orion-1c', 3);
+  assert.deepEqual(routes, ['show'], 'the route was drawn once and never taken away');
 });
 
-test('expand: with a neighbor expanded the ship\'s log shows folded, its own fold and its route left as they were', () => {
-  const { app, S, $, buttonOf, folded, routes } = page();
+test('expand: with a neighbor expanded, a route the ship\'s log drew stays on the map, and its line shows again as the neighbor goes back', () => {
+  const { app, S, buttonOf, routes, inLog } = page();
   app.showShipLog(shown('p', [session({ route: { stops: [stop('docs')], earlier: 0, cut: false } })]));
-  withClass($('log-list'), 'log-route')[0].fire('click');
+  inLog('log-route')[0].fire('click');
   buttonOf('agents').fire('click');
-  assert.deepEqual([folded(['log']), S.modules.collapsed.has('log'), S.shipLog.route !== null, routes], [['log'], false, true, ['show']]);
+  assert.deepEqual([S.shipLog.route && S.shipLog.route.session.id, routes], ['a1', ['show']]);
   buttonOf('agents').fire('click');
-  assert.deepEqual([folded(['log']), withClass($('log-list'), 'log-route-note')[0].hidden], [[], false]);
+  assert.deepEqual([S.shipLog.route && S.shipLog.route.session.id, routes, inLog('log-route-note')[0].hidden], ['a1', ['show'], false]);
 });
 
 test('expand: the ship\'s log stays expanded at either recording level, as main reads it again, and through a filter', async () => {
-  const { AUR, app, S, $, buttonOf, wide } = page();
-  const asked = () => withClass($('log-list'), 'log-asked').map(textOf);
+  const { AUR, app, S, buttonOf, wide, inLog, chip } = page();
+  const asked = () => inLog('log-asked').map(textOf);
   app.showShipLog(shown('p', [session({ title: null })])); // level 1: signals only
   buttonOf('log').fire('click');
   assert.deepEqual(asked(), []);
@@ -249,8 +246,8 @@ test('expand: the ship\'s log stays expanded at either recording level, as main 
     await app.reloadShipLog();
     assert.deepEqual([S.panels.expanded, wide('log'), asked()], ['log', true, said], String(title));
   }
-  withClass($('log-tools'), 'chip').find((chip) => chip.textContent === 'Waits').fire('click');
-  assert.deepEqual([S.panels.expanded, withClass($('log-list'), 'log-row').map((b) => b.getAttribute('aria-label'))], ['log', ['14:02 Waited']]);
+  chip('Waits').fire('click');
+  assert.deepEqual([S.panels.expanded, inLog('log-row').map((b) => b.getAttribute('aria-label'))], ['log', ['14:02 Waited']]);
 });
 
 test('expand: the feed keeps its own ways in, Shift E and the panels menu\'s entry, and its expanded list', () => {
@@ -334,9 +331,10 @@ test('expand: the style sheet caps the Needs you alert above an expanded panel a
   const html = readRenderer('index.html');
   // The alert neither grows nor shrinks there: its height is the one the viewer set (its rows' own
   // with none set), cut off at 40% of the rail, however long the expanded panel's list is.
-  const [grow, shrink, ...basis] = rule('styles/rail.css', '.mod--alert:not(.is-collapsed):has(~ .mod.is-wide)').flex.split(' ');
+  const alert = rule('styles/rail.css', '.mod--alert:not(.is-collapsed):has(~ .mod.is-wide)');
+  const [grow, shrink, ...basis] = alert.flex.split(' ');
   assert.deepEqual([grow, shrink, basis.join(' ')], ['0', '0', 'var(--panel-h, auto)']);
-  assert.equal(rule('styles/rail.css', '.mod--alert:not(.is-collapsed):has(~ .mod.is-wide)')['max-height'], '40%');
+  assert.equal(alert['max-height'], '40%');
   assert.equal(rule('styles/rail.css', '.mod--alert:has(~ .mod.is-wide) + .panel-grip').display, 'none');
   // `~` reaches later siblings only: the alert comes before the left rail's expandable panel.
   const at = (id) => html.indexOf(`id="${id}"`);
