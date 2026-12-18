@@ -4,9 +4,16 @@
    unfinished session left off; what it did; its Timeline of rows, each a button with a mono time, a
    sentence, a dimmer mono object and a planet chip. Every value is a token from tokens.css. */
 .log-panel { flex: 0 1 auto; min-height: var(--header-h); max-height: 44%; }
-.log-note { min-width: 0; }
-.log-project { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
-.log-project:not(:empty) + span:not(:empty)::before { content: "·"; margin-right: 7px; color: var(--ink-3); }
+/* The header, at any rail width: the panel's name whole, then the note, one clipped line beside the
+   expand and fold buttons. The count sits at its right, cut with an ellipsis only when it alone does
+   not fit; the project's name goes to its left, whole up to its cap, or wraps onto the line clipped
+   away when there is no room for it, its dot with it. */
+.log-panel .mod-title { flex: none; }
+.log-note { flex-flow: row-reverse wrap; align-content: flex-start; min-width: 0; height: 16px; overflow: hidden; line-height: 16px; }
+.log-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.log-project { order: 1; max-width: 140px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.log-project:not(:empty):has(+ .log-count:not(:empty)) { position: relative; padding-right: 11px; }
+.log-project:not(:empty):has(+ .log-count:not(:empty))::after { content: "·"; position: absolute; right: 0; color: var(--ink-3); }
 .log-tools { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--hair); }
 /* the chips stay one row; Export .md sits beside them at the right when the rail is wide enough,
    and under them, still at the right, when it is not (as at the default --rail-r) */
@@ -86,3 +93,8 @@
 .log-files li { color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
 .log-files .log-files-more { color: var(--ink-3); font-family: var(--font-sans); }
 .log-more { padding: 2px var(--space-3) 0 calc(var(--space-3) + 62px); color: var(--ink-3); font-size: 12px; line-height: 16px; }
+
+/* Expanded (app/panels/expand.js): the rail's height, and the project's name and the planet chips
+   cut short only past wider caps; the rest grows or wraps into the width by itself. */
+.log-panel.is-wide .log-project { max-width: 360px; }
+.log-panel.is-wide .log-planet { max-width: 220px; }

@@ -8,6 +8,17 @@ const { appLayer, logsOf, runApp } = require('./renderer-source');
 const { fakeDocument, withClass } = require('./fake-dom');
 
 const IDS = ['log-panel', 'log-list', 'log-project', 'log-count', 'log-tools', 'compact-log-button'];
+/** The panel's files, in the order index.html loads them. */
+const LOG_FILES = ['app/panels/log/panel.js', 'app/panels/log/route.js', 'app/panels/log/did.js', 'app/panels/log/timeline.js'];
+
+/**
+ * The log's parts in a page whose element by id is `$`: `inLog(name)` the elements of a class in its
+ * list, `chip(label)` a filter chip.
+ */
+const logParts = ($) => ({
+  inLog: (name) => withClass($('log-list'), name),
+  chip: (label) => withClass($('log-tools'), 'chip').find((b) => b.textContent === label),
+});
 
 /** A row as main words it (src/main/trail/words.js). */
 const row = (over = {}) => ({
@@ -55,28 +66,28 @@ function loadPanel({ layout = false } = {}) {
     projectName: (id) => (app.state.store.projects.get(id) || { name: id }).name,
     setRailCount: (...args) => counts.push(args),
     showToast: (text) => toasts.push(text),
+    syncExpanded() {},
     ...(layout
-      ? { syncPanelsMenu() {}, syncExpanded() {}, foldedByExpanded: () => false, titleWithKey() {}, keyChips: () => '', dismissToast() {} }
+      ? { syncPanelsMenu() {}, foldedByExpanded: () => false, titleWithKey() {}, keyChips: () => '', dismissToast() {} }
       : { panelState: (key) => (key === 'log' ? panel.state : 'open') }),
   });
   // The bridge's export: each call's arguments, answered by `bridge.answer`.
   const bridge = { answer: async () => ({ ok: true, name: 'log.md' }) };
   const window = { AU: { trailExport: (...args) => { exports.push(args); return bridge.answer(...args); } } };
   if (layout) window.AUR_PANEL_LAYOUT = require('../../src/renderer/panel-layout.js');
-  const files = [...(layout ? ['app/modules.js', 'app/panels/layout.js'] : []), 'app/chrome-queue.js', 'app/store.js',
-    'app/panels/log/panel.js', 'app/panels/log/route.js', 'app/panels/log/did.js', 'app/panels/log/timeline.js'];
+  const files = [...(layout ? ['app/modules.js', 'app/panels/layout.js'] : []), 'app/chrome-queue.js', 'app/store.js', ...LOG_FILES];
   const AUR = runApp(files, app, { document, window });
   const logs = logsOf({ AUR });
   app.wireShipLog();
   const $ = (id) => document.getElementById(id);
-  const rows = () => withClass($('log-list'), 'log-row');
-  const chip = (label) => withClass($('log-tools'), 'chip').find((b) => b.textContent === label);
+  const { inLog, chip } = logParts($);
+  const rows = () => inLog('log-row');
   // A LIVE batch as boot.js takes it: the reducer, then the chrome it dirties, drawn now.
   const live = (ev) => { app.applyEvent(ev); app.renderChromeNow(app.chromeMaskFor(ev)); };
   const exportButton = () => withClass($('log-tools'), 'log-export')[0];
-  const sections = () => withClass($('log-list'), 'log-session');
+  const sections = () => inLog('log-session');
   // Opens every closed Timeline, as a viewer does before picking one of its rows.
-  const openTimelines = () => withClass($('log-list'), 'log-timeline')
+  const openTimelines = () => inLog('log-timeline')
     .filter((button) => button.getAttribute('aria-expanded') === 'false').forEach((button) => button.fire('click'));
   return {
     AUR, app, document, $, rows, chip, marked, routes, view, counts, live, S: app.state, toasts, exports, bridge, logs,
@@ -84,4 +95,4 @@ function loadPanel({ layout = false } = {}) {
   };
 }
 
-module.exports = { loadPanel, row, session, stop, trailEvent, did, didPlanet };
+module.exports = { loadPanel, logParts, LOG_FILES, row, session, stop, trailEvent, did, didPlanet };
