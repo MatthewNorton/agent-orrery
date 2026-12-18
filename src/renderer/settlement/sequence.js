@@ -1,3 +1,4 @@
+// @ts-check
 // One clock for playback and seeking. Positions are in the building's local frame,
 // in Breakwater units, measured from the center of the pad with the hatch facing -Z.
 'use strict';

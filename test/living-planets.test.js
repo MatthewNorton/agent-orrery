@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { history, atlas, snapshot, nextStep, deckCount, firstChange, growth, colony, folders, types } = require('../experiments/living-planets/history.js');
 
-const { assemblyPlan, phaseAt, liftPose, rack, height, sling, bayZ } = require('../experiments/living-planets/sequence.js');
+const { assemblyPlan, phaseAt, liftPose, rack, height, sling, bayZ } = require('../src/renderer/settlement/sequence.js');
 
 const a = 'src/renderer/app/boot.js';
 const b = 'src/renderer/app/panels/tasks.js';

@@ -1,3 +1,4 @@
+// @ts-check
 // Interchangeable roof equipment. Every mount seats on the 0.293-high pressure lid.
 // -Z faces the hatch. The split dome, barrel vault and paired tanks share its footprint.
 'use strict';

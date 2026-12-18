@@ -1,3 +1,4 @@
+// @ts-check
 // Each path keeps a fixed plot throughout the replay. Repeated components share mesh buffers.
 'use strict';
 (function (L,B) {
@@ -219,6 +220,40 @@
       }
     };
   }
+
+  function growPlot({parts,frame},amount) {
+    const progress=window.AUR.worlds.math.clamp(amount)*parts.length;
+    let frameY=null,changed=false;
+    for(const [i,{item,y,deck}] of parts.entries()) {
+      const local=progress-i;
+      if(deck && local>=0 && local<.89) frameY=y;
+      const show=local>=(deck ? .89 : .42);
+      if(item.isEnabled(false)!==show) {
+        item.setEnabled(show);
+        changed=true;
+      }
+    }
+    if(frameY!==null && frame.position.y!==frameY) {
+      frame.position.y=frameY;
+      changed=true;
+    }
+    if(frame.isEnabled(false)!==(frameY!==null)) {
+      frame.setEnabled(frameY!==null);
+      changed=true;
+    }
+    return changed;
+  }
+
+  L.growthSeconds=1.34;
+  L.growPlots=function(groups,progress) {
+    const span=groups.length===1 ? 1 : .64;
+    let changed=false;
+    for(let i=0;i<groups.length;i++) {
+      const delay=groups.length===1 ? 0 : .36*i/(groups.length-1);
+      if(growPlot(groups[i],(progress-delay)/span)) changed=true;
+    }
+    return changed;
+  };
 
   L.settlement=function(scene,root,m,model) {
     const pave=streets(scene,root,m,model.sites);

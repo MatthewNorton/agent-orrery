@@ -134,7 +134,7 @@
     // The open planet's system, for its card's solar-system rows: set as the planet opens, fetched
     // again (one request at a time) when a build starts a planet, also one that came while the
     // planet of project `awaited` was opening (`missed`) (app/project/control.js).
-    planetSystem: { data: null, loading: false, stale: false, awaited: null, missed: false },
+    planetSystem: { data: null, arriving: null, loading: false, stale: false, awaited: null, missed: false },
     routeRequestGeneration: 0,
     // The rebuild of the view shown on its way (A.rebuildRoute): its route, and what to run once it lands.
     rebuild: /** @type {{ request: number, after: (() => void) | null } | null} */ (null),

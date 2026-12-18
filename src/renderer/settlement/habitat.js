@@ -1,3 +1,4 @@
+// @ts-check
 // Local frame shared by the base, pressure decks and roof. The entry faces -Z.
 // Y=0 is the shoe plane. One housing is 6.6 across the flats in Breakwater units.
 'use strict';

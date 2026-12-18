@@ -1,3 +1,4 @@
+// @ts-check
 // Temporary worksite geometry. The shell seals over a recessed structural frame.
 // Reference front controls the window stations, +Y is up and the airlock faces -Z.
 'use strict';

@@ -179,8 +179,8 @@ export async function captureFeed({ cycleMs }) {
       for (const name of planetNames(system, project)) {
         const planet = await tracker.getPlanet(project.id, name);
         if (!planet) continue;
-        // The bridge answers with the project as it stands.
-        const { project: _project, ...recorded } = planet;
+        // The bridge supplies the current project. The looping feed has no live settlement log.
+        const { project: _project, settlement: _settlement, ...recorded } = planet;
         planets[project.id][name] = recorded;
       }
     }

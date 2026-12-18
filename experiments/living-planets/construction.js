@@ -5,29 +5,6 @@
   const {assemblyPlan,phaseAt}=L.sequence;
   const {clamp}=window.AUR.worlds.math;
 
-  function growPlot({parts,frame},amount) {
-    const progress=clamp(amount)*parts.length;
-    let frameY=null,changed=false;
-    for(const [i,{item,y,deck}] of parts.entries()) {
-      const local=progress-i;
-      if(deck && local>=0 && local<.89) frameY=y;
-      const show=local>=(deck ? .89 : .42);
-      if(item.isEnabled(false)!==show) {
-        item.setEnabled(show);
-        changed=true;
-      }
-    }
-    if(frameY!==null && frame.position.y!==frameY) {
-      frame.position.y=frameY;
-      changed=true;
-    }
-    if(frame.isEnabled(false)!==(frameY!==null)) {
-      frame.setEnabled(frameY!==null);
-      changed=true;
-    }
-    return changed;
-  }
-
   L.construction=function(createSite,redraw,reduced) {
     const el=id=>document.getElementById(id);
     const panel=el('assembly'),range=el('build-progress'),play=el('build-play');
@@ -55,14 +32,7 @@
         program.lastPose=reduced.matches?label:null;
         if(reduced.matches) phase.t=1;
         site.paint(phase);
-      } else {
-        let changed=false;
-        groups.forEach((group,i)=>{
-          const delay=groups.length===1?0:.36*i/(groups.length-1);
-          if(growPlot(group,(time-delay)/(groups.length===1?1:.64))) changed=true;
-        });
-        if(!changed) return;
-      }
+      } else if(!L.growPlots(groups,time)) return;
       redraw();
     }
     function stop() {
@@ -94,7 +64,7 @@
     }
     function grow(groups) {
       if(!groups.length) return;
-      program={groups,duration:1.34};
+      program={groups,duration:L.growthSeconds};
       time=0;playing=true;
       paint();
     }

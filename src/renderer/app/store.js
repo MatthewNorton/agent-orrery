@@ -62,6 +62,14 @@
         // share a key share it, whichever of them the build flies to (AUR.planetOfBuild).
         const pd = A.activePlanetData();
         if (pd && ev.project === S.current.projectId && AUR.planetOfBuild([pd], ev)) pd.builds = oneMore(pd.builds);
+        if (pd?.settlement) AUR.living.recordBuild(pd, ev);
+        const arriving = S.planetSystem?.arriving;
+        if (arriving && arriving.request === S.routeRequestGeneration) {
+          const next = arriving.data;
+          const before = next.settlement.through;
+          AUR.living.recordBuild(next, ev);
+          if (next.settlement.through !== before) next.builds = oneMore(next.builds);
+        }
         if (ev.isNew) A.refreshPlanetSystem(ev.project);
         // A ship-updated can precede the build it reports (and Codex patches
         // send none), so the stored count follows build events too.

@@ -48,7 +48,7 @@ Frozen files: the **Frozen files** bullet in `AGENTS.md` is the one authoritativ
 ## 2. Renderer files
 
 Stylesheets live in `src/renderer/styles/`, one per concern (`tokens`, `base`, `modules`, `topbar`, `settings`,
-`directory`, `rail`, `log`, `focus`, `focus-rooms`, `cards`, `hud`, `history`), linked from `index.html`
+`directory`, `rail`, `log`, `focus`, `focus-rooms`, `cards`, `surface`, `hud`, `history`), linked from `index.html`
 in that order, each under the same 300–400 line guideline as the JS. Gates that grep
 styling read every file in that folder.
 
@@ -593,7 +593,11 @@ Planet     = { name, key, files, builds, procedural? }   // name '(root)' possib
 //   it was.
 
 PlanetData = { name, key, project: Project, builds, files, sizeKb, subdirs,
-               resources: string[], procedural?, folderRead? }   // resources = top file exts;
+               resources: string[], procedural?, folderRead?, settlement? }   // resources = top file exts;
+// settlement: LIVE only, omitted for procedural planets and where the log keeps no file names.
+//   { plots: [relative file, edit count][], limit: 84, overflow: boolean, through: number }.
+//   The first 84 paths encountered in retained build crumbs for this planet. through is the last
+//   published sequence included. It keeps a delivered edit from counting twice at view entry.
 // name: the planet as the system view draws it, which seeds its globe: live, the folder as the
 //   disk spells it; in history, its bucket's key. Under a Windows path it can differ in case from
 //   the name asked for, and the renderer takes it as the planet's name.
@@ -1450,6 +1454,20 @@ out. The view and the route take the planet's name from the answer
 - No tab bar: the mockup's `Overview … Scans` row was dropped because its tabs did nothing.
 - Summary card: `PLANET SUMMARY` — Agents / Files / Subfolders / Builds.
 - Back button → system view.
+
+### Living Planets
+
+In LIVE, **Visit settlement** on a planet with `settlement` opens the lunar site in place of the
+globe. Both use the planet route and the same engine. The site uses `scene/planet/surface.js`,
+the shared 3D models in `settlement/` and controls in `app/surface.js`. The selected planet
+appears beyond the ridge. The landing site, ship and utilities are scenery.
+Each occupied plot is a project-relative file in the retained ship's log. It gains one deck at
+1, 2, 4, 8 and each further doubling of its recorded edits. While this planet is open, sequenced
+build events for its project and key extend the same plots, including while in orbit. The cap
+limits new plots, leaving existing ones free to grow. A file name only labels a plot.
+Select a building or choose **Watch construction** for a local assembly replay. Its timeline is
+illustrative and independent of history. The overview catches up when the viewer leaves the replay.
+Escape steps back to the settlement and then orbit. An app route change disposes the site.
 
 ## 8. Debug / shots contract (grading depends on this — get it exact)
 

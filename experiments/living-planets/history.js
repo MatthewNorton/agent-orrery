@@ -16,47 +16,9 @@
     return steps;
   }
 
-  // Reserve a landing corridor south of the hub. Fill concentric streets, leaving the
-  // dish and collectors clear. The complete recording fixes the address of every file.
   const colony = -1;
-  const types = ['Habitat', 'Observatory', 'Greenhouse', 'Fuel works'];
-  function layout(districts, count) {
-    const lots = [];
-    for (let radius = 19; lots.length < count; radius += 9.6) {
-      const n = Math.floor(Math.PI / Math.asin(4.72 / radius));
-      const ring = [];
-      for (let j = 0; j < n; j++) {
-        const angle = 2 * Math.PI * (j + .5) / n - Math.PI;
-        const x = radius * Math.sin(angle), z = radius * Math.cos(angle);
-        if (z < -15 && z > -43 && Math.abs(x) < 38) continue;
-        if (Math.hypot(x + 12, z - 9.35) < 11) continue;
-        ring.push({ x, z, angle, radius, arc: 2*Math.PI/n });
-      }
-      const take = Math.min(count - lots.length, ring.length);
-      if (take >= 8 && take < n && ring.length === n && radius > 58) {
-        // Space a partial outer street evenly, beyond the reserved landing corridor.
-        const arc = 2 * Math.PI / take;
-        for (let k = 0; k < take; k++) {
-          const angle = arc * (k + .5) - Math.PI;
-          lots.push({ x: radius * Math.sin(angle), z: radius * Math.cos(angle), angle, radius, arc });
-        }
-      } else {
-        for (let k = 0; k < take; k++) lots.push(ring[Math.floor(k * ring.length / take)]);
-      }
-    }
-    lots.sort((a,b) => a.angle - b.angle);
-    const sites = [];
-    for (const d of districts) {
-      const section = lots.slice(sites.length, sites.length + d.files.length);
-      section.sort((a,b) => a.radius - b.radius || a.angle - b.angle);
-      d.files.forEach((file,i) => {
-        const kind = [0,2,0,1,3,0,1,2,3,2,0][(i + d.id * 3) % 11];
-        file.plot = sites.length;
-        sites.push({ ...section[i], kind, path:file.path, district:d.id });
-      });
-    }
-    return sites;
-  }
+  const { layout, types, deckCount } = typeof module === 'object' && module.exports
+    ? require('../../src/renderer/settlement/layout.js') : root.AUR.living;
 
   function atlas(steps) {
     const districts = folders.map((path, id) => ({
@@ -117,10 +79,6 @@
     return model.steps.length;
   }
 
-  function deckCount(changes, preview = false) {
-    return changes > 0 ? 1 + Math.floor(Math.log2(changes)) + Number(preview) : 0;
-  }
-
   function growth(state) {
     let started = 0, expanded = 0;
     for (const path of state.commit?.files || []) {
@@ -133,5 +91,5 @@
 
   const api = { colony, types, growth, folders, history, atlas, snapshot, nextStep, deckCount, firstChange };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.AUR.living = api;
+  else Object.assign(root.AUR.living, api);
 })(globalThis);

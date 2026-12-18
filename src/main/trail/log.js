@@ -18,6 +18,8 @@ const { createTrailDisk } = require('./disk');
 const { createTrailSettings } = require('./settings');
 // The module, not its functions: a test counts the sessions worded.
 const words = require('./words');
+const { readToday } = require('./reread');
+const { wholeCount } = require('../shared/values');
 
 /**
  * @import { TrailEvent, TrailLevel } from '../../types/contract'
@@ -252,6 +254,31 @@ function createTrailLog({
       } catch (error) {
         warn(error);
         return null;
+      }
+    },
+    /**
+     * The surface only sees counts and relative file names from accepted build crumbs.
+     * @param {string} projectId @param {string} key @param {number} through
+     */
+    settlement(projectId, key, through) {
+      try {
+        // Security: check again for projects that have moved to a protected folder.
+        if (keepsNoFiles(projectId)) return undefined;
+        const limit = 84, counts = new Map(), root = rootOf(projectId);
+        let overflow = false;
+        for (const session of store.list()) {
+          if (session.project !== projectId) continue;
+          for (const edit of readToday(session, root).crumbs) {
+            if (edit.kind !== 'build' || edit.key !== key || !edit.file) continue;
+            const n = counts.get(edit.file) || 0;
+            if (!n && counts.size === limit) { overflow = true; continue; }
+            counts.set(edit.file, wholeCount(n + edit.count));
+          }
+        }
+        return { plots: [...counts], limit, overflow, through };
+      } catch (error) {
+        warn(error);
+        return undefined;
       }
     },
     /** Whether the project's log holds a session; null when the log cannot be read. @param {string} projectId */

@@ -1,3 +1,4 @@
+// @ts-check
 // Field installation in Breakwater units. The mast axis is X=Z=0, +Y up, and the south
 // berth extends down -Z. Its mating plane is shared with the hub. Never rescale the hull.
 'use strict';

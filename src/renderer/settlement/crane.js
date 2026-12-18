@@ -1,3 +1,4 @@
+// @ts-check
 // Tower axis is +Y. The jib slews about the kingpin and the trolley runs on its
 // two lower chords along local +Z. The swivel below the block keeps the load square.
 'use strict';

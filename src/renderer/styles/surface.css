@@ -1,0 +1,80 @@
+/* Full-width worksite on the planet route. The top bar and its dialogs stay available. */
+.surface-enter {
+  margin: var(--space-2) var(--space-3);
+  width: calc(100% - 2 * var(--space-3));
+  color: var(--orange-ink);
+  border-color: var(--orange);
+  font-weight: 600;
+}
+body:has(> .surface-view) :is(#rail-left, #sidebar, #view-title, #view-hint, #history-bar) { display: none !important; }
+.surface-view {
+  position: fixed;
+  inset: var(--topbar-h) 0 0;
+  pointer-events: none;
+  z-index: 16;
+  zoom: var(--ui-zoom);
+  font: 600 13px var(--font-sans);
+}
+.surface-view [hidden] { display: none; }
+.surface-head, .surface-controls, .surface-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  pointer-events: auto;
+}
+.surface-head {
+  min-height: 56px;
+  padding: 9px var(--space-4);
+  background: var(--paper);
+  border-bottom: 1px solid var(--hair);
+  backdrop-filter: blur(12px);
+}
+.surface-title, .surface-stage {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.surface-title { flex: 1; }
+.surface-title strong, .surface-stage strong {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.surface-view .t-mod-title { color: var(--orange-ink); text-transform: uppercase; font-size: 11px; }
+.surface-stats, .surface-head select { font: 12px var(--font-mono); }
+.surface-stats { color: var(--ink-2); }
+.surface-head select {
+  width: min(28%, 380px);
+  min-width: 100px;
+  padding: 0 8px;
+  height: var(--control-h);
+  text-overflow: ellipsis;
+  color: var(--ink);
+  background: var(--paper-solid);
+  border: 1px solid var(--hair-2);
+  cursor: pointer;
+}
+.surface-view :focus-visible, .surface-enter:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.surface-info, .surface-controls {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: 12px 16px;
+  background: var(--paper);
+}
+.surface-info { width: max-content; pointer-events: none; }
+.surface-info strong { white-space: nowrap; color: var(--orange-ink); }
+.surface-info span { color: var(--ink); font-weight: 400; line-height: 1.4; }
+.surface-controls { width: 880px; }
+.surface-stage { flex: 0 0 222px; }
+.surface-controls .range { flex: 1; min-width: 90px; }
+.surface-play { width: 78px; }
+.surface-speed { width: 48px; }
+.surface-watch, .surface-play { border-color: var(--orange); background: var(--orange); color: var(--on-orange); }
+@media (max-width: 1100px) {
+  .surface-head, .surface-info { gap: 8px; }
+  .surface-stats { display: none; }
+}

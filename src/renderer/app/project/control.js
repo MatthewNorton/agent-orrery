@@ -349,6 +349,7 @@
     const body = AUR.el('div', 'mod-b plc-body');
     body.append(
       AUR.el('div', 'plc-sub', planetLine(pd, project.name)),
+      ...(pd.settlement ? [AUR.button('btn btn--line surface-enter', 'Visit settlement', () => A.visitSurface(pd))] : []),
       pcRow('FILES', counts ? counts.files : '—'),
       pcRow('SIZE', counts ? counts.size : '—'),
       pcRow('SUBFOLDERS', counts ? counts.subdirs : '—'),

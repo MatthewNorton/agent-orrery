@@ -1,4 +1,14 @@
-# Living Planets preview
+# Living Planets in Agent Orrery
+
+Run `node experiments/living-planets/launch.mjs` in a checkout with the app's dependencies installed. This starts the regular Electron app with its own temporary profile. Search for **migrations** with Ctrl+K (Cmd+K on macOS), open the folder under **orion-api**, then choose **Visit settlement** on the planet card.
+
+The example writes sample files and matching Claude edit records only in that temporary profile. A first group arrives after six seconds, then another edit every three seconds for about six minutes. The normal tracker processes them and the app stays open after the stream ends. Quit that copy of Agent Orrery to remove the profile.
+
+For a project of your own, run `npm start` and open a folder planet in Live. If another copy is using your normal profile, quit it first. A planet starts with a landing site. Each distinct file in its retained Ship’s Log gets a building. New edits add decks when the count reaches 2, 4, 8 and subsequent powers of two. The view shows up to 84 paths per planet. Older edits outside the log can contribute to the planet's total without producing buildings.
+
+Click a building or pick its file and choose **Watch construction**. Drag to orbit, scroll to zoom, pause, scrub or switch to **2×**. Construction is an illustration of each recorded building. Changes that arrive during a replay appear in the overview when you return. Press Escape to go back to the settlement, then again to return to orbit. History, procedural stand-ins and projects where the log hides file names have no settlement control.
+
+## Separate Git preview
 
 Run `node experiments/living-planets/build.mjs` in a checkout with the repository dependencies installed. Open `output/living-planets/index.html` in a browser with WebGL2. Keep the file there so it can load Babylon, the app's fonts and the local renderer resources. Rebuild to sample a newer HEAD.
 

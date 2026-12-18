@@ -1,3 +1,4 @@
+// @ts-check
 // Weathered regolith in the local +Y-up survey frame. A graded basin fades into a broken rim.
 'use strict';
 (function (L,B) {
@@ -13,11 +14,14 @@
   function elevation(x,z) {
     const distance=Math.hypot(x,z);
     const t=smooth(83,128,distance);
-    const ridges=Math.abs(fbm(x*.013+.61,z*.013,7.3,5));
-    const ridge=1-smooth(.045,.41,ridges);
+    let y=fbm(x*.18,z*.18,8.1,4)*(.21+t*2.3);
+    if(t) y+=t*(2+fbm(x*.027,z*.027,31)*14);
     const basin=smooth(90,165,distance);
-    let y=fbm(x*.18,z*.18,8.1,4)*(.21+t*2.3) + t*(2+fbm(x*.027,z*.027,31)*14);
-    y+=basin*(ridge*ridge*20+fbm(x*.012,z*.012,7)*16+6);
+    if(basin) {
+      const ridges=Math.abs(fbm(x*.013+.61,z*.013,7.3,5));
+      const ridge=1-smooth(.045,.41,ridges);
+      y+=basin*(ridge*ridge*20+fbm(x*.012,z*.012,7)*16+6);
+    }
     for (const c of craters) {
       const d=((x-c.x)**2+(z-c.z)**2)/(c.w*c.w);
       if (d<2) y+=c.w*(.09*Math.exp(-17*(d-1)**2)-.21*Math.max(0,1-d));
@@ -28,14 +32,18 @@
   function grit(scene) {
     const size=512;
     const image=new B.DynamicTexture('dust and ejecta',size,scene,true,B.Texture.TRILINEAR_SAMPLINGMODE);
-    const ctx=image.getContext(), frame=ctx.createImageData(size,size);
+    const ctx=/** @type {CanvasRenderingContext2D} */ (image.getContext()), frame=ctx.createImageData(size,size);
     const rand=math.lcg(34);
     for(let i=0;i<size*size;i++) {
       const x=i%size, z=Math.floor(i/size);
       const grain=rand()**3*38+rand()*14;
       const slope=fbm(x*.067,z*.067,9,4);
       const a=144+grain+slope*53+noise(x*.19,z*.19,7)*34;
-      frame.data.set([a*1.04,a,a*.94,255],4*i);
+      const j=4*i;
+      frame.data[j]=a*1.04;
+      frame.data[j+1]=a;
+      frame.data[j+2]=a*.94;
+      frame.data[j+3]=255;
     }
     ctx.putImageData(frame,0,0);
     // Pairs of sun-facing rims and occluded pockets below the mesh resolution.

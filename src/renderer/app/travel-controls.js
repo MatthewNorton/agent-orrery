@@ -20,14 +20,16 @@
     A.dropTravelStreak();
   };
 
+  A.viewOverlayOpen = () => S.projectSettings.open || S.projectSearch.els?.dialog?.open ||
+    S.projectDirectory.open || document.getElementById('panels-menu')?.hidden === false;
+
   /**
    * Whether Esc is for what is open over the view (Settings, the Go to palette, the panels menu, the
    * directory) or for a focused text field with text, which app/keys.js leaves Esc to as well.
    * @param {EventTarget | null} target
    */
   function escapeTaken(target) {
-    if (S.projectSettings.open || S.projectSearch.els?.dialog?.open || S.projectDirectory.open) return true;
-    if (document.getElementById('panels-menu')?.hidden === false) return true;
+    if (A.viewOverlayOpen()) return true;
     return Boolean(window.AUR_SHORTCUTS.fieldText(target instanceof Element ? target : null));
   }
 

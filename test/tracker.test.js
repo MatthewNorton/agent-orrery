@@ -58,9 +58,11 @@ test('snapshot(), getSystem() and getPlanet() public shapes for a project on dis
   assert.equal(tracker.getSystem('missing'), null);
 
   assert.deepEqual(await tracker.getPlanet(SLUG, 'src'), {
+    settlement: { plots: [[path.join('src', 'a.js'), 2]], limit: 84, overflow: false, through: snapshot.eventSequence },
     name: 'src', key: 'src', project: snapshot.projects[0], builds: 2, files: 3, sizeKb: 0, subdirs: 1, resources: ['JS'], folderRead: 'full',
   });
   assert.deepEqual(await tracker.getPlanet(SLUG, '(root)'), {
+    settlement: { plots: [['README.md', 1]], limit: 84, overflow: false, through: snapshot.eventSequence },
     name: '(root)', key: '(root)', project: snapshot.projects[0], builds: 1, files: 3, sizeKb: 0, subdirs: 2, resources: ['MD', 'JSON'],
     folderRead: 'full',
   });

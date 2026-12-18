@@ -8,6 +8,7 @@
   const AUR = window.AUR;
 
   AUR.views.planet = function (engine, data, ctx) {
+    if (data.surface) return AUR.app.surfaceView(engine, data, ctx);
     const store = ctx.store;
     const pd = data.planet;
     const projectId = data.projectId;

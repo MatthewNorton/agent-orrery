@@ -1,3 +1,4 @@
+// @ts-check
 // The job site is shared between builds. Only one deck is open at a time.
 // Sealed decks are always the selected plot's own model, including during a seek.
 'use strict';
