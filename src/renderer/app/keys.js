@@ -125,7 +125,7 @@
 
   /** @param {KeyboardEvent} event */
   function onKey(event) {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || A.away?.open) return;
     const target = event.target instanceof Element ? event.target : null;
     const row = K.route(event, {
       field: K.fieldText(target),

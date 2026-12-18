@@ -100,6 +100,7 @@
     const alarmCount = document.getElementById('needs-you-count');
     if (!panel || !list || !alarm) return;
     const waiting = ships.filter((s) => AUR.needsYou(s.attention));
+    A.away?.sync(waiting);
     // A row's note goes with its row, and with live: history cannot make the request it tells of.
     const noted = waiting.find((s) => s.id === S.needsYouNote.shipId);
     if (S.playback.mode !== 'live' || !noted) A.clearNeedsYouNote();

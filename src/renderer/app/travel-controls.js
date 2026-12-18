@@ -37,7 +37,7 @@
     // Esc goes to what escapeTaken names first, then to a travel, and the Esc that ends one does
     // nothing else: this runs before every other key handler (the window, capturing) and stops it.
     window.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !S.travel.trip || AUR.composing(event) || escapeTaken(event.target)) return;
+      if (event.key !== 'Escape' || !S.travel.trip || A.away?.open || AUR.composing(event) || escapeTaken(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
       A.endTravel();
