@@ -442,7 +442,8 @@ AU.universeImport()                    -> Promise<{ok, canceled, added, merged, 
    // backup file; a folder the owner located before the import is not marked. A mark whose value
    // names no usable folder holds whatever folder the project has.
    // A project is kept under its id when the id is plain text, not blank and 256 characters at
-   // most (`validProjectId`), `__proto__` and `constructor` included. A folder keeps one
+   // most (`validProjectId`), `__proto__` and `constructor` included, and well formed (no lone
+   // surrogate, as no id the app makes has; a `pathIds` value too). A folder keeps one
    // bucket, by the rule of the path the project ends with (its own, else the one the file gives
    // it): under a Windows path each side's counts for `docs` and `Docs` are made one, and the
    // larger of the two sides is kept. How one side's casings are made one follows whether its
@@ -828,7 +829,8 @@ Design tokens (put in `:root`):
     depart/info `#8b93a8`, discover `#a78bfa`, warning `#ff5d5d`. The run's warnings
     (`snapshot.warnings`, plus every `warning` entry since) stay pinned above the list in both modes:
     a transcript format this version does not recognise, a `providers.json` error, or the ship's
-    log: an unreadable forget record set aside and a new log started; its lock found held (a lock
+    log: an unreadable forget record set aside and a new log started; day files set aside because
+    its forget record would pass 4 MB; its lock found held (a lock
     left behind is taken over within 15 minutes); or the log not saved in this run (another copy
     used its lock while this one ran, something else is in the lock's place, or a forget record it
     could not set aside).

@@ -322,20 +322,24 @@ test('hostile ids, names, bucket counts and paths never reach the model', () => 
         "   ": { "totalBuilds": 1 },
         ${JSON.stringify('i'.repeat(256))}: { "totalBuilds": 1 },
         ${JSON.stringify('i'.repeat(257))}: { "totalBuilds": 1 },
+        "lone\\ud800": { "totalBuilds": 1 },
+        ${JSON.stringify('\u{1F680}'.repeat(128))}: { "totalBuilds": 1 },
         "share": { "path": "\\\\\\\\evil\\\\share\\\\x", "totalBuilds": -4 },
         "device": { "path": "\\\\\\\\?\\\\C:\\\\x" },
         "relative": { "path": "work/demo", "name": "ok\\u0000name" },
         "fine": { "path": ${JSON.stringify(local)}, "name": "fine", "totalBuilds": 2.7,
           "buckets": { "src": 2, "__proto__": 9, "constructor": 9, "neg": -1, "nan": "3" } }
       },
-      "pathIds": { "__proto__": "fine", "posix:/work/demo": "fine", "key": 7 }
+      "pathIds": { "__proto__": "fine", "posix:/work/demo": "fine", "key": 7, "posix:/work/lone": "lone\\udc00" }
     },
     "ideas": [{ "text": "keep" }, { "text": 3 }, "loose"]
   }`);
   const projects = new Map(backup.projects);
   // An id is a key of a Map and of objects with no prototype, so '__proto__' and 'constructor' are
-  // ids like others; one with a control character, a blank one or one over 256 characters is not an id.
-  assert.deepEqual([...projects.keys()].sort(), ['__proto__', 'constructor', 'device', 'fine', 'i'.repeat(256), 'relative', 'share']);
+  // ids like others; one with a control character, a blank one, one over 256 characters or one with
+  // a lone surrogate is not an id. A pair is one character, as the app's own ids may hold.
+  assert.deepEqual([...projects.keys()].sort(),
+    ['__proto__', 'constructor', 'device', 'fine', 'i'.repeat(256), 'relative', 'share', '\u{1F680}'.repeat(128)]);
   assert.deepEqual([projects.get('__proto__').totalBuilds, projects.get('__proto__').path, {}.totalBuilds], [1, null, undefined]);
   assert.equal(projects.get('share').path, null);
   assert.equal(projects.get('share').totalBuilds, 0);

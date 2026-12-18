@@ -63,7 +63,7 @@ test('trail disk: unreadable, newer, oversized and later day files; bad entries;
   assert.equal(fs.readFileSync(path.join(dir, '2026-07-15.json.unreadable'), 'utf8'), 'an earlier copy');
   assert.deepEqual(warnings.sort(), [
     'a day file from a later version is kept as it is', 'a day file over 4 MB is kept as it is',
-    'an unreadable day file was set aside as .unreadable', 'something other than a file in a day file\'s place is left as it is',
+    'a day file was set aside as .unreadable', 'something other than a file in a day file\'s place is left as it is',
   ]);
 
   // A day kept as it is is never replaced, even when its crumbs change; a set-aside day is written afresh.
@@ -92,7 +92,7 @@ test('trail disk: a day file cut off partway is set aside, the other days still 
   save(T0 + 30 * SEC);
   assert.equal(fs.readFileSync(path.join(dir, '2026-07-20.json.unreadable'), 'utf8'), cut);
   assert.deepEqual(read(path.join(dir, '2026-07-20.json')).sessions.map((each) => each.session), ['s-2']);
-  assert.deepEqual(warnings, ['an unreadable day file was set aside as .unreadable']);
+  assert.deepEqual(warnings, ['a day file was set aside as .unreadable']);
 });
 
 test('trail disk: an unreadable day file with every set-aside name taken is kept as it is', (t) => {
@@ -103,7 +103,7 @@ test('trail disk: an unreadable day file with every set-aside name taken is kept
   store.end(store.session(ref()), T0 - DAY, 'done');
   save(T0 + 30 * SEC);
   assert.equal(fs.readFileSync(path.join(dir, '2026-07-20.json'), 'utf8'), '{');
-  assert.deepEqual(warnings, ['an unreadable day file is kept as it is']);
+  assert.deepEqual(warnings, ['a day file that could not be set aside is kept as it is']);
 });
 
 test('trail disk: a day file that cannot be read now is not written; a later save reads it and merges it in', (t) => {

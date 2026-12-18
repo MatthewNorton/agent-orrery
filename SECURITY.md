@@ -82,7 +82,8 @@ that can write there. Reports in these areas are especially welcome:
   Locate (whose dialog does not start along it) or applies a scan match to it. Which folders are
   unconfirmed is kept in the state file and never read from a backup. Adding folders (Settings,
   `projectAdd`) confirms only the folders the user picks; one that an unconfirmed project holds,
-  by its spelling in any letter case, is refused as IN_USE.
+  by its spelling in any letter case, is refused as IN_USE. A project id in a backup must be
+  well formed (no lone surrogate), as every id the app makes is; one that is not is skipped.
 - The `window.AU` preload bridge and the IPC handlers behind it. Open Folder (`au:open`) hands
   the file manager a local folder to show (`shell.showItemInFolder`). The project folder itself
   is never opened, so one macOS takes as a package (`.app` and the like) is shown, not run. On
@@ -288,14 +289,34 @@ that can write there. Reports in these areas are especially welcome:
   delete that fails is tried again at the next save, and the forget record keeps what it holds for a
   dropped day until the day's files are gone. Only plain files under names the app makes are
   deleted. Forgetting a project records it in `forgotten.json` before its days are rewritten, so no
-  crumb of it from before the forget is read back, even once the project returns; when that record
-  cannot be written, the stop deletes each day file the forget changed but could not write and each
-  day the log could not read; a forget whose record was never written (`forgotten.json` could not be
-  read, the app was killed first, or the forget was made in a run that does not hold the lock) holds
-  only while `universe-state.json` keeps its own record of it. A forget does not reach the files the
-  app refuses to read: `.unreadable` copies, a file from a later version, one over 4 MB, a link in a
-  day's place, and, until they are read, one dated after tomorrow and days past the 16 MB the load
-  reads; and nothing is written while the folder is not used (anything but the log's own plain
+  crumb of it from before the forget is read back, even once the project returns. Only a project
+  that can have crumbs on disk is recorded: one with crumbs in the log, or every one while a day
+  file the log has not read in is left (one it could not read, one it leaves as it is below, a
+  dropped day not yet deleted), while the log could not read its folder yet (a forget before the
+  first load reads it first, and records each project it finds there), or when the forget's save
+  could not write a day, which may still hold crumbs the log dropped; so projects a backup added,
+  which have no crumbs, leave none while every day file is read in and written. The record is
+  never written over the 4 MB it is read under. Past it, only the cutoffs the log is sure of (the
+  projects found with crumbs, and those the record already held) are written, and none when those
+  alone are over 4 MB; the others stay unsaved. The save that finds the record past it sets aside as
+  `.unreadable`, at once, each day the log could not read, each day left past the load's budget and
+  each day a forget's save could not write, and the app says how many above its feed; each is never
+  read again and kept until the log's retention passes its day (a day a forget's save could not
+  write is written again from the log in memory); one that cannot be set aside is deleted at the
+  stop where it can be, but for a day left past the budget. The record is not tried again until
+  another forget or a prune changes it. When the record cannot be written, the stop sets aside
+  (or, failing that, deletes) each day file the forget's save could not write, and deletes each
+  day the log could not read; a
+  forget whose record was never written (`forgotten.json` could not be read, the app was killed
+  first, or the forget was made in a run that does not hold the lock), or whose cutoff the cap
+  left out while a day file the log has not read in stays on disk (one from a later version; one
+  it had neither set aside nor deleted by the stop; or one it could not set aside before the app
+  was killed), holds only while `universe-state.json` keeps its own record of it. A forget does
+  not reach the files the app refuses to read: `.unreadable` copies, a file from a later version,
+  one over 4 MB, a link in a day's place, and, until they are read, days past the 16 MB the load
+  reads. Nor does it reach a day file dated after tomorrow: its crumbs are later than the forget,
+  so they are read once its day comes, whether or not the project is still forgotten. And nothing
+  is written while the folder is not used (anything but the log's own plain
   folder, a folder that cannot be checked, or one another run holds). A folder swapped for a link
   between that check and a write is written, renamed or deleted through: that takes a process
   already writing in the app's state folder.
