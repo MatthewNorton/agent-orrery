@@ -344,19 +344,32 @@ test('expand: the style sheet caps the Needs you alert above an expanded panel a
   assert.match(html, /class="mod mod--alert[^"]*" id="needs-you-panel"/);
 });
 
-test('expand: the ship\'s log keeps its name beside the expand button, and expanded drops its height cap and cuts its project name and planet chips short only past wider caps', () => {
-  const px = (value) => parseFloat(value);
+test('expand: the ship\'s log, expanded, drops its height cap and cuts its project name and planet chips short only past wider caps', () => {
   // Put back, 44% of the rail at most; expanded, the rail's height (a rule that outranks .log-panel's).
   assert.equal(rule('styles/log.css', '.log-panel')['max-height'], '44%');
   assert.equal(rule('styles/rail.css', '.mod.is-wide:not(.is-collapsed)')['max-height'], 'none');
   for (const part of ['.log-project', '.log-planet']) {
-    assert.ok(px(rule('styles/log.css', `.log-panel.is-wide ${part}`)['max-width']) > px(rule('styles/log.css', part)['max-width']), part);
+    assert.ok(parseFloat(rule('styles/log.css', `.log-panel.is-wide ${part}`)['max-width']) > parseFloat(rule('styles/log.css', part)['max-width']), part);
   }
-  // Put back, the header is narrow with the expand button in it: the panel's name keeps its width,
-  // and the project's name, which may shrink to nothing, gives way first.
-  assert.equal(rule('styles/log.css', '.log-panel .mod-title').flex, 'none');
-  assert.equal(rule('styles/log.css', '.log-project')['min-width'], '0');
-  // The header's fold chevron sits in its actions, where app/panels/expand.js puts the expand button before it.
+});
+
+test('expand: the ship\'s log header, with the expand button in it, keeps its title whole, the count before the project\'s name, and nothing under the buttons', () => {
+  /** Whether log.css gives `selector` each of the declarations in `want`. */
+  const has = (selector, want) => {
+    const all = rule('styles/log.css', selector);
+    assert.deepEqual(Object.fromEntries(Object.keys(want).map((name) => [name, all[name]])), want, selector);
+  };
+  has('.log-panel .mod-title', { flex: 'none' });
+  // One line, clipped: the count first from the right, the name wrapping onto a line out of sight
+  // when there is no room for it whole (up to its cap).
+  has('.log-note', { 'flex-flow': 'row-reverse wrap', 'align-content': 'flex-start', 'min-width': '0', height: '16px', overflow: 'hidden', 'line-height': '16px' });
+  has('.log-count', { 'min-width': '0', overflow: 'hidden', 'text-overflow': 'ellipsis' });
+  has('.log-project', { order: '1', overflow: 'hidden', 'text-overflow': 'ellipsis' });
+  // The dot goes with the name, and only before a count.
+  const dotted = '.log-project:not(:empty):has(+ .log-count:not(:empty))';
+  has(dotted, { position: 'relative', 'padding-right': '11px' });
+  has(`${dotted}::after`, { content: '"·"', position: 'absolute', right: '0' });
+  // The note, the count and the name in it as index.html has them, in the actions before the fold chevron.
   assert.match(readRenderer('index.html'),
-    /<span class="panel-head-actions">\s*<span class="panel-note log-note">[^]*?<\/span><\/span>\s*<button class="mod-x" type="button" aria-controls="log-list">/);
+    /<span class="panel-head-actions">\s*<span class="panel-note log-note"><span class="log-project" id="log-project"><\/span><span class="log-count" id="log-count"><\/span><\/span>\s*<button class="mod-x" type="button" aria-controls="log-list">/);
 });
