@@ -1,13 +1,14 @@
 // @ts-check
 'use strict';
 
-// The ship's log's own record of forgets, <trail folder>/forgotten.json: each forgotten project's
-// id and when it was forgotten. The state file's record is lifted once the project comes back;
-// this one is not, so a day file a forget could not rewrite never reads the project's older
-// crumbs back. A cutoff goes once no day file kept is as old as it.
+// The ship's log's own record of forgets, <trail folder>/forgotten.json: the id of each forgotten
+// project that could have crumbs on disk (trail/disk.js says when), and when it was forgotten. The
+// state file's record is lifted once the project comes back; this one is not, so a day file a
+// forget could not rewrite never reads the project's older crumbs back. A cutoff goes once no day
+// file kept is as old as it.
 // Security: read as trail/versioned.js says; one that is a link, over the cap or from a later
 // version is left as it is (an unreadable one is set aside by trail/disk.js). Written by temp file
-// and rename, synced to disk before the rename (shared/atomic-write.js).
+// and rename, synced to disk before the rename (shared/atomic-write.js), and never over the cap.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -87,10 +88,13 @@ function createCutoffs(dir, { fsImpl = fs } = {}) {
         changed = true;
       }
     },
-    /** Writes the file once it changed; throws what the write throws. */
+    /** Writes the file once it changed; throws what the write throws, and EFBIG for a record over the cap. */
     save() {
       if (!changed) return;
       const text = JSON.stringify({ format: FORMAT, version: VERSION, projects: Object.fromEntries(cutoffs) });
+      // Security: never a record read() refuses, which would keep the log off from the next run on;
+      // this run's cutoffs stay unsaved, as when the write fails (trail/disk.js).
+      if (Buffer.byteLength(text) > MAX_FILE_BYTES) throw Object.assign(new Error('the forget record is over its cap'), { code: 'EFBIG' });
       writeFileAtomic(path.join(dir, CUTOFFS_FILE), text, { fsImpl, sync: true });
       changed = false;
       unsaved = false;

@@ -143,20 +143,13 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
    * @returns {boolean} false when one could not be set aside: the rest and the record stay as they are
    */
   function startOver(names) {
-    const days = names.filter((name) => dayName(name) && !dayName(name)?.[2]).sort();
-    let moved = 0;
-    let code = null;
-    for (const name of days) {
-      if ((code = folder.setAside(name))) break;
-      moved++;
-    }
-    code = code || folder.setAside(CUTOFFS_FILE, true);
+    const { moved, of, code } = folder.setAsideLog(names);
     if (!code) {
       notice('The ship\'s log could not read its forget record, so it set that record and its day files aside as .unreadable, ' +
         'where they stay until the log\'s retention passes their day, and started a new log.');
       return true;
     }
-    notice(`The ship's log could not read its forget record. It set ${moved} of its ${days.length} day files aside as .unreadable, ` +
+    notice(`The ship's log could not read its forget record. It set ${moved} of its ${of} day files aside as .unreadable, ` +
       'but not the rest or the record, which stay as they are; this run\'s log is not saved.');
     off(`the log's forget record is unreadable and could not be set aside with its day files (${code})`);
     return false;
@@ -384,12 +377,18 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
    * @param {TrailStore} store @param {Iterable<string>} projectIds @param {number} now
    */
   function forgetProjects(store, projectIds, now) {
+    if (state === 'pending') load(store, now);
     const ids = new Set(projectIds);
+    // Security: a cutoff only for a project that can have crumbs on disk, so ids no day file holds (a
+    // backup's, say) never fill the record: one with crumbs in the store, or any while a day file the
+    // store lacks is left (unread, held, dated ahead, or dropped and not yet deleted), or none is read yet.
+    const anyOnDisk = state !== 'ready' || unread.size + held.size + future.size > 0 || sweepThrough !== '';
     for (const trail of store.list()) {
       if (!ids.has(trail.project)) continue;
+      cutoffs.forget(trail.project, now);
       for (const day of trail.crumbs.map((crumb) => dayOf(crumb.ts))) if (day) forgetting.add(day);
     }
-    for (const projectId of ids) { store.forgetProject(projectId); cutoffs.forget(projectId, now); }
+    for (const projectId of ids) { store.forgetProject(projectId); if (anyOnDisk) cutoffs.forget(projectId, now); }
     save(store, now);
   }
 

@@ -2,7 +2,8 @@
 'use strict';
 
 // The ship's log's folder, <state folder>/trail/, as trail/disk.js uses it: whether it is the
-// log's own plain folder now, and deleting or setting aside a file in it.
+// log's own plain folder now, and deleting or setting aside a file in it, or its every day file and
+// the forget record when the log starts over.
 // Security: lstat must find a plain folder, and its real path must be the state folder's own
 // `trail`: on Windows lstat answers a folder for a junction it cannot read as a link (one whose
 // target is spelled by volume id, path-safety.js says), which would lead elsewhere. Anything else
@@ -17,6 +18,7 @@ const path = require('node:path');
 const { exactName } = require('../path-safety');
 const { codeOf } = require('../shared/values');
 const { dayStart } = require('./crumbs');
+const { CUTOFFS_FILE } = require('./cutoffs');
 
 // A file set aside takes the first free name of these; DAY_FILE matches each, as its group 2.
 const ASIDE = ['', '-2', '-3', '-4', '-5', '-6', '-7', '-8', '-9'];
@@ -96,7 +98,24 @@ function createTrailFolder(dir, { fsImpl = fs, log }) {
     return 'EEXIST';
   }
 
-  return { check, unlinkPlain, remove, setAside };
+  /**
+   * Sets aside each day file of `names`, oldest first, then the forget record over its copy set
+   * aside before; stops at the first that could not be.
+   * @param {string[]} names the folder's
+   * @returns {{ moved: number, of: number, code: string | null }} `code`: why one could not be
+   */
+  function setAsideLog(names) {
+    const days = names.filter((name) => dayName(name) && !dayName(name)?.[2]).sort();
+    let moved = 0;
+    let code = null;
+    for (const name of days) {
+      if ((code = setAside(name))) break;
+      moved++;
+    }
+    return { moved, of: days.length, code: code || setAside(CUTOFFS_FILE, true) };
+  }
+
+  return { check, unlinkPlain, remove, setAside, setAsideLog };
 }
 
 /** @typedef {ReturnType<typeof createTrailFolder>} TrailFolder */

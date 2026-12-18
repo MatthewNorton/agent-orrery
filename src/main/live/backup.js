@@ -32,6 +32,14 @@ const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
 const MAX_ENTRIES = 10_000;
 
 /**
+ * Security: a project id as validProjectId takes it, and well formed. Every id the app makes is (a
+ * folder's name as Node reads it, a hash); a lone surrogate takes six bytes in the ship's log's
+ * forget record (trail/cutoffs.js).
+ * @param {unknown} id @returns {id is string}
+ */
+const importedId = (id) => typeof id === 'string' && validProjectId(id) && id.isWellFormed();
+
+/**
  * @param {LiveModel} model
  * @param {RootTaskItem[]} ideas
  * @param {number} [now]
@@ -63,7 +71,7 @@ function parseBackup(text) {
     // The fields are read as the state file's are (saved-project.js).
     const saved = savedProject(entry);
     // Security: an id may be '__proto__' (a folder of transcripts); every map it keys has no prototype.
-    if (!validProjectId(id) || !saved) continue;
+    if (!importedId(id) || !saved) continue;
     // Security: a backup's path is later stat'd and opened; only a local absolute one may be.
     projects.push([id, {
       ...saved,
@@ -73,7 +81,7 @@ function parseBackup(text) {
   }
   const pathIds = Object.entries(plainObject(raw.universe.pathIds) ? raw.universe.pathIds : {})
     .slice(0, MAX_ENTRIES)
-    .filter(([key, id]) => validKey(key) && typeof id === 'string' && validProjectId(id));
+    .filter(([key, id]) => validKey(key) && importedId(id));
   const ideas = (Array.isArray(raw.ideas) ? raw.ideas : []).slice(0, MAX_ENTRIES)
     .map((idea) => ownString(idea, 'text'))
     .filter(Boolean);

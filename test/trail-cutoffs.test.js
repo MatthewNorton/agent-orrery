@@ -113,6 +113,7 @@ test('trail cutoffs: a forget record the log cannot read is set aside after ever
     fs.writeFileSync(path.join(dir, 'forgotten.json'), text);
     const { store, save, forget, warnings, notices } = open(dir);
     store.end(store.session(ref('s-3')), T0 + 1 * SEC, 'done');
+    store.end(store.session(ref('s-4', 'vega-ui')), T0 + 1 * SEC, 'done');
     forget('vega-ui');
     save(T0 + 1 * MIN, true);
     assert.deepEqual([store.size, listed(dir)], [1, [
@@ -271,6 +272,7 @@ test('trail cutoffs: the forget record reaches the disk before it replaces the l
   };
   const log = open(dir, { fsImpl });
   log.store.end(log.store.session(ref()), T0 + 1 * SEC, 'done');
+  log.store.end(log.store.session(ref('s-2', 'vega-ui')), T0 + 1 * SEC, 'done');
   log.forget('vega-ui');
   assert.deepEqual(steps, [['sync', 'forgotten.json'], ['rename', 'forgotten.json'], ['rename', `${TODAY}.json`]]);
 });

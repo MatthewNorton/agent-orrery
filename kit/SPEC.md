@@ -442,7 +442,8 @@ AU.universeImport()                    -> Promise<{ok, canceled, added, merged, 
    // backup file; a folder the owner located before the import is not marked. A mark whose value
    // names no usable folder holds whatever folder the project has.
    // A project is kept under its id when the id is plain text, not blank and 256 characters at
-   // most (`validProjectId`), `__proto__` and `constructor` included. A folder keeps one
+   // most (`validProjectId`), `__proto__` and `constructor` included, and well formed (no lone
+   // surrogate, as no id the app makes has; a `pathIds` value too). A folder keeps one
    // bucket, by the rule of the path the project ends with (its own, else the one the file gives
    // it): under a Windows path each side's counts for `docs` and `Docs` are made one, and the
    // larger of the two sides is kept. How one side's casings are made one follows whether its
