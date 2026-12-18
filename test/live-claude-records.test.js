@@ -252,6 +252,22 @@ test('claude: a poll that cannot stat a transcript (a sharing violation, say) ke
   assert.equal(tracker.snapshot().projects[0].totalBuilds, 2, 'a.js once, then b.js');
 });
 
+test('claude: a tail kept through a stat error goes once a scan finds its transcript gone', (t) => {
+  const session = startClaude(t);
+  const { tracker } = session;
+  const real = fs.statSync;
+  const loop = t.mock.method(fs, 'statSync', (at, ...rest) => {
+    if (at === session.file) throw Object.assign(new Error('loop'), { code: 'ELOOP' });
+    return real(at, ...rest);
+  });
+  pollAt(session, T0 + SEC);
+  loop.mock.restore();
+  assert.equal(tracker.model.claudeTails.has(session.file), true, 'kept on an error that is not its absence');
+  fs.rmSync(session.file);
+  tracker.scan(false);
+  assert.equal(tracker.model.claudeTails.has(session.file), false);
+});
+
 test('claude: a transcript already idle over 15 min at startup resumes from its end (no re-count)', (t) => {
   const world = createWorld(t);
   const dir = world.projectDir;

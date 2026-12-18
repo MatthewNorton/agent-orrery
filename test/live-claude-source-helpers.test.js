@@ -192,6 +192,25 @@ test('helper: one at work at startup beside a session quiet then is read on from
   assert.equal(session.tracker.ships.get(SHIP_ID).title, 'Quiet canary', 'the ship its edit makes has the session\'s title');
 });
 
+test('helper: the look back for a quiet session\'s title opens its transcript only while a plain file is there', (t) => {
+  const world = createWorld(t);
+  const dir = world.projectDir;
+  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 - 20 * MIN), { type: 'custom-title', customTitle: 'Quiet canary' }], T0 - 20 * MIN);
+  const helperFile = world.helperFile();
+  appendJsonl(helperFile, [edit(dir, T0 - MIN, 'toolu_old', path.join(dir, 'src', 'old.js'))], T0 - MIN);
+  const session = { world, file: helperFile, dir, ...world.live() };
+  session.tracker.scan(true);
+  session.take();
+  // Something that is not a transcript takes the session's place (a folder here; a pipe would block an open).
+  fs.rmSync(world.claudeFile());
+  fs.mkdirSync(world.claudeFile());
+  const opened = t.mock.method(fs, 'openSync');
+  appendAndPoll(session, [edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js'))], T0 + SEC);
+  assert.equal(opened.mock.calls.filter((call) => call.arguments[0] === world.claudeFile()).length, 0);
+  assert.equal(session.tracker.snapshot().projects[0].totalBuilds, 1, 'the helper\'s edit still counts');
+  assert.equal(session.tracker.ships.get(SHIP_ID).title, undefined);
+});
+
 test('helper: one quiet at startup beside a session quiet then reads on from where it ended at startup', (t) => {
   const world = createWorld(t);
   const dir = world.projectDir;

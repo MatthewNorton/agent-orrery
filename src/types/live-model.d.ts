@@ -250,8 +250,8 @@ export interface LiveModel {
   /**
    * Absolute Claude transcript path -> its tail, kept while the file is cold. A poll drops one when
    * its file is gone (not on another error), and a helper's also when its folder is gone or the file
-   * is not a plain one (tracker.js); a scan drops a helper's when its session's transcript is gone
-   * (live/claude-source.js).
+   * is not a plain one (tracker.js); a scan drops a session's when its transcript is gone, and its
+   * helpers' with it (live/claude-source.js).
    */
   claudeTails: Map<string, LiveTail>;
   /**

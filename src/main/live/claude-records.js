@@ -140,6 +140,11 @@ function seekTitles(tail, file) {
   }
 }
 
+/** @param {string} file */
+function plainFile(file) {
+  try { return fs.statSync(file).isFile(); } catch { return false; }
+}
+
 /**
  * @param {LiveModel} model
  * @param {string} line
@@ -220,7 +225,10 @@ function applyHelperLine(model, line, tail) {
     const session = model.claudeTails.get(tail.helperOf || '');
     if (session) {
       // A session cold at startup has not yet looked for its title behind its tail.
-      if (session.titleSeek) seekTitles(session, tail.helperOf || '');
+      // Security: its transcript is opened only while a plain file is at its path (a pipe put there
+      // would block the open, and the app with it).
+      if (session.titleSeek && plainFile(tail.helperOf || '')) seekTitles(session, tail.helperOf || '');
+      session.titleSeek = 0;
       titleShip(ship, session);
     }
     // The edit is the session's work: its ship stays while its helpers edit. A helper left at work

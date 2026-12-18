@@ -44,12 +44,15 @@ function scanClaude(model, isStartup) {
   const now = Date.now();
   const inPlace = helperFolders(model);
   const helped = new Set(model.claudeHelpersUnnoted);
-  // Sessions with helpers still to note or helpers' tails kept, with those tails, till this scan
-  // finds their transcripts.
+  // Sessions with a tail, helpers still to note or helpers' tails kept, with those tails, till this
+  // scan finds their transcripts.
   /** @type {Map<string, string[]>} */
   const unseen = new Map([...model.claudeHelpersUnnoted].map((file) => [file, []]));
   for (const [fp, tail] of model.claudeTails) {
-    if (!tail.helperOf) continue;
+    if (!tail.helperOf) {
+      if (!unseen.has(fp)) unseen.set(fp, []);
+      continue;
+    }
     if (tail.polledAt !== undefined && now - tail.polledAt <= HELPER_WAIT_MS) helped.add(tail.helperOf);
     const kept = unseen.get(tail.helperOf);
     if (kept) kept.push(fp);
@@ -128,11 +131,12 @@ function scanClaude(model, isStartup) {
       if (hot || isStartup || helped.has(fp)) tailHelpers(model, fp, project.id, isStartup, now, inPlace);
     }
   }
-  // A session whose transcript is gone has no helpers left to note; its helpers' tails go, and one
-  // being read is read no more.
+  // A session whose transcript is gone has no helpers left to note; its tail and its helpers' go
+  // (Security: none is kept without a bound), and a helper being read is read no more.
   for (const [file, kept] of unseen) {
     if (!absent(file)) continue;
     model.claudeHelpersUnnoted.delete(file);
+    model.claudeTails.delete(file);
     for (const fp of kept) { model.claudeTails.delete(fp); model.files.delete(fp); }
   }
 }
