@@ -340,7 +340,7 @@ test('trail level: a forget does not wait for a settings file out of reach, and 
   next.trail.load();
   next.scan(true);
   assert.equal(next.trailLevel(), null);
-  next.trail.forgetProject(SLUG);
+  next.trail.forgetProjects([SLUG]);
   assert.equal(next.trailLevel(), 1, 'the log goes on at level 1');
   assert.doesNotMatch(JSON.stringify(next.snapshot()), /settings file/, 'and the viewer is told of no wait');
   assert.equal(fs.existsSync(dayFile) ? read(dayFile).sessions.length : 0, 0, 'forgotten on disk at once');

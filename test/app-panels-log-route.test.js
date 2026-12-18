@@ -97,6 +97,19 @@ test('route: earlier stops left out number the first from after them; stops off 
   assert.deepEqual(notes($), ['Route on the map: 2 stops, 1 on planets not drawn; 12 earlier stops not shown']);
 });
 
+test('route: a route with no stop the map draws says so in plain words, and its line follows a planet drawn later', () => {
+  const { app, $, view } = loadPanel();
+  view.drawn = () => 0;
+  const three = { stops: [stop('.claude'), stop('.github'), stop('.vscode')], earlier: 4, cut: true };
+  app.showShipLog({ projectId: 'p', system: { trail: { rev: 1, total: 2, sessions: [routed({ route: three }), routed({ id: 'b2', ship: 'Vega-2', to: 1000, route: { stops: [stop('.claude')], earlier: 0, cut: false } })] } } });
+  buttons($)[0].fire('click');
+  assert.deepEqual(notes($), ['Nothing to draw: this session\'s 3 stops are on folders the map does not show.', null]);
+  view.onDrawn(1);
+  assert.deepEqual(notes($), ['Route on the map: 3 stops, 2 on planets not drawn; 4 earlier stops not shown; the log did not keep all of it', null]);
+  buttons($)[1].fire('click');
+  assert.deepEqual(notes($), [null, 'Nothing to draw: this session\'s stop is on a folder the map does not show.']);
+});
+
 test('route: a planet drawn after the route is shown is said on its line; a word from the view about another route is not', () => {
   const { app, $, view } = loadPanel();
   view.drawn = (stops) => stops.length - 1; // docs has no planet yet

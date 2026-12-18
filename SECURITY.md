@@ -80,7 +80,9 @@ that can write there. Reports in these areas are especially welcome:
   something on this machine names that folder for the project: a transcript, the `projectPath`
   of a Signal watch entry in `providers.json`, or Ollama's home folder; or the user picks it with
   Locate (whose dialog does not start along it) or applies a scan match to it. Which folders are
-  unconfirmed is kept in the state file and never read from a backup.
+  unconfirmed is kept in the state file and never read from a backup. Adding folders (Settings,
+  `projectAdd`) confirms only the folders the user picks; one that an unconfirmed project holds,
+  by its spelling in any letter case, is refused as IN_USE.
 - The `window.AU` preload bridge and the IPC handlers behind it. Open Folder (`au:open`) hands
   the file manager a local folder to show (`shell.showItemInFolder`). The project folder itself
   is never opened, so one macOS takes as a package (`.app` and the like) is shown, not run. On
@@ -94,6 +96,13 @@ that can write there. Reports in these areas are especially welcome:
   The log's recording level (`au:trail-settings`, the same file), from the app's own page only,
   takes nothing, which answers the level, or exactly `{ level: 1 }` or `{ level: 2 }`, which main
   saves in `trail-settings.json` and applies; anything else is refused and changes nothing.
+  Adding folders and forgetting several projects (`projectAdd`, `projectForgetMany`,
+  `src/main/ipc/project-roster.js`) act in LIVE only and from the app's own page only. Add takes
+  nothing: main opens the folder picker, so the page names no path, and refuses more than 256
+  folders. Forget takes at most 10,000 project ids, each checked; main asks in a native
+  confirmation that names up to ten of the projects, each as one plain line, and counts the
+  rest, and after it looks again at only the projects it asked about, so it forgets none it did
+  not ask about.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
 - Electron web-contents hardening (CSP, navigation, permissions). The page is granted no web

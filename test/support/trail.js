@@ -60,7 +60,7 @@ function open(dir, {
     while (clock.now + 30 * SEC < to) save(clock.now + 30 * SEC);
     save(to, final);
   };
-  return { store, disk, warnings, notices, clock, save, tick, forget: (id) => disk.forgetProject(store, id, clock.now) };
+  return { store, disk, warnings, notices, clock, save, tick, forget: (id) => disk.forgetProjects(store, [id], clock.now) };
 }
 
 // Crumbs and a session as the log's words read them (trail/words.js, trail/markdown.js), at local

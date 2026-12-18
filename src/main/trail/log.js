@@ -104,14 +104,19 @@ function createTrailLog({
   };
   const store = createTrailStore({ now, keepsTitles: () => settings.level() === 2, onChange: changed });
 
+  /** The path of a project the log words, which reads its crumbs (trail/reread.js); null for none. @param {string | null} projectId */
+  const rootOf = (projectId) => (projectId === null ? null : projectPath(projectId) ?? null);
+
   /**
    * A session as the panel words it, from the kept wording while nothing it depends on changed:
-   * its crumbs (a day file read back adds crumbs without a change), its title, its ship in view, its parent's name.
+   * its crumbs (a day file read back adds crumbs without a change), its title, its ship in view, its
+   * parent's name, its project's path.
    * @param {TrailSession} session @param {WordOptions} options
    */
   const wordFor = (session, options) => {
     const key = keyOf(session);
-    const stamp = JSON.stringify([changedAt.get(key) ?? 0, session.crumbs.length, session.title, options.running, options.parent]);
+    const stamp = JSON.stringify([changedAt.get(key) ?? 0, session.crumbs.length, session.title, options.running, options.parent,
+      options.root ?? null]);
     const kept = worded.get(key);
     worded.delete(key);
     const view = kept && kept.stamp === stamp ? kept.view : words.sessionView(session, options);
@@ -196,14 +201,14 @@ function createTrailLog({
       else store.retain();
     }),
     /**
-     * Drops the project's crumbs and writes its days at once; once stopped, from memory only.
+     * Drops the projects' crumbs and writes their days at once, in one save; once stopped, from memory only.
      * Security: a forget never waits: with the level still not known, the days are read at
      * level 1 for it, and the log goes on at level 1 from there.
      */
-    forgetProject: guarded((/** @type {string} */ projectId) => {
+    forgetProjects: guarded((/** @type {Iterable<string>} */ projectIds) => {
       if (!levelKnown(true)) waits = false;
-      if (disk && !stopped) disk.forgetProject(store, projectId, now());
-      else store.forgetProject(projectId);
+      if (disk && !stopped) disk.forgetProjects(store, projectIds, now());
+      else for (const projectId of projectIds) store.forgetProject(projectId);
     }),
     /** The recording level: 1, signals only; 2, also a session's title; null while the saved one is not known and the log waits for it. */
     level: () => (settings.pending() !== null && waits ? null : settings.level()),
@@ -241,7 +246,9 @@ function createTrailLog({
      */
     view(projectId, running, caps) {
       try {
-        return words.projectLog(store.list(), projectId, { running, rev: revision, ...caps, word: caps ? words.sessionView : wordFor });
+        return words.projectLog(store.list(), projectId, {
+          running, rev: revision, root: rootOf(projectId), ...caps, word: caps ? words.sessionView : wordFor,
+        });
       } catch (error) {
         warn(error);
         return null;
@@ -322,7 +329,7 @@ function createTrailLog({
         const reaches = new Map(mine.map(({ session, to }) => [session, to]));
         /** @param {TrailSession} session @param {number} to */
         const word = (session, to) => wordFor(session, {
-          running: isRunning(session), parent: parentOf(session), ...words.PANEL, to,
+          running: isRunning(session), parent: parentOf(session), ...words.PANEL, to, root: rootOf(project),
         });
         /** @param {TrailSession} session @param {TrailSessionView | null} view */
         const send = (session, view) => events.push({

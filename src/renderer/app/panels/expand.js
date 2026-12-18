@@ -1,12 +1,13 @@
 // @ts-check
-// A list panel expanded: Tasks on the left rail, Fleet, Galaxies, the event feed and Ideas on the
-// right, one at a time, from the expand button left of the fold chevron in its header. Expanded,
-// its rail widens (app/panels/resize.js keeps that width apart), it takes the rail's height, and
-// the rail's other panels show folded without changing their own state (app/modules.js asks
-// A.foldedByExpanded): all but the Needs you alert, which stays as it is. Folding or hiding it, a
-// view hiding it, folding its rail, opening one of the rail's other panels (the alert excepted),
-// expanding another panel or Escape puts it back. The feed adds its own
-// expanded list (app/panels/feed.js) through A.onExpandChange.
+// A list panel expanded: Tasks on the left rail, Fleet, Galaxies, the event feed, the ship's log
+// and Ideas on the right, one at a time, from the expand button left of the fold chevron in its
+// header. Expanded, its rail widens (app/panels/resize.js keeps that width apart), it takes the
+// rail's height, and the rail's other panels show folded without changing their own state
+// (app/modules.js asks A.foldedByExpanded): all but the Needs you alert, which stays as it is.
+// Folding or hiding it, a view hiding it (Tasks and the ship's log outside the system view),
+// folding its rail, opening one of the rail's other panels (the alert excepted), expanding another
+// panel or Escape puts it back. The feed adds its own expanded list (app/panels/feed.js) through
+// A.onExpandChange.
 'use strict';
 
 (function () {
@@ -16,7 +17,7 @@
   const S = A.state;
   const L = window.AUR_PANEL_LAYOUT;
   /** @type {Record<string, string>} the panels that expand, and the shortcut each has ('' for none) */
-  const EXPANDS = { tasks: '', agents: '', galaxies: '', feed: 'feed', ideas: '' };
+  const EXPANDS = { tasks: '', agents: '', galaxies: '', feed: 'feed', log: '', ideas: '' };
   /** @param {string} path */
   const icon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"></path></svg>`;
   const EXPAND = icon('M9.5 2.5 H13.5 V6.5 M13.5 2.5 L9 7 M6.5 13.5 H2.5 V9.5 M2.5 13.5 L7 9');

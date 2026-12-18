@@ -219,19 +219,50 @@
       </div>
       <div class="settings-body" id="settings-pane-projects" role="tabpanel"
         aria-labelledby="settings-tab-projects" tabindex="0" hidden>
-        <div class="settings-summary-row">
-          <div>
-            <h3>Recover moved projects</h3>
-            <p>Reconnect derelicts to folders that still exist on this computer, or forget the ones you no longer need.</p>
-          </div>
-          <span class="settings-summary" id="settings-summary">0 missing</span>
+        <!-- Two columns, side by side in a wide dialog and stacked in a narrow one: adding projects,
+             and the projects whose folder is missing. -->
+        <div class="settings-columns">
+          <section class="settings-column" aria-labelledby="settings-add-title">
+            <div class="settings-summary-row">
+              <div>
+                <h3 id="settings-add-title">Projects</h3>
+                <p>Add a project folder to the map before any agent has worked in it. Agents that work there later join the same system.</p>
+              </div>
+            </div>
+            <div class="settings-actions">
+              <button class="settings-primary" id="settings-add" type="button">Add folders…</button>
+              <span>Choose one or more project folders.</span>
+            </div>
+            <div class="settings-column-rest">
+              <p class="settings-status" id="settings-add-status" role="status" aria-live="polite"></p>
+            </div>
+          </section>
+          <section class="settings-column" aria-labelledby="settings-recover-title">
+            <div class="settings-summary-row">
+              <div>
+                <h3 id="settings-recover-title">Recover moved projects</h3>
+                <p>Reconnect missing projects to folders that still exist on this computer, or forget the ones you no longer need.</p>
+              </div>
+              <span class="settings-summary" id="settings-summary">0 missing</span>
+            </div>
+            <div class="settings-actions">
+              <button class="settings-primary" id="settings-scan" type="button">Scan folder…</button>
+              <span>Choose a workspace or parent folder to search. Matches are never applied automatically.</span>
+            </div>
+            <div class="settings-column-rest">
+              <p class="settings-status" id="settings-status" role="status" aria-live="polite"></p>
+              <!-- Forget selected acts on the ticked rows (app/project/missing.js). -->
+              <div class="settings-bulk" id="settings-bulk" hidden>
+                <label class="settings-check">
+                  <input type="checkbox" class="settings-select" id="settings-select-all">
+                  <span>Select all</span>
+                </label>
+                <button class="settings-forget" id="settings-forget-selected" type="button">Forget selected…</button>
+              </div>
+              <div class="settings-projects" id="settings-projects"></div>
+            </div>
+          </section>
         </div>
-        <div class="settings-actions">
-          <button class="settings-primary" id="settings-scan" type="button">Scan folder…</button>
-          <span>Choose a workspace or parent folder. Matches are never applied automatically.</span>
-        </div>
-        <p class="settings-status" id="settings-status" role="status" aria-live="polite"></p>
-        <div class="settings-projects" id="settings-projects"></div>
       </div>
       <div class="settings-body" id="settings-pane-backup" role="tabpanel"
         aria-labelledby="settings-tab-backup" tabindex="0" hidden>
@@ -415,7 +446,7 @@
         <span class="mod-i index" aria-hidden="true"></span>
         <h2 class="mod-title panel-title">Ship's log</h2>
         <span class="panel-head-actions">
-          <span class="panel-note log-note"><span class="log-project" id="log-project"></span><span id="log-count"></span></span>
+          <span class="panel-note log-note"><span class="log-project" id="log-project"></span><span class="log-count" id="log-count"></span></span>
           <button class="mod-x" type="button" aria-controls="log-list"></button>
         </span>
       </header>
@@ -653,6 +684,7 @@
   <script src="app/project/search-rows.js"></script>
   <script src="app/project/search.js"></script>
   <script src="app/project/settings.js"></script>
+  <script src="app/project/missing.js"></script>
   <script src="app/project/forget.js"></script>
   <script src="app/project/backup.js"></script>
   <script src="app/render-quality.js"></script>

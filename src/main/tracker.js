@@ -23,7 +23,7 @@ const {
   restoreRememberedProjects, unconfirmedPath, projectIdAtPath,
 } = require('./live/projects');
 const { canonicalProjectPath } = require('./provider-adapters');
-const { remapProjectPath, forgetProject } = require('./live/project-edits');
+const { remapProjectPath, addProjectFolders, forgetProjects } = require('./live/project-edits');
 const { createBackup, importProjects } = require('./live/backup');
 const { departIdleShips } = require('./live/ships');
 const { pollProviderFile, applyProviderSignals } = require('./live/provider-records');
@@ -294,11 +294,20 @@ class Tracker extends EventEmitter {
     return Boolean(project && unconfirmedPath(this.model, project));
   }
 
+  /** @param {string[]} folders the owner chose, added in one save; each arrives as a project-added event */
+  addProjectFolders(folders) {
+    return addProjectFolders(this.model, folders);
+  }
+
   // Events queued so far go out first, in the stream the forget then ends.
   forgetProject(projectId) {
+    this.forgetProjects([projectId]);
+  }
+
+  /** @param {string[]} projectIds forgotten in one save, or none of them */
+  forgetProjects(projectIds) {
     flush(this.model);
-    forgetProject(this.model, projectId);
-    this.trail.forgetProject(projectId);
+    this.trail.forgetProjects(forgetProjects(this.model, projectIds));
   }
 
   /**

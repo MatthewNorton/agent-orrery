@@ -6,27 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createProjectPathsIpc } = require('../src/main/ipc/project-paths');
 const {
-  deferred, fakeCtx, fakeTracker, liveProject, tempDir, trustedEvent, untrustedEvent,
+  deferred, fakeCtx, fakeDialogs, fakeTracker, liveProject, tempDir, trustedEvent, untrustedEvent,
 } = require('./support/main-wiring');
 const { SHARE, fakeLinks, under, watchPaths } = require('./support/fake-links');
-
-// `next` answers each folder dialog; by default the user picks the search root. `confirm`
-// answers the forget confirmation; by default the user forgets.
-function fakeElectron(documents) {
-  const electron = { dialogs: [], next: null, confirm: async () => ({ response: 0 }) };
-  electron.app = { getPath: (name) => (name === 'documents' ? documents : null) };
-  electron.dialog = {
-    async showOpenDialog(win, options) {
-      electron.dialogs.push({ win, options });
-      return electron.next();
-    },
-    async showMessageBox(win, options) {
-      electron.dialogs.push({ win, options });
-      return electron.confirm();
-    },
-  };
-  return electron;
-}
 
 function pathsCtx(t) {
   const dir = tempDir(t, 'au-ipc-project-paths-');
@@ -44,7 +26,8 @@ function pathsCtx(t) {
   });
   const ctx = fakeCtx({ tracker });
   ctx.activeSource = tracker;
-  const electron = fakeElectron(documents);
+  // By default the user picks the search root, and forgets when asked.
+  const electron = fakeDialogs(documents);
   electron.next = async () => ({ canceled: false, filePaths: [search] });
   const paths = createProjectPathsIpc(ctx, electron);
   return { ctx, paths, electron, tracker, dir, search, documents, event: trustedEvent(ctx.win) };

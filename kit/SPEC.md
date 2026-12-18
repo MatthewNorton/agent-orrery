@@ -323,6 +323,9 @@ AU.projectPathLocate(projectId)        -> Promise<…>   // a folder main does n
                                                        // folder is not looked at
 AU.projectPathApply(projectId, token)  -> Promise<…>   // token from scan/locate; its folder answers
                                                        // INVALID or NOT_FOUND as for locate
+   // A folder chosen through a link (a junction, a symlink) is kept by its real path, and the
+   // path it was chosen through leads to the project too: agents working through the link join
+   // it. The same holds for projectAdd.
 
 // Forgetting a project (settings dialog, system-view project card), LIVE only
 AU.projectForget(projectId)            -> Promise<{ok, canceled, playback, streamEpoch, snapshot}
@@ -332,6 +335,36 @@ AU.projectForget(projectId)            -> Promise<{ok, canceled, playback, strea
    // its route (no project-removed event exists). The project is recorded as forgotten in
    // universe-state.json and stays off the map while its transcripts only hold older work;
    // newer activity brings it back as a new system. History playback still shows it.
+AU.projectForgetMany(projectIds)       -> Promise<{ok, canceled, forgotten, skipped, playback,
+                                                   streamEpoch, snapshot} | {ok:false, code}>
+   // The settings dialog's Forget selected: missing projects only, at most 10,000 ids. Main
+   // confirms once (naming up to ten, one per line, and counting the rest), then looks again
+   // at only the projects it asked about and forgets those still missing, with no ship, in one
+   // save of universe-state.json; a project that became forgettable while the dialog was open
+   // is not forgotten. `skipped` lists {projectId, code} for each project that is gone (NOT_FOUND), not
+   // missing (NOT_MISSING) or has a ship (ACTIVE), before the dialog or after it. With none left
+   // nothing is forgotten: {ok:true, canceled:false, forgotten:0, skipped} and the stream goes
+   // on (with none before the dialog, nothing is asked). Otherwise success restarts the stream
+   // as projectForget does.
+
+// Adding project folders (settings dialog), LIVE only
+AU.projectAdd()                        -> Promise<{ok, canceled, added: Project[],
+                                                   skipped: {path, name, code}[],
+                                                   joined: {projectId, name}[]} | {ok:false, code}>
+   // Main opens a multi-select folder picker; the renderer names no path. More than 256 folders
+   // fail with TOO_MANY. The folders are added in one save of universe-state.json, each by its
+   // real path; a failed save adds none (FAILED). A folder no project has yet is a new project
+   // with no builds, shown by a project-added event. Each folder is skipped with the code
+   // projectPathLocate would answer for it (INVALID, NOT_FOUND, or IN_USE for one a project on
+   // the map has, an unconfirmed one by its spelling in any letter case), or FAILED for any
+   // other failure; `name` is the folder's own name. Adding a folder confirms it, as Locate
+   // does, for the project that takes it. A forgotten project's folder brings it back as a new
+   // system under its old id. A project on the map with no folder that Claude Code's folder name
+   // for the path names (an old Claude project; paths that differ only in characters other than
+   // letters and digits share that name) takes the folder and keeps its builds: announced by
+   // project-updated, listed in `added` under the folder's name and in `joined` under the name
+   // it went by before, which the status line shows. Each takes the id agents working there
+   // later resolve to, so they join the same system.
 
 // The SHIP'S LOG's Export .md (system view), LIVE and history
 AU.trailExport(projectId)              -> Promise<{ok:true, name} | {ok:false, code}>
@@ -642,7 +675,9 @@ Event batch entries (from `AU.onEvents`):
    // (`buildFeedLine` in `src/main/universe/builds.js`); the event's file is the whole path.
    // Counts saved before this rule are not moved: a project keeps the `.claude` planet its earlier
    // worktree edits grew, at its saved count, in LIVE, while history, rebuilt from the transcripts,
-   // shows those edits on the project's own folders.
+   // shows those edits on the project's own folders. The ship's log keeps the build crumbs it stored
+   // before the rule as they were, and words them by it (`src/main/trail/reread.js`): under the
+   // project's path, its route, rows and summary put them on the project's own folders.
    // isNew => planet formation. A folder whose name can be no bucket (`isBucketName`),
    // or a new one in a project that has 10,000, starts none: the build counts in the project's
    // and the ship's builds only, with isNew false and key null, so it is on no planet and no
@@ -797,7 +832,7 @@ Design tokens (put in `:root`):
     left behind is taken over within 15 minutes); or the log not saved in this run (another copy
     used its lock while this one ran, something else is in the lock's place, or a forget record it
     could not set aside).
-  - **Expanded panel** (`app/panels/expand.js`). Tasks, Fleet, Galaxies, the Event feed and Ideas each have an expand button left of the fold chevron in their header: a `<button>` whose label names the panel and says which way it goes (*Expand the fleet*, *Put the fleet back*; no `aria-pressed`, the label carries the state). The fold chevron beside it reads *Fold Fleet* or *Open Fleet*, so the two never share a verb. Expanded, a panel widens its rail to 46% of the window, up to 640 px and never narrower than the rail was; a width dragged while expanded is kept apart (`leftExpanded`, `rightExpanded`). A drag of the rail's width ends when a panel of that rail is expanded or put back under it, so neither width is written with the other's. It takes the rail's height, and the rail's other panels show folded without changing their own state; the Needs you alert is the exception and stays open above it, since it never hides while an agent waits. One panel is expanded at a time: expanding another puts it back, and so do Escape, folding or hiding it, folding its rail (Fold every panel too), opening one of its rail's other panels (the Needs you alert excepted), and a view hiding it (Tasks outside the system view). Above an expanded panel the alert keeps the height the viewer gave it (its rows' own height if they gave none) up to 40% of the rail, however long the expanded panel's list is; its rows scroll, and its height grip is hidden until the panel is put back. Fleet, Galaxies, Ideas and Tasks show the same list with more room.
+  - **Expanded panel** (`app/panels/expand.js`). Tasks, Fleet, Galaxies, the Event feed, the Ship's log and Ideas each have an expand button left of the fold chevron in their header: a `<button>` whose label names the panel and says which way it goes (*Expand the fleet*, *Put the fleet back*; no `aria-pressed`, the label carries the state). The fold chevron beside it reads *Fold Fleet* or *Open Fleet*, so the two never share a verb. Expanded, a panel widens its rail to 46% of the window, up to 640 px and never narrower than the rail was; a width dragged while expanded is kept apart (`leftExpanded`, `rightExpanded`). A drag of the rail's width ends when a panel of that rail is expanded or put back under it, so neither width is written with the other's. It takes the rail's height, and the rail's other panels show folded without changing their own state; the Needs you alert is the exception and stays open above it, since it never hides while an agent waits. One panel is expanded at a time: expanding another puts it back, and so do Escape, folding or hiding it, folding its rail (Fold every panel too), opening one of its rail's other panels (the Needs you alert excepted), and a view hiding it (Tasks and the Ship's log outside the system view; the Ship's log stays expanded as another system opens). Above an expanded panel the alert keeps the height the viewer gave it (its rows' own height if they gave none) up to 40% of the rail, however long the expanded panel's list is; its rows scroll, and its height grip is hidden until the panel is put back. Fleet, Galaxies, Ideas and Tasks show the same list with more room. The Ship's log shows the same sessions, and keeps its picked row or planet line, its route and the route's line through expanding and putting back; expanded, it is not held to 44% of the rail, and the project's name in its header and the planet chips are cut short only past wider caps (360 and 220 px).
   - **Expanded feed** (`app/panels/feed.js`). The feed also expands from *Expand the event feed* in the panels menu and from Shift E, and lists every event it keeps (60):
     - each event's time of day and its whole sentence
     - a search by agent, project or file, and filter chips with counts: All, Builds, Ships, Attention, Systems (`AUR.feedGroup`: build and form are Builds, attention, done and warning Attention, discover Systems, the rest Ships)
@@ -808,7 +843,7 @@ Design tokens (put in `:root`):
   - **SHIP'S LOG** (`app/panels/log/panel.js`, `styles/log.css`; right rail, system view only, folded at
     launch). What each Claude Code and Codex session did in the project shown, in main's words
     (§3 `SystemData.trail`). The header gives the project and `N sessions` (`N of M sessions` past
-    the 20 main sends). Under it the filter chips All, Edits, Waits and Endings, buttons with
+    the 20 main sends; at any rail width the panel's title stays whole and the count comes first: the project's name shows whole, up to its cap, or not at all, its dot with it, and a count with no room is cut with an ellipsis, never painted under the header's buttons). Under it the filter chips All, Edits, Waits and Endings, buttons with
     `aria-pressed`; they filter the Timeline rows: a session with no row of the kind picked is left
     out, a chip other than All opens every Timeline shown (its count then the rows it lets through),
     and choosing a chip sets each Timeline back to what that chip opens. One section per session,
@@ -819,7 +854,9 @@ Design tokens (put in `:root`):
     the session's route on the map (the view's `showRoute`, §2) in its provider's tint, numbered on
     from the stops left out, and a line under the header says `Route on the map: N stops`, adding
     `, N on planets not drawn`, `; N earlier stops not shown` and, for a route that is `cut`,
-    `; the log did not keep all of it` when so. One route at a time: turning
+    `; the log did not keep all of it` when so; when the map draws none of its stops, it says
+    `Nothing to draw: this session's N stops are on folders the map does not show.` instead (for one
+    stop, `Nothing to draw: this session's stop is on a folder the map does not show.`). One route at a time: turning
     one on draws it in place of the other. It survives a redraw of the log (a filter, a fold, another session's
     event), follows its session when it is worded again (a `trail` event, the log read again), drawn
     again only when its stops (planet and key), the stops left out or its tint changed (whether it

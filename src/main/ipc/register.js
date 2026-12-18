@@ -20,6 +20,7 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
   } = handlers.rootTasks;
   const {
     handleProjectPathsScan, handleProjectPathLocate, handleProjectPathApply, handleProjectForget,
+    handleProjectForgetMany, handleProjectAdd,
   } = handlers.projectPaths;
   const { handleUniverseExport, handleUniverseImport } = handlers.backup;
   const { handleTrailExport, handleTrailSettings } = handlers.trail;
@@ -67,6 +68,8 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
     handleProjectPathApply(event, projectId, token)
   ));
   ipcMain.handle('au:project-forget', (event, projectId) => handleProjectForget(event, projectId));
+  ipcMain.handle('au:project-forget-many', (event, projectIds) => handleProjectForgetMany(event, projectIds));
+  ipcMain.handle('au:project-add', (event) => handleProjectAdd(event));
   ipcMain.handle('au:universe-export', (event) => handleUniverseExport(event));
   ipcMain.handle('au:universe-import', (event) => handleUniverseImport(event));
   // Security: the ship's log's export takes a project id only; ipc/trail.js guards the frame and

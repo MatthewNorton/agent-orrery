@@ -380,21 +380,20 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
   }
 
   /**
-   * @param {TrailStore} store
-   * @param {string} projectId
-   * @param {number} now
+   * Forgets the projects in one save: each day they have crumbs in, and the forget record, written once.
+   * @param {TrailStore} store @param {Iterable<string>} projectIds @param {number} now
    */
-  function forgetProject(store, projectId, now) {
+  function forgetProjects(store, projectIds, now) {
+    const ids = new Set(projectIds);
     for (const trail of store.list()) {
-      if (trail.project !== projectId) continue;
+      if (!ids.has(trail.project)) continue;
       for (const day of trail.crumbs.map((crumb) => dayOf(crumb.ts))) if (day) forgetting.add(day);
     }
-    store.forgetProject(projectId);
-    cutoffs.forget(projectId, now);
+    for (const projectId of ids) { store.forgetProject(projectId); cutoffs.forget(projectId, now); }
     save(store, now);
   }
 
-  return { touch, load, save, forgetProject };
+  return { touch, load, save, forgetProjects };
 }
 
 module.exports = { MAX_FILE_BYTES, createTrailDisk };
