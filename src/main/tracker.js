@@ -143,13 +143,14 @@ class Tracker extends EventEmitter {
     for (const [fp, tail] of this.files) {
       let st;
       try {
-        st = fs.statSync(fp);
+        // Security: a helper's transcript is read only while it is a plain file, never through a link.
+        st = tail.helperOf ? fs.lstatSync(fp) : fs.statSync(fp);
       } catch {
         this.files.delete(fp);
         this.model.claudeTails.delete(fp);
         continue;
       }
-      if (now - st.mtimeMs > HOT_WINDOW_MS) {
+      if (now - st.mtimeMs > HOT_WINDOW_MS || (tail.helperOf && !st.isFile())) {
         this.files.delete(fp);
         continue;
       }

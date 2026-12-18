@@ -26,6 +26,7 @@ const { seekTitles, titleShip } = require('./claude-records');
  * @param {boolean} isStartup
  */
 function scanClaude(model, isStartup) {
+  if (isStartup) model.claudeStartedAt = Date.now();
   let dirs;
   try {
     dirs = fs.readdirSync(model.claudeProjectsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
@@ -95,21 +96,75 @@ function scanClaude(model, isStartup) {
     project.totalBytes = totalBytes + (project.codexBytes || 0);
     if (newest > project.lastActivity) project.lastActivity = newest;
 
-    // Tail any file fresh enough to matter; at startup, note where every file ends.
+    // Tail any file fresh enough to matter; at startup, note where every file ends. Only a session
+    // fresh enough to be tailed has its helpers looked for.
     for (const { fp, st } of stats) {
       const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
-      if (model.files.has(fp) || !(hot || isStartup)) continue;
-      const tail = claudeTail(model, fp, project.id, st.size, isStartup);
-      if (!hot) continue;
-      model.files.set(fp, tail);
-      // A tail begun past its file's start looks back, once, for the session's title.
-      // Security: one with nothing before it opens no file for that.
-      if (tail.titleSeek) seekTitles(tail, fp);
-      if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
-        titleShip(ensureShip(model, project.id, tail.session, false, st.mtimeMs), tail);
-      }
+      if (!model.files.has(fp) && (hot || isStartup)) tailSession(model, fp, st, project.id, hot, isStartup, now);
+      if (hot) tailHelpers(model, fp, project.id, isStartup, now);
     }
   }
+}
+
+/**
+ * @param {LiveModel} model
+ * @param {string} fp
+ * @param {import('fs').Stats} st
+ * @param {string} projectId
+ * @param {boolean} hot
+ * @param {boolean} isStartup
+ * @param {number} now
+ */
+function tailSession(model, fp, st, projectId, hot, isStartup, now) {
+  const tail = claudeTail(model, fp, projectId, st.size, isStartup);
+  if (!hot) return;
+  model.files.set(fp, tail);
+  // A tail begun past its file's start looks back, once, for the session's title.
+  // Security: one with nothing before it opens no file for that.
+  if (tail.titleSeek) seekTitles(tail, fp);
+  if (isStartup && now - st.mtimeMs < ACTIVE_WINDOW_MS) {
+    titleShip(ensureShip(model, projectId, tail.session, false, st.mtimeMs), tail);
+  }
+}
+
+/**
+ * A session hands work to helpers (subagents), and Claude Code writes each helper's transcript
+ * beside the session's own: `<session>/subagents/agent-<id>.jsonl`. A fresh one is tailed as a
+ * session's is, for its edits alone (live/claude-records.js): from its end when it was made before
+ * the startup scan (by its birth time; a file system that gives none counts as before), else from
+ * zero in catch-up, as a session file appearing while the app runs is. A cold one is not kept.
+ * @param {LiveModel} model
+ * @param {string} sessionFile the session's own transcript
+ * @param {string} projectId
+ * @param {boolean} isStartup
+ * @param {number} now
+ */
+function tailHelpers(model, sessionFile, projectId, isStartup, now) {
+  const sessionDir = sessionFile.slice(0, -'.jsonl'.length);
+  const dir = path.join(sessionDir, 'subagents');
+  // Security: the session's folder and its `subagents` must be plain folders, and each transcript a
+  // plain file, by lstat: no link or junction takes a read out of the projects folder. A helper's
+  // transcript is looked at again on each poll (tracker.js).
+  if (!plainFolder(sessionDir) || !plainFolder(dir)) return;
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const entry of entries) {
+    const fp = path.join(dir, entry.name);
+    if (!entry.isFile() || !entry.name.endsWith('.jsonl') || model.files.has(fp)) continue;
+    let st;
+    try { st = fs.lstatSync(fp); } catch { continue; }
+    if (!st.isFile() || now - st.mtimeMs > HOT_WINDOW_MS) continue;
+    const fromEnd = isStartup || !(st.birthtimeMs > model.claudeStartedAt);
+    model.files.set(fp, claudeTail(model, fp, projectId, st.size, fromEnd, sessionFile));
+  }
+}
+
+/** @param {string} dir */
+function plainFolder(dir) {
+  try {
+    const st = fs.lstatSync(dir);
+    return st.isDirectory() && !st.isSymbolicLink();
+  } catch { return false; }
 }
 
 /**
@@ -118,26 +173,30 @@ function scanClaude(model, isStartup) {
  * leaves the head for the format canary to count on the first poll, and the session's title to be
  * looked for behind the tail when the file is first tailed (live/claude-records.js). A
  * file appearing while we run (or replacing a longer one) is a new session: replay it from
- * zero in catchup mode so its ship materializes with correct state.
+ * zero in catchup mode so its ship materializes with correct state. A helper's tail (`helperOf`)
+ * is its session's, has neither head nor title to look for, and the canary does not count it.
  * @param {LiveModel} model
  * @param {string} fp
  * @param {string} projectId
  * @param {number} size
- * @param {boolean} isStartup
+ * @param {boolean} fromEnd
+ * @param {string} [helperOf] for a helper's transcript, its session's own
  * @returns {LiveTail}
  */
-function claudeTail(model, fp, projectId, size, isStartup) {
+function claudeTail(model, fp, projectId, size, fromEnd, helperOf) {
   const known = model.claudeTails.get(fp);
   if (known && known.offset <= size) {
     // A forgotten project can return under another id.
     known.project = projectId;
     return known;
   }
+  const looksBack = fromEnd && !helperOf;
   const tail = {
-    provider: 'claude', project: projectId, session: path.basename(fp, '.jsonl'),
-    offset: isStartup ? size : 0, catchup: !isStartup, remainder: '',
-    headBytes: isStartup ? Math.min(HEAD_BYTES, size) : 0,
-    titleSeek: isStartup ? size : 0,
+    provider: 'claude', project: projectId, session: path.basename(helperOf || fp, '.jsonl'),
+    offset: fromEnd ? size : 0, catchup: !fromEnd, remainder: '',
+    headBytes: looksBack ? Math.min(HEAD_BYTES, size) : 0,
+    titleSeek: looksBack ? size : 0,
+    ...(helperOf ? { helperOf } : {}),
   };
   model.claudeTails.set(fp, tail);
   return tail;

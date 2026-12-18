@@ -43,6 +43,8 @@ function resolveTerminalTarget(tracker, targetId) {
   // Security: kept tails are tracker-owned too, match only a ship the app shows, and get the same checks.
   for (const tails of [tracker.files || [], keptTails(tracker.model)]) {
     for (const [transcriptPath, tail] of tails) {
+      // Security: a helper's transcript is its session's but not where the session runs.
+      if (tail.helperOf) continue;
       const provider = tail.provider || 'claude';
       const id = provider === 'claude' ? `ship:${tail.project}:${tail.session}` : `ship:${provider}:${tail.session}`;
       if (id !== ship.id || tail.project !== projectId) continue;

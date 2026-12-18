@@ -142,9 +142,13 @@ function seekTitles(tail, file) {
 /**
  * @param {LiveModel} model
  * @param {string} line
- * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'drift' | 'titles'>} tail
+ * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'drift' | 'titles' | 'helperOf'>} tail
  */
 function parseLine(model, line, tail) {
+  if (tail.helperOf) {
+    applyHelperLine(model, line, tail);
+    return;
+  }
   const record = noteRecord(tail, line, claudeRecordFacts);
   // Only a JSON object is a record; the canary has counted any other line.
   if (!plainObject(record)) return;
@@ -186,6 +190,36 @@ function parseLine(model, line, tail) {
     } else if (signal.type === 'tool-end' && signal.callId) {
       onToolResult(model, signal.callId, ts);
     }
+  }
+}
+
+/**
+ * A line of a helper's (subagent's) transcript. Only its verified edits inside the project count,
+ * each as its session's own would, on the session's ship: one its own records would make, which
+ * keeps the session's title, when it has none (its records say `isSidechain`, which would make a
+ * drone of it). Nothing else in it touches the ship or the project, and the format canary counts
+ * none of it: the session's own transcript, tailed whenever its helpers are looked for, is in the
+ * same format.
+ * @param {LiveModel} model
+ * @param {string} line
+ * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'helperOf'>} tail
+ */
+function applyHelperLine(model, line, tail) {
+  const record = parseJsonLine(line);
+  const project = model.projects.get(tail.project);
+  const ts = record && project ? safeTimestamp(record.timestamp, Date.now()) : null;
+  if (ts === null) return;
+  for (const signal of claudeRecordToSignals(record)) {
+    if (signal.type !== 'tool-start' || !claudeTool(signal.tool).build) continue;
+    const rel = signal.filePath && relativeInside(project.path, signal.filePath);
+    if (!rel) continue;
+    const ship = ensureShip(model, tail.project, tail.session, false, ts, tail.catchup === true);
+    const session = model.claudeTails.get(tail.helperOf || '');
+    if (session) titleShip(ship, session);
+    // The edit is the session's work: its ship stays while its helpers edit.
+    ship.lastEvent = Math.max(ship.lastEvent, ts);
+    if (ts > project.lastActivity) project.lastActivity = ts;
+    addBuild(model, project, ship, rel, ts, tail.catchup);
   }
 }
 
