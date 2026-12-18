@@ -41,9 +41,13 @@
   A.openSystem = async function openSystem(projectId, trip) {
     const request = A.beginRoute(trip);
     const requestedEpoch = S.streamEpoch;
+    const focused = S.agentFocus?.shipId;
     A.expectShipLog(projectId);
     const data = await AUR.fetchSystem(projectId);
     if (request !== S.routeRequestGeneration || !A.sameEpoch(requestedEpoch, S.streamEpoch)) return;
+    // A newer glyph click can take the current system's camera without starting a route.
+    // Keep that focus unless a history snapshot needs to replace the view.
+    if (S.agentFocus?.shipId && S.agentFocus.shipId !== focused && !A.rebuildOnItsWay()) return;
     // None: main has no such system, its answer lists no planets, or the call failed (logged there).
     if (!data) { AUR.log('no system data for', projectId); return A.fallBack(() => A.showUniverse()); }
     A.setView('system', { system: data, projectId, store: S.store }, trip);
@@ -75,30 +79,52 @@
     else A.goUniverse();
   }
 
-  // Direct project links (feed, recent, task views) jump to the system. A Fleet row's glyph uses the
-  // agent-focus flow (app/agent-focus.js), the rest of the row showShipOnMap.
+  const inSystem = projectId => S.current.view === 'system' && S.current.projectId === projectId;
+
+  // Direct project links (feed, recent, task views) jump to the system.
   A.jumpToProject = function jumpToProject(projectId) {
     if (!projectId || !S.store.projects.has(projectId)) return;
-    if (S.current.view === 'system' && S.current.projectId === projectId) return;
+    if (inSystem(projectId)) return;
     A.goSystem(projectId);
   };
 
-  /**
-   * A Fleet row's body: marks ship `id` where the view shown draws it (the universe, or its own
-   * system, brought into view), else travels to the universe and marks it there. The ship view,
-   * shown or on its way, is left first, and a route on its way is dropped, except a rebuild of the
-   * view shown (A.rebuildRoute, after a history seek): that lands, and this runs again in the view it
-   * built; until then the view shown marks the ship if it can, and nothing else is done. A ship the
-   * map does not draw, or one no framing puts in view, is said in a toast: "behind a panel" only
-   * where the universe drew it under the chrome. Whether a ship was marked.
-   * @param {string} id
-   */
+  function leaveShipView() {
+    if (S.agentFocus.shipId || S.agentFocus.pendingShipId) A.exitAgentFocus(false);
+  }
+
+  /** Fleet opens the selected ship's project even when another map already draws it.
+   * @param {string} id */
+  A.openFleetSystem = async function openFleetSystem(id, had = document.activeElement) {
+    const key = String(id);
+    const project = S.store.ships.get(key)?.project;
+    if (!project || !S.store.projects.has(project)) return;
+    leaveShipView();
+    const rebuild = A.rebuildOnItsWay();
+    if (rebuild) {
+      // A seek can replace both the ship and its project. Resolve them again on arrival.
+      rebuild.after = () => A.openFleetSystem(key, had);
+      return;
+    }
+    if (inSystem(project)) A.beginRoute(); // cancel a pending departure without reloading
+    else {
+      const opening = A.goSystem(project);
+      const request = S.routeRequestGeneration;
+      await opening;
+      if (request !== S.routeRequestGeneration || !inSystem(project)) return;
+    }
+    const ship = S.store.ships.get(key);
+    if (ship?.project !== project) return;
+    finishMark(key, ship.name, S.activeView.markShip(key, ship.name), had);
+  };
+
+  /** Locate a ship on the current map, falling back to the universe if necessary.
+   * @param {string} id */
   A.showShipOnMap = function showShipOnMap(id) {
     const key = String(id);
     const ship = S.store.ships.get(key);
     if (!ship) return false;
     const had = document.activeElement;
-    if (S.agentFocus.shipId || S.agentFocus.pendingShipId) A.exitAgentFocus(false);
+    leaveShipView();
     const rebuild = A.rebuildOnItsWay();
     if (rebuild) rebuild.after = () => A.showShipOnMap(key);
     else A.beginRoute();
@@ -109,17 +135,21 @@
       A.goUniverse();
       marked = S.current.view === 'universe' ? S.activeView.markShip(key, ship.name) : false;
     }
-    // Drawing the Fleet again (a view switch, the ship view left) took focus off the body clicked.
-    if (had && !had.isConnected) {
+    return finishMark(key, ship.name, marked, had, waits);
+  };
+
+  function finishMark(key, name, marked, had, waits = false) {
+    // Restore a replaced button without taking focus from another control during travel.
+    if (had && !had.isConnected && document.activeElement === document.body) {
       const body = A.fleetRowButton(key, 'agent-body');
       if (body) body.focus({ preventScroll: true });
     }
     if (waits) return false;
-    if (marked === false) A.showToast(`${ship.name} is not on the map.`);
-    else if (marked === 'covered') A.showToast(`${ship.name} is behind a panel.`);
-    else if (marked !== true) A.showToast(`${ship.name} could not be brought into view.`);
+    if (marked === false) A.showToast(`${name} is not on the map.`);
+    else if (marked === 'covered') A.showToast(`${name} is behind a panel.`);
+    else if (marked !== true) A.showToast(`${name} could not be brought into view.`);
     return marked === true;
-  };
+  }
 
   A.wireBackButton = function wireBackButton() {
     const btn = document.getElementById('back-btn');

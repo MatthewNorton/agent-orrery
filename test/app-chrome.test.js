@@ -2,7 +2,7 @@
 'use strict';
 
 // The Fleet rows (src/renderer/app/chrome.js, renderAgents): two buttons in a row, the ship glyph
-// that enters the ship view and the body that shows the ship on the map.
+// that enters the ship view and the body that opens its solar system.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,7 +24,7 @@ function fleet(agentFocus = { shipId: null, pendingShipId: null }, more = []) {
   const entered = [], shown = [];
   const app = {
     state, const: { CHROME: {} }, renderNeedsYou() {},
-    enterAgentFocus: (id) => entered.push(id), showShipOnMap: (id) => shown.push(id),
+    enterAgentFocus: (id) => entered.push(id), openFleetSystem: (id) => shown.push(id),
   };
   runApp(['app/chrome.js'], app, { document, window: { AUR_PANEL_LAYOUT: { panelsOn: () => [] } } });
   app.renderAgents();
@@ -35,7 +35,7 @@ function fleet(agentFocus = { shipId: null, pendingShipId: null }, more = []) {
   return { rows, row, glyph, body, entered, shown };
 }
 
-test('Fleet: the glyph enters the ship view and the body shows the ship on the map, never the ship view', () => {
+test('Fleet: the glyph enters the ship view and the body opens its solar system', () => {
   const page = fleet();
   page.glyph('a').fire('click');
   assert.deepEqual([page.entered, page.shown], [['a'], []]);
@@ -54,7 +54,7 @@ test('Fleet: a row is no button, and holds two, each named for what it does', ()
   const glyph = page.glyph('a'), body = page.body('a');
   assert.deepEqual([glyph.getAttribute('aria-label'), glyph.title, glyph.getAttribute('aria-pressed'), glyph.getAttribute('aria-busy')],
     ['Enter agent focus for Alpha in demo', 'Enter agent focus', 'false', 'false']);
-  assert.deepEqual([body.getAttribute('aria-label'), body.title], ['Show Alpha on the map', 'Show on the map']);
+  assert.deepEqual([body.getAttribute('aria-label'), body.title], ['Show Alpha in the demo solar system', 'Open solar system']);
 });
 
 test('Fleet: the row keeps the classes and data the selectors read; the glyph says it leaves the ship it follows', () => {
@@ -97,7 +97,7 @@ test('Fleet: the body\'s name is its action and what the row shows describes it:
   const ids = [...describedBy('a'), ...describedBy('b')];
   assert.equal(new Set(ids).size, ids.length, 'unique across the rows');
   assert.ok(ids.every((id) => /^fleet-row-\d+-\d+$/.test(id)), ids.join(' '));
-  assert.equal(page.body('a').getAttribute('aria-label'), 'Show Alpha on the map');
+  assert.equal(page.body('a').getAttribute('aria-label'), 'Show Alpha in the demo solar system');
   // A ship with a model tag is described by it too, between the badge and the status line.
   const tagged = fleet(undefined, [{ id: 'c', name: 'Gamma', project: 'p', provider: 'claude', status: 'Working', attention: 'permission', kind: 'main', model: 'claude-fable-5-2' }]);
   const said = (tagged.body('c').getAttribute('aria-describedby') || '').split(' ');
