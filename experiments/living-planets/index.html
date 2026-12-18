@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; font-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle fill='%23152029' stroke='%23fff' cx='16' cy='16' r='15'/%3E%3Cpath fill='%23e8873a' d='M16 2L19 13L30 16L19 19L16 30L13 19L2 16L13 13Z'/%3E%3C/svg%3E">
+  <title>Living Planets · Agent Orrery</title>
+  <link rel="stylesheet" href="../../src/renderer/styles/tokens.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#play">Skip to playback</a>
+  <header>
+    <div class="brand">
+      <svg viewBox="-13 -13 26 26" aria-hidden="true"><circle r="11.5"/><path fill="currentColor" d="M0 -10 L2 -2 L10 0 L2 2 L0 10 L-2 2 L-10 0 L-2 -2 Z"/><circle r="2" fill="var(--orange)"/></svg>
+      <span>AGENT ORRERY</span>
+    </div>
+    <h1>Living Planets</h1><span class="tag">Preview</span>
+    <button id="drawer" aria-controls="rail" aria-expanded="false">Districts</button>
+    <button id="guide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 17v-6m0-3V6"/></svg><span>How it works</span></button>
+  </header>
+  <main>
+    <section id="stage" aria-label="Planet explorer">
+      <canvas id="globe" tabindex="0" aria-label="Lunar outpost and planet map. Drag to orbit or use the arrow keys. Use plus and minus to zoom. Choose a district to inspect its files."></canvas>
+      <svg id="leaders" aria-hidden="true"></svg>
+      <div id="markers"></div>
+      <div id="place">
+        <span class="tag accent" id="location">Agent Orrery / Planet</span>
+        <h2 id="title">src</h2><p id="stats"></p>
+      </div>
+      <div id="readout" hidden><span class="tag" id="readout-status"></span><strong id="readout-name"></strong></div>
+      <div id="locator" hidden aria-hidden="true"></div>
+      <div id="tools">
+        <button id="wide">Site view</button>
+        <button id="tour" aria-pressed="false" title="Fly around this district">Fly around</button>
+        <button id="reset" aria-label="Return to planet overview" title="Planet overview (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></button>
+        <button id="minus" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button id="plus" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+      </div>
+      <small id="hint"><b>Drag</b> to orbit &nbsp; · &nbsp; <b>Scroll</b> to zoom &nbsp; · &nbsp; <b>Select</b> a district</small>
+      <div id="loading" role="status">Loading terrain and file history…</div>
+    </section>
+    <aside id="rail" aria-label="District inspector">
+      <div id="railhead">
+        <div id="navigation"><button id="back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>Planet</button>
+        <button id="another" hidden>Next district <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
+        <span class="tag" id="source">Git history</span>
+        <h2 id="heading">Districts</h2><p id="summary"></p>
+      </div>
+      <div id="list"></div>
+      <p class="footnote" id="legend"><i></i>Routes link folders that changed in the same commit.</p>
+      <div id="detail" hidden>
+        <span class="tag accent" id="activity"></span>
+        <b id="filename"></b><p id="last"></p>
+        <button id="inspect" aria-pressed="false">Inspect habitat</button>
+        <button id="simulate">Preview next deck</button>
+      </div>
+    </aside>
+  </main>
+  <footer aria-label="Replay Git history">
+    <button id="play"></button>
+    <div id="bar">
+      <button class="square" id="prev" aria-label="Previous commit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14m12-14-9 7 9 7z"/></svg></button>
+      <div id="timeline"><div id="bars" aria-hidden="true"></div><input id="progress" type="range" min="0" aria-label="Commit position"></div>
+      <button class="square" id="next" aria-label="Next commit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
+    </div>
+    <div id="stamp"><strong id="date"></strong><small id="step"></small></div>
+    <button id="latest">Latest</button>
+  </footer>
+  <dialog aria-labelledby="about">
+    <h2 id="about">How this planet grows</h2>
+    <p id="scope"></p>
+    <p><strong>One habitat per file.</strong> A file gets its first deck when it appears. When its change count doubles to 2, 4, 8 and beyond, it gains another deck. Old paths remain as a record of work, even after a rename or deletion.</p>
+    <p><strong>Follow the arcs.</strong> Brighter routes on the planet map show folders that changed together more often.</p>
+    <p><strong>Try it.</strong> Replay growth or drag the timeline. Pick a file to fly to its habitat. Preview an extra deck without touching the file. Changing the date clears the preview.</p>
+    <form method="dialog"><button>Back to planet</button></form>
+  </dialog>
+  <script src="../../node_modules/babylonjs/babylon.js"></script>
+  <script src="recording.js"></script><script src="maps.js"></script>
+  <script src="../../src/renderer/worlds/noise.js"></script>
+  <script src="history.js"></script><script src="planet.js"></script>
+  <script src="scout.js"></script><script src="harbor.js"></script>
+  <script src="terrain.js"></script><script src="habitat.js"></script><script src="city.js"></script>
+  <script src="view.js"></script><script src="controls.js"></script>
+</body>
+</html>
