@@ -360,25 +360,6 @@ test('ship\'s log: a project renamed while its log shows renames the header', ()
   assert.equal($('log-project').textContent, 'orion-core');
 });
 
-test('ship\'s log: expanded, the panel drops its height cap, and its project name and planet chips cut short only past wider caps', () => {
-  const css = readRenderer('styles/log.css'), rail = readRenderer('styles/rail.css'), html = readRenderer('index.html');
-  /** A rule's declarations, by property, in `sheet`. @param {string} sheet @param {string} selector */
-  const rule = (sheet, selector) => {
-    const from = sheet.indexOf(`\n${selector} {`);
-    assert.ok(from >= 0, selector);
-    const body = sheet.slice(sheet.indexOf('{', from) + 1, sheet.indexOf('}', from));
-    return Object.fromEntries(body.split(';').map((part) => part.split(':').map((side) => side.trim())).filter(([name]) => name));
-  };
-  const px = (value) => parseFloat(value);
-  // Put back, 44% of the rail at most; expanded, the rail's height (a rule that outranks .log-panel's).
-  assert.equal(rule(css, '.log-panel')['max-height'], '44%');
-  assert.equal(rule(rail, '.mod.is-wide:not(.is-collapsed)')['max-height'], 'none');
-  assert.ok(px(rule(css, '.log-panel.is-wide .log-project')['max-width']) > px(rule(css, '.log-project')['max-width']));
-  assert.ok(px(rule(css, '.log-panel.is-wide .log-planet')['max-width']) > px(rule(css, '.log-planet')['max-width']));
-  // The header's fold chevron sits in its actions, where app/panels/expand.js puts the expand button before it.
-  assert.match(html, /<span class="panel-head-actions">\s*<span class="panel-note log-note">[^]*?<\/span><\/span>\s*<button class="mod-x" type="button" aria-controls="log-list">/);
-});
-
 test('ship\'s log: two drones of one moment are two rows to pick', () => {
   const { app, rows, marked } = loadPanel();
   const launched = (name) => row({ kind: 'drone', words: 'Launched drone', object: name, planet: null, key: null, files: [] });

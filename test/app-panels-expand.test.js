@@ -9,126 +9,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('../src/renderer/panel-layout.js');
-const K = require('../src/renderer/shortcuts.js');
-const { appLayer, runApp } = require('./support/renderer-source');
-const { fakeDocument, fakeElement, textOf, withClass } = require('./support/fake-dom');
+const { readRenderer } = require('./support/renderer-source');
+const { textOf, withClass } = require('./support/fake-dom');
+const { page, LEFT, RIGHT } = require('./support/expand-page');
 const { did, didPlanet, row, session, stop, trailEvent } = require('./support/ship-log-page');
 
-const RIGHT = ['agents', 'galaxies', 'feed', 'log', 'ideas'];
-const LEFT = ['needs-you', 'tasks', 'summary'];
 const CARDS = ['tasks', 'agents', 'galaxies', 'log', 'ideas'];
 const NAMES = { tasks: 'tasks', agents: 'fleet', galaxies: 'galaxies', log: 'ship\'s log', ideas: 'ideas', feed: 'event feed' };
-const LOG_FILES = ['app/panels/log/panel.js', 'app/panels/log/route.js', 'app/panels/log/did.js', 'app/panels/log/timeline.js'];
-const WINDOW_W = 1600;
-
-/** `before` and `after`, which the fake DOM lacks, on an element made by the page. */
-function withSiblings(el) {
-  el.before = (...nodes) => { for (const node of nodes) el.parentNode.insertBefore(node, el); };
-  el.after = (...nodes) => {
-    const parent = el.parentNode;
-    const next = parent.children[parent.children.indexOf(el) + 1] || null;
-    for (const node of nodes) parent.insertBefore(node, next);
-  };
-  return el;
-}
-
-/**
- * A page with both rails and their panels, each a `section.mod` with a header of title and fold
- * chevron, every panel open. The fake DOM knows only simple selectors, so each `[data-module]` answers
- * the two that app/modules.js asks of its header itself.
- */
-function page() {
-  const document = fakeDocument([]);
-  const create = document.createElement;
-  document.createElement = (tag) => withSiblings(create(tag));
-  document.documentElement = fakeElement('html');
-  const modules = [];
-  /** @param {string} tag @param {string} id @param {string} key */
-  const moduleEl = (tag, id, key) => {
-    const el = Object.assign(document.createElement(tag), { id });
-    el.setAttribute('data-module', key);
-    el.dataset.module = key;
-    const own = el.querySelector;
-    el.querySelector = (selector) => {
-      const head = el.children.find((child) => child.classList && child.classList.contains('mod-h'));
-      if (selector === ':scope > .mod-h .mod-x') return head ? withClass(head, 'mod-x')[0] : null;
-      if (selector === ':scope > .mod-h .mod-title') return head ? withClass(head, 'mod-title')[0] : null;
-      return own(selector);
-    };
-    modules.push(el);
-    return el;
-  };
-  for (const side of ['left', 'right']) {
-    const rail = L.rail(side);
-    const railEl = document.body.appendChild(moduleEl('div', rail.side === 'left' ? 'rail-left' : 'sidebar', rail.module));
-    for (const key of side === 'left' ? LEFT : RIGHT) {
-      const panel = L.panel(key);
-      const el = railEl.appendChild(moduleEl('section', panel.id, key));
-      el.className = 'panel mod';
-      const head = el.appendChild(Object.assign(document.createElement('header'), { className: 'mod-h' }));
-      head.append(Object.assign(document.createElement('h2'), { className: 'mod-title', textContent: panel.name }));
-      const actions = head.appendChild(Object.assign(document.createElement('span'), { className: 'panel-head-actions' }));
-      actions.appendChild(Object.assign(document.createElement('button'), { className: 'mod-x' }));
-      if (key === 'feed') el.appendChild(Object.assign(document.createElement('div'), { id: 'feed-list', className: 'feed-list' }));
-      if (key === 'log') {
-        const note = head.insertBefore(document.createElement('span'), actions);
-        for (const id of ['log-project', 'log-count']) note.appendChild(Object.assign(document.createElement('span'), { id }));
-        for (const id of ['log-tools', 'log-list']) el.appendChild(Object.assign(document.createElement('div'), { id, className: id }));
-      }
-    }
-  }
-  document.querySelectorAll = (selector) => {
-    if (selector !== '[data-module]') throw new Error('page knows [data-module] only: ' + selector);
-    return modules;
-  };
-
-  const app = appLayer();
-  Object.assign(app.state, { projectSettings: { open: false }, current: { view: 'system', projectId: 'p' } });
-  const toasts = [], dismissed = [], routes = [];
-  // The system view, as the ship's log asks it to light a planet and draw or take away a route.
-  app.state.activeView = {
-    markPlanet() {}, showRoute: (stops) => { routes.push('show'); return stops.length; }, clearRoute: () => { routes.push('clear'); },
-  };
-  Object.assign(app, {
-    uiZoom: () => 1, syncPanelsMenu() {}, closePanelsMenu: () => false,
-    // Of the chrome, only the ship's log draws here (app/chrome-queue.js).
-    renderChromeNow: (mask) => { if (mask & app.const.CHROME.LOG) app.renderShipLog(); },
-    showToast: (text) => toasts.push(text), dismissToast: () => { dismissed.push(1); return false; },
-    setRailCount() {}, playbackReferenceTs: () => 10_000, projectName: (id) => id,
-  });
-  const tokens = { '--rail-l': '296px', '--rail-r': '312px', '--dock-h': '52px', '--space-3': '12px', '--sidebar-compact-w': '56px' };
-  const getComputedStyle = (el) => ({ display: 'block', getPropertyValue: (name) => (el === document.documentElement ? tokens[name] || '' : '') });
-  const window = { AUR_PANEL_LAYOUT: L, AUR_SHORTCUTS: K, AU: {} };
-  const AUR = runApp(['app/modules.js', 'app/panels/layout.js', 'app/panels/resize.js', 'app/panels/expand.js', 'app/panels/feed.js',
-    'app/keys.js', 'app/project/tasks.js', ...LOG_FILES], app, {
-    document, window,
-    aur: {
-      isShown: (el) => Boolean(el) && !el.classList.contains('hidden') && !el.classList.contains('is-dismissed'),
-      storedJson: (key, fallback) => fallback, storeJson() {},
-    },
-    globals: { getComputedStyle, innerWidth: WINDOW_W, requestAnimationFrame() {}, navigator: { platform: 'Win32' }, Element: class {} },
-  });
-  app.wireKeys();
-  app.wireExpand();
-  app.wireFeed();
-  app.wireShipLog();
-  app.fitRails();
-
-  const $ = (id) => document.getElementById(id);
-  const S = app.state;
-  const panelOf = (key) => $(L.panel(key).id);
-  const buttonOf = (key) => withClass(panelOf(key), 'mod-btn')[0];
-  /** What the button says: pressed, its label and its title. */
-  const button = (key) => [String(buttonOf(key).classList.contains('is-on')), buttonOf(key).getAttribute('aria-label'), buttonOf(key).title];
-  const wide = (key) => panelOf(key).classList.contains('is-wide');
-  /** The panels shown folded, of `keys`. */
-  const folded = (keys) => keys.filter((key) => panelOf(key).classList.contains('is-collapsed'));
-  const width = (side) => document.documentElement.style[side === 'left' ? '--rail-l' : '--rail-r'];
-  const press = (key, mods = {}) => document.fire('keydown', {
-    key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, target: null, defaultPrevented: false, ...mods,
-  });
-  return { AUR, app, S, document, $, panelOf, buttonOf, button, wide, folded, width, press, toasts, dismissed, routes };
-}
 
 /** What a system view's answer gives the ship's log: the project shown and its log. */
 const shown = (projectId, sessions) => ({ projectId, system: { trail: { rev: 1, total: sessions.length, sessions } } });
@@ -419,25 +306,38 @@ test('expand: the Needs you alert folds and opens beside an expanded Tasks witho
   assert.deepEqual([S.panels.expanded, folded(['needs-you'])], ['tasks', []]);
 });
 
+/** A rule's declarations, by property, in a style sheet under src/renderer. @param {string} file @param {string} selector */
+function rule(file, selector) {
+  const css = readRenderer(file);
+  const from = css.indexOf(`\n${selector} {`);
+  assert.ok(from >= 0, selector);
+  const body = css.slice(css.indexOf('{', from) + 1, css.indexOf('}', from));
+  return Object.fromEntries(body.split(';').map((part) => part.split(':').map((side) => side.trim())).filter(([name]) => name));
+}
+
 test('expand: the style sheet caps the Needs you alert above an expanded panel and hides its height grip', () => {
-  const fs = require('node:fs'), path = require('node:path');
-  const read = (file) => fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', file), 'utf8');
-  const css = read('styles/rail.css'), html = read('index.html');
-  /** A rule's declarations, by property. @param {string} selector */
-  const rule = (selector) => {
-    const from = css.indexOf(`\n${selector} {`);
-    assert.ok(from >= 0, selector);
-    const body = css.slice(css.indexOf('{', from) + 1, css.indexOf('}', from));
-    return Object.fromEntries(body.split(';').map((part) => part.split(':').map((side) => side.trim())).filter(([name]) => name));
-  };
+  const html = readRenderer('index.html');
   // The alert neither grows nor shrinks there: its height is the one the viewer set (its rows' own
   // with none set), cut off at 40% of the rail, however long the expanded panel's list is.
-  const [grow, shrink, ...basis] = rule('.mod--alert:not(.is-collapsed):has(~ .mod.is-wide)').flex.split(' ');
+  const [grow, shrink, ...basis] = rule('styles/rail.css', '.mod--alert:not(.is-collapsed):has(~ .mod.is-wide)').flex.split(' ');
   assert.deepEqual([grow, shrink, basis.join(' ')], ['0', '0', 'var(--panel-h, auto)']);
-  assert.equal(rule('.mod--alert:not(.is-collapsed):has(~ .mod.is-wide)')['max-height'], '40%');
-  assert.equal(rule('.mod--alert:has(~ .mod.is-wide) + .panel-grip').display, 'none');
+  assert.equal(rule('styles/rail.css', '.mod--alert:not(.is-collapsed):has(~ .mod.is-wide)')['max-height'], '40%');
+  assert.equal(rule('styles/rail.css', '.mod--alert:has(~ .mod.is-wide) + .panel-grip').display, 'none');
   // `~` reaches later siblings only: the alert comes before the left rail's expandable panel.
   const at = (id) => html.indexOf(`id="${id}"`);
   assert.ok(at('rail-left') >= 0 && at('needs-you-panel') > at('rail-left') && at('needs-you-panel') < at('tasks-panel'), 'the alert, before Tasks');
   assert.match(html, /class="mod mod--alert[^"]*" id="needs-you-panel"/);
+});
+
+test('expand: the ship\'s log, expanded, drops its height cap, and cuts its project name and planet chips short only past wider caps', () => {
+  const px = (value) => parseFloat(value);
+  // Put back, 44% of the rail at most; expanded, the rail's height (a rule that outranks .log-panel's).
+  assert.equal(rule('styles/log.css', '.log-panel')['max-height'], '44%');
+  assert.equal(rule('styles/rail.css', '.mod.is-wide:not(.is-collapsed)')['max-height'], 'none');
+  for (const part of ['.log-project', '.log-planet']) {
+    assert.ok(px(rule('styles/log.css', `.log-panel.is-wide ${part}`)['max-width']) > px(rule('styles/log.css', part)['max-width']), part);
+  }
+  // The header's fold chevron sits in its actions, where app/panels/expand.js puts the expand button before it.
+  assert.match(readRenderer('index.html'),
+    /<span class="panel-head-actions">\s*<span class="panel-note log-note">[^]*?<\/span><\/span>\s*<button class="mod-x" type="button" aria-controls="log-list">/);
 });
