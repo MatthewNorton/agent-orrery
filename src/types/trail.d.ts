@@ -51,7 +51,8 @@ export interface BuildCrumb extends CrumbBase {
   key: string | null;
   /**
    * One of the edits started a planet; false when no bucket holds the edit or keptKey drops its key
-   * (the home-folder rule keeps the event's value, with no key).
+   * (the home-folder rule keeps the event's value, with no key), and on a crumb trail/reread.js
+   * rewords: whether its folder's planet was new then is not known.
    */
   isNew: boolean;
   count: number;
