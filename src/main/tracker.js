@@ -28,7 +28,7 @@ const { createBackup, importProjects } = require('./live/backup');
 const { departIdleShips } = require('./live/ships');
 const { pollProviderFile, applyProviderSignals } = require('./live/provider-records');
 const { pollClaudeFile, parseLine } = require('./live/claude-records');
-const { scanClaude, readCwd } = require('./live/claude-source');
+const { scanClaude, readCwd, helperFolders } = require('./live/claude-source');
 const { scanCodex } = require('./live/codex-source');
 const { scanSignals } = require('./live/signal-source');
 const { pollOllama, stopOllama } = require('./live/ollama-source');
@@ -140,10 +140,17 @@ class Tracker extends EventEmitter {
 
   pollFiles() {
     const now = Date.now();
+    const helperInPlace = helperFolders(this.model);
     for (const [fp, tail] of this.files) {
+      // Security: a helper's transcript is read only while its folder is where its name says
+      // (helperFolders), and below only while lstat finds a plain file there, not a symbolic link.
+      if (tail.helperOf && !helperInPlace(path.dirname(fp))) {
+        this.files.delete(fp);
+        this.model.claudeTails.delete(fp);
+        continue;
+      }
       let st;
       try {
-        // Security: a helper's transcript is read only while it is a plain file, never through a link.
         st = tail.helperOf ? fs.lstatSync(fp) : fs.statSync(fp);
       } catch {
         this.files.delete(fp);

@@ -17,6 +17,7 @@ const {
 const { ensureShip } = require('./ships');
 const { stillForgotten } = require('./forgotten');
 const { readHead } = require('../history/jsonl');
+const { exactName } = require('../path-safety');
 const { seekTitles, titleShip } = require('./claude-records');
 
 /** @import { LiveModel, LiveTail } from '../../types/live-model' */
@@ -34,6 +35,7 @@ function scanClaude(model, isStartup) {
     return; // no ~/.claude/projects yet
   }
   const now = Date.now();
+  const inPlace = helperFolders(model);
   for (const d of dirs) {
     const slug = d.name;
     const dirPath = path.join(model.claudeProjectsDir, slug);
@@ -101,7 +103,7 @@ function scanClaude(model, isStartup) {
     for (const { fp, st } of stats) {
       const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
       if (!model.files.has(fp) && (hot || isStartup)) tailSession(model, fp, st, project.id, hot, isStartup, now);
-      if (hot) tailHelpers(model, fp, project.id, isStartup, now);
+      if (hot) tailHelpers(model, fp, project.id, isStartup, now, inPlace);
     }
   }
 }
@@ -138,14 +140,17 @@ function tailSession(model, fp, st, projectId, hot, isStartup, now) {
  * @param {string} projectId
  * @param {boolean} isStartup
  * @param {number} now
+ * @param {(dir: string) => boolean} inPlace helperFolders' answer for this scan
  */
-function tailHelpers(model, sessionFile, projectId, isStartup, now) {
-  const sessionDir = sessionFile.slice(0, -'.jsonl'.length);
-  const dir = path.join(sessionDir, 'subagents');
-  // Security: the session's folder and its `subagents` must be plain folders, and each transcript a
-  // plain file, by lstat: no link or junction takes a read out of the projects folder. A helper's
-  // transcript is looked at again on each poll (tracker.js).
-  if (!plainFolder(sessionDir) || !plainFolder(dir)) return;
+function tailHelpers(model, sessionFile, projectId, isStartup, now, inPlace) {
+  const dir = path.join(sessionFile.slice(0, -'.jsonl'.length), 'subagents');
+  // Security: a session named `.`, `..` or nothing (`...jsonl`) names no folder of its own.
+  if (path.dirname(path.dirname(dir)) !== path.dirname(sessionFile)) return;
+  // Security: the folder must be where its name says (helperFolders), and each transcript a plain
+  // file by lstat, not a symbolic link. Both are looked at again before each poll's read (tracker.js);
+  // a swap between that check and the read is read through for that poll. A hard link passes, as a
+  // session's own transcript does.
+  if (!inPlace(dir)) return;
   let entries;
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
   for (const entry of entries) {
@@ -159,12 +164,36 @@ function tailHelpers(model, sessionFile, projectId, isStartup, now) {
   }
 }
 
-/** @param {string} dir */
-function plainFolder(dir) {
-  try {
-    const st = fs.lstatSync(dir);
-    return st.isDirectory() && !st.isSymbolicLink();
-  } catch { return false; }
+/**
+ * Security: whether a helper's folder is where its name says: its real path must be the projects
+ * folder's own real path with `<slug>/<session>/subagents` after it, so no symbolic link or junction
+ * along the way leads elsewhere, including a junction spelled by volume id, which lstat on Windows
+ * takes for a plain folder (as trail/folder.js checks its own folder). Windows names a folder in any
+ * case; elsewhere the real path must match as spelled. Each folder is asked once per call to this.
+ * @param {LiveModel} model
+ * @returns {(dir: string) => boolean}
+ */
+function helperFolders(model) {
+  const fold = process.platform === 'win32' ? (/** @type {string} */ at) => at.toLowerCase() : (/** @type {string} */ at) => at;
+  /** @param {string} at */
+  const realOf = (at) => {
+    try { return exactName(fs.realpathSync.native(at, { encoding: 'buffer' })); } catch { return null; }
+  };
+  /** @type {Map<string, boolean>} */
+  const asked = new Map();
+  /** @type {string | null | undefined} */
+  let root;
+  return (dir) => {
+    let found = asked.get(dir);
+    if (found === undefined) {
+      if (root === undefined) root = realOf(model.claudeProjectsDir);
+      const real = realOf(dir);
+      found = root !== null && real !== null &&
+        fold(real) === fold(path.join(root, path.relative(model.claudeProjectsDir, dir)));
+      asked.set(dir, found);
+    }
+    return found;
+  };
 }
 
 /**
@@ -214,4 +243,4 @@ function readCwd(file) {
   } catch { return null; }
 }
 
-module.exports = { scanClaude, readCwd };
+module.exports = { scanClaude, readCwd, helperFolders };

@@ -211,6 +211,8 @@ function applyHelperLine(model, line, tail) {
   if (ts === null) return;
   for (const signal of claudeRecordToSignals(record)) {
     if (signal.type !== 'tool-start' || !claudeTool(signal.tool).build) continue;
+    // Security: a helper's record can only count an edit inside the project's own folder; its
+    // cwd is never adopted, so it cannot give a project a folder or move one.
     const rel = signal.filePath && relativeInside(project.path, signal.filePath);
     if (!rel) continue;
     const ship = ensureShip(model, tail.project, tail.session, false, ts, tail.catchup === true);

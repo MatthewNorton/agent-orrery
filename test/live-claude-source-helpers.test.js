@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const {
   SEC, MIN, T0, SLUG, SHIP_ID, CLAUDE_SESSION, appendJsonl, createWorld, ofType, pick, claude,
 } = require('./support/transcripts');
@@ -272,6 +273,59 @@ test('helper: a transcript lstat finds to be a link is not read, found by a scan
   });
 });
 
+test('helper: a session folder swapped for a junction after its helper was tailed is no longer read', (t) => {
+  const helper = withHelper(t);
+  const { world, tracker, dir } = helper;
+  const sessionDir = path.dirname(path.dirname(helper.file));
+  const elsewhere = path.join(world.root, 'elsewhere');
+  const outside = path.join(elsewhere, 'subagents', path.basename(helper.file));
+  appendJsonl(outside, [claude.helper(claude.prompt(dir, T0))], T0);
+  fs.renameSync(sessionDir, `${sessionDir}.moved`);
+  fs.symlinkSync(elsewhere, sessionDir, 'junction');
+  appendJsonl(outside, [edit(dir, T0 + SEC, 'toolu_out', path.join(dir, 'src', 'a.js'))], T0 + SEC);
+  world.clock.set(T0 + SEC);
+  tracker.scan(false);
+  tracker.pollFiles();
+  assert.deepEqual([tracker.files.has(helper.file), tracker.model.claudeTails.has(helper.file)], [false, false]);
+  assert.deepEqual(buildsOf(tracker), [0, 0]);
+});
+
+test('helper: a session file named `...jsonl` takes no folder beside its slug for its helpers', (t) => {
+  const world = createWorld(t);
+  const dir = world.projectDir;
+  appendJsonl(path.join(world.claudeRoot, SLUG, '...jsonl'), [claude.prompt(dir, T0)], T0);
+  const { tracker } = world.live();
+  tracker.scan(true);
+  // `<projects>/subagents` is another slug's folder, holding that project's session.
+  const other = path.join(world.claudeRoot, 'subagents', 'b0000000-0000-4000-8000-000000000002.jsonl');
+  appendJsonl(other, [claude.prompt(path.join(world.root, 'workspace', 'other'), T0 + SEC)], T0 + SEC);
+  world.clock.set(T0 + SEC);
+  tracker.scan(false);
+  assert.equal(tracker.files.get(other)?.helperOf, undefined);
+});
+
+test('helper: a `subagents` junction spelled by volume id, which lstat takes for a folder, is not read', {
+  skip: process.platform !== 'win32' && 'a Windows junction',
+}, (t) => {
+  const session = startClaude(t);
+  const subagents = path.dirname(session.world.helperFile());
+  fs.mkdirSync(path.dirname(subagents), { recursive: true });
+  const elsewhere = path.join(session.world.root, 'elsewhere');
+  appendJsonl(path.join(elsewhere, path.basename(session.world.helperFile())),
+    [edit(session.dir, T0 + SEC, 'toolu_v', path.join(session.dir, 'src', 'a.js'))], T0 + SEC);
+  try {
+    const volume = execFileSync('mountvol', [`${elsewhere.slice(0, 2)}\\`, '/L'], { encoding: 'utf8' }).trim();
+    execFileSync('cmd', ['/c', 'mklink', '/J', subagents, volume + elsewhere.slice(3)], { stdio: 'ignore' });
+  } catch {
+    return t.skip('no volume-id junction here');
+  }
+  assert.equal(fs.lstatSync(subagents).isSymbolicLink(), false, 'lstat takes it for a folder');
+  session.world.clock.set(T0 + SEC);
+  session.tracker.scan(false);
+  session.tracker.pollFiles();
+  assert.deepEqual([session.tracker.files.has(session.world.helperFile()), buildsOf(session.tracker)[0]], [false, 0]);
+});
+
 test('helper: only the folder of a session fresh enough to tail is looked in', (t) => {
   const world = createWorld(t);
   const dir = world.projectDir;
@@ -282,12 +336,13 @@ test('helper: only the folder of a session fresh enough to tail is looked in', (
   appendJsonl(world.helperFile(), [claude.helper(claude.prompt(dir, T0))], T0);
   const listed = t.mock.method(fs, 'readdirSync');
   const looked = t.mock.method(fs, 'lstatSync');
+  const resolved = t.mock.method(fs.realpathSync, 'native');
   const { tracker } = world.live();
   tracker.scan(true);
   world.clock.set(T0 + SEC);
   tracker.scan(false);
   const oldFolder = path.join(world.claudeRoot, SLUG, old);
-  const touched = [...listed.mock.calls, ...looked.mock.calls].map((call) => String(call.arguments[0]));
+  const touched = [...listed.mock.calls, ...looked.mock.calls, ...resolved.mock.calls].map((call) => String(call.arguments[0]));
   assert.deepEqual(touched.filter((name) => name.startsWith(oldFolder)), []);
   assert.ok(listed.mock.calls.some((call) => call.arguments[0] === path.dirname(world.helperFile())), 'the fresh session\'s is');
 });
