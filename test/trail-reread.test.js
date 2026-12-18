@@ -48,6 +48,14 @@ test('trail reread: under a Windows path the folder names fold as the project\'s
   assert.deepEqual(stopsOf(view(trail(posix), POSIX)), [['.claude', '.claude'], ['Src', 'Src']]);
 });
 
+test('trail reread: under a POSIX path a backslash is part of a file\'s name, never a separator', () => {
+  // One top-level file whose name holds backslashes, as a live build there counts it: a '(root)' file.
+  const named = { ...build(L(9, 1), '.claude\\worktrees\\x\\src\\a.js'), bucket: '(root)', key: '(root)' };
+  const session = trail([named]);
+  assert.equal(readToday(session, POSIX), session);
+  assert.deepEqual(stopsOf(view(session, POSIX)), [['(root)', '(root)']]);
+});
+
 test('trail reread: a crumb outside a worktree, one with no file, and a project with no path are worded as stored', () => {
   const outside = [
     old(L(9, 1), '.claude/settings.json'),

@@ -7,23 +7,25 @@
 // `.claude` folder the system map never draws; it is worded with the file, folder and planet key a
 // live build of that file gets now. The store and its day files keep every crumb as it was stored.
 
-const { bucketOf, isBucketName, planetKey, projectFileOf } = require('../build-buckets');
+const { bucketOf, isBucketName, namesIgnoreCase, planetKey, projectFileOf } = require('../build-buckets');
 
 /** @import { BuildCrumb, TrailSession } from '../../types/trail' */
 
 /**
  * A build crumb by today's rule, or the crumb itself when that reads it the same. Its file keeps the
- * separator of the machine that recorded it: '/' is tried first, as a Windows file name holds none
- * and a POSIX one may hold a backslash. Its key is the one countBuild names, nothing counted: a
- * folder no bucket can hold has none. A planet it says the edit formed was `.claude`, and whether
- * the folder's own one was new then is not known, so it says none was.
+ * separator of the machine that recorded it: under a Windows path '/' is tried first, then '\', as
+ * a Windows file name holds neither; under a POSIX path only '/', as a file name there may hold a
+ * backslash. Its key is planetKey's for the folder's name, or none for a folder no bucket can hold
+ * (isBucketName); the project's cap on buckets is not applied, as its buckets are not read here. A
+ * planet it says the edit formed was `.claude`, and whether the folder's own one was new then is
+ * not known, so it says none was.
  * @param {BuildCrumb} crumb
  * @param {{ path: string }} project
  * @returns {BuildCrumb}
  */
 function buildToday(crumb, project) {
   if (crumb.file === null) return crumb;
-  for (const separator of ['/', '\\']) {
+  for (const separator of namesIgnoreCase(project) ? ['/', '\\'] : ['/']) {
     const file = projectFileOf(project, crumb.file, separator);
     if (file === crumb.file) continue;
     const bucket = bucketOf(file, separator);
