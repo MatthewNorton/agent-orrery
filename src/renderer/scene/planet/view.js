@@ -8,6 +8,7 @@
   const AUR = window.AUR;
 
   AUR.views.planet = function (engine, data, ctx) {
+    if (data.surface) return AUR.app.surfaceView(engine, data, ctx);
     const store = ctx.store;
     const pd = data.planet;
     const projectId = data.projectId;
@@ -19,11 +20,12 @@
     scene.ambientColor = new BABYLON.Color3(0.06, 0.07, 0.1);
 
     const PDIA = 12;
-    AUR.viewCamera(scene, 'pcam', 1.24, PDIA * 1.9, {
+    const camera = AUR.viewCamera(scene, 'pcam', 1.24, PDIA * 1.9, {
       lowerRadiusLimit: PDIA * 1.15, upperRadiusLimit: PDIA * 4,
       lowerBetaLimit: 0.2, upperBetaLimit: 1.55, panningSensibility: 0, minZ: 0.05,
     });
 
+    if (data.orbit) Object.assign(camera, data.orbit.camera);
     const key = new BABYLON.DirectionalLight('key', new BABYLON.Vector3(0.55, -0.35, 0.75), scene);
     key.intensity = 1.6;
     const hemi = new BABYLON.HemisphericLight('h', new BABYLON.Vector3(0, 1, 0), scene);
@@ -153,6 +155,18 @@
     }
     for (const s of store.ships.values()) if (s.project === projectId) buildShip(s);
 
+    if (data.orbit) {
+      planet.rotation.y = data.orbit.spin;
+      moons.forEach((m, i) => { m.a = data.orbit.moons[i]; });
+      for (const ship of ships.values()) ship.a = data.orbit.ships.get(ship.id) ?? ship.a;
+    }
+    const markers = pd.settlement && !pd.procedural && ctx.folderBuilds ?
+      AUR.sceneParts.planet.markers(scene, ctx, pd, PDIA / 2, () => ({
+        camera: { alpha: camera.alpha, beta: camera.beta, radius: camera.radius },
+        spin: planet.rotation.y, moons: moons.map(m => m.a),
+        ships: new Map(Array.from(ships, ([id, ship]) => [id, ship.a])),
+      })) : null;
+
     // ---- animation ----
     const heading = new BABYLON.Vector3();
     scene.onBeforeRenderObservable.add(() => {
@@ -175,6 +189,7 @@
     });
 
     function update(batch) {
+      if (markers && batch.some(ev => ev.type === 'build' || ev.type.startsWith('ship-'))) markers.update();
       for (const ev of batch) {
         if (ev.type === 'ship-spawned' && ev.ship.project === projectId) {
           if (!ships.has(ev.ship.id)) buildShip(ev.ship);
@@ -188,6 +203,7 @@
       scene,
       planetData: pd,
       update,
+      resize() { markers?.resize(); },
       setQuality(next) {
         tier = next;
         world.setClouds(tier.key === 'high');
@@ -195,9 +211,12 @@
         sky.setSize(next.sky);
       },
       setSkyLook: sky.setLook,
-      travelAnchor: (route) => (route.view === 'system' && route.projectId === projectId
-        ? { mesh: planet, light: restSun, closeUp: true } : null),
-      setTravelFade(level) { gui.rootContainer.alpha = 1 - level; },
+      travelAnchor(route) {
+        if (route.projectId !== projectId) return null;
+        if (route.landing && route.planetName === name) return { mesh: planet, light: restSun };
+        return route.view === 'system' ? { mesh: planet, light: restSun, closeUp: true } : null;
+      },
+      setTravelFade(level) { gui.rootContainer.alpha = 1 - level; markers?.fade(level); },
       // `level` of the way from rest to the system's pose: no tilt, and lit from `light` (a direction).
       // The globe's shells, its rings and the moons share its sun, so they follow.
       setTravelPose(light, level) {

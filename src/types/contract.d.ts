@@ -110,6 +110,8 @@ export interface SystemData {
 }
 
 export interface PlanetData {
+  /** Live only. Bounded counts from the ship's log through the last published event sequence. */
+  settlement?: { plots: [string, number][]; limit: number; overflow: number; through: number };
   /**
    * The planet's name as the system view draws it, which seeds its globe: live, the folder's name
    * as the disk spells it; in history, its bucket's key. Under a Windows path it can differ in

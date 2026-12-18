@@ -48,7 +48,7 @@ Frozen files: the **Frozen files** bullet in `AGENTS.md` is the one authoritativ
 ## 2. Renderer files
 
 Stylesheets live in `src/renderer/styles/`, one per concern (`tokens`, `base`, `modules`, `topbar`, `settings`,
-`directory`, `rail`, `log`, `focus`, `focus-rooms`, `cards`, `hud`, `history`), linked from `index.html`
+`directory`, `rail`, `log`, `focus`, `focus-rooms`, `cards`, `surface`, `hud`, `history`), linked from `index.html`
 in that order, each under the same 300–400 line guideline as the JS. Gates that grep
 styling read every file in that folder.
 
@@ -627,7 +627,13 @@ Planet     = { name, key, files, builds, procedural? }   // name '(root)' possib
 //   it was.
 
 PlanetData = { name, key, project: Project, builds, files, sizeKb, subdirs,
-               resources: string[], procedural?, folderRead? }   // resources = top file exts;
+               resources: string[], procedural?, folderRead?, settlement? }   // resources = top file exts;
+// settlement: LIVE only, omitted for procedural planets and where the log keeps no file names.
+//   { plots: [relative file, edit count][], limit: 84, overflow: number, through: number }.
+//   The first 84 plain file names in edit order have individual plots. Files which require
+//   shortening/cleaning by trail/plain.fileName and further edits share a workshop (overflow).
+//   A visit uses the retained snapshot plus live edits. Reopening reflects log pruning.
+//   through is the last published sequence included. It keeps a delivered edit from counting twice at view entry.
 // name: the planet as the system view draws it, which seeds its globe: live, the folder as the
 //   disk spells it; in history, its bucket's key. Under a Windows path it can differ in case from
 //   the name asked for, and the renderer takes it as the planet's name.
@@ -1485,6 +1491,28 @@ out. The view and the route take the planet's name from the answer
 - No tab bar: the mockup's `Overview … Scans` row was dropped because its tabs did nothing.
 - Summary card: `PLANET SUMMARY` — Agents / Files / Subfolders / Builds.
 - Back button → system view.
+
+### Living Planets
+
+Every planet opens on its normal globe with its moons, ships and panels. In LIVE the renderer
+remembers each ship's latest verified write by project and folder. A ship has a selectable
+orange bracket on the globe while its file has a retained plot. Markers wrap with space
+between them and scroll within the globe at capacity. A new edit can move a marker but
+cannot navigate. Completion, departure and a new snapshot clear it. History, procedural
+stand-ins and folders without a file log have no landing controls.
+
+Selecting a marker takes the camera from the chosen point on the globe to that ship's lot.
+The ground and globe share a planet route. Camera travel (§2) blends the outgoing frame
+into the arrival. Back returns to the saved orbit before leaving for the system.
+The site uses `scene/planet/landing.js`, `scene/planet/surface.js`, the shared models in
+`settlement/` and the live file readout in `app/surface.js`. The first moon appears above the ridge.
+The landing site, ship and utilities are scenery. Each occupied plot is a project-relative file
+in the retained log. It gains a deck at 1, 2, 4, 8 and each further doubling of its edits.
+Intervening edits refit the rooftop equipment. Two cranes can work simultaneously. Further
+edits queue by path and preserve the current assembly until its last stage. The camera
+follows the chosen ship until the viewer takes the controls. The animation illustrates work
+and never generates edits. The cap limits new plots, leaving existing ones free to grow.
+Select a building for a local inspection replay. Escape returns to live activity, then to orbit.
 
 ## 8. Debug / shots contract (grading depends on this — get it exact)
 

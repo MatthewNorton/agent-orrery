@@ -331,7 +331,7 @@
 
     const project = S.store.projects.get(S.current.projectId) || pd.project;
     const ships = A.shipsInProject(S.current.projectId);
-    const active = ships.length > 0;
+    const active = pd.settlement ? Boolean(A.folderBuild(project.id, pd.key)) : ships.length > 0;
 
     const status = AUR.el('span', 'mod-m panel-note');
     const sdot = AUR.el('span', 'agent-dot');
