@@ -14,8 +14,6 @@
   const L = window.AUR_PANEL_LAYOUT;
   /** @type {Record<string, string>} the panels that skip their renders while hidden, and their chrome */
   const LAZY = { galaxies: 'GALAXIES', log: 'LOG' };
-  /** @type {Record<string, string>} the panels that build their lists only while open, not folded, and their chrome */
-  const OPEN_ONLY = { log: 'LOG' };
 
   /** @param {string} key */
   A.panelState = function panelState(key) {
@@ -47,10 +45,11 @@
    * @param {string} key @param {boolean} opened
    */
   A.panelsChanged = function panelsChanged(key, opened) {
-    if (opened && OPEN_ONLY[key]) A.renderChromeNow(C.CHROME[OPEN_ONLY[key]]);
+    if (opened && LAZY[key]) A.renderChromeNow(C.CHROME[LAZY[key]]);
     A.syncPanelsToggle();
     A.syncPanelsMenu();
     A.syncExpanded(key, opened);
+    A.panelNav?.refresh();
   };
 
   /** @param {string} key @param {string} state */
@@ -91,11 +90,21 @@
     for (const panel of L.PANELS) A.setPanelState(panel.key, layout[panel.key]);
   };
 
+  A.defaultPanelLayout = function defaultPanelLayout(folded = null) {
+    const layout = L.fromFolded(folded);
+    if (A.panelNav.enabled) layout.summary = layout.galaxies = 'folded';
+    return layout;
+  };
+
   A.wirePanels = function wirePanels() {
     A.wirePanelLook();
-    // The first run with launch layouts keeps the panels folded before them.
-    if (!AUR.storedJson(C.PANEL_LAUNCH_STORAGE_KEY, null)) {
-      A.saveLaunchLayout(L.fromFolded(AUR.storedJson(C.MODULES_STORAGE_KEY, null)));
+    const preference = AUR.storedJson(C.PANEL_NAVIGATION_STORAGE_KEY, null);
+    A.wirePanelNavigation(preference !== false);
+    // Earlier runs wrote the default layout automatically. Expose the two extra icons on
+    // upgrade only when the saved layout still matches those defaults, keeping custom layouts.
+    const saved = AUR.storedJson(C.PANEL_LAUNCH_STORAGE_KEY, null);
+    if (!saved || (preference === null && A.panelNav.enabled && L.PANELS.every((p) => saved[p.key] === p.launch))) {
+      A.saveLaunchLayout(A.defaultPanelLayout(saved ? null : AUR.storedJson(C.MODULES_STORAGE_KEY, null)));
     }
     A.applyPanelLayout(A.launchLayout());
     A.wirePanelSizes();

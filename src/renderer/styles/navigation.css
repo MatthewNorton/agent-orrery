@@ -1,0 +1,142 @@
+/* One icon rail, one open panel. Keep the panels in their original rails so switching
+   layouts preserves the controls, scrolled lists and the split layout's saved sizes. */
+body.panel-navigation {
+  --nav-size: 44px;
+  --nav-edge: calc(var(--space-3) + var(--nav-size) + var(--space-2));
+  --nav-room: calc(100vw / var(--ui-zoom));
+  --drawer-w: min(clamp(330px, var(--nav-room) * 0.28, 380px), var(--nav-room) - var(--nav-edge) - var(--space-3));
+  --title-edge: var(--nav-edge);
+  --sidebar-effective-w: 0px;
+}
+.panel-navigation:has(> .panel-navigation-rail[hidden]) { --title-edge: var(--space-3); }
+.panel-navigation:has(.is-current-panel) { --title-edge: calc(var(--nav-edge) + var(--drawer-w) + var(--space-2)); }
+.panel-navigation:has(.is-current-panel.is-wide) {
+  --drawer-w: min(680px, var(--nav-room) * 0.56, var(--nav-room) - var(--nav-edge) - var(--space-3));
+}
+.panel-navigation-rail:not([hidden]) {
+  position: fixed;
+  top: calc(var(--bar-h) + var(--space-3));
+  left: var(--space-3);
+  bottom: calc(var(--dock-h) + 2 * var(--space-3));
+  z-index: 15;
+  zoom: var(--ui-zoom);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.panel-nav-button:not([hidden]) {
+  flex: none;
+  width: var(--nav-size);
+  height: var(--nav-size);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  background: var(--panel-fill);
+  color: var(--ink);
+  border: 1px solid var(--hair-2);
+  box-shadow: var(--shadow-plate);
+  cursor: pointer;
+}
+.panel-nav-button svg { width: var(--space-4); height: var(--space-4); }
+.panel-nav-count { color: var(--ink-2); font: 500 11px/12px var(--font-mono); }
+.panel-nav-count:empty { display: none; }
+.panel-nav-button[data-panel="project"] { margin-top: var(--space-2); }
+.panel-nav-button[data-panel="needs-you"]:not([hidden]) { margin-top: auto; color: var(--red); border-color: currentColor; }
+.panel-nav-button:not([hidden]):hover { background: var(--plate); }
+.panel-nav-button[aria-expanded="true"]:not([hidden]) {
+  color: var(--orange-ink);
+  background: var(--plate);
+  border-color: currentColor;
+  box-shadow: inset 3px 0 var(--orange);
+}
+.panel-nav-button[aria-expanded="true"] .panel-nav-count { color: inherit; }
+.panel-nav-button:focus-visible, .is-current-panel:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+
+/* The inactive container takes no space, including in the scene's occlusion checks. */
+.panel-navigation :is(.rail, .sidebar):not(:has(> .is-current-panel)),
+.panel-navigation :is(.rail, .sidebar) > :not(.is-current-panel) { display: none; }
+.panel-navigation :is(.rail, .sidebar) {
+  left: var(--nav-edge);
+  right: auto;
+  width: var(--drawer-w);
+  transition: none;
+}
+.panel-navigation .mod.is-current-panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.panel-navigation .is-current-panel:is(.command-section, .is-wide) { flex: 1 1 auto; }
+.panel-navigation .is-current-panel > .mod-h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel-fill);
+}
+.panel-navigation .is-current-panel .mod-x::before { transform: translateX(2px) rotate(-45deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .panel-navigation .is-current-panel { animation: panel-enter var(--dur-collapse) var(--ease); }
+  @keyframes panel-enter { from { opacity: 0; transform: translateX(calc(-1 * var(--space-3))); } }
+}
+
+/* A single line leaves the chart open. Long names and counts yield to the back button. */
+body.panel-navigation #view-title {
+  left: var(--title-edge);
+  right: var(--space-3);
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-1);
+  white-space: nowrap;
+}
+.panel-navigation .view-title :is(.title-cat, .legend) { display: none; }
+.panel-navigation .view-title .back-btn {
+  display: block;
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--space-3) 0 0;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid var(--hair-2);
+  color: var(--chart-ink-2);
+  background: transparent;
+  font-size: 13px;
+}
+.panel-navigation .view-title .back-btn:hover { color: var(--orange-ink); }
+.panel-navigation .headline, .panel-navigation .title-box {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: normal;
+}
+.panel-navigation .headline { flex: 0 1 auto; font-size: 18px; line-height: 1.3; }
+.panel-navigation .title-box {
+  padding: 0;
+  border: 0;
+  color: var(--chart-ink-2);
+  font: 500 12px/1.5 var(--font-mono);
+  text-transform: none;
+}
+body.panel-navigation #view-hint {
+  right: var(--space-3);
+  max-width: calc(var(--nav-room) - var(--title-edge) - var(--space-3));
+  text-align: right;
+}
+@media (max-width: 720px) {
+  body.panel-navigation:has(.is-current-panel) #view-title { left: var(--nav-edge); }
+  .panel-navigation:has(.is-current-panel) :is(.rail, .sidebar) { top: calc(var(--bar-h) + var(--header-h) + var(--space-4)); }
+  .panel-navigation:has(.is-current-panel) .view-hint { display: none; }
+}

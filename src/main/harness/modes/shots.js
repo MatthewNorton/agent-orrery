@@ -36,9 +36,22 @@ async function runShotMode(ctx, driver) {
       if (framed) await capture('shot-galaxy-close', 300);
     }
     if (view === 'planet') {
+      // Test the planet drawer before switching to the split layout for its folding checks.
+      await screenshotClick('.panel-nav-button[data-panel="planet"]');
+      await capture('shot-planet-panel', 300);
+      await rendererEval(`(() => {
+        if (!document.querySelector('#planet-card.is-current-panel')?.offsetHeight) throw Error('Planet drawer did not open');
+        document.getElementById('panels-menu-button').click();
+        Array.from(document.querySelectorAll('#panels-menu button')).find(b => b.textContent.includes('Use split panels')).click();
+      })()`);
+      await wait(250);
       // Every left-rail module on screen folds to its header from its chevron, and unfolds again.
       const folded = await rendererEval(`(() => {
         const sections = Array.from(document.querySelectorAll('.rail--l .mod[data-module]:not(.hidden):not(.is-dismissed)'));
+        // Summary can already be folded when arriving from icon navigation.
+        for (const section of sections) {
+          if (section.classList.contains('is-collapsed')) section.querySelector('.mod-h .mod-x')?.click();
+        }
         for (const section of sections) section.querySelector('.mod-h .mod-x')?.click();
         const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h'));
         return {
@@ -80,11 +93,12 @@ async function runShotMode(ctx, driver) {
     if (view === 'system') {
       // The ship's log opened (it starts folded), and its first planet line with a planet picked:
       // what a viewer sees, since each session's rows wait in its closed Timeline.
+      await screenshotClick('.panel-nav-button[data-panel="log"]');
+      await wait(250);
       const pressed = `'.log-row[aria-pressed="true"], .log-did-planet[aria-pressed="true"]'`;
       shipLogState = await rendererEval(`(() => {
         const panel = document.getElementById('log-panel');
-        if (!panel || panel.classList.contains('hidden')) return { shown: false };
-        if (panel.classList.contains('is-collapsed')) panel.querySelector('.mod-h .mod-x')?.click();
+        if (!panel?.offsetHeight || !panel.classList.contains('is-current-panel')) return { shown: false };
         const lines = Array.from(panel.querySelectorAll('.log-did-planet'));
         lines.find((line) => line.querySelector('.log-planet'))?.click();
         return {

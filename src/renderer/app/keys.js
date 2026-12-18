@@ -3,7 +3,7 @@
 // this runs them from one document key handler, lists them in Settings › Shortcuts with an On/Off
 // for single keys, and gives the chrome their key chips (A.keyChips) and titles (A.titleWithKey).
 // Escape closes the panels menu, then Settings (the dialog closes itself), then puts back the
-// expanded panel, then the toast; the agent view (with no dialog over it), the directory and the search take their
+// expanded panel, closes the drawer, then the toast; the agent view (with no dialog over it), the directory and the search take their
 // own Escape first. During a camera travel, an Escape that the panels menu, Settings, the search,
 // the directory or a text field with text does not take ends the travel and does nothing else
 // (app/travel-controls.js).
@@ -87,12 +87,15 @@
   /** A panel's key: hides or shows it, or says where it shows when this view has none. @param {string} key */
   function togglePanel(key) {
     const panel = L.panel(key);
-    if (L.showsIn(panel, S.current.view)) A.togglePanelHidden(key);
-    else A.showToast(`${panel.name} shows in the ${panel.where.toLowerCase()}`);
+    if (!L.showsIn(panel, S.current.view)) A.showToast(`${panel.name} shows in the ${panel.where.toLowerCase()}`);
+    else if (A.panelNav?.enabled) A.panelNav.toggle(key, true);
+    else A.togglePanelHidden(key);
   }
 
   /** @param {string} module */
-  const foldRail = (module) => A.setModuleCollapsed(module, !S.modules.collapsed.has(module));
+  const foldRail = (module) => A.panelNav?.enabled
+    ? A.panelNav.setVisible(module === 'rail-right')
+    : A.setModuleCollapsed(module, !S.modules.collapsed.has(module));
 
   /** @type {Record<string, () => unknown>} what each shortcut does; false: nothing to do, so the key goes on */
   const ACTIONS = {
@@ -108,7 +111,8 @@
       A.openProjectSettings();
       A.showSettingsTab('keys');
     },
-    escape: () => A.closePanelsMenu(true) || (!S.projectSettings.open && (A.putBackExpanded() || A.dismissToast())),
+    escape: () => A.closePanelsMenu(true) || (!S.projectSettings.open &&
+      (A.putBackExpanded() || A.panelNav?.close() || A.dismissToast())),
     // Play works in history; live, the key says how to get there.
     play: () => {
       if (clickShown('history-play')) return true;
@@ -137,22 +141,31 @@
     }, SHORTCUTS, MAC);
     if (!row) return;
     if (leaveSurface && !A.viewOverlayOpen()) {
-      if (row.id === 'escape' || row.id === 'back') { event.preventDefault(); leaveSurface(); return; }
+      // Inspection hides the drawer. In the overview, Escape closes the visible drawer first.
+      const drawerOpen = A.panelNav?.current && !S.activeView.inspectingBuild;
+      if ((row.id === 'escape' && !drawerOpen) || row.id === 'back') { event.preventDefault(); leaveSurface(); return; }
       if (S.activeView.inspectingBuild && (row.panel || ['rails', 'rail-left', 'rail-right', 'feed', 'play', 'live'].includes(row.id))) return;
     }
     // The Go to palette is modal: behind it only its own key works, putting the caret back in its field.
     if (S.projectSearch.els?.dialog?.open && row.id !== 'search') return;
+    if (A.panelNav?.enabled && (row.panel || row.id === 'feed')) A.closePanelsMenu(true);
     if ((row.panel ? togglePanel(row.panel) : ACTIONS[row.id]()) !== false) event.preventDefault();
   }
 
-  /** Settings › Shortcuts: each group's shortcuts and their keys. @param {HTMLElement} list */
-  function renderList(list) {
+  /** Settings › Shortcuts: the rail keys follow the chosen panel layout. */
+  A.refreshShortcutList = function refreshShortcutList() {
+    const list = document.getElementById('key-list');
+    if (!list) return;
+    AUR.clear(list);
+    const labels = A.panelNav?.enabled
+      ? { 'rail-left': 'Hide the icon rail', 'rail-right': 'Show the icon rail', rails: 'Show or hide the icon rail' }
+      : {};
     for (const group of GROUPS) {
       const box = list.appendChild(AUR.el('div', 'key-group'));
       box.appendChild(AUR.el('h4', '', group.title));
       for (const row of group.rows) {
         const line = box.appendChild(AUR.el('div', 'key-row'));
-        line.appendChild(AUR.el('span', '', row.label));
+        line.appendChild(AUR.el('span', '', labels[row.id] || row.label));
         const keys = line.appendChild(AUR.el('span', 'key-hint'));
         row.keys.forEach((names, i) => {
           if (i) keys.appendChild(AUR.el('span', 'key-or', 'or'));
@@ -160,13 +173,12 @@
         });
       }
     }
-  }
+  };
 
   A.wireKeys = function wireKeys() {
     singleKeys = AUR.storedJson(C.SINGLE_KEYS_STORAGE_KEY, true) !== false;
     document.addEventListener('keydown', onKey);
-    const list = document.getElementById('key-list');
-    if (list) renderList(list);
+    A.refreshShortcutList();
     // The view hint ends with how to find this list.
     const help = AUR.el('span', 'key-single');
     help.append(' · ', ...kbds(['?'], 'kbd kbd--sm'), ' shortcuts');

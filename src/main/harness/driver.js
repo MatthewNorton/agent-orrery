@@ -134,6 +134,7 @@ function createDriver(ctx) {
           scene.getTransformMatrix(), viewport);
         const x = Math.round(rect.left + p.x * rect.width / engine.getRenderWidth());
         const y = Math.round(rect.top + p.y * rect.height / engine.getRenderHeight());
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue; // the incoming scene may not have rendered yet
         if (p.z < 0 || p.z > 1 || x < rect.left || y < rect.top || x >= rect.right || y >= rect.bottom) continue;
         if (document.elementFromPoint(x, y) !== canvas) continue;
         const id = kind === 'sun' ? mesh.metadata.projectId : mesh.metadata.planetName;
@@ -225,8 +226,25 @@ function createDriver(ctx) {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el || getComputedStyle(el).display === 'none') return null;
       const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
       return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2), text: el.textContent };
     })()`);
+  }
+
+  // Use recorded pointer input, then wait for the drawer and its animation before targeting a row.
+  async function openDrawer(key) {
+    const icon = await elementCenter(`.panel-nav-button[data-panel="${key}"]`);
+    if (!icon) throw new Error(`missing ${key} panel icon`);
+    clickPoint(icon);
+    const until = Date.now() + 2000;
+    while (Date.now() < until) {
+      if (await rendererEval(`(() => {
+        const panel = document.querySelector('.is-current-panel');
+        return panel?.dataset.module === ${JSON.stringify(key)} && panel.offsetHeight && !panel.getAnimations().length;
+      })()`)) return;
+      await wait(40);
+    }
+    throw new Error(`${key} drawer did not open`);
   }
 
   async function capture(outDir, name) {
@@ -305,6 +323,7 @@ function createDriver(ctx) {
     clickPoint,
     screenshotClick,
     elementCenter,
+    openDrawer,
     capture,
     percentile,
     backdropLuma,

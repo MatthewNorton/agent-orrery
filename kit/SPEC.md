@@ -48,7 +48,7 @@ Frozen files: the **Frozen files** bullet in `AGENTS.md` is the one authoritativ
 ## 2. Renderer files
 
 Stylesheets live in `src/renderer/styles/`, one per concern (`tokens`, `base`, `modules`, `topbar`, `settings`,
-`directory`, `rail`, `log`, `focus`, `focus-rooms`, `cards`, `surface`, `hud`, `history`), linked from `index.html`
+`directory`, `rail`, `log`, `focus`, `focus-rooms`, `cards`, `surface`, `hud`, `navigation`, `history`), linked from `index.html`
 in that order, each under the same 300–400 line guideline as the JS. Gates that grep
 styling read every file in that folder.
 
@@ -822,7 +822,21 @@ Design tokens (put in `:root`):
   which level it holds then, the pane says so, shows no choice, and either can be chosen again. The message
   goes when Settings closes. The panel's titles come and go with the `trail` events main sends; in history the pane has
   the open system's log read again after a change.
-- **Right sidebar** (fixed ~330px, full height under top bar, panel style):
+- **Panel navigation** (`app/panels/navigation.js`, `styles/navigation.css`). The default layout uses
+  one scrollable left rail of 44 px buttons. Each view shows its available panels, with live
+  counts where applicable. Needs you appears while an agent waits. Selecting a button or
+  pressing a panel's letter opens that panel in a drawer beside the rail. Selecting it again,
+  pressing the header chevron or pressing Escape closes it. Escape puts back an expanded drawer
+  first. Keyboard focus returns to the icon on close or to the top bar's Panels button if the icon
+  disappears. The back button, view name and counts share a line above the chart.
+  - The top bar's Panels button and `\` toggle the rail. `[` hides it and `]` shows it. The panels
+    menu switches between *Use split panels* and *Use left icon rail*. The viewer's choice persists.
+  - Settings › Panels controls which icons appear at launch. The rail starts with no drawer open.
+    Summary and Galaxies are available on new and uncustomized layouts. Saved custom visibility,
+    split panel sizes and Timeline controls carry over. Both layouts use the same panel elements.
+  - Left and right placements, folding, resizing and rail shortcuts below describe split panels.
+    In the icon layout either side's panel opens on the left. Expanding widens that drawer.
+- **Right sidebar** (split layout, fixed ~330px, full height under top bar, panel style):
   - `ACTIVE AGENTS` header with right-aligned `N Running`.
     Rows: small ship glyph (inline SVG, tinted from the provider palette), name
     (`Claude-3`, `Codex-2`, or `Signal-1`), colored status dot, compact

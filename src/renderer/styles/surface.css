@@ -1,6 +1,6 @@
 /* Live construction stays in the regular planet HUD. Only a selected building fills the screen. */
 body:has(> .surface-view) #view-hint { display: none; }
-body:has(> .surface-view.inspecting) :is(#rail-left, #sidebar, #view-title, #history-bar) { display: none !important; }
+body:has(> .surface-view.inspecting) :is(#panel-navigation, #rail-left, #sidebar, #view-title, #history-bar) { display: none !important; }
 .surface-view {
   position: fixed;
   inset: var(--topbar-h) 0 0;
@@ -65,6 +65,10 @@ body:has(> .surface-view.inspecting) :is(#rail-left, #sidebar, #view-title, #his
   max-width: max(240px, calc(100% - var(--rail-r) - var(--rail-l) - 56px));
   pointer-events: none;
   padding: 7px 12px;
+}
+.panel-navigation .surface-info {
+  left: calc((100% + var(--title-edge)) / 2);
+  max-width: calc(100% - var(--title-edge) - 2 * var(--space-3));
 }
 .surface-info strong { white-space: nowrap; color: var(--orange-ink); }
 .surface-info span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); font-weight: 400; line-height: 1.4; }

@@ -326,7 +326,11 @@
     /** @type {PlanetData | null} */
     const pd = A.activePlanetData();
     if (!pd) { card.classList.add('hidden'); return; }
-    card.classList.remove('hidden');
+    // A camera travel can finish after the new view's icons were set up.
+    if (card.classList.contains('hidden')) {
+      card.classList.remove('hidden');
+      A.panelNav?.refresh();
+    }
     AUR.clear(card);
 
     const project = S.store.projects.get(S.current.projectId) || pd.project;

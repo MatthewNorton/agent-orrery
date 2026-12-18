@@ -307,7 +307,7 @@
     A.syncShipLogRoute();
     const stale = log.stale;
     log.stale = new Set();
-    if (A.panelState('log') !== 'open') {
+    if (A.panelState('log') !== 'open' || (A.panelNav?.enabled && A.panelNav.current !== 'log')) {
       AUR.clear(els.list);
       log.drawn = null;
       els.note = null;

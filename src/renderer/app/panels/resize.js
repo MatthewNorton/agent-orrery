@@ -73,6 +73,7 @@
 
   /** Sets both rails to widths that fit the window. @param {string} [yields] */
   A.fitRails = function fitRails(yields = 'left') {
+    if (A.panelNav?.enabled) return; // Drawer widths follow the viewport in navigation.css.
     const width = fit(yields);
     for (const rail of SIDES) root.style.setProperty(rail.width, `${width[rail.side]}px`);
   };

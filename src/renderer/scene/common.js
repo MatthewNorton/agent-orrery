@@ -9,8 +9,6 @@
 
   // The px the scene keeps clear of the chrome's edges.
   const GAP = 8;
-  // The fixed chrome over the canvas: the top bar, the two rails and the timeline.
-  const CHROME = ['topbar', 'rail-left', 'sidebar', 'history-bar'];
   const shownRect = (id) => {
     const el = document.getElementById(id);
     return AUR.isShown(el) ? el.getBoundingClientRect() : null;
@@ -27,8 +25,16 @@
     };
     const width = canvas.clientWidth, height = canvas.clientHeight;
     const top = edge('topbar', 'bottom', 0) + GAP;
-    const left = (room ? room.left : edge('rail-left', 'right', 0)) + GAP;
-    const right = (room ? width - room.right : edge('sidebar', 'left', width)) - GAP;
+    // In icon mode either panel container can be the drawer on the left.
+    let left = room ? room.left : edge('rail-left', 'right', 0);
+    let right = room ? width - room.right : width;
+    if (!room) {
+      if (document.body.classList.contains('panel-navigation')) {
+        left = Math.max(left, edge('panel-navigation', 'right', 0), edge('sidebar', 'right', 0));
+      } else right = edge('sidebar', 'left', width);
+    }
+    left += GAP;
+    right -= GAP;
     const bottom = (room ? height - room.bottom : edge('history-bar', 'top', height)) - GAP;
     return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
   };
@@ -123,10 +129,13 @@
       at.y >= b.y + inset && at.y <= b.y + b.height - inset;
   };
 
-  // Whether `mesh` stands under a piece of the chrome shown (CHROME).
+  // Whether `mesh` stands under a piece of the fixed chrome shown.
   AUR.meshUnderChrome = function (camera, canvas, mesh) {
     const at = meshPoint(camera, canvas, mesh);
-    return Boolean(at) && CHROME.map(shownRect).some((r) => r && at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom);
+    return Boolean(at) && AUR.FIXED_CHROME_IDS.some((id) => {
+      const r = shownRect(id);
+      return r && at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
+    });
   };
 
   // The mark a Fleet row's "show on the map" puts on a ship (a view's markShip): four corner

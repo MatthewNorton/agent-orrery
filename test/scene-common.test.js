@@ -194,6 +194,25 @@ test('chromeBounds: given the room the panels take, it measures only the top bar
   assert.deepEqual(window.AUR.chromeBounds(canvas), { x: 580, y: 56, width: 1, height: 552 - 56 }, 'the live form');
 });
 
+test('chromeBounds: the icon rail and either drawer reserve space on the left only', () => {
+  const document = fakeDocument(['panel-navigation', 'rail-left', 'sidebar']);
+  document.body.classList.add('panel-navigation');
+  const window = {};
+  runRenderer('util.js', { window, document, getComputedStyle: (el) => ({ display: el.hidden ? 'none' : 'block' }) });
+  runRenderer('scene/common.js', { window, document });
+  const canvas = { clientWidth: 1280, clientHeight: 720 };
+  for (const id of ['panel-navigation', 'rail-left', 'sidebar']) {
+    const el = document.getElementById(id);
+    el.getBoundingClientRect = () => ({ left: 12, right: id === 'panel-navigation' ? 56 : 420 });
+  }
+  for (const drawer of [null, 'rail-left', 'sidebar']) {
+    for (const id of ['rail-left', 'sidebar']) document.getElementById(id).hidden = id !== drawer;
+    const bounds = window.AUR.chromeBounds(canvas);
+    assert.equal(bounds.x, drawer ? 428 : 64);
+    assert.equal(bounds.x + bounds.width, canvas.clientWidth - 8);
+  }
+});
+
 test('meshInView, meshUnderChrome: a mesh is in view inside the chrome, the inset in from its edges, and in front of the camera; under the chrome only inside a shown piece of it', () => {
   const BABYLON = require('babylonjs');
   const engine = new BABYLON.NullEngine({ renderWidth: 800, renderHeight: 400, textureSize: 256, deterministicLockstep: false, lockstepMaxSteps: 1 });

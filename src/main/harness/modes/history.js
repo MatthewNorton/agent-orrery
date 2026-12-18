@@ -156,7 +156,9 @@ async function runHistoryMode(ctx, driver, metrics) {
     await capture(ctx.flags.outputs.history, 'system-after-build');
 
     ctx.win.webContents.send('au:debug-view', 'planet');
-    const planetView = await waitForView('planet');
+    await waitForView('planet');
+    await driver.openDrawer('planet');
+    const planetView = await driver.readViewState();
     const planetChrome = await readHistoryMetrics();
     // History never reads the disk, so the REPLAY planet card shows no folder counts.
     result.metrics.planetChromeClear = planetView.planetCardVisible === true && planetView.planetCard.includes('PLANET:') &&

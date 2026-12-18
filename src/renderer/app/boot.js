@@ -30,7 +30,7 @@
     };
     window.addEventListener('resize', onChromeResize);
     const chromeObserver = new ResizeObserver(onChromeResize);
-    for (const id of ['topbar', 'rail-left', 'sidebar', 'history-bar']) {
+    for (const id of AUR.FIXED_CHROME_IDS) {
       const el = document.getElementById(id);
       if (el) chromeObserver.observe(el);
     }
@@ -311,6 +311,7 @@
     A.renderChrome();
     if (name === 'system' && S.current.projectId) A.startTasksView(S.current.projectId);
     A.showShipLog(name === 'system' && S.current.projectId ? data : null);
+    A.panelNav?.refresh();
     A.refreshProjectSearchFromStore();
   };
 

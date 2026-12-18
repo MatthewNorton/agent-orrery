@@ -69,7 +69,8 @@
       if (part.panel.classList.contains('hidden')) return false;
       if (S.panels.expanded) A.setExpanded(S.panels.expanded, false);
       // The panel and its rail open first: either one folded would put it straight back.
-      A.setPanelState(key, 'open');
+      if (A.panelNav?.enabled) A.panelNav.open(key, true);
+      else A.setPanelState(key, 'open');
       A.setModuleCollapsed(railOf(key), false);
     }
     S.panels.expanded = on ? key : null;
