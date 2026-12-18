@@ -6,6 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { classifyAttention } = require('../src/main/tracker');
 const { HEAD_BYTES } = require('../src/main/live/model');
@@ -232,6 +233,49 @@ test('claude: a transcript that first appears while running is still replayed fr
     [{ shipId: SHIP_ID, file: path.join('src', 'b.js') }], 'the new transcript is caught up silently');
   assert.deepEqual(ofType(events, 'ship-spawned').map((event) => event.ship.id), [`ship:${SLUG}:${newSession}`]);
   assert.equal(tracker.snapshot().projects[0].totalBuilds, 4, 'a.js and b.js once each, plus both new-transcript edits');
+});
+
+test('claude: a poll that cannot stat a transcript (a sharing violation, say) keeps its tail, so no edit counts twice', (t) => {
+  const session = startClaude(t);
+  const { dir, tracker } = session;
+  appendAndPoll(session, [claude.tool(dir, T0 + SEC, 'toolu_a', 'Edit', { file_path: path.join(dir, 'src', 'a.js') })], T0 + SEC);
+  const real = fs.statSync;
+  const busy = t.mock.method(fs, 'statSync', (at, ...rest) => {
+    if (at === session.file) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return real(at, ...rest);
+  });
+  pollAt(session, T0 + 2 * SEC);
+  assert.equal(tracker.files.has(session.file), false);
+  busy.mock.restore();
+  tracker.scan(false);
+  appendAndPoll(session, [claude.tool(dir, T0 + 3 * SEC, 'toolu_b', 'Edit', { file_path: path.join(dir, 'src', 'b.js') })], T0 + 3 * SEC);
+  assert.equal(tracker.snapshot().projects[0].totalBuilds, 2, 'a.js once, then b.js');
+});
+
+test('claude: a session being read is read no more once a scan finds its transcript gone', (t) => {
+  const session = startClaude(t);
+  const { tracker } = session;
+  assert.equal(tracker.files.has(session.file), true);
+  fs.rmSync(session.file);
+  tracker.scan(false);
+  assert.equal(tracker.files.has(session.file), false);
+  assert.equal(tracker.model.claudeTails.has(session.file), false);
+});
+
+test('claude: a tail kept through a stat error goes once a scan finds its transcript gone', (t) => {
+  const session = startClaude(t);
+  const { tracker } = session;
+  const real = fs.statSync;
+  const loop = t.mock.method(fs, 'statSync', (at, ...rest) => {
+    if (at === session.file) throw Object.assign(new Error('loop'), { code: 'ELOOP' });
+    return real(at, ...rest);
+  });
+  pollAt(session, T0 + SEC);
+  loop.mock.restore();
+  assert.equal(tracker.model.claudeTails.has(session.file), true, 'kept on an error that is not its absence');
+  fs.rmSync(session.file);
+  tracker.scan(false);
+  assert.equal(tracker.model.claudeTails.has(session.file), false);
 });
 
 test('claude: a transcript already idle over 15 min at startup resumes from its end (no re-count)', (t) => {

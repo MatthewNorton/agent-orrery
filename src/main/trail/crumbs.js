@@ -47,6 +47,14 @@ function dayStart(day) {
 /** @param {unknown} value @param {number} max @returns {value is string} */
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && !hasControlChars(value);
 
+/**
+ * A planet key the gate keeps, or none: a folder's name folded to lower case can be longer than the
+ * name, so an edit there is one off the map, not one the log drops.
+ * @param {unknown} key
+ * @returns {string | null}
+ */
+const keptKey = (key) => (text(key, KEY_LIMIT) ? key : null);
+
 // A session header's fields, as the store's `describe` and `readHeader` take them.
 /** @param {unknown} value @returns {ShipKind | null} */
 const kindOf = (value) => (value === 'main' || value === 'drone' ? value : null);
@@ -143,4 +151,4 @@ function readHeader(value) {
   };
 }
 
-module.exports = { DAY_MS, time, dayOf, dayStart, kindOf, parentOf, aliasOf, titleOf, readCrumb, readHeader };
+module.exports = { DAY_MS, keptKey, time, dayOf, dayStart, kindOf, parentOf, aliasOf, titleOf, readCrumb, readHeader };

@@ -28,7 +28,7 @@ const { createBackup, importProjects } = require('./live/backup');
 const { departIdleShips } = require('./live/ships');
 const { pollProviderFile, applyProviderSignals } = require('./live/provider-records');
 const { pollClaudeFile, parseLine } = require('./live/claude-records');
-const { scanClaude, readCwd } = require('./live/claude-source');
+const { scanClaude, readCwd, helperFolders } = require('./live/claude-source');
 const { scanCodex } = require('./live/codex-source');
 const { scanSignals } = require('./live/signal-source');
 const { pollOllama, stopOllama } = require('./live/ollama-source');
@@ -140,11 +140,41 @@ class Tracker extends EventEmitter {
 
   pollFiles() {
     const now = Date.now();
+    const helperInPlace = helperFolders(this.model);
     for (const [fp, tail] of this.files) {
+      // Security: a helper's transcript is read only while its folder is where its name says
+      // (helperFolders), and below only while lstat finds a plain file there, not a symbolic link; a
+      // swap between these checks and the read is read through for that poll. A helper's tail is
+      // kept while its folder is elsewhere or cannot be resolved or lstat'ed just then, and while it
+      // is cold, so it reads on from where it stopped once a scan finds it in place again (a scan
+      // drops it once its session's transcript is gone). Once dropped, here (folder or file gone, or
+      // not a plain file) or by a scan, a transcript there again, the same one moved back included,
+      // is taken for a helper not seen before (claude-source.js tailHelpers): read from its start,
+      // its edits counting again, as for a session's own transcript; or from its end where the
+      // startup look could not note the session's helpers.
+      const place = tail.helperOf ? helperInPlace(path.dirname(fp)) : 'here';
+      if (place !== 'here') {
+        this.files.delete(fp);
+        // Security: a folder that is not there (ENOENT, ENOTDIR on the way) takes its helpers'
+        // tails with it; one that resolves elsewhere or could not be resolved just now keeps them here.
+        if (place === 'gone') this.model.claudeTails.delete(fp);
+        continue;
+      }
       let st;
       try {
-        st = fs.statSync(fp);
-      } catch {
+        st = tail.helperOf ? fs.lstatSync(fp) : fs.statSync(fp);
+      } catch (error) {
+        this.files.delete(fp);
+        // Security: a tail goes when its file is gone (ENOENT, ENOTDIR; a helper's from a folder
+        // found in place just above); a transcript there again, the same one moved back included, is
+        // taken for one not seen before. Any other error (EBUSY, say) keeps it, so the next scan reads
+        // on from where it stopped.
+        const gone = error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
+        if (gone) this.model.claudeTails.delete(fp);
+        continue;
+      }
+      if (tail.helperOf && !st.isFile()) {
+        // Security: what is at the path is no longer the transcript, so its tail goes too.
         this.files.delete(fp);
         this.model.claudeTails.delete(fp);
         continue;
