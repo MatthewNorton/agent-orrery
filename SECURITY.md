@@ -282,8 +282,9 @@ especially welcome:
   forget changed but could not write and each day the log could not read; a forget whose record
   was never written (`forgotten.json` could not be read, the app was killed first, or the forget
   was made in a run that does not hold the lock), or whose cutoff the cap left out while a day file
-  from a later version is kept as it is, holds only while `universe-state.json`
-  keeps its own record of it. A forget does
+  the log has not read in stays on disk (one from a later version; one left past the budget, or a
+  dropped day, that it could not set aside or delete; or one it could not set aside before the app
+  was killed), holds only while `universe-state.json` keeps its own record of it. A forget does
   not reach the files the app refuses to read: `.unreadable` copies, a file from a later version,
   one over 4 MB, a link in a day's place, and, until they are read, days past the 16 MB the load
   reads. Nor does it reach a day file dated after tomorrow: its crumbs are later than the forget,

@@ -167,12 +167,9 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
       const gone = forgottenAt(saved.project);
       const crumbs = saved.crumbs.filter((crumb) => crumb.ts > gone);
       if (crumbs.length < saved.crumbs.length) dirty.add(day);
-      // Security: a forget that reads the folder first took these: its project has crumbs on disk,
-      // and the day is the forget's.
-      if (crumbs.length < saved.crumbs.length && firstRead?.ids.has(saved.project)) {
-        forgetting.add(day);
-        cutoffs.forget(saved.project, firstRead.now);
-      }
+      // Security: a forget that reads the folder first took these, so its project has crumbs on disk; the
+      // day is dirty, and the forget's if its write fails.
+      if (crumbs.length < saved.crumbs.length && firstRead?.ids.has(saved.project)) cutoffs.forget(saved.project, firstRead.now);
       for (const crumb of crumbs) if (crumb.kind === 'wait' && crumb.until === null) open.push(crumb);
       // A session with a crumb left in the file: a title that is not its own now (none, at level 1) has
       // the day written again at the next save. With none left: only a title the log no longer keeps.
@@ -383,12 +380,11 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     }
     for (const projectId of ids) { store.forgetProject(projectId); if (anyOnDisk) cutoffs.forget(projectId, now, false); }
     save(store, now);
+    // Security: a day the save could not write is the forget's, whatever else is on disk. Past the cap
+    // (unsaved, not changed), one still unwritten is set aside; the store keeps its crumbs.
     const left = [...dirty].filter((day) => !future.has(day));
-    if (anyOnDisk || !left.length) return;
     for (const day of left) forgetting.add(day);
-    for (const projectId of ids) cutoffs.forget(projectId, now, false);
-    save(store, now);
-    // Security: past the cap (unsaved, not changed), a day still unwritten is set aside; the store keeps its crumbs.
+    if (!anyOnDisk && left.length) { for (const projectId of ids) cutoffs.forget(projectId, now, false); save(store, now); }
     if (cutoffs.unsaved && !cutoffs.changed) for (const day of left) if (dirty.has(day)) folder.setAsideDay(day);
   }
 

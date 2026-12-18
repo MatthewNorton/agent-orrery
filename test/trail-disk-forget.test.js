@@ -149,10 +149,11 @@ test('trail disk forget: past the cap, the cutoffs of projects with crumbs are w
   } };
   const first = open(dir, { fsImpl });
   first.disk.forgetProjects(first.store, [...FAKE_IDS, 'orion-api'], T0);
-  assert.deepEqual([read(recordOf(dir)).projects, read(day).sessions.length], [{ 'orion-api': T0 }, 2]);
+  // The day it could not write is set aside whole, vega-ui's crumbs with it.
+  assert.deepEqual([read(recordOf(dir)).projects, fs.existsSync(day), read(`${day}.unreadable`).sessions.length], [{ 'orion-api': T0 }, false, 2]);
   assert.ok(first.warnings.includes('the log\'s forget record could not be saved (EFBIG)'), first.warnings.join('\n'));
-  // Killed with the day unwritten; the project came back, so the state file holds no record of the forget.
-  assert.deepEqual(projectsOf(open(dir, { now: T0 + 2 * MIN }).store), ['vega-ui']);
+  // Killed here; the project came back, so the state file holds no record of the forget.
+  assert.deepEqual(projectsOf(open(dir, { now: T0 + 2 * MIN }).store), []);
 });
 
 test('trail disk forget: past the cap, the record is not built or written again until it changes', (t) => {
@@ -177,11 +178,12 @@ test('trail disk forget: past the cap, the record is not built or written again 
 
 /**
  * A day past 4 MB that drops its oldest crumbs, orion-api's one among them, and whose write fails; with
- * `asideFails` its set-aside fails too.
+ * `asideFails` its set-aside fails too, and with `held` a later version's day file is left unread.
  */
-function cutDay(t, asideFails = false) {
+function cutDay(t, { asideFails = false, held = false } = {}) {
   const dir = tempDir(t, 'au-trail-');
   const file = path.join(dir, `${TODAY}.json`);
+  if (held) fs.writeFileSync(path.join(dir, '2026-07-10.json'), dayFile('2026-07-10', [], [], { version: 99 }));
   fs.writeFileSync(file, dayFile(TODAY, [sessionOf([end(at(TODAY, 0, 10))])]));
   const fsImpl = { ...fs, renameSync: (from, to) => {
     if (to === file || (asideFails && to.startsWith(file))) throw busy('EBUSY');
@@ -214,11 +216,44 @@ test('trail disk forget: past the cap, a day cut to fit and not written is set a
   assert.deepEqual([fs.existsSync(aside.file), fs.existsSync(`${aside.file}.unreadable`)], [false, true]);
   // Killed here.
   assert.equal(readsBack(aside.dir), false);
-  const stuck = cutDay(t, true);
+  const stuck = cutDay(t, { asideFails: true });
   stuck.first.disk.forgetProjects(stuck.first.store, [...FAKE_IDS, 'orion-api'], stuck.first.clock.now);
   assert.equal(fs.existsSync(stuck.file), true);
   stuck.first.save(T0 + 1 * MIN, true);
   assert.equal(readsBack(stuck.dir), false);
+});
+
+test('trail disk forget: past the cap, with a later version\'s day file held, a day cut to fit and not written is set aside at once', (t) => {
+  const { dir, file, first } = cutDay(t, { held: true });
+  first.disk.forgetProjects(first.store, [...FAKE_IDS, 'orion-api'], first.clock.now);
+  assert.deepEqual([fs.existsSync(file), fs.existsSync(`${file}.unreadable`)], [false, true]);
+  // Killed here.
+  assert.equal(readsBack(dir), false);
+});
+
+test('trail disk forget: past the cap, a day not written yet has no file to set aside, and no warning says it is kept', (t) => {
+  const dir = tempDir(t, 'au-trail-');
+  const file = path.join(dir, `${TODAY}.json`);
+  const first = open(dir, { fsImpl: { ...fs, renameSync: (from, to) => { if (to === file) throw busy('EBUSY'); return fs.renameSync(from, to); } } });
+  for (const [session, project] of [['s-1', 'orion-api'], ['s-2', 'vega-ui']]) {
+    first.store.build(first.store.session(ref(session, project)), { ts: at(TODAY, 1), file: 'src/a.js', bucket: 'src', key: 'src', isNew: false });
+  }
+  first.disk.forgetProjects(first.store, [...FAKE_IDS, 'orion-api'], first.clock.now);
+  assert.equal(first.warnings.includes('the log\'s forget record could not be saved (EFBIG)'), true);
+  assert.deepEqual([fs.existsSync(file), first.warnings.includes('an unreadable day file is kept as it is')], [false, false]);
+});
+
+test('trail disk forget: an unreadable day file gone before it could be set aside is not held, so a forget keeps no cutoff for it', (t) => {
+  const dir = tempDir(t, 'au-trail-');
+  const file = path.join(dir, '2026-07-20.json');
+  fs.writeFileSync(file, 'not json');
+  const fsImpl = { ...fs, renameSync: (from, to) => {
+    if (from === file) { fs.unlinkSync(file); throw busy('ENOENT'); }
+    return fs.renameSync(from, to);
+  } };
+  const first = open(dir, { fsImpl });
+  first.disk.forgetProjects(first.store, FAKE_IDS, T0);
+  assert.deepEqual([fs.existsSync(recordOf(dir)), first.warnings], [false, []]);
 });
 
 test('trail disk forget: past the cap, a day left past the load\'s budget is set aside at once', (t) => {

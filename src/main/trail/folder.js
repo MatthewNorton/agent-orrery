@@ -99,11 +99,12 @@ function createTrailFolder(dir, { fsImpl = fs, log, notice = log }) {
     return 'EEXIST';
   }
 
-  /** Sets an unreadable day file aside. @param {string} day @returns {boolean} false when it is kept as it is */
+  /** Sets a day file aside; one already gone is left so. @param {string} day @returns {boolean} false when it is kept as it is */
   function setAsideDay(day) {
-    const kept = Boolean(setAside(`${day}.json`));
-    log(kept ? 'an unreadable day file is kept as it is' : 'an unreadable day file was set aside as .unreadable');
-    return !kept;
+    const code = setAside(`${day}.json`);
+    // Security: a day with no file (one never written) is not one kept, and holds nothing back.
+    if (code !== 'ENOENT') log(code ? 'an unreadable day file is kept as it is' : 'an unreadable day file was set aside as .unreadable');
+    return !code || code === 'ENOENT';
   }
 
   /**
