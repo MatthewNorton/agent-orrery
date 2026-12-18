@@ -32,9 +32,10 @@ function dayName(name) {
 
 /**
  * @param {string} dir
- * @param {{ fsImpl?: typeof fs, log: (message: string) => void }} options
+ * @param {{ fsImpl?: typeof fs, log: (message: string) => void, notice?: (message: string) => void }} options
+ *   `notice`: what the viewer should see (trail/disk.js's)
  */
-function createTrailFolder(dir, { fsImpl = fs, log }) {
+function createTrailFolder(dir, { fsImpl = fs, log, notice = log }) {
   // Windows names a folder in any case; elsewhere the real path must match as spelled.
   const fold = process.platform === 'win32' ? (/** @type {string} */ at) => at.toLowerCase() : (/** @type {string} */ at) => at;
   /** The real path as the bytes the disk holds (exactName); throws what realpath throws. @param {string} at */
@@ -99,12 +100,13 @@ function createTrailFolder(dir, { fsImpl = fs, log }) {
   }
 
   /**
-   * Sets aside each day file of `names`, oldest first, then the forget record over its copy set
-   * aside before; stops at the first that could not be.
+   * Security: a forget record the log cannot read no longer says which crumbs a forget took, so no
+   * day file on disk now is read again: each is set aside, oldest first, then the record over its
+   * copy set aside before, and a new one starts; `notice` says so, or how many when one could not be.
    * @param {string[]} names the folder's
-   * @returns {{ moved: number, of: number, code: string | null }} `code`: why one could not be
+   * @returns {string | null} why one could not be set aside: the rest and the record stay as they are
    */
-  function setAsideLog(names) {
+  function startOver(names) {
     const days = names.filter((name) => dayName(name) && !dayName(name)?.[2]).sort();
     let moved = 0;
     let code = null;
@@ -112,10 +114,18 @@ function createTrailFolder(dir, { fsImpl = fs, log }) {
       if ((code = setAside(name))) break;
       moved++;
     }
-    return { moved, of: days.length, code: code || setAside(CUTOFFS_FILE, true) };
+    code = code || setAside(CUTOFFS_FILE, true);
+    if (!code) {
+      notice('The ship\'s log could not read its forget record, so it set that record and its day files aside as .unreadable, ' +
+        'where they stay until the log\'s retention passes their day, and started a new log.');
+    } else {
+      notice(`The ship's log could not read its forget record. It set ${moved} of its ${days.length} day files aside as .unreadable, ` +
+        'but not the rest or the record, which stay as they are; this run\'s log is not saved.');
+    }
+    return code;
   }
 
-  return { check, unlinkPlain, remove, setAside, setAsideLog };
+  return { check, unlinkPlain, remove, setAside, startOver };
 }
 
 /** @typedef {ReturnType<typeof createTrailFolder>} TrailFolder */

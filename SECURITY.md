@@ -267,8 +267,9 @@ especially welcome:
   crumb of it from before the forget is read back, even once the project returns. Only a project
   that can have crumbs on disk is recorded: one with crumbs in the log, or every one while a day
   file the log has not read in is left (one it could not read, one it leaves as it is below, one
-  dated after tomorrow, a dropped day not yet deleted) or before the log is read; so projects a
-  backup added, which have no crumbs, leave none while every day file is read in. The record is
+  dated after tomorrow, a dropped day not yet deleted) or while the log could not read its folder
+  yet (a forget before the first load reads it first, and records each project it finds there);
+  so projects a backup added, which have no crumbs, leave none while every day file is read in. The record is
   never written over the 4 MB it is read under. When it would be, or cannot be written, the stop
   deletes each day file the forget changed but could not write and each day the log could not read;
   a forget whose record was never written (`forgotten.json` could not be read or would be over

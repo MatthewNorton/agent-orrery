@@ -33,13 +33,39 @@ test('trail disk forget: ids no day file holds leave no cutoff, so a forget of 1
   assert.deepEqual([projectsOf(next.store), next.warnings], [['vega-ui'], []]);
 });
 
-test('trail disk forget: a forget before the first load reads the day files first, so only a project in them is kept', (t) => {
-  const dir = tempDir(t, 'au-trail-');
-  fs.writeFileSync(path.join(dir, '2026-07-20.json'), twoProjects('2026-07-20', T0 - DAY));
-  const disk = createTrailDisk(dir, { forgotten: () => ({}), log: () => {}, pid: 4242, alive: () => false });
+/**
+ * A forget before the log's first load, as the Tracker makes it: the state file records the forget
+ * first, so the read already takes the projects' crumbs. The renames of `failing` names fail.
+ */
+function forgetFirst(dir, failing) {
+  const fsImpl = { ...fs, renameSync: (from, to) => {
+    if (failing.includes(path.basename(to))) throw busy('EBUSY');
+    return fs.renameSync(from, to);
+  } };
+  const forgotten = { 'orion-api': { at: T0 }, 'lyra-db': { at: T0 } };
+  const disk = createTrailDisk(dir, { forgotten: () => forgotten, log: () => {}, fsImpl, pid: 4242, alive: () => false });
   const store = createTrailStore({ onChange: disk.touch, now: () => T0 });
   disk.forgetProjects(store, ['orion-api', 'lyra-db'], T0);
-  assert.deepEqual([read(recordOf(dir)).projects, projectsOf(store)], [{ 'orion-api': T0 }, ['vega-ui']]);
+  return { disk, store };
+}
+
+test('trail disk forget: a forget before the first load keeps the projects whose crumbs the read takes, and no other', (t) => {
+  const dir = tempDir(t, 'au-trail-');
+  const day = path.join(dir, '2026-07-20.json');
+  fs.writeFileSync(day, twoProjects('2026-07-20', T0 - DAY));
+  const { store } = forgetFirst(dir, ['2026-07-20.json']);
+  assert.deepEqual([read(recordOf(dir)).projects, projectsOf(store), read(day).sessions.length], [{ 'orion-api': T0 }, ['vega-ui'], 2]);
+  // Killed with the day unwritten; the project came back, so the state file holds no record of the forget.
+  assert.deepEqual(projectsOf(open(dir, { now: T0 + 1 * MIN }).store), ['vega-ui']);
+});
+
+test('trail disk forget: a forget before the first load whose record and day could not be written has the stop take the day', (t) => {
+  const dir = tempDir(t, 'au-trail-');
+  const day = path.join(dir, '2026-07-20.json');
+  fs.writeFileSync(day, twoProjects('2026-07-20', T0 - DAY));
+  const { disk, store } = forgetFirst(dir, ['2026-07-20.json', 'forgotten.json']);
+  disk.save(store, T0 + 1 * MIN, true);
+  assert.deepEqual([fs.existsSync(day), fs.existsSync(recordOf(dir))], [false, false]);
 });
 
 test('trail disk forget: while a day file the store lacks is left, every forgotten id is kept', (t) => {

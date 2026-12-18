@@ -61,7 +61,7 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
   const stale = new Set();
   const cutoffs = createCutoffs(dir, { fsImpl });
   const watched = createWatched();
-  const folder = createTrailFolder(dir, { fsImpl, log });
+  const folder = createTrailFolder(dir, { fsImpl, log, notice });
   const lock = createTrailLock(dir, { folder, fsImpl, pid, alive, uptime });
   /** @type {'pending' | 'ready' | 'off'} */
   let state = 'pending';
@@ -71,6 +71,8 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
   let touched = -Infinity;
   /** @type {string} what the lock last answered that the viewer was told */
   let told = '';
+  /** @type {{ ids: Set<string>, now: number } | null} a forget that reads the folder first, while it does */
+  let firstRead = null;
 
   /** @param {string} day YYYY-MM-DD, from dayOf or a name DAY_FILE matched; never an id */
   const fileOf = (day) => path.join(dir, `${day}.json`);
@@ -137,25 +139,6 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
   }
 
   /**
-   * Security: a forget record the log cannot read no longer says which crumbs a forget took, so no
-   * day file on disk now is read again: each is set aside, then the record, and a new one starts.
-   * @param {string[]} names the folder's
-   * @returns {boolean} false when one could not be set aside: the rest and the record stay as they are
-   */
-  function startOver(names) {
-    const { moved, of, code } = folder.setAsideLog(names);
-    if (!code) {
-      notice('The ship\'s log could not read its forget record, so it set that record and its day files aside as .unreadable, ' +
-        'where they stay until the log\'s retention passes their day, and started a new log.');
-      return true;
-    }
-    notice(`The ship's log could not read its forget record. It set ${moved} of its ${of} day files aside as .unreadable, ` +
-      'but not the rest or the record, which stay as they are; this run\'s log is not saved.');
-    off(`the log's forget record is unreadable and could not be set aside with its day files (${code})`);
-    return false;
-  }
-
-  /**
    * @param {TrailStore} store
    * @param {string} day
    * @param {number} latest
@@ -189,6 +172,12 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
       const gone = forgottenAt(saved.project);
       const crumbs = saved.crumbs.filter((crumb) => crumb.ts > gone);
       if (crumbs.length < saved.crumbs.length) dirty.add(day);
+      // Security: a forget that reads the folder first took these: its project has crumbs on disk,
+      // and the day is the forget's.
+      if (crumbs.length < saved.crumbs.length && firstRead?.ids.has(saved.project)) {
+        forgetting.add(day);
+        cutoffs.forget(saved.project, firstRead.now);
+      }
       for (const crumb of crumbs) if (crumb.kind === 'wait' && crumb.until === null) open.push(crumb);
       // A session with a crumb left in the file: a title that is not its own now (none, at level 1) has
       // the day written again at the next save. With none left: only a title the log no longer keeps.
@@ -266,8 +255,10 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     } catch (error) {
       return off(`the trail folder could not be listed (${codeOf(error)})`);
     }
+    // Security: a forget record it cannot read: every day file is set aside, then the record (trail/folder.js).
     const startedOver = cutoffsRead.state === 'refused';
-    if (startedOver && !startOver(names)) return;
+    const code = startedOver ? folder.startOver(names) : null;
+    if (code) return off(`the log's forget record is unreadable and could not be set aside with its day files (${code})`);
     state = 'ready';
     /** @type {string[]} */
     const days = [];
@@ -377,11 +368,15 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
    * @param {TrailStore} store @param {Iterable<string>} projectIds @param {number} now
    */
   function forgetProjects(store, projectIds, now) {
-    if (state === 'pending') load(store, now);
     const ids = new Set(projectIds);
+    if (state === 'pending') {
+      firstRead = { ids, now };
+      try { load(store, now); } finally { firstRead = null; }
+    }
     // Security: a cutoff only for a project that can have crumbs on disk, so ids no day file holds (a
-    // backup's, say) never fill the record: one with crumbs in the store, or any while a day file the
-    // store lacks is left (unread, held, dated ahead, or dropped and not yet deleted), or none is read yet.
+    // backup's, say) never fill the record: one with crumbs in the store or the read just took, or any
+    // while a day file the store lacks is left (unread, held, dated ahead, or dropped and not yet
+    // deleted) or none could be read yet.
     const anyOnDisk = state !== 'ready' || unread.size + held.size + future.size > 0 || sweepThrough !== '';
     for (const trail of store.list()) {
       if (!ids.has(trail.project)) continue;
