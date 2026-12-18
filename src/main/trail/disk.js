@@ -352,8 +352,8 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
       } catch (error) {
         log(`a day of the log could not be saved (${codeOf(error)})`);
         // Security: with no forget record saved, a forgotten project's crumbs must not outlive the run in a
-        // file that kept failing, nor in one the log could not read.
-        if (final && forgetting.has(day) && cutoffs.unsaved) folder.remove(`${day}.json`);
+        // file that kept failing (set aside, or deleted if that fails), nor in one the log could not read.
+        if (final && forgetting.has(day) && cutoffs.unsaved && folder.setAsideDay(day) === 'kept') folder.remove(`${day}.json`);
       }
     }
     // Security: past the cap, a day the log could not read, left past the load's budget, or the forget's and not written

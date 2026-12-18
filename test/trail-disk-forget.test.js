@@ -80,6 +80,30 @@ test('trail disk forget: a forget before the first load whose record and day cou
   assert.deepEqual([fs.existsSync(day), fs.existsSync(recordOf(dir))], [false, false]);
 });
 
+test('trail disk forget: with no record saved, the stop sets aside a day the forget\'s save could not write, and deletes it only if it cannot', (t) => {
+  const dir = tempDir(t, 'au-trail-');
+  const today = path.join(dir, `${TODAY}.json`);
+  fs.writeFileSync(path.join(dir, '2026-07-20.json'), dayFile('2026-07-20', [sessionOf([end(T0 - DAY)])]));
+  fs.writeFileSync(today, dayFile(TODAY, [sessionOf([end(at(TODAY, 0, 10))], 's-2', 'vega-ui')]));
+  const fail = { aside: false };
+  const fsImpl = { ...fs, renameSync: (from, to) => {
+    if (to === today || path.basename(to) === 'forgotten.json' || (fail.aside && to.endsWith('.unreadable'))) throw busy('EBUSY');
+    return fs.renameSync(from, to);
+  } };
+  const stopped = () => {
+    const log = open(dir, { fsImpl });
+    // A live crumb of another project leaves today's day unwritten; the forgotten project has no crumb in it.
+    log.store.end(log.store.session({ provider: 'claude', project: 'vega-ui', session: 's-3', kind: 'main', parent: null }), at(TODAY, 0, 20), 'done');
+    log.forget('orion-api');
+    log.save(T0 + 1 * MIN, true);
+    return fs.readdirSync(dir).filter((name) => name.startsWith(TODAY));
+  };
+  assert.deepEqual(stopped(), [`${TODAY}.json.unreadable`], 'kept on disk, never read again');
+  fs.renameSync(`${today}.unreadable`, today);
+  fail.aside = true;
+  assert.deepEqual(stopped(), [], 'deleted when it cannot be set aside');
+});
+
 test('trail disk forget: while a day file the store lacks is left, every forgotten id is kept', (t) => {
   const cases = [
     ['unread', (dir) => {

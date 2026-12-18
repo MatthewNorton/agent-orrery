@@ -279,8 +279,9 @@ especially welcome:
   read again and kept until the log's retention passes its day (a day a forget's save could not
   write is written again from the log in memory); one that cannot be set aside is deleted at the
   stop where it can be, but for a day left past the budget. The record is not tried again until
-  another forget or a prune changes it. When the record cannot be written, the stop deletes each
-  day file the forget's save could not write and each day the log could not read; a
+  another forget or a prune changes it. When the record cannot be written, the stop sets aside
+  (or, failing that, deletes) each day file the forget's save could not write, and deletes each
+  day the log could not read; a
   forget whose record was never written (`forgotten.json` could not be read, the app was killed
   first, or the forget was made in a run that does not hold the lock), or whose cutoff the cap
   left out while a day file the log has not read in stays on disk (one from a later version; one
