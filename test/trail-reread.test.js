@@ -76,6 +76,16 @@ test('trail reread: the stored crumbs are never changed', () => {
   assert.deepEqual(session, copy);
 });
 
+test('trail reread: the `.claude` planet an old crumb formed is not said of the folder it is read on', () => {
+  const formed = { ...old(L(9, 1), '.claude/worktrees/fix-x/src/a.js'), isNew: true };
+  const shown = view(trail([enter(L(9, 0)), formed, end(L(9, 2), 'done')]), POSIX);
+  assert.deepEqual(shown.rows.find((row) => row.kind === 'edit').words, 'Edited a file in');
+  assert.deepEqual(shown.did.planets.map((planet) => [planet.planet, planet.words]), [['src', '1 edit to 1 file']]);
+  // A crumb that formed a planet where it is read still says so.
+  const here = view(trail([build(L(9, 1), 'src/a.js', { isNew: true })]), POSIX);
+  assert.equal(here.did.planets[0].words, 'Formed it with 1 edit to 1 file');
+});
+
 test('trail reread: a folder no bucket can hold has no key, as a live build of it would have none', () => {
   const long = 'x'.repeat(300);
   const shown = view(trail([old(L(9, 1), `.claude/worktrees/fix-x/${long}/a.js`)]), POSIX);

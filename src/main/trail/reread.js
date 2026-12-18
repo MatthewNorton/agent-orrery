@@ -15,7 +15,8 @@ const { bucketOf, isBucketName, planetKey, projectFileOf } = require('../build-b
  * A build crumb by today's rule, or the crumb itself when that reads it the same. Its file keeps the
  * separator of the machine that recorded it: '/' is tried first, as a Windows file name holds none
  * and a POSIX one may hold a backslash. Its key is the one countBuild names, nothing counted: a
- * folder no bucket can hold has none.
+ * folder no bucket can hold has none. A planet it says the edit formed was `.claude`, and whether
+ * the folder's own one was new then is not known, so it says none was.
  * @param {BuildCrumb} crumb
  * @param {{ path: string }} project
  * @returns {BuildCrumb}
@@ -26,7 +27,7 @@ function buildToday(crumb, project) {
     const file = projectFileOf(project, crumb.file, separator);
     if (file === crumb.file) continue;
     const bucket = bucketOf(file, separator);
-    return { ...crumb, file, bucket, key: isBucketName(bucket) ? planetKey(project, bucket) : null };
+    return { ...crumb, file, bucket, key: isBucketName(bucket) ? planetKey(project, bucket) : null, isNew: false };
   }
   return crumb;
 }
