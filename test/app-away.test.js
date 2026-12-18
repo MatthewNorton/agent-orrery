@@ -28,6 +28,7 @@ function setup({ saved = null, projects = [project], ships = [ship] } = {}) {
   const localStorage = { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) };
   const globals = { window, document, localStorage, Date: class extends Date { static now() { return now; } } };
   runRenderer('util.js', globals);
+  window.AUR.living = require('../src/renderer/settlement/layout');
   const app = window.AUR.app = appLayer();
   const state = app.state;
   for (const file of ['store', 'replay', 'playback', 'away/activity', 'away/panel']) {

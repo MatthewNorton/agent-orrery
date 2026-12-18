@@ -5,7 +5,7 @@
 (function () {
   const AUR = window.AUR;
 
-  AUR.sceneParts = { universe: {}, system: {} };
+  AUR.sceneParts = { universe: {}, system: {}, planet: {} };
 
   // The px the scene keeps clear of the chrome's edges.
   const GAP = 8;
@@ -298,7 +298,7 @@
     try {
       scene.onBeforeRenderObservable.clear();
       scene.onPointerObservable.clear();
-      gui.dispose();
+      gui?.dispose();
       AUR.ships.dispose(scene);
     } finally {
       scene.dispose();

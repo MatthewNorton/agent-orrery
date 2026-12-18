@@ -225,7 +225,15 @@ class Tracker extends EventEmitter {
    * @returns {Promise<PlanetData | null>}
    */
   getPlanet(projectId, planetName) {
-    return getPlanet(this.model, projectId, planetName);
+    return getPlanet(this.model, projectId, planetName).then((planet) => {
+      if (planet && !planet.procedural) {
+        // Trail observes a batch when it is published. Pending edits will arrive in the window later.
+        const through = this.model.eventSequence - this.model.pending.length;
+        const settlement = this.trail.settlement(projectId, planet.key, through);
+        if (settlement) planet.settlement = settlement;
+      }
+      return planet;
+    });
   }
 
   // ---------- the ship's log ----------

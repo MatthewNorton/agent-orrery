@@ -275,6 +275,7 @@
     const btn = document.getElementById('back-btn');
     if (S.current.view === 'universe') { btn.classList.add('hidden'); return; }
     btn.classList.remove('hidden');
+    if (S.activeView?.leaveSurface) { btn.textContent = '← Orbit'; return; }
     btn.textContent = S.current.view === 'planet'
       ? '← ' + (A.projectName(S.current.projectId) || 'System')
       : '← Universe';

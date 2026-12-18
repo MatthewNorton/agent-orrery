@@ -18,6 +18,7 @@ const { createTrailDisk } = require('./disk');
 const { createTrailSettings } = require('./settings');
 // The module, not its functions: a test counts the sessions worded.
 const words = require('./words');
+const { settlement: readSettlement } = require('./settlement');
 
 /**
  * @import { TrailEvent, TrailLevel } from '../../types/contract'
@@ -252,6 +253,20 @@ function createTrailLog({
       } catch (error) {
         warn(error);
         return null;
+      }
+    },
+    /**
+     * The surface only sees counts and relative file names from accepted build crumbs.
+     * @param {string} projectId @param {string} key @param {number} through
+     */
+    settlement(projectId, key, through) {
+      try {
+        // Security: check again for projects that have moved to a protected folder.
+        if (keepsNoFiles(projectId)) return undefined;
+        return readSettlement(store.list(), projectId, rootOf(projectId), key, through);
+      } catch (error) {
+        warn(error);
+        return undefined;
       }
     },
     /** Whether the project's log holds a session; null when the log cannot be read. @param {string} projectId */

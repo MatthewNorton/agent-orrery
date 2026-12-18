@@ -61,7 +61,10 @@
     /** @type {PlanetData} */
     let data = null;
     try { data = await AU.getPlanet(projectId, name); } catch (e) { AUR.log('getPlanet err', e && e.message); }
+    // The planet can return before its system. Keep its live edits current until the route takes it.
+    if (data?.settlement && request === S.routeRequestGeneration) S.planetSystem.arriving = { request, data };
     const held = await systemRequest;
+    if (S.planetSystem?.arriving?.request === request) S.planetSystem.arriving = null;
     if (request !== S.routeRequestGeneration || !A.sameEpoch(requestedEpoch, S.streamEpoch)) return;
     if (!data) { AUR.log('no planet data for', projectId, name); return A.fallBack(() => A.openSystem(projectId)); }
     S.planetSystem.data = held;
@@ -71,6 +74,7 @@
   };
 
   function back() {
+    if (S.activeView?.leaveSurface) return S.activeView.leaveSurface();
     if (S.current.view === 'planet' && S.current.projectId) A.goSystem(S.current.projectId);
     else A.goUniverse();
   }

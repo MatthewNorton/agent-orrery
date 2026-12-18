@@ -19,6 +19,7 @@
    * @property {BABYLON.TargetCamera} camera @property {() => boolean} prepare
    * @property {(alpha: number, beta: number, radius: number, target: BABYLON.Vector3) => void} place
    * @property {(strength: number, inward: boolean, point: BABYLON.Vector3, z: number, veil: number) => void} streak
+   * @property {BABYLON.PostProcess} pass @property {(amount: number, zoom: number) => void} blend
    * @property {() => void} dispose
    * @typedef {object} Leg a view under the travel's camera, from booking to the end
    * @property {TravelView} view @property {BABYLON.Scene} scene @property {BABYLON.ArcRotateCamera} camera its own, kept at its pose
@@ -28,13 +29,14 @@
    * @property {boolean} [ready] @property {boolean} [drawn] @property {BABYLON.AbstractMesh[]} [pending]
    * @property {Set<BABYLON.AbstractMesh>} [seen] the booked view's readiness (prime)
    * @typedef {object} Trip S.travel.trip; the fields after `retire` are set when its clock starts (begin)
-   * @property {object} route @property {object} origin the route it left @property {'wait' | 'depart' | 'arrive'} phase
+   * @property {{ landing?: boolean, aim?: BABYLON.Vector3 }} route @property {object} origin the route it left @property {'wait' | 'depart' | 'arrive'} phase
    * @property {Leg | null} leg the view drawn @property {Leg | null} next the view booked, until the swap
    * @property {BABYLON.Observer<BABYLON.Scene>} observer @property {number} booked @property {number} [deadline] @property {() => void} [retire]
    * @property {number} [t] @property {boolean} [fresh] @property {number} [start] @property {number} [swapped]
    * @property {BABYLON.Vector3} [from] @property {number} [alpha0] @property {number} [beta0]
    * @property {{ swap: number, total: number }} [timing] @property {ReturnType<typeof AUR_TRAVEL.glide>} [course]
    * @property {boolean} [lit] @property {Leg | null} [posed] the close-up a lit travel poses (setTravelPose), if either is one
+   * @property {ReturnType<typeof AUR.sceneParts.planet.landing>} [landing]
    * @property {number} [turn] @property {BABYLON.Vector3} [match]
    * @property {{ alpha: number, beta: number } | null} [goal]
    * @property {{ w: number, rate: number, level: number, alpha: number, beta: number, target: BABYLON.Vector3 }} [pose]
@@ -65,15 +67,34 @@
   A.goPlanet = (projectId, name, system) =>
     go({ view: 'planet', projectId, planetName: name }, (trip) => A.openPlanet(projectId, name, system, trip));
 
+  // Only a live marker can request a landing. Keep the folder and its camera for the return.
+  A.landOnBuild = function landOnBuild(planet, shipId, orbit) {
+    if (S.travel.trip || S.activeView?.leaveSurface ||
+        A.viewOverlayOpen() || !A.folderBuild(planet.project.id, planet.key, shipId)) return;
+    changeAltitude(planet, shipId, orbit);
+  };
+  A.returnToOrbit = (planet, orbit) => changeAltitude(planet, null, orbit);
+
+  function changeAltitude(planet, shipId, orbit) {
+    // Security: never let a stale marker or Back cancel a snapshot replacement.
+    if (S.playback.mode !== 'live' || S.replayTransitionPending || A.rebuildOnItsWay() ||
+        A.activePlanetData() !== planet) return;
+    return go({ ...S.current, landing: true, aim: orbit.point }, trip => {
+      A.beginRoute(trip);
+      A.setView('planet', { planet, surface: shipId != null, shipId, orbit, name: planet.name,
+        projectId: planet.project.id, store: S.store }, trip);
+    });
+  }
+
   // At the object the view shown draws for `route`, which the route's view draws for the route left;
   // null when there is none. It waits, still, for A.setView to book the route's view (A.travelBook), WAIT seconds at most;
   // once its clock runs, it ends when none of its frames has run for WAIT seconds (tick re-arms `lapse`).
   function depart(route) {
     if (!S.activeView || !(S.activeScene.activeCamera instanceof BABYLON.ArcRotateCamera) || !S.activeView.travelAnchor(route)) return null;
     /** @type {Trip} */
-    const trip = { route, origin: { ...S.current }, phase: 'wait', leg: null, next: null, observer: null, booked: 0 };
+    const trip = { route, origin: route.landing ? { ...S.current, landing: true } : { ...S.current }, phase: 'wait', leg: null, next: null, observer: null, booked: 0 };
     S.travel.trip = trip;
-    trip.deadline = setTimeout(lapse, M.WAIT * 1000, trip);
+    trip.deadline = setTimeout(lapse, (route.landing ? 8 : M.WAIT) * 1000, trip);
     return trip;
   }
   const lapse = (trip) => { if (S.travel.trip === trip) A.endTravel(); };
@@ -81,13 +102,13 @@
   // The view's camera keeps its pose and loses the pointer while the travel's draws the scene. The
   // leg goes on `made` as its rig is made, so a throw after leaves it to rest.
   /** @param {TravelView} view @param {BABYLON.ArcRotateCamera} camera @param {Anchor} answer @param {Leg[]} made */
-  function enter(view, camera, answer, made) {
+  function enter(view, camera, answer, made, crossing = null) {
     const scene = view.scene;
     const anchor = answer.mesh;
     /** @type {Leg} */
     const leg = { view, scene, camera, anchor, light: answer.light || null, closeUp: Boolean(answer.closeUp), radius: radiusOf(anchor),
       input: Boolean(camera.inputs && camera.inputs.attachedToElement), gone: null,
-      rig: AUR.travelRig(scene, camera, S.renderQuality.key, M.HALO[answer.light ? 'world' : 'sun']) };
+      rig: AUR.travelRig(scene, camera, S.renderQuality.key, M.HALO[answer.light ? 'world' : 'sun'], crossing) };
     made.push(leg);
     leg.rig.place(camera.alpha, camera.beta, camera.radius, camera.target);
     leg.gone = scene.onDisposeObservable.addOnce(() => {
@@ -126,7 +147,7 @@
     try {
       keepStreak();
       enter(view, camera, anchor, made);
-      enter(next, nextCamera, nextAnchor, made);
+      enter(next, nextCamera, nextAnchor, made, trip.route.landing ? made[0].rig.pass : null);
       primed = prime({ ...made[1] });
       next.setTravelFade(1); // its overlays wait for the swap
       view.scene.detachControl();
@@ -194,7 +215,8 @@
     const { leg, next } = trip;
     const camera = leg.camera;
     const w = M.wOf(leg.radius, camera.radius);
-    const timing = next.closeUp ? M.TIMING.in : M.TIMING.out;
+    if (trip.route.landing) trip.landing = AUR.sceneParts.planet.landing(leg, next, trip.route.aim);
+    const timing = trip.landing?.timing || (next.closeUp ? M.TIMING.in : M.TIMING.out);
     const lit = Boolean(leg.light && next.light);
     const turn = lit ? sunward(next) - sunward(leg) : 0;
     const posed = !lit ? null : next.closeUp ? next : leg.closeUp ? leg : null;
@@ -276,10 +298,20 @@
     }
     clearTimeout(trip.deadline);
     trip.deadline = setTimeout(lapse, M.WAIT * 1000, trip);
-    const pose = trip.pose;
     const dt = trip.fresh ? 0 : M.advance(leg.scene.getEngine().getDeltaTime() / 1000);
     trip.fresh = false;
     const t = (trip.t += dt);
+    const end = trip.start + trip.course.d;
+    if (trip.landing) trip.landing.draw(leg, t, next ? null : trip.swapped, end);
+    else fly(trip, dt);
+    if (!next) {
+      if (t >= end) A.endTravel();
+    } else if (t >= trip.timing.swap && (next.ready || t - trip.timing.swap >= M.TIMING.ready)) swap(trip);
+  }
+
+  /** @param {Trip} trip @param {number} dt */
+  function fly(trip, dt) {
+    const { leg, next, pose, t } = trip;
     const point = leg.anchor.getAbsolutePosition();
     const camera = leg.camera;
     const before = trip.phase === 'depart'; // before the swap
@@ -304,9 +336,6 @@
     leg.rig.streak(level, pose.rate < 0, point, M.sizeAt(M.wOf(leg.radius, BABYLON.Vector3.Distance(leg.rig.camera.position, point))),
       M.veil(t, trip.timing.swap, before ? null : trip.swapped));
     leg.view.setTravelFade(level);
-    if (!before) {
-      if (t - trip.start >= trip.course.d) A.endTravel();
-    } else if (t >= trip.timing.swap && (next.ready || t - trip.timing.swap >= M.TIMING.ready)) swap(trip);
   }
 
   // A leg's view, at its own framing again: its camera and pointer, its overlays, and no travel left on it.

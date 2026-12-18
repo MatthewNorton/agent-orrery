@@ -99,7 +99,7 @@
     ringRoot.setEnabled(ctx.orbitRings);
     const view = {
       scene, gui, sys, projectId, orbitR, outer, beltR, beltWidth: 3.4, planets, ships, ringRoot,
-      camera, canvas, frameHomeIf, glow, shipFocus: null, sysBehind: false,
+      camera, canvas, frameHomeIf, glow, shipFocus: null, sysBehind: false, showWork,
       // The stream the app shows this view in; null once it is closed or another view has its place.
       shown: () => (scene.isDisposed ? null : ctx.shown(scene)),
       sun, sunHex, sunDia, worldMaps: ctx.worldMaps, quality: ctx.quality,
@@ -135,11 +135,25 @@
     let hovered = null;
     // The planet a SHIP'S LOG row lights (app/panels/log/panel.js): its label stays up, as on hover.
     let marked = null;
+    // Use the same folder identity for the always-visible build label and the click destination.
+    function showWork() {
+      if (!ctx.buildingFolders) return;
+      const folders = ctx.buildingFolders(projectId);
+      for (const p of planets.values()) {
+        const building = folders.has(p.key);
+        if (building === Boolean(p.building)) continue;
+        p.building = building;
+        p.label.text = building ? p.name + ' · Building' : p.name;
+        p.label.color = building ? '#ffad6b' : '#eeece6';
+        p.label.isVisible = building || p.persistent || p === marked || hovered === p.name;
+      }
+    }
+    showWork();
     const showLabel = (planet) => Object.assign(planet.label, { isVisible: true, alpha: 0.98 });
     // Takes back the hovered planet's label and cursor.
     function leaveHover() {
       const left = hovered && planets.get(hovered);
-      if (left && !left.persistent && left !== marked) left.label.isVisible = false;
+      if (left && !left.persistent && !left.building && left !== marked) left.label.isVisible = false;
       canvas.style.cursor = 'default';
       hovered = null;
       view.prefetchDetail(null); // a planet the pointer only crossed is not prefetched
@@ -148,7 +162,7 @@
     // one pulse, as a build gives it. Null, or a planet not drawn, takes the light back; whether one lit.
     function markPlanet(key, bucket) {
       const planet = key == null ? null : AUR.planetOfBuild(planets.values(), { key, bucket });
-      if (marked && marked !== planet && !marked.persistent && marked.name !== hovered) marked.label.isVisible = false;
+      if (marked && marked !== planet && !marked.persistent && !marked.building && marked.name !== hovered) marked.label.isVisible = false;
       marked = planet || null;
       if (!marked) return false;
       showLabel(marked);
@@ -213,7 +227,11 @@
       scene,
       // The system as last fetched: the ships part fetches it again when a build starts a planet.
       get systemData() { return view.sys; },
-      update: view.update,
+      update(batch) {
+        view.update(batch);
+        if (batch.some(ev => ev.type === 'build' || ev.type === 'ship-departed' ||
+          ev.type === 'ship-spawned' || ev.type === 'ship-updated')) showWork();
+      },
       // The chase camera shows no Fleet row's mark.
       focusShip(id, settings) { view.markShip(null); return view.focusShip(id, settings); },
       markShip: view.markShip,

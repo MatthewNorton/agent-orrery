@@ -11,7 +11,7 @@ const { accepting, anything, travelCamera } = require('./support/scene-fakes');
 
 // Opens the system view on `planets`; a planet named in `failing` has no world. Its scene runs its
 // frame on `frame()`, and has its own camera until a test gives it another.
-function openSystem(planets, failing = []) {
+function openSystem(planets, failing = [], buildingFolders) {
   const window = { AUR_POLISH: anything() }, logged = [], asked = [], disposed = [], globes = {}, frames = [], glare = [], lines = [];
   const marked = []; // what the ships part's markShip and the focus part's focusShip were asked, in order
   const camera = { name: 'scam', alpha: -1.57, beta: 0.92, radius: 50 }; // as the view opens it
@@ -79,7 +79,7 @@ function openSystem(planets, failing = []) {
   runRenderer('scene/system/view.js', { window, BABYLON });
   const engine = { getRenderingCanvas: () => ({ style: {}, clientHeight: 1000 }), getDeltaTime: () => 1000 / 60 };
   const data = { projectId: 'p', system: { project: { id: 'p', seed: 1, totalBytes: 0 }, planets: planets.map((name) => ({ name, key: name, files: 1 })) } };
-  const ctx = { store: { ships: new Map() }, quality: { sky: 1 }, orbitRings: true, shown: () => '1', openPlanet() {} };
+  const ctx = { store: { ships: new Map() }, quality: { sky: 1 }, orbitRings: true, shown: () => '1', buildingFolders, openPlanet() {} };
   const view = real.views.system(engine, data, ctx);
   const frame = () => { for (const fn of frames) fn(); };
   const hover = (name) => {
@@ -88,6 +88,26 @@ function openSystem(planets, failing = []) {
   };
   return { view, logged, asked, disposed, globes, scene, camera, light, frame, glare, hover, marked, shared, lines, planets: shared.planets };
 }
+
+test('the active folder keeps its label on hover exit, then moves it on the first edit in a new folder', () => {
+  let key = 'docs';
+  const { view, planets, hover, shared } = openSystem(['src', 'lib', 'test', 'docs'], [],
+    project => new Set(project === 'p' && key ? [key] : []));
+  const docs = planets.get('docs').label;
+  hover('docs');
+  hover(null);
+  assert.deepEqual([docs.isVisible, docs.text], [true, 'docs · Building']);
+  key = 'migrations';
+  view.update([{ type: 'build', project: 'p', key, isNew: true }]);
+  assert.deepEqual([docs.isVisible, docs.text], [false, 'docs']);
+  // The system fetch returns after the original event was already processed.
+  const { label } = shared.buildPlanet({ name: key, key, files: 1 }, 4);
+  shared.showWork();
+  assert.deepEqual([label.isVisible, label.text], [true, 'migrations · Building']);
+  key = null;
+  view.update([{ type: 'ship-departed', shipId: 's' }]);
+  assert.deepEqual([label.isVisible, label.text], [false, 'migrations']);
+});
 
 test('system view: its opening distance and tilt come back at once, at the opening angle or turned about a point, with no drift left over', () => {
   const { camera, shared } = openSystem(['src']);

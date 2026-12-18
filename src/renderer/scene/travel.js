@@ -25,6 +25,10 @@
     uniform float aspect;
     uniform float veil;
     uniform vec2 halo;
+    #ifdef LANDING
+      uniform sampler2D departing;
+      uniform vec2 crossing;
+    #endif
     void main(void) {
       vec4 base = texture2D(textureSampler, vUV);
       vec2 ray = center - vUV;
@@ -41,14 +45,23 @@
       vec3 color = mix(base.rgb, max(base.rgb, sum / total * 1.25), min(1.0, abs(span) * 6.0));
       color *= 1.0 - strength * 0.25 * smoothstep(0.3, 0.95, dist);
       color = mix(color, vec3(0.016, 0.02, 0.04), veil * smoothstep(clear * halo.x + 0.01, clear * halo.y + 0.06, dist));
+      #ifdef LANDING
+        if (crossing.x > 0.0) {
+          vec2 uv = (vUV - 0.5) * crossing.y + 0.5;
+          color = mix(color, texture2D(departing, uv).rgb, crossing.x);
+        }
+      #endif
       gl_FragColor = vec4(color, base.a);
     }`;
 
   /** The streak at graphics tier `tier`, the engine's until a camera takes it. @param {BABYLON.AbstractEngine} engine @param {string} tier */
-  function streakPass(engine, tier) {
+  function streakPass(engine, tier, landing = false) {
     if (!BABYLON.Effect.ShadersStore[STORED]) BABYLON.Effect.ShadersStore[STORED] = FRAGMENT;
-    return new BABYLON.PostProcess('travel-streak', SHADER, ['strength', 'reach', 'center', 'clear', 'aspect', 'veil', 'halo'], null, 1,
-      null, BABYLON.Texture.BILINEAR_SAMPLINGMODE, engine, false, '#define TAPS ' + (TAPS[tier] || TAPS.high));
+    const uniforms = ['strength', 'reach', 'center', 'clear', 'aspect', 'veil', 'halo'];
+    if (landing) uniforms.push('crossing');
+    const defines = '#define TAPS ' + (TAPS[tier] || TAPS.high) + (landing ? '\n#define LANDING' : '');
+    return new BABYLON.PostProcess('travel-streak', SHADER, uniforms, landing ? ['departing'] : null, 1,
+      null, BABYLON.Texture.BILINEAR_SAMPLINGMODE, engine, false, defines);
   }
   /**
    * A streak never drawn: while it lives, the streak's shader at `tier` stays compiled, which Babylon
@@ -68,7 +81,8 @@
    * starts and is full at `halo`'s first and second multiple of the object's size (HALO in travel-math.js).
    * @param {BABYLON.Scene} scene @param {BABYLON.Camera} from @param {string} tier @param {readonly number[]} halo
    */
-  AUR.travelRig = function travelRig(scene, from, tier, halo) {
+  AUR.travelRig = function travelRig(scene, from, tier, halo, departing = null) {
+    let previous = 0, scale = 1;
     const fx = { strength: 0, reach: 0, x: 0.5, y: 0.5, clear: 0, veil: 0 };
     const camera = new BABYLON.TargetCamera('travel-camera', from.position.clone(), scene);
     const engine = scene.getEngine();
@@ -77,7 +91,7 @@
     try {
       // Marked, so the views tell it from their own (AUR.travelDraws).
       Object.assign(camera, { fov: from.fov, minZ: from.minZ, maxZ: from.maxZ, layerMask: from.layerMask, metadata: { travel: true } });
-      pass = streakPass(engine, tier);
+      pass = streakPass(engine, tier, Boolean(departing));
       pass.samples = Math.min(4, engine.getCaps().maxMSAASamples || 1); // edges as smooth as the canvas's
     } catch (error) {
       // What was made goes, so a rig that fails leaves the scene as it found it; the error passed on
@@ -97,13 +111,19 @@
       effect.setFloat('aspect', pass.width / Math.max(1, pass.height));
       effect.setFloat('veil', fx.veil);
       effect.setFloat2('halo', halo[0], halo[1]);
+      if (departing) {
+        // The old scene stays alive through arrival. Its last color buffer is already on the GPU.
+        effect.setTextureFromPostProcess('departing', previous ? departing : pass);
+        effect.setFloat2('crossing', previous, scale);
+      }
     };
     const offset = new BABYLON.Vector3();
     const screen = new BABYLON.Vector3();
     const unit = new BABYLON.Viewport(0, 0, 1, 1);
 
     return {
-      camera,
+      camera, pass,
+      blend(amount, zoom) { previous = amount; scale = zoom; },
       /** Puts the streak on the camera once it has compiled (a pass not ready draws a black frame); true once it is on. */
       prepare() {
         if (!attached && pass.isReady()) attached = camera.attachPostProcess(pass) >= 0;

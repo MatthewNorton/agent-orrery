@@ -195,6 +195,7 @@
           view.sys = ns;
           view.sysBehind = refetchAgain;
           drawNewPlanets(ns.planets);
+          view.showWork?.(); // The first edit can arrive before its new globe exists.
         }
       } finally {
         refetching = false;

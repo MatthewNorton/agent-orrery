@@ -262,6 +262,7 @@
       store: S.store, galaxyFields: S.galaxyFields, worldMaps: S.worldMaps, quality: S.renderQuality,
       skyLook: S.skyLook, orbitRings: S.orbitRings,
       openSystem: A.goSystem, openPlanet: A.goPlanet, defaultPanelRoom: A.defaultPanelRoom,
+      buildingFolders: A.buildingFolders, folderBuilds: A.folderBuilds, landOnBuild: A.landOnBuild,
       // The stream a view's scene is shown in, null once another view has its place (kit/SPEC.md view contract).
       shown: (scene) => (S.activeScene === scene ? String(S.streamEpoch) : null),
     };

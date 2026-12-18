@@ -127,12 +127,19 @@
   function onKey(event) {
     if (event.defaultPrevented || A.away?.open) return;
     const target = event.target instanceof Element ? event.target : null;
+    const leaveSurface = S.activeView?.leaveSurface;
+    // The file chooser has no search text for Escape to clear.
+    const pickerEscape = leaveSurface && event.key === 'Escape' && target?.closest('.surface-view select');
     const row = K.route(event, {
-      field: K.fieldText(target),
+      field: pickerEscape ? null : K.fieldText(target),
       onButton: Boolean(target && target.closest('button, a[href], summary, input[type="checkbox"], input[type="radio"]')),
       singleKeys: singleKeys && !S.projectSettings.open,
     }, SHORTCUTS, MAC);
     if (!row) return;
+    if (leaveSurface && !A.viewOverlayOpen()) {
+      if (row.id === 'escape' || row.id === 'back') { event.preventDefault(); leaveSurface(); return; }
+      if (S.activeView.inspectingBuild && (row.panel || ['rails', 'rail-left', 'rail-right', 'feed', 'play', 'live'].includes(row.id))) return;
+    }
     // The Go to palette is modal: behind it only its own key works, putting the caret back in its field.
     if (S.projectSearch.els?.dialog?.open && row.id !== 'search') return;
     if ((row.panel ? togglePanel(row.panel) : ACTIONS[row.id]()) !== false) event.preventDefault();
