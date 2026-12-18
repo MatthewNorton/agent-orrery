@@ -250,13 +250,20 @@
   function addStatus(result) {
     if (result.ok !== true) return { text: ADD_ERRORS.get(result.code) || projectPathErrorText(result.code), error: true };
     if (result.canceled) return { text: 'No folder selected. Nothing was added.', error: false };
-    const names = (result.added || []).map(A.projectLabel);
+    const added = result.added || [];
+    const names = added.map(A.projectLabel);
+    // A folder a project on the map with no folder took, named as that project went by before.
+    const before = new Map((result.joined || []).map((join) => [join.projectId, join.name]));
+    const went = added.filter((project) => before.has(project.id))
+      .map((project) => `${A.projectLabel(project)} went to ${before.get(project.id)}`);
     const reasons = (result.skipped || []).map(
       (skip) => `${skip.name} (${ADD_SKIP_REASONS.get(skip.code) || 'could not be added'})`
     );
-    const head = names.length === 0 ? 'Nothing was added.'
-      : names.length <= 3 ? `Added ${names.join(', ')}.` : `Added ${AUR.counted(names.length, 'project')}.`;
-    return { text: reasons.length ? `${head} Skipped ${reasons.join(', ')}.` : head, error: names.length === 0 };
+    const lines = [names.length === 0 ? 'Nothing was added.'
+      : names.length <= 3 ? `Added ${names.join(', ')}.` : `Added ${AUR.counted(names.length, 'project')}.`];
+    if (went.length) lines.push(`${went.join(', ')}, ${went.length === 1 ? 'a project' : 'projects'} on the map with no folder.`);
+    if (reasons.length) lines.push(`Skipped ${reasons.join(', ')}.`);
+    return { text: lines.join(' '), error: names.length === 0 };
   }
 
   // Folders the user picks in main's dialog join the map; each arrives as a project-added event.

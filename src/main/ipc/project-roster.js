@@ -6,6 +6,7 @@
 // time and request checks these share.
 
 const { projectHasShips } = require('../live/ships');
+const { plainCut } = require('../shared/ids');
 const { validProjectId } = require('./guards');
 
 /**
@@ -19,6 +20,17 @@ const MAX_ADD_FOLDERS = 256;
 const MAX_LISTED_NAMES = 10;
 const FORGET_DETAIL = 'Its folder and transcripts stay where they are, and it returns as a new ' +
   'system the next time an agent works there.';
+
+/**
+ * Security: a project's name as a native dialog shows it. A name comes from a transcript's folder
+ * and can hold line breaks, bidi overrides and commas that would make a list read otherwise, so it
+ * is one plain line (plainCut), as its id is when it has none.
+ * @param {{ id: string, name?: string | null }} project
+ * @param {string} fallback shown when neither leaves a character
+ */
+function dialogName(project, fallback) {
+  return plainCut(project.name || '', 80) || plainCut(project.id, 80) || fallback;
+}
 
 /**
  * @typedef {object} RosterShared what project-paths.js lends
@@ -40,7 +52,8 @@ function createProjectRosterIpc(ctx, dialog, shared) {
   const { requestAllowed, failure, oneDialog, revoke, dialogStart } = shared;
 
   /**
-   * Main asks, so nothing but the user can drop a project's history. Enter cancels.
+   * Main asks, so nothing but the user can drop a project's history, and only that of a project the
+   * dialog names. Enter cancels.
    * @returns {Promise<boolean>} whether the user chose Forget
    */
   async function confirmForget(title, message, detail) {
@@ -66,7 +79,7 @@ function createProjectRosterIpc(ctx, dialog, shared) {
     if (!project) return failure('NOT_FOUND');
     if (projectHasShips(ctx.tracker.ships, projectId)) return failure('ACTIVE');
     return oneDialog(async () => {
-      const confirmed = await confirmForget('Forget project', `Forget ${project.name || 'this project'}?`,
+      const confirmed = await confirmForget('Forget project', `Forget ${dialogName(project, 'this project')}?`,
         `This removes it and its build history from the map. ${FORGET_DETAIL}`);
       if (!confirmed) return { ok: true, canceled: true };
       const afterConfirmDenied = requestAllowed(event);
@@ -105,32 +118,34 @@ function createProjectRosterIpc(ctx, dialog, shared) {
   async function handleProjectForgetMany(event, projectIds) {
     const denied = requestAllowed(event);
     if (denied) return denied;
+    // Security: Array.from reads a hole as undefined, which fails the check; `every` skips holes.
     if (!Array.isArray(projectIds) || projectIds.length === 0 || projectIds.length > MAX_FORGET_IDS ||
-        !projectIds.every(validProjectId)) {
+        !Array.from(projectIds).every(validProjectId)) {
       return failure('INVALID');
     }
-    const ids = [...new Set(projectIds)];
     const noneLeft = (skipped) => ({ ok: true, canceled: false, forgotten: 0, skipped });
-    const before = forgettableMissing(ids);
+    const before = forgettableMissing([...new Set(projectIds)]);
     if (before.projects.length === 0) return noneLeft(before.skipped);
     return oneDialog(async () => {
-      const names = before.projects.map((project) => project.name || project.id);
-      const listed = names.slice(0, MAX_LISTED_NAMES).join(', ') +
-        (names.length > MAX_LISTED_NAMES ? `, and ${names.length - MAX_LISTED_NAMES} more` : '');
+      const names = before.projects.map((project) => dialogName(project, 'a project'));
+      const listed = names.slice(0, MAX_LISTED_NAMES).join('\n') +
+        (names.length > MAX_LISTED_NAMES ? `\nand ${names.length - MAX_LISTED_NAMES} more` : '');
       const confirmed = await confirmForget('Forget projects',
         names.length === 1 ? `Forget ${names[0]}?` : `Forget ${names.length} missing projects?`,
-        `${listed}.\n\nThis removes each one and its build history from the map. ${FORGET_DETAIL}`);
+        `${listed}\n\nThis removes each one and its build history from the map. ${FORGET_DETAIL}`);
       if (!confirmed) return { ok: true, canceled: true };
       const afterConfirmDenied = requestAllowed(event);
       if (afterConfirmDenied) return afterConfirmDenied;
-      // The map may have moved on while the dialog was open.
-      const after = forgettableMissing(ids);
-      if (after.projects.length === 0) return noneLeft(after.skipped);
+      // Security: the map may have moved on while the dialog was open. Only the projects the
+      // dialog named are looked at again, so the look can drop one and never add one.
+      const after = forgettableMissing(before.projects.map((project) => project.id));
+      const skipped = [...before.skipped, ...after.skipped];
+      if (after.projects.length === 0) return noneLeft(skipped);
       const forgotten = after.projects.map((project) => project.id);
       ctx.tracker.forgetProjects(forgotten);
       for (const projectId of forgotten) revoke(projectId);
       return {
-        ok: true, canceled: false, forgotten: forgotten.length, skipped: after.skipped,
+        ok: true, canceled: false, forgotten: forgotten.length, skipped,
         ...ctx.replay.restartStream(),
       };
     });
@@ -161,12 +176,12 @@ function createProjectRosterIpc(ctx, dialog, shared) {
       const afterSelectionDenied = requestAllowed(event);
       if (afterSelectionDenied) return afterSelectionDenied;
       if (selection.filePaths.length > MAX_ADD_FOLDERS) return failure('TOO_MANY');
-      const { added, skipped } = ctx.tracker.addProjectFolders(selection.filePaths);
-      return { ok: true, canceled: false, added, skipped };
+      const { added, skipped, joined } = ctx.tracker.addProjectFolders(selection.filePaths);
+      return { ok: true, canceled: false, added, skipped, joined };
     });
   }
 
   return { handleProjectForget, handleProjectForgetMany, handleProjectAdd };
 }
 
-module.exports = { MAX_FORGET_IDS, MAX_ADD_FOLDERS, createProjectRosterIpc };
+module.exports = { MAX_FORGET_IDS, MAX_ADD_FOLDERS, createProjectRosterIpc, dialogName };

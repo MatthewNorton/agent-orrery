@@ -15,14 +15,27 @@ const { liftForgotten } = require('./forgotten');
 const { saveState, serializeState, writeState } = require('./state-file');
 const { projectHasShips } = require('./ships');
 const {
-  announceProjectUpdated, createProject, leadPathKey, projectIdAtPath, projectIdForPath, takeProjectPath,
-  unconfirmedPath,
+  announceProjectUpdated, createProject, leadPathKey, pathlessClaudeId, projectIdAtPath, projectIdForPath,
+  takeProjectPath, unconfirmedPath,
 } = require('./projects');
 
 /**
- * @import { Project, ProjectAddSkip } from '../../types/contract'
+ * @import { Project, ProjectAddJoin, ProjectAddSkip, ProjectPathFailureCode } from '../../types/contract'
  * @import { LiveModel, LiveProject } from '../../types/live-model'
  */
+
+// The codes an edit answers the IPC layer with (ProjectPathFailureCode); any other is FAILED.
+const PATH_CODES = new Set([
+  'INVALID', 'REPLAY', 'BUSY', 'NOT_FOUND', 'NOT_MISSING', 'IN_USE', 'EXPIRED', 'ACTIVE', 'TOO_MANY', 'FAILED',
+]);
+
+/**
+ * @param {unknown} code
+ * @returns {ProjectPathFailureCode}
+ */
+function projectPathCode(code) {
+  return typeof code === 'string' && PATH_CODES.has(code) ? /** @type {ProjectPathFailureCode} */ (code) : 'FAILED';
+}
 
 function trackerPathError(code, message) {
   const error = /** @type {NodeJS.ErrnoException} */ (new Error(message));
@@ -33,9 +46,9 @@ function trackerPathError(code, message) {
 /**
  * The folder the owner chose, as it is on disk: absolute, a local directory, links resolved.
  * Refused with INVALID or NOT_FOUND.
- * @typedef {{ real: string, key: string, pickedKey: string | null }} ChosenFolder its real path
- *   and canonical key, and the key of the path it was chosen through when a link makes that
- *   another path (agents working through the link report that one)
+ * @typedef {{ real: string, key: string, pickedKey: string | null, picked: string }} ChosenFolder
+ *   its real path and canonical key, and the key of the path it was chosen through when a link
+ *   makes that another path (agents working through the link report that one), and that path
  * @param {unknown} chosen
  * @returns {ChosenFolder}
  */
@@ -55,8 +68,9 @@ function chosenFolder(chosen) {
   // space would be taken as its sibling (keyedProjectPath).
   const key = canonicalProjectPath(real);
   if (!key || keyedProjectPath(real) !== real) throw trackerPathError('INVALID', 'project path is invalid');
-  const picked = canonicalProjectPath(normalizedSpelling(chosen));
-  return { real, key, pickedKey: picked && picked !== key ? picked : null };
+  const picked = normalizedSpelling(chosen);
+  const pickedKey = canonicalProjectPath(picked);
+  return { real, key, pickedKey: pickedKey && pickedKey !== key ? pickedKey : null, picked };
 }
 
 /**
@@ -102,7 +116,8 @@ function assertFolderFree(model, { key, pickedKey }, projectId, onMap = foldersO
     const owner = k && projectIdAtPath(model, k);
     return Boolean(owner) && owner !== projectId && model.projects.has(owner);
   };
-  if (taken(key) || taken(pickedKey) || onMap.real.has(key) || onMap.unconfirmed.has(key.toLowerCase())) {
+  if (taken(key) || taken(pickedKey) || onMap.real.has(key) || (pickedKey && onMap.real.has(pickedKey)) ||
+      onMap.unconfirmed.has(key.toLowerCase())) {
     throw trackerPathError('IN_USE', 'project path is already assigned');
   }
 }
@@ -175,18 +190,19 @@ function remapProjectPath(model, projectId, nextPath) {
 /**
  * Puts folders on the map, in one save, before any agent has worked there. Each takes the id
  * agents working there later resolve to (projectIdForPath), or the one the path it was chosen
- * through leads to. That id may be:
+ * through resolves to. That id may be:
  * - a new project's;
  * - a forgotten project's, which comes back as a new system under its old id, as newer work
  *   there would bring it (forgotten.js);
- * - that of a project on the map with no folder (an old Claude project named for the path),
- *   which takes the folder.
+ * - that of a project on the map with no folder (an old Claude project named for the path by
+ *   Claude Code's folder name, which other paths can share), which takes the folder: `joined`
+ *   names it as it went by before.
  * A folder that a project on the map has already is passed over with IN_USE, one that is no
- * local directory with INVALID or NOT_FOUND.
+ * local directory with INVALID or NOT_FOUND, any other failure with FAILED.
  * @param {LiveModel} model
  * @param {unknown[]} folders
  * @param {number} [now]
- * @returns {{ added: Project[], skipped: ProjectAddSkip[] }}
+ * @returns {{ added: Project[], skipped: ProjectAddSkip[], joined: ProjectAddJoin[] }}
  */
 function addProjectFolders(model, folders, now = Date.now()) {
   /** @type {MapFolders | null} walked once a folder passes chosenFolder */
@@ -199,22 +215,29 @@ function addProjectFolders(model, folders, now = Date.now()) {
   for (const chosen of folders) {
     try {
       const folder = chosenFolder(chosen);
-      const { real, key, pickedKey } = folder;
-      const id = (pickedKey && !projectIdAtPath(model, key) && projectIdAtPath(model, pickedKey)) ||
-        projectIdForPath(model, real, key);
+      const { real, key, pickedKey, picked } = folder;
+      // Chosen through a link: where the link's path leads, as agents working through it are led.
+      const throughLink = pickedKey && !projectIdAtPath(model, key) &&
+        (projectIdAtPath(model, pickedKey) || pathlessClaudeId(model, picked));
+      const id = throughLink || projectIdForPath(model, real, key);
       const pathless = model.projects.get(id);
       if ((pathless && pathless.path) || ids.has(id)) throw trackerPathError('IN_USE', 'the folder\'s project is on the map');
       onMap = onMap || foldersOnMap(model, null);
       assertFolderFree(model, folder, id, onMap);
+      // Taken for the rest of the pick by both paths, so no two lead one path (Windows keys fold
+      // case, and a case-sensitive folder can hold `Link` and `LINK` to two folders).
       onMap.real.add(key);
+      if (pickedKey) onMap.real.add(pickedKey);
       ids.add(id);
       fresh.push({ id, folder, pathless });
     } catch (error) {
-      const code = error && typeof error.code === 'string' ? error.code : 'FAILED';
-      skipped.push({ path: String(chosen), name: path.basename(String(chosen)) || String(chosen), code });
+      const name = path.basename(String(chosen)) || String(chosen);
+      skipped.push({ path: String(chosen), name, code: projectPathCode(error && error.code) });
     }
   }
-  if (fresh.length === 0) return { added: [], skipped };
+  if (fresh.length === 0) return { added: [], skipped, joined: [] };
+  /** @type {ProjectAddJoin[]} */
+  const joined = fresh.flatMap(({ id, pathless }) => (pathless ? [{ projectId: id, name: pathless.name || id }] : []));
 
   // A project on the map takes its folder, and every chosen path is led to its project, before
   // the save, and they are given back if it fails. A new project is written first and made once
@@ -248,7 +271,7 @@ function addProjectFolders(model, folders, now = Date.now()) {
     return liveProject(project);
   });
   flush(model);
-  return { added, skipped };
+  return { added, skipped, joined };
 }
 
 /**
@@ -299,4 +322,4 @@ function forgetProjects(model, projectIds, now = Date.now()) {
   return gone;
 }
 
-module.exports = { remapProjectPath, addProjectFolders, forgetProjects };
+module.exports = { projectPathCode, remapProjectPath, addProjectFolders, forgetProjects };

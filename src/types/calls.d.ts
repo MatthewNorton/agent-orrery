@@ -194,11 +194,22 @@ export interface ProjectAddSkip {
   code: ProjectPathFailureCode;
 }
 
+/**
+ * A project on the map with no folder that took an added folder: Claude Code's folder name for
+ * the path named it, and other paths can share that name. `name` is the one it went by before.
+ */
+export interface ProjectAddJoin {
+  projectId: string;
+  name: string;
+}
+
 export interface ProjectAddResult extends Outcome<ProjectPathFailureCode> {
   /** The folder picker was dismissed; nothing else is set then. */
   canceled?: boolean;
   added?: Project[];
   skipped?: ProjectAddSkip[];
+  /** Which of `added` were on the map already, with no folder. */
+  joined?: ProjectAddJoin[];
 }
 
 // ---- universe backup ----

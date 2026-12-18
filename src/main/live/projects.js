@@ -230,8 +230,8 @@ function projectIdAtPath(model, key) {
 
 /**
  * The id the project at `projectPath` (canonical key `key`) goes by, changing nothing: the one
- * its key leads to (which may be a forgotten project's), a pathless Claude project named by the
- * path's legacy slug, or a new one (newProjectId).
+ * its key leads to (which may be a forgotten project's), a pathless Claude project named for the
+ * path (pathlessClaudeId), or a new one (newProjectId).
  * @param {LiveModel} model
  * @param {string} projectPath
  * @param {string} key
@@ -239,12 +239,21 @@ function projectIdAtPath(model, key) {
  * @returns {string}
  */
 function projectIdForPath(model, projectPath, key, fallbackId = null) {
-  const known = projectIdAtPath(model, key);
-  if (known) return known;
-  const legacyClaudeId = String(projectPath).replace(/[^A-Za-z0-9]/g, '-');
-  const legacy = model.projects.get(legacyClaudeId);
-  if (legacy && !legacy.path) return legacyClaudeId;
-  return newProjectId(model, key, fallbackId);
+  return projectIdAtPath(model, key) || pathlessClaudeId(model, projectPath) || newProjectId(model, key, fallbackId);
+}
+
+/**
+ * A project on the map with no folder that Claude Code's folder name for `projectPath` (its
+ * legacy slug: each character but a letter or digit made `-`) names, or null. Paths that differ
+ * only in those characters share the name.
+ * @param {LiveModel} model
+ * @param {string} projectPath
+ * @returns {string | null}
+ */
+function pathlessClaudeId(model, projectPath) {
+  const slug = String(projectPath).replace(/[^A-Za-z0-9]/g, '-');
+  const project = model.projects.get(slug);
+  return project && !project.path ? slug : null;
 }
 
 /**
@@ -319,6 +328,7 @@ module.exports = {
   indexProjectPath,
   projectIdAtPath,
   projectIdForPath,
+  pathlessClaudeId,
   preferredProjectPath,
   ensureProjectForPath,
 };

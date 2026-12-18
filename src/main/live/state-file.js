@@ -103,7 +103,7 @@ function serializeState(model) {
  * The path the loaded state file held for a project that has none now, when the local-path rule
  * refuses it (keyedProjectPath), so the restore gave the project none. Security: it is written
  * back so a later rule can still find it, and never used: the project keeps no path. Any other
- * path is not, and forgetting a project drops what the file held for it (forgetProject), so a
+ * path is not, and forgetting a project drops what the file held for it (forgetProjects), so a
  * project forgotten and back with no path is saved with none.
  * @param {LiveModel} model
  * @param {string} id

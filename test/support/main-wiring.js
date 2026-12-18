@@ -96,7 +96,7 @@ function fakeTracker({ projects = [], ships = [] } = {}) {
     tracker.added.push(...folders);
     const added = folders.map((folder) => liveProject(`added:${path.basename(folder)}`, folder));
     for (const project of added) tracker.projects.set(project.id, project);
-    return { added, skipped: [] };
+    return { added, skipped: [], joined: [] };
   };
   tracker.snapshot = () => ({
     projects: [...tracker.projects.values()], ships: [...tracker.ships.values()], feed: [], eventSequence: 3,

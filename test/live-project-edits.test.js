@@ -213,11 +213,57 @@ test('live projects: a project on the map with no folder takes the folder added 
   const slug = legacy.replace(/[^A-Za-z0-9]/g, '-');
   model.projects.set(slug, { ...record(slug, null, false), totalBuilds: 3, buckets: { src: 3 } });
 
-  const { added, skipped } = addProjectFolders(model, [legacy], 5_000);
+  const { added, skipped, joined } = addProjectFolders(model, [legacy], 5_000);
   assert.deepEqual([added.map((p) => [p.id, p.path, p.name, p.exists, p.totalBuilds]), skipped], [[[slug, legacy, 'legacy', true, 3]], []]);
+  assert.deepEqual(joined, [{ projectId: slug, name: slug }], 'named as it went by before it took the folder');
   assert.deepEqual(take(), [['project-updated', slug], ['feed', 'Project folder added: legacy']]);
   assert.deepEqual([readState(file).projects[slug].path, readState(file).pathIds[canonicalProjectPath(legacy)]], [legacy, slug]);
   assert.deepEqual(addProjectFolders(model, [legacy]).skipped.map((skip) => skip.code), ['IN_USE'], 'it has a folder now');
+});
+
+test('live projects: a project with no folder named for the link a folder is added through takes it', (t) => {
+  const { model, take } = newModel(t);
+  const { target, link } = linked(t);
+  // Claude Code ran through the link, so its folder name for the project is the link's.
+  const slug = link.replace(/[^A-Za-z0-9]/g, '-');
+  model.projects.set(slug, { ...record(slug, null, false), totalBuilds: 3, buckets: { src: 3 } });
+
+  const { added, joined } = addProjectFolders(model, [link], 5_000);
+  assert.deepEqual(added.map((p) => [p.id, p.path, p.totalBuilds]), [[slug, target, 3]], 'no second system beside it');
+  assert.deepEqual(joined, [{ projectId: slug, name: slug }]);
+  assert.deepEqual(take(), [['project-updated', slug], ['feed', 'Project folder added: target']]);
+});
+
+test('live projects: addProjectFolders passes over a code it does not know as FAILED', (t) => {
+  const { model, dir } = newModel(t);
+  const get = model.projects.get;
+  let thrown = false;
+  t.mock.method(model.projects, 'get', function (id) {
+    if (!thrown) { thrown = true; throw Object.assign(new Error('denied'), { code: 'EPERM' }); }
+    return get.call(this, id);
+  });
+  const { added, skipped } = addProjectFolders(model, [dir('one'), dir('two')], 5_000);
+  assert.deepEqual([added.map((p) => p.name), skipped.map((skip) => [skip.name, skip.code])], [['two'], [['one', 'FAILED']]]);
+});
+
+test('live projects: no two picks lead one path, so a failed save leaves none led', (t) => {
+  const { link, linkKey } = linked(t);
+  const other = realPathOf(tempDir(t, 'au-live-other-'));
+  // A second spelling of the link that leads to another folder, as `Link` and `LINK` can in a
+  // case-sensitive Windows folder, whose key folds them together.
+  const spelled = link + path.sep;
+  const native = fs.realpathSync.native;
+  t.mock.method(fs.realpathSync, 'native', (p, ...rest) => (p === spelled ? Buffer.from(other) : native(p, ...rest)));
+  assert.equal(canonicalProjectPath(spelled), linkKey);
+
+  const { model } = newModel(t);
+  const { added, skipped } = addProjectFolders(model, [link, spelled], 5_000);
+  assert.deepEqual([added.length, skipped.map((skip) => skip.code)], [1, ['IN_USE']]);
+  assert.equal(model.pathIds[linkKey], added[0].id);
+
+  const blockedModel = newModel(t, { statePath: blocked }).model;
+  assert.throws(() => addProjectFolders(blockedModel, [link, spelled], 5_000), { code: 'FAILED' });
+  assert.deepEqual([{ ...blockedModel.pathIds }, [...blockedModel.projectPathIndex]], [{}, []]);
 });
 
 test('live projects: a folder added through a link is the project agents working through the link join', (t) => {

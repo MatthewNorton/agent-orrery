@@ -7,9 +7,10 @@ const crypto = require('crypto');
 const { scanProjectCandidates, isPathInside } = require('../project-paths');
 const { isLocalDirectory, lookUpRealFolder } = require('../path-safety');
 const { normalizedSpelling } = require('../path-rule');
+const { projectPathCode } = require('../live/project-edits');
 const guards = require('./guards');
 const { createDialogFlight } = require('./dialog-flight');
-const { createProjectRosterIpc } = require('./project-roster');
+const { createProjectRosterIpc, dialogName } = require('./project-roster');
 const { validProjectId } = guards;
 
 // Moved-project recovery (scan, locate, apply) and the one dialog at a time it shares with
@@ -31,11 +32,7 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
 
   /** @returns {Failure<ProjectPathFailureCode>} */
   function projectPathFailure(code) {
-    const allowed = new Set([
-      'INVALID', 'REPLAY', 'BUSY', 'NOT_FOUND', 'NOT_MISSING',
-      'IN_USE', 'EXPIRED', 'ACTIVE', 'TOO_MANY', 'FAILED',
-    ]);
-    return { ok: false, code: allowed.has(code) ? code : 'FAILED' };
+    return { ok: false, code: projectPathCode(code) };
   }
 
   function projectPathRequestAllowed(event) {
@@ -194,7 +191,8 @@ function createProjectPathsIpc(ctx, electron = require('electron')) {
 
     return oneDialog(async () => {
       const selection = await dialog.showOpenDialog(ctx.win, {
-        title: `Locate ${project.name || 'project'}`,
+        // Security: the name as one plain line (dialogName).
+        title: `Locate ${dialogName(project, 'project')}`,
         buttonLabel: 'Use this folder',
         defaultPath: dialogStart(project),
         properties: ['openDirectory'],

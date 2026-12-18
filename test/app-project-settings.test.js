@@ -93,6 +93,11 @@ test('add folders: the status names what was added and why a folder was passed o
   }), ['Added 4 projects. Skipped home (already on the map), x (not a local folder).', false]);
   assert.deepEqual(await status({ ok: true, canceled: false, added: [], skipped: [{ path: '/gone', name: 'gone', code: 'NOT_FOUND' }] }),
     ['Nothing was added. Skipped gone (no longer there).', true]);
+  // A project with no folder took one: Claude Code's folder name for the path named it.
+  assert.deepEqual(await status({
+    ok: true, canceled: false, added: [project('one'), { ...project('app_'), id: 'C--code-app-' }],
+    skipped: [], joined: [{ projectId: 'C--code-app-', name: 'C--code-app-' }],
+  }), ['Added one, app_. app_ went to C--code-app-, a project on the map with no folder.', false]);
   assert.deepEqual(await status({ ok: true, canceled: true }), ['No folder selected. Nothing was added.', false]);
   assert.deepEqual(await status({ ok: false, code: 'TOO_MANY' }), ['Too many folders at once. Choose fewer and try again.', true]);
   assert.deepEqual(await status({ ok: false, code: 'FAILED' }), ['The projects could not be saved. Nothing was added.', true]);
