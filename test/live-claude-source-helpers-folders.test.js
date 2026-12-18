@@ -143,6 +143,28 @@ test('helper: one poll that cannot lstat its transcript keeps its tail, so no ed
   assert.deepEqual(buildsOf(tracker), [2, 2], 'the earlier edit counted once');
 });
 
+test('helper: one whose transcript is gone is forgotten, and one made again there is read from its start', (t) => {
+  const session = startClaude(t);
+  const { dir, tracker, world } = session;
+  const before = tracker.model.claudeTails.size;
+  const fileOf = (i) => world.helperFile(`a${String(i).padStart(16, '0')}`);
+  for (let i = 1; i <= 5; i++) {
+    appendJsonl(fileOf(i), [claude.helper(claude.prompt(dir, T0 + i * SEC))], T0 + i * SEC);
+    world.clock.set(T0 + i * SEC);
+    tracker.scan(false);
+    tracker.pollFiles();
+    assert.equal(tracker.files.has(fileOf(i)), true);
+    fs.rmSync(fileOf(i));
+    tracker.pollFiles();
+  }
+  assert.equal(tracker.model.claudeTails.size, before, 'made and removed, they leave no tail behind');
+  appendJsonl(fileOf(1), [edit(dir, T0 + 6 * SEC, 'toolu_again', path.join(dir, 'src', 'a.js'))], T0 + 6 * SEC);
+  world.clock.set(T0 + 6 * SEC);
+  tracker.scan(false);
+  tracker.pollFiles();
+  assert.deepEqual(buildsOf(tracker), [1, 1]);
+});
+
 // A session and its helper on disk at startup, the session written `ago` before it and the helper a
 // minute later; `method` fails (a sharing violation, say) on the helper's folder or transcript
 // (`failing`) in the startup scan alone.

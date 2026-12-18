@@ -242,7 +242,10 @@ export interface LiveModel {
   departed: Map<string, LiveShip>;
   /** Absolute transcript path -> tail, for every file polled. */
   files: Map<string, LiveTail>;
-  /** Absolute Claude transcript path -> its tail, kept while the file is cold. */
+  /**
+   * Absolute Claude transcript path -> its tail, kept while the file is cold. A poll drops a
+   * session's when it cannot stat the file, a helper's only when the file is gone (tracker.js).
+   */
   claudeTails: Map<string, LiveTail>;
   /**
    * Claude session transcripts beside which the startup scan could not note every helper's end (the

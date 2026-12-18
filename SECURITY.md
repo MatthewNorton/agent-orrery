@@ -36,7 +36,9 @@ with `<slug>/<session>/subagents` after it (compared without case on Windows),
 so no symbolic link or junction on the way, one spelled by volume id included,
 which lstat takes for a folder, leads a read out of `~/.claude/projects`; when
 a poll finds the folder elsewhere, the helper is not read again until a scan
-finds the folder in place, and then reads on from where it stopped. The transcript
+finds the folder in place, and then reads on from where it stopped; when a poll
+finds the folder in place and the transcript gone, it forgets the helper, and a
+transcript made again there is read from its start. The transcript
 must also be a plain file by lstat, not a symbolic link. A hard link is not detected, as for a
 session's own transcript. A folder or transcript swapped for a link between a
 poll's check and its read is read through for that poll, which takes a process

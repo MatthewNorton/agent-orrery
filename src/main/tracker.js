@@ -144,8 +144,8 @@ class Tracker extends EventEmitter {
     for (const [fp, tail] of this.files) {
       // Security: a helper's transcript is read only while its folder is where its name says
       // (helperFolders), and below only while lstat finds a plain file there, not a symbolic link.
-      // A helper's tail is never dropped here, so it reads on from where it stopped once a scan
-      // finds it in place again, and no edit of it is counted twice.
+      // A helper's tail is kept unless its file is gone, so it reads on from where it stopped once a
+      // scan finds it in place again, and no edit of it is counted twice.
       if (tail.helperOf && !helperInPlace(path.dirname(fp))) {
         this.files.delete(fp);
         continue;
@@ -153,9 +153,13 @@ class Tracker extends EventEmitter {
       let st;
       try {
         st = tail.helperOf ? fs.lstatSync(fp) : fs.statSync(fp);
-      } catch {
+      } catch (error) {
         this.files.delete(fp);
-        if (!tail.helperOf) this.model.claudeTails.delete(fp);
+        // Security: a helper's tail goes only when its file is gone from a folder found in place
+        // just above (ENOENT, ENOTDIR); one made again there is a new transcript, read from its
+        // start. Any other error (EBUSY, say) keeps it.
+        const gone = error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
+        if (!tail.helperOf || gone) this.model.claudeTails.delete(fp);
         continue;
       }
       if (now - st.mtimeMs > HOT_WINDOW_MS || (tail.helperOf && !st.isFile())) {

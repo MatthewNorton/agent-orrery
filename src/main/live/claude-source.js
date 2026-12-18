@@ -24,6 +24,7 @@ const { seekTitles, titleShip } = require('./claude-records');
 
 // A helper's (subagent's) transcript in a session's `subagents` folder: Claude Code 2.1 names it
 // `agent-a` and 16 hex digits (`agent-a02ab282db8d747be.jsonl`); any run of hex digits is taken.
+// Security: no file there by any other name is read.
 const HELPER_FILE = /^agent-[0-9a-f]+\.jsonl$/;
 // A session waiting on a long helper writes nothing meanwhile: its `subagents` folder is looked in
 // for this long after a scan last tailed one of its helpers or a poll last read one (`polledAt`).
