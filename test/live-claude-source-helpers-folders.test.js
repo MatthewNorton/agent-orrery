@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { SEC, T0, SLUG, appendJsonl, createWorld, ofType, claude } = require('./support/transcripts');
+const { SEC, MIN, T0, SLUG, appendJsonl, createWorld, ofType, claude } = require('./support/transcripts');
 const { startClaude, appendAndPoll, pollAt } = require('./support/live-session');
 const { edit, buildsOf, withHelper, fileLink } = require('./support/helper-session');
 
@@ -141,6 +141,69 @@ test('helper: one poll that cannot lstat its transcript keeps its tail, so no ed
   const events = appendAndPoll(helper, [edit(dir, T0 + 3 * SEC, 'toolu_h2', path.join(dir, 'src', 'b.js'))], T0 + 3 * SEC);
   assert.deepEqual(ofType(events, 'build').map((event) => event.file), [path.join('src', 'b.js')]);
   assert.deepEqual(buildsOf(tracker), [2, 2], 'the earlier edit counted once');
+});
+
+// A session and its helper on disk at startup, the session written `ago` before it and the helper a
+// minute later; `method` fails (a sharing violation, say) on the helper's folder or transcript
+// (`failing`) in the startup scan alone.
+function startupFails(t, ago, [owner, name], failing) {
+  const world = createWorld(t);
+  const dir = world.projectDir;
+  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 - ago)], T0 - ago);
+  const file = world.helperFile();
+  appendJsonl(file, [edit(dir, T0 - ago + MIN, 'toolu_old', path.join(dir, 'src', 'old.js'))], T0 - ago + MIN);
+  const session = { world, file, dir, ...world.live() };
+  const failed = failing === 'folder' ? path.dirname(file) : file;
+  const real = owner[name];
+  const busy = t.mock.method(owner, name, (at, ...rest) => {
+    if (at === failed) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return real.call(owner, at, ...rest);
+  });
+  session.tracker.scan(true);
+  busy.mock.restore();
+  return session;
+}
+
+test('helper: where the startup scan could not look, the first scan that can notes where each one ends', async (t) => {
+  const cases = {
+    'folder not resolved': [[fs.realpathSync, 'native'], 'folder'],
+    'folder not listed': [[fs, 'readdirSync'], 'folder'],
+    'transcript not lstat\'ed': [[fs, 'lstatSync'], 'file'],
+  };
+  for (const [name, [method, failing]] of Object.entries(cases)) {
+    await t.test(name, (t) => {
+      const session = startupFails(t, 2 * MIN, method, failing);
+      const { dir, tracker, world } = session;
+      world.clock.set(T0 + SEC);
+      tracker.scan(false);
+      const events = appendAndPoll(session, [edit(dir, T0 + 2 * SEC, 'toolu_new', path.join(dir, 'src', 'a.js'))], T0 + 2 * SEC);
+      assert.deepEqual(ofType(events, 'build').map((event) => event.file), [path.join('src', 'a.js')]);
+      assert.deepEqual(buildsOf(tracker), [1, 1], 'its edit from before startup is not counted');
+      assert.equal(tracker.model.claudeHelpersUnnoted.size, 0);
+    });
+  }
+});
+
+test('helper: beside a quiet session, a folder the startup scan could not look in is looked in until a scan can', (t) => {
+  const session = startupFails(t, 60 * MIN, [fs.realpathSync, 'native'], 'folder');
+  const { dir, tracker, world } = session;
+  const folder = path.dirname(session.file);
+  const listed = t.mock.method(fs, 'readdirSync');
+  const looksIn = (at) => {
+    world.clock.set(at);
+    listed.mock.resetCalls();
+    tracker.scan(false);
+    return listed.mock.calls.some((call) => call.arguments[0] === folder);
+  };
+  assert.equal(looksIn(T0 + SEC), true);
+  assert.equal(looksIn(T0 + 2 * SEC), false, 'and no more once it has');
+  // The helper and its session resume: only the edit since then counts.
+  appendJsonl(session.file, [edit(dir, T0 + MIN, 'toolu_new', path.join(dir, 'src', 'a.js'))], T0 + MIN);
+  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 + MIN)], T0 + MIN);
+  world.clock.set(T0 + MIN);
+  tracker.scan(false);
+  tracker.pollFiles();
+  assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
 });
 
 test('helper: only a transcript named as Claude Code names a helper\'s is read', (t) => {

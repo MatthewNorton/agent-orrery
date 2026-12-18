@@ -13,7 +13,7 @@ const {
   SEC, MIN, T0, SLUG, SHIP_ID, CLAUDE_SESSION, appendJsonl, createWorld, ofType, pick, claude,
 } = require('./support/transcripts');
 const { startClaude, appendAndPoll, pollAt, sweepAt, shipOf } = require('./support/live-session');
-const { edit, buildsOf, writtenSince, withHelper } = require('./support/helper-session');
+const { edit, buildsOf, withHelper } = require('./support/helper-session');
 const { resolveTerminalTarget } = require('../src/main/terminal/target');
 
 const inWorktree = (dir, ...parts) => path.join(dir, '.claude', 'worktrees', 'helper-one', ...parts);
@@ -212,6 +212,24 @@ test('helper: beside a session quiet and its ship gone, a helper that resumes an
   assert.deepEqual(ofType(helper.take(), 'build').map((event) => event.file), [path.join('src', 'b.js')],
     'the one that resumes, live; the new one caught up');
   assert.deepEqual(buildsOf(tracker), [3, 2], 'a new visit of the same ship');
+});
+
+test('helper: a quiet session\'s folder is looked in for 4 hours after its helper was last read, then no more', (t) => {
+  const helper = withHelper(t);
+  const { dir, tracker, world } = helper;
+  appendAndPoll(helper, [edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js'))], T0 + SEC);
+  pollAt(helper, T0 + 20 * MIN);
+  assert.equal(tracker.files.has(helper.file), false, 'both cold');
+  const folder = path.dirname(helper.file);
+  const listed = t.mock.method(fs, 'readdirSync');
+  const looksIn = (at) => {
+    world.clock.set(at);
+    listed.mock.resetCalls();
+    tracker.scan(false);
+    return listed.mock.calls.some((call) => call.arguments[0] === folder);
+  };
+  assert.equal(looksIn(T0 + SEC + 240 * MIN), true, '4 hours after its last read');
+  assert.equal(looksIn(T0 + 2 * SEC + 240 * MIN), false, 'and not after');
 });
 
 test('helper: an old session\'s folder is looked in at startup only', (t) => {

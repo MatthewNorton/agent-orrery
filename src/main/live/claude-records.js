@@ -57,6 +57,7 @@ function pollClaudeFile(model, fp, tail, st) {
     fs.closeSync(fd);
     chunk = buf.toString('utf8', 0, n);
     tail.offset += n;
+    if (tail.helperOf) tail.polledAt = Date.now();
   } catch {
     return;
   }

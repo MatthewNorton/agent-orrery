@@ -172,8 +172,12 @@ export interface LiveTail {
   titleSeek?: number;
   /** Claude: on a helper's (subagent's) transcript, its session's own; only its edits are applied (live/claude-records.js). */
   helperOf?: string;
-  /** Claude: on a helper's tail, set once it has been polled this run; its session's `subagents` is then looked in on every scan (live/claude-source.js). */
-  polled?: boolean;
+  /**
+   * Claude: on a helper's tail, when (Date.now()) a scan last handed it to the poller or a poll last
+   * read bytes from it; its session's `subagents` is looked in on every scan for 4 hours after
+   * (HELPER_WAIT_MS, live/claude-source.js).
+   */
+  polledAt?: number;
 }
 
 /** One model the local server lists as loaded. */
@@ -240,6 +244,12 @@ export interface LiveModel {
   files: Map<string, LiveTail>;
   /** Absolute Claude transcript path -> its tail, kept while the file is cold. */
   claudeTails: Map<string, LiveTail>;
+  /**
+   * Claude session transcripts beside which the startup scan could not note every helper's end (the
+   * `subagents` folder out of place or not listed, a helper not lstat'ed); each scan looks there
+   * until one notes them all (live/claude-source.js). It only shrinks after startup.
+   */
+  claudeHelpersUnnoted: Set<string>;
   persisted: PersistedState;
   /** Canonical project path -> project id, saved across runs. */
   pathIds: Record<string, string>;

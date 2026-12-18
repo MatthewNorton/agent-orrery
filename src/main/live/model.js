@@ -70,6 +70,7 @@ function createLiveModel(statePath, options, publish) {
     departed: new Map(),
     files: new Map(),
     claudeTails: new Map(),
+    claudeHelpersUnnoted: new Set(),
     persisted,
     pathIds: bareCopy(persisted.pathIds),
     pathOverrides,

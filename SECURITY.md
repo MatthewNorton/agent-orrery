@@ -25,8 +25,9 @@ guessed at, and a transcript that stops being recognised raises a visible
 warning (see `docs/MULTI-PROVIDER.md`). Beside a Claude Code session's own
 transcript, the live view reads its helpers' (`<session>/subagents/agent-<hex>.jsonl`,
 no other file there, looked for beside every session once at startup, then only
-beside a session written in the last 15 minutes or one whose helpers it has
-read this run), and takes
+beside a session written in the last 15 minutes, one with a helper it began
+tailing or read from in the last 4 hours, or one where the startup look
+failed), and takes
 only their file edits inside the project's folder from them (a helper's `cwd` is
 never adopted). A session whose name is empty, `.` or `..` has none. The scan
 takes a helper's transcript, and each poll (once a second) reads it, only while
