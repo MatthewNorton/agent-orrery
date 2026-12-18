@@ -267,7 +267,7 @@ const MAXL = 2217;
 
 const NODES = {
   'ext.claude': { label: 'Claude transcripts', sub: '~/.claude/projects/*/*.jsonl', layer: 'ext',
-    job: 'Session logs Claude Code already writes. Files changed in the last 15 min are tailed live; all of them are indexed for playback.' },
+    job: 'Session logs Claude Code already writes. Files changed in the last 15 min are tailed live; all of them are indexed for playback. Live also tails the helper (subagent) logs beside a hot session, <session>/subagents/*.jsonl, for their edits only.' },
   'ext.codex': { label: 'Codex transcripts', sub: '~/.codex/sessions/**/*.jsonl', layer: 'ext',
     job: 'Rollout logs Codex writes (plus archived_sessions). Same treatment as Claude.' },
   'ext.signal': { label: 'Signal folders', sub: 'listed in providers.json', layer: 'ext',
@@ -1106,9 +1106,9 @@ for (const st of STRIPES) {
 
 // ---------- size charts ----------
 const SIZES_MAIN = [
-  ['tracker.js', 333], ['replay-source.js', 359],
-  ['live/projects.js', 287], ['live/project-edits.js', 136], ['live/codex-source.js', 283], ['live/codex-startup.js', 135], ['live/provider-records.js', 209], ['live/claude-records.js', 271],
-  ['live/ships.js', 218], ['live/claude-source.js', 158], ['live/system-view.js', 296], ['live/model.js', 115], ['live/attention.js', 82],
+  ['tracker.js', 334], ['replay-source.js', 359],
+  ['live/projects.js', 287], ['live/project-edits.js', 136], ['live/codex-source.js', 283], ['live/codex-startup.js', 135], ['live/provider-records.js', 209], ['live/claude-records.js', 305],
+  ['live/ships.js', 218], ['live/claude-source.js', 217], ['live/system-view.js', 296], ['live/model.js', 116], ['live/attention.js', 82],
   ['live/signal-source.js', 65], ['live/builds.js', 55], ['live/events.js', 74], ['live/state-file.js', 142], ['live/saved-project.js', 73], ['live/backup.js', 153],
   ['live/ollama-source.js', 315], ['live/drift.js', 95], ['live/forgotten.js', 54],
   ['trail/store.js', 399], ['trail/recorder.js', 223], ['trail/crumbs.js', 146], ['trail/log.js', 360], ['trail/words.js', 326], ['trail/did.js', 126], ['trail/plain.js', 69], ['trail/settings.js', 78], ['trail/markdown.js', 113], ['trail/disk.js', 400], ['trail/versioned.js', 48], ['trail/format.js', 120], ['trail/watched.js', 163], ['trail/cutoffs.js', 104], ['trail/folder.js', 104], ['trail/lock.js', 182],
@@ -1124,7 +1124,7 @@ const SIZES_MAIN = [
   ['tray/controller.js', 116], ['tray/icon.js', 112], ['tray/settings.js', 76], ['tray/status.js', 68],
   ['harness/driver.js', 316, 0, 'harness'], ['ipc/project-paths.js', 287], ['app-context.js', 290], ['replay-control.js', 241],
   ['harness/modes/history.js', 207, 0, 'harness'], ['harness/metrics.js', 195, 0, 'harness'], ['terminal/launcher.js', 220],
-  ['terminal/target.js', 115], ['terminal/focus.js', 97], ['terminal/process.js', 42], ['terminal/macos.js', 37],
+  ['terminal/target.js', 117], ['terminal/focus.js', 97], ['terminal/process.js', 42], ['terminal/macos.js', 37],
   ['harness/fixtures.js', 207, 0, 'harness'], ['project-paths.js', 167], ['shared/bounded-process.js', 100], ['harness/modes/control.js', 157, 0, 'harness'],
   ['harness/modes/polish.js', 145, 0, 'harness'], ['ipc/tasks.js', 87], ['ipc/backup.js', 110], ['ipc/trail.js', 147], ['ipc/dialog-flight.js', 29], ['harness/modes/shots.js', 185, 0, 'harness'], ['harness/asar-check.js', 107, 0, 'harness'],
   ['vcs-status/controller.js', 127], ['ipc/root-tasks.js', 110], ['harness/modes/provider.js', 106, 0, 'harness'],

@@ -39,7 +39,7 @@ draws it as a universe. It never controls the agents (two narrow exceptions in �
 ```mermaid
 flowchart LR
   subgraph Disk["Your machine — inputs"]
-    CL["~/.claude/projects/*/*.jsonl"]
+    CL["~/.claude/projects/*/*.jsonl<br/>+ */subagents/*.jsonl (live, edits only)"]
     CX["~/.codex/sessions/**/*.jsonl"]
     SG["Signal folders (providers.json)<br/>metadata only"]
     PD["Project folders<br/>dirs → planets · GOALS.md · .git"]
@@ -371,7 +371,7 @@ Everything is **polling**; nothing uses `fs.watch`.
 
 | Timer (`tracker.js` `start`) | Interval | Does |
 |---|---|---|
-| `scan` | 3 s | Find project folders and session files; stat everything |
+| `scan` | 3 s | Find project folders and session files; stat everything; list the `subagents` folder of each hot Claude session (its helpers' transcripts, tailed for their edits) |
 | `pollFiles` | 1 s | Read new bytes from "hot" files (modified in the last **15 min**), ≤ 8 MiB per poll |
 | `sweepShips` | 5 s | Re-evaluate attention, depart idle ships |
 | `saveState` | 60 s | Write `universe-state.json` (temp file + rename) |
