@@ -88,7 +88,7 @@ the app fills in a no-op default for any they leave out (`VIEW_DEFAULTS` in `app
 `markPlanet` is the system view's light for a SHIP'S LOG row (§4): it finds the planet by key as a
 build does (`AUR.planetOfBuild`), keeps its label up (as hover does, and through hover) and pulses it
 once; a null key, or a planet not drawn, takes the light back. It returns whether a planet is lit.
-`markShip(id, name)` is the universe's and the system view's mark for a Fleet row's body (§4), one
+`markShip(id, name)` is the ship highlight used by the universe and system views (§4), one
 helper for both (`AUR.shipMarker` in `scene/common.js`, given the view's framing as
 `frameIf(mesh, fits)`): four corner brackets (2 px arms, 44 px across) around the ship on the view's GUI layer (`AUR.shipMark`, its numbers in
 `AUR.SHIP_MARK`), with `name` in 13 px mono, dark
@@ -114,7 +114,7 @@ before it, or to either side, the first that holds. A ship in view leaves the ca
 viewer put it, and one no framing puts in view leaves it there too. It returns true once the ship
 is marked, false where the view does not draw it, and where no framing puts it in view why:
 `'covered'` when the last framing tried drew it inside a shown piece of the chrome (the top bar, a
-rail or the timeline: `AUR.meshUnderChrome`), else `'away'`. Only true is read from a system's; the universe's other answers pick the toast (§4).
+rail or the timeline: `AUR.meshUnderChrome`), else `'away'`. A failed mark can explain why in a toast (§4).
 `showRoute` draws a SHIP'S LOG session's route (§4; `scene/system/route.js`), in place of any other:
 a 2 px line (a strip of its own turned to the camera each frame, alpha 0.9, unlit, out of the glow
 pass) in `color` through the planets of its `stops` (`{ key, planet }`, found as `markPlanet` finds
@@ -916,24 +916,15 @@ Design tokens (put in `:root`):
   buttons, each with its own hover tint and focus ring. The ship glyph (`.agent-glyph`) enters the
   ship view (agent focus, `A.enterAgentFocus`), or leaves it for the ship it follows; it carries
   `aria-pressed`, `aria-busy` and the `Enter agent focus for …` / `Exit agent focus for …` label, and
-  leaving the ship view gives it focus back. The rest of the row (`.agent-body`, `Show <name> on the
-  map`, described by what it shows: `aria-describedby` names its attention badge and model tag
-  when it has them and its status line, by ids from the row's place, never from the ship's id) never
-  enters the ship view: `A.showShipOnMap` (`app/route.js`) leaves the ship view, shown
-  or on its way, drops a route on its way (except a rebuild of the view shown after a history seek,
-  `A.rebuildRoute`, which lands, wherever its own fallbacks take it (`A.fallBack`), and then runs
-  what the last click left in its `after`: this again, in the view it built; a second seek before it
-  lands, or a project that comes back (`app/boot.js`), hands that `after` on to its own rebuild, or runs it
-  in a task of its own once the universe is shown when it rebuilds none (unless another route began first); until it lands the
-  view shown marks the ship if it can and nothing else is done, no travel and no toast), and marks the ship
-  where the view shown draws it and can bring it into view (`markShip`, the view contract in §2: the
-  universe, or the ship's own system); otherwise it travels to the universe (`A.goUniverse`) and
-  marks it there, and focus goes back to that row's body. A ship that is gone is not marked; one the
-  universe draws but no framing puts in view says why in the toast: `<name> is behind a panel.` where
-  a piece of the chrome covers it, else `<name> could not be brought into view.` The universe draws every ship whose project is in the store, drones, signal and
-  local ships included, and main only makes a ship in a project it knows, so a row's ship is always
-  on the map; should the map still not draw it, the click says `<name> is not on the map.` in the
-  toast. A feed row is clickable: it opens the system view of its project (no-op if already
+  leaving the ship view gives it focus back. The rest of the row (`.agent-body`, `Show <name> in the
+  <project> solar system`) opens the ship's project through `A.openFleetSystem` in `app/route.js`.
+  Its `aria-describedby` names the attention badge and model tag when present and the status line,
+  using row positions for ids. Selecting the row leaves active or pending agent focus. It waits for
+  any history rebuild and resolves the ship's current project before navigating. In the target
+  system it marks the ship in place, without reloading. A missing or obscured ship can produce
+  a toast and leaves the viewer in that system. A newer route takes priority over a pending click.
+  The separate map locator (`A.showShipOnMap`) can still use the universe when the current map
+  cannot show a ship. A feed row is clickable: it opens the system view of its project (no-op if already
   viewing that system; pointer cursor + hover tint signal it).
 - **Needs you** (left rail, `app/chrome-hud.js`; shown while an agent waits on a question or a
   permission, with the top bar's alarm, which follows the first). One row per waiting agent: its

@@ -236,6 +236,24 @@ test('cockpit: leaving gives focus back to the Fleet row\'s glyph, the button th
   assert.ok(p.document.activeElement === fresh.children[0], 'the glyph of the row on the page');
 });
 
+test('a newer glyph click keeps its cockpit when an earlier Fleet row finishes loading', async () => {
+  const { app, document } = enterable();
+  const S = app.state, answer = deferred();
+  Object.assign(S, { streamEpoch: 1, routeRequestGeneration: 0 });
+  S.store.projects.set('q', { id: 'q', name: 'Other project' });
+  S.store.ships.set('other', { id: 'other', project: 'q' });
+  runApp(['app/replay.js', 'app/route.js'], app, { document, window: { AU: { getSystem: () => answer.promise } } });
+  app.expectShipLog = () => {};
+  app.goSystem = id => app.openSystem(id);
+  app.setView = () => assert.fail('the older request replaced the cockpit');
+  const opening = app.openFleetSystem('other');
+  await app.enterAgentFocus('s');
+  answer.resolve({ project: { id: 'q' }, planets: [] });
+  await opening;
+  assert.equal(S.agentFocus.shipId, 's');
+  assert.equal(S.current.projectId, 'p');
+});
+
 test('cockpit: a ship view left while its system was on its way does not open when the system comes', async () => {
   const p = enterable();
   const S = p.app.state, answer = deferred(), focused = [];
@@ -244,7 +262,7 @@ test('cockpit: a ship view left while its system was on its way does not open wh
   p.app.openSystem = async () => { await answer.promise; S.current = { view: 'system', projectId: 'p' }; };
   const entering = p.app.enterAgentFocus('s');
   assert.equal(S.agentFocus.pendingShipId, 's');
-  p.app.exitAgentFocus(false); // a Fleet row's body, showing a ship on the map
+  p.app.exitAgentFocus(false); // a Fleet row's body, opening its system
   answer.resolve();
   await entering;
   assert.deepEqual([S.agentFocus.shipId, S.agentFocus.pendingShipId, focused, p.bar.inert], [null, null, [], false]);
@@ -264,7 +282,7 @@ test('cockpit: glyph, body, glyph on one ship follows it once the second entry\'
     if (request === S.routeRequestGeneration) S.current = { view: 'system', projectId: 'p' };
   };
   const first = p.app.enterAgentFocus('s');
-  p.app.exitAgentFocus(false); // the body: leaves the entry and drops its route (showShipOnMap)
+  p.app.exitAgentFocus(false); // the body leaves the entry and drops its route (openFleetSystem)
   S.routeRequestGeneration += 1;
   const second = p.app.enterAgentFocus('s');
   answers[0].resolve();

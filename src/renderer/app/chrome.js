@@ -143,12 +143,13 @@
       return;
     }
     ships.forEach((s, index) => {
+      const projectName = A.projectName(s.project);
       const provider = AUR.providerMeta(s.provider);
       const tint = AUR.shipTint(s.id, s.provider);
       const attention = AUR.attentionMeta(s.attention);
       const focused = S.agentFocus.shipId === String(s.id);
       const pending = S.agentFocus.pendingShipId === String(s.id);
-      // Two targets: the glyph enters the ship view, the rest shows the ship on the map.
+      // Two targets: the glyph enters the ship view, the rest opens the ship's solar system.
       const row = AUR.el('div', 'agent-row' + (s.kind === 'drone' ? ' drone' : '') +
         (focused ? ' focused' : '') + (pending ? ' pending' : ''));
       row.dataset.shipId = String(s.id);
@@ -162,12 +163,12 @@
       glyph.setAttribute('aria-busy', String(pending));
       glyph.setAttribute('aria-label', focused
         ? `Exit agent focus for ${s.name}`
-        : `Enter agent focus for ${s.name} in ${A.projectName(s.project)}`);
+        : `Enter agent focus for ${s.name} in ${projectName}`);
       glyph.title = focused ? 'Exit agent focus' : 'Enter agent focus';
       glyph.innerHTML = AUR.shipSvg(tint, AUR.isSignalEntity(s));
-      const body = AUR.button('agent-body', null, () => A.showShipOnMap(s.id));
-      body.setAttribute('aria-label', `Show ${s.name} on the map`);
-      body.title = 'Show on the map';
+      const body = AUR.button('agent-body', null, () => A.openFleetSystem(s.id));
+      body.setAttribute('aria-label', `Show ${s.name} in the ${projectName} solar system`);
+      body.title = 'Open solar system';
       // Its label is the action, so what the row shows is its description: ids by the row's place,
       // safe whatever the ship's id holds.
       /** @type {HTMLElement[]} */
@@ -200,7 +201,7 @@
       providerTag.style.borderColor = provider.color;
       providerTag.style.backgroundColor = provider.color + '17';
       const subText = AUR.el(
-        'span', 'agent-sub-text', s.status + ' · ' + A.projectName(s.project)
+        'span', 'agent-sub-text', s.status + ' · ' + projectName
       );
       sub.append(providerTag, subText);
       described.push(sub);

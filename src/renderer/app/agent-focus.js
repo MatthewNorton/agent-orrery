@@ -158,7 +158,7 @@
       const opening = A.openSystem(selected.project);
       const entry = S.agentFocus.entry = S.routeRequestGeneration; // this entry's, not another's for the same ship
       await opening;
-      // Left while the system was on its way (a Fleet row's body showed a ship on the map).
+      // Left while the system was on its way (a Fleet row opened its system).
       if (S.agentFocus.entry !== entry) { A.renderAgents(); return; }
     }
 

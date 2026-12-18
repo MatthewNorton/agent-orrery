@@ -65,7 +65,7 @@ body:has(#sidebar.is-collapsed) { --sidebar-effective-w: var(--sidebar-compact-w
 .agents-list, .feed-list { overflow-y: auto; padding: 0; flex: 1 1 auto; min-height: 0; scrollbar-width: thin; }
 
 /* agent row: ship glyph, name · status, provider · project; two lines on the row rhythm. Two buttons:
-   the glyph enters the ship view, the body shows the ship on the map. */
+   the glyph enters the ship view, the body opens the ship's solar system. */
 .agent-row {
   position: relative;
   display: flex; align-items: stretch;

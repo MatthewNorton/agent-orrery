@@ -2,7 +2,7 @@
 
 // The routes (src/renderer/app/route.js): the system a route opens comes through AUR.fetchSystem,
 // whatever main answers, the views main asks for in shots mode (kit/SPEC.md §8), and a Fleet row's
-// body showing its ship on the map (showShipOnMap).
+// body opening its system (openFleetSystem), and the map locator (showShipOnMap).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -93,7 +93,7 @@ test('route: the debug planet view opens the largest planet of the demo project,
   assert.deepEqual([opened.length, ready()], [1, 3]);
 });
 
-// A Fleet row's body (showShipOnMap) on a page showing `view` of project p, whose view draws the
+// The Fleet and map routes on a page showing `view` of project p, whose view draws the
 // ships in `drawn`; a view it switches to draws those in `onMap`. A view draws the ships keyed in `hidden`
 // where no framing puts them in view, and says why: the value. `steps` records what it did, in order.
 // Given `tasks`, what the page queues as a microtask goes there instead, for the test to run.
@@ -120,12 +120,85 @@ function mapPage({ view = 'system', drawn = [], onMap = ['s'], hidden = {}, focu
       Object.assign(state.current, this.viewRoute(name, data));
     },
     goUniverse() { steps.push(['travel']); this.showUniverse(); },
+    goSystem(id) { steps.push(['system', id]); return this.openSystem(id); },
     showToast(text) { steps.push(['toast', text]); },
   }, { window, document, globals: { CSS: { escape: String }, ...(tasks ? { queueMicrotask: (task) => tasks.push(task) } : {}) } });
   return { app: AUR.app, state, window, document, steps };
 }
 
-test('route: a Fleet row\'s body marks its ship in place where the view shown draws it, and goes nowhere', () => {
+test('Fleet opens the current ship project from the universe, another system or a planet', async () => {
+  for (const view of ['universe', 'system', 'planet']) {
+    const { app, state, window, steps } = mapPage({ view, drawn: ['s'] });
+    state.store.ships.set('s', { id: 's', name: 'Codex-20', project: 'q' });
+    window.AU.getSystem = async id => ({ project: { id }, planets: [] });
+    await app.openFleetSystem('s');
+    assert.deepEqual(steps, [['system', 'q'], ['show', 'system'], ['system mark', 's']], view);
+    assert.deepEqual(state.current, { view: 'system', projectId: 'q', planetName: null });
+  }
+});
+
+test('Fleet stays in the selected system even when the ship cannot be framed', async () => {
+  const { app, steps, state } = mapPage({ focus: 's', hidden: { s: 'covered' } });
+  await app.openFleetSystem('s');
+  assert.deepEqual(steps, [['exit focus', false], ['system mark', 's'], ['toast', 'Sigma is behind a panel.']]);
+  assert.equal(state.current.projectId, 'p');
+  state.store.projects.delete('p');
+  await app.openFleetSystem('s');
+  await app.openFleetSystem('gone');
+  assert.equal(steps.length, 3);
+});
+
+test('Fleet never marks a departed or reassigned ship or overrides a newer navigation', async () => {
+  for (const change of ['depart', 'move', 'navigate']) {
+    const { app, state, window, steps } = mapPage({ view: 'planet' });
+    const answer = deferred();
+    window.AU.getSystem = () => answer.promise;
+    const opening = app.openFleetSystem('s');
+    if (change === 'depart') state.store.ships.delete('s');
+    if (change === 'move') state.store.ships.get('s').project = 'q';
+    if (change === 'navigate') app.showUniverse();
+    answer.resolve({ project: { id: 'p' }, planets: [] });
+    await opening;
+    assert.deepEqual(steps, [['system', 'p'], ['show', change === 'navigate' ? 'universe' : 'system']], change);
+  }
+});
+
+test('Fleet waits for a history rebuild and uses the ship’s latest project', async () => {
+  const { app, state, window, steps } = mapPage({ view: 'system' });
+  const answer = deferred();
+  window.AU.getSystem = id => id === 'p' ? answer.promise : Promise.resolve({ project: { id }, planets: [] });
+  const rebuilding = app.rebuildRoute({ view: 'system', projectId: 'p' });
+  await app.openFleetSystem('s');
+  assert.deepEqual(steps, []);
+  state.store.ships.get('s').project = 'q';
+  answer.resolve({ project: { id: 'p' }, planets: [] });
+  await rebuilding;
+  await turns();
+  assert.deepEqual(steps, [['show', 'system'], ['system', 'q'], ['show', 'system'], ['system mark', 's']]);
+});
+
+test('Fleet preserves keyboard focus through a rebuild unless another control takes it', async () => {
+  for (const moveFocus of [false, true]) {
+    const { app, document, window } = mapPage({ drawn: ['s'] });
+    const old = document.body.appendChild(document.createElement('button'));
+    const fresh = document.body.appendChild(document.createElement('button'));
+    const other = document.body.appendChild(document.createElement('button'));
+    app.fleetRowButton = () => fresh;
+    const answer = deferred();
+    window.AU.getSystem = () => answer.promise;
+    old.focus();
+    const rebuilding = app.rebuildRoute({ view: 'system', projectId: 'p' });
+    await app.openFleetSystem('s');
+    old.remove();
+    if (moveFocus) other.focus();
+    answer.resolve({ project: { id: 'p' }, planets: [] });
+    await rebuilding;
+    await turns();
+    assert.equal(document.activeElement, moveFocus ? other : fresh);
+  }
+});
+
+test('route: Locate marks a ship in place where the view shown draws it', () => {
   const { app, steps } = mapPage({ view: 'system', drawn: ['s'] });
   assert.equal(app.showShipOnMap('s'), true);
   assert.deepEqual(steps, [['system mark', 's']]);
@@ -157,7 +230,7 @@ test('route: a ship gone before the click is not marked; one the map does not dr
   assert.deepEqual(after.steps.slice(-2), [['universe mark', 's'], ['toast', 'Sigma is not on the map.']]);
 });
 
-test('route: a system on its way is dropped when a Fleet row\'s body shows a ship on the map', async () => {
+test('route: a system on its way is dropped when Locate shows a ship on the map', async () => {
   const { app, state, window, steps } = mapPage({ view: 'universe', onMap: ['s'] });
   state.activeView = { markShip: (id) => { steps.push(['universe mark', id]); return true; } };
   const answer = deferred();
@@ -198,7 +271,7 @@ test('route: a ship no framing puts in view is said in a toast, "behind a panel"
   assert.deepEqual(system.steps, [['system mark', 's'], ['travel'], ['show', 'universe'], ['universe mark', 's'], ['toast', 'Sigma is behind a panel.']]);
 });
 
-test('route: a Fleet row\'s body clicked while a history seek rebuilds the view lets the rebuild land, and marks the ship in it', async () => {
+test('route: Locate clicked while a history seek rebuilds the view lets the rebuild land, and marks the ship in it', async () => {
   const { app, state, window, steps } = mapPage({ view: 'system', drawn: ['s'], onMap: ['s'] });
   const answer = deferred();
   window.AU.getSystem = () => answer.promise;
