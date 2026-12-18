@@ -85,6 +85,7 @@ async function runPolishMode(ctx, driver) {
     const systemImage = await capture(ctx.flags.outputs.polish, 'system');
     if (worlds.system && worlds.system.sun) worlds.sunCore = await patchMean(systemImage, worlds.system.sun.screen);
 
+    await driver.openDrawer('project');
     const openFolder = await elementCenter('#project-card .pc-btn');
     if (!openFolder) throw new Error('Open Folder button missing');
     result.openFolderInput = clickPoint(openFolder);
@@ -95,7 +96,9 @@ async function runPolishMode(ctx, driver) {
     const planetTarget = await acquirePointerTarget('planet', false);
     result.planetName = planetTarget.id;
     const planetInput = clickPoint(planetTarget);
-    const planet = await waitForView('planet');
+    await waitForView('planet');
+    await driver.openDrawer('planet');
+    const planet = await driver.readViewState();
     if (planet.camera !== 'pcam' || !planet.backVisible || !planet.planetCardVisible ||
         planet.summary !== 'PLANET SUMMARY' || !planet.planetCard.includes('PLANET:')) {
       throw new Error(`bad planet chrome: ${JSON.stringify(planet)}`);

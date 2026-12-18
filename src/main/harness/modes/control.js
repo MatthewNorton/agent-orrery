@@ -35,6 +35,7 @@ async function runControlMode(ctx, driver, metrics) {
     const systemTarget = await acquirePointerTarget('sun', false, project.id);
     clickPoint(systemTarget);
     await waitForView('system');
+    await driver.openDrawer('project');
     const initialControl = await waitForControl((value) => value.view === 'system' &&
       value.terminalCount === 1 && value.exactText === 'Open Terminal' && value.disabled === false,
     'live system terminal action');

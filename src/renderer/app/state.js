@@ -16,6 +16,7 @@
     // The folded modules before launch layouts (app/panels/layout.js reads it once, to carry them over).
     MODULES_STORAGE_KEY: 'agent-universe.modules.v1',
     PANEL_LAUNCH_STORAGE_KEY: 'agent-universe.panels.launch.v1', // the At launch layout
+    PANEL_NAVIGATION_STORAGE_KEY: 'agent-universe.panel-navigation.v1', // left icons or split rails
     PANEL_SIZES_STORAGE_KEY: 'agent-universe.panel-sizes.v1', // rail widths and panel heights, CSS px
     TOAST_MS: 4500,
     AGENT_FOCUS_ENVIRONMENT_STORAGE_KEY: 'agent-universe.focus-environment.v2', // v2: exterior is the default

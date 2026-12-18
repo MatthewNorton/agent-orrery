@@ -107,6 +107,7 @@
     const status = document.getElementById('needs-you-status');
     if (status) A.sayInRegion(status, noted && S.needsYouNote.text ? noted.name + ' · ' + S.needsYouNote.text : '');
     panel.classList.toggle('hidden', waiting.length === 0);
+    A.panelNav?.setCount('needs-you', waiting.length);
     alarm.classList.toggle('hidden', waiting.length === 0);
     if (count) count.textContent = pad(waiting.length);
     if (alarmCount) alarmCount.textContent = String(waiting.length);
@@ -269,6 +270,12 @@
     const GALAXY = window.AUR_GALAXY;
     // Hidden, the list waits; app/panels/layout.js renders it as it comes back.
     if (!list || !GALAXY || S.panels.hidden.has('galaxies')) return;
+    if (A.panelNav?.enabled && A.panelNav.current !== 'galaxies') {
+      const keys = new Set();
+      for (const project of S.store.projects.values()) keys.add(GALAXY.projectGalaxy(project).key);
+      A.setRailCount('galaxies', keys.size);
+      return;
+    }
     const keyOf = new Map();
     const rows = new Map();
     for (const p of S.store.projects.values()) {

@@ -131,7 +131,7 @@ body:not([data-view="universe"]) .view-hint-universe { display: none; }
    name or hint moves into its space. With the timeline hidden, the chrome above it reaches down. */
 body:not(:has(#rail-left > .mod:not(.hidden, .is-dismissed))) #rail-left,
 body:not(:has(#sidebar > .mod:not(.hidden, .is-dismissed))) #sidebar { display: none; }
-body:not(:has(#rail-left > .mod:not(.hidden, .is-dismissed))) .view-title { left: var(--space-3); }
+body:not(.panel-navigation):not(:has(#rail-left > .mod:not(.hidden, .is-dismissed))) .view-title { left: var(--space-3); }
 body:not(:has(#sidebar > .mod:not(.hidden, .is-dismissed))) .view-hint { right: var(--space-3); }
 body:not(:has(#sidebar > .mod:not(.hidden, .is-dismissed))) { --sidebar-effective-w: 0px; }
 body:has(#history-bar.is-dismissed) { --dock-h: 0px; }

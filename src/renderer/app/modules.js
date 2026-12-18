@@ -13,12 +13,16 @@
 
   /** @type {string[]} the rails' own data-module keys */
   const RAILS = window.AUR_PANEL_LAYOUT.RAILS.map((/** @type {{ module: string }} */ r) => r.module).filter(Boolean);
-  const allFolded = () => RAILS.every((key) => S.modules.collapsed.has(key));
+  const allFolded = () => A.panelNav?.enabled ? !A.panelNav.visible : RAILS.every((key) => S.modules.collapsed.has(key));
 
   /** What the panels button does next: fold both rails, or open them. */
-  A.foldAllLabel = () => (allFolded() ? 'Open every panel' : 'Fold every panel');
+  A.foldAllLabel = () => {
+    if (A.panelNav?.enabled) return allFolded() ? 'Show icon rail' : 'Hide icon rail';
+    return allFolded() ? 'Open every panel' : 'Fold every panel';
+  };
 
   A.toggleAllRails = function toggleAllRails() {
+    if (A.panelNav?.enabled) return A.panelNav.setVisible(!A.panelNav.visible);
     const fold = !allFolded();
     for (const key of RAILS) A.setModuleCollapsed(key, fold);
   };
@@ -33,7 +37,8 @@
     if (!toggle) return;
     toggle.setAttribute('aria-expanded', String(!collapsed));
     // "Open" and "Fold", the panels button's words: "Expand" is the header's other button (app/panels/expand.js).
-    toggle.setAttribute('aria-label', (collapsed ? 'Open ' : 'Fold ') + (title ? title.textContent : 'module'));
+    const verb = collapsed ? 'Open ' : A.panelNav?.enabled ? 'Close ' : 'Fold ';
+    toggle.setAttribute('aria-label', verb + (title ? title.textContent : 'module'));
   }
 
   // The panels button reads as pressed while both rails are folded.
@@ -84,7 +89,8 @@
       const toggle = event.target instanceof Element ? event.target.closest('.mod-x') : null;
       const section = toggle && /** @type {HTMLElement | null} */ (toggle.closest('[data-module]'));
       // What the chevron shows flips: a panel an expanded one folds opens, and that one goes back.
-      if (section) A.setModuleCollapsed(section.dataset.module || '', !section.classList.contains('is-collapsed'));
+      if (section && A.panelNav?.enabled) A.panelNav.close();
+      else if (section) A.setModuleCollapsed(section.dataset.module || '', !section.classList.contains('is-collapsed'));
     });
     document.getElementById('panels-toggle')?.addEventListener('click', A.toggleAllRails);
     A.refreshModules();

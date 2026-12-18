@@ -67,6 +67,7 @@
   /** Hides the panel for this view or project; expanded, it goes back (app/panels/expand.js). @param {HTMLElement} panel */
   function hidePanel(panel) {
     panel.classList.add('hidden');
+    A.panelNav?.setCount('tasks', 0);
     A.syncExpanded('tasks', false);
   }
 
@@ -211,6 +212,7 @@
     }
 
     els.panel.classList.remove('hidden');
+    A.panelNav?.setCount('tasks', S.taskPanel.items.length);
     els.panel.setAttribute('aria-busy', String(S.taskPanel.saving));
     const done = S.taskPanel.items.filter((item) => item.done).length;
     els.count.textContent = `${done} / ${S.taskPanel.items.length} done`;

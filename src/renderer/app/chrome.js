@@ -38,6 +38,7 @@
    * @param {string} key @param {number} n @param {boolean} [empty]
    */
   A.setRailCount = function setRailCount(key, n, empty) {
+    A.panelNav?.setCount(key, n);
     const section = S.commandRail.els && S.commandRail.els[key];
     if (!section) return;
     if (section.panel && typeof empty === 'boolean') section.panel.classList.toggle('is-empty', empty);

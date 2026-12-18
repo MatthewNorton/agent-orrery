@@ -9,12 +9,14 @@
   const A = AUR.app;
   if (!A) throw new Error('app/state.js must load before app/chrome-queue.js');
   const CHROME = A.const.CHROME;
+  // Ship activity and edits affect the galaxy rows, but only project changes affect the icon count.
+  const galaxyRows = () => A.panelNav?.enabled && A.panelNav.current !== 'galaxies' ? 0 : CHROME.GALAXIES;
 
   /** @param {AUEvent} ev */
   A.chromeMaskFor = function chromeMaskFor(ev) {
     if (ev.type === 'ship-spawned' || ev.type === 'ship-updated' || ev.type === 'ship-departed') {
       return CHROME.AGENTS | CHROME.SUMMARY | CHROME.PROJECT | CHROME.PLANET |
-        CHROME.GALAXIES | CHROME.SEARCH | CHROME.DIRECTORY | CHROME.FOCUS;
+        galaxyRows() | CHROME.SEARCH | CHROME.DIRECTORY | CHROME.FOCUS;
     }
     if (ev.type === 'project-added' || ev.type === 'project-updated') {
       // The SHIP'S LOG's header names the project.
@@ -23,7 +25,7 @@
       return ev.type === 'project-added' ? projectChrome | CHROME.HISTORY : projectChrome;
     }
     if (ev.type === 'feed') return CHROME.FEED;
-    if (ev.type === 'build') return CHROME.SUMMARY | CHROME.PROJECT | CHROME.PLANET | CHROME.GALAXIES;
+    if (ev.type === 'build') return CHROME.SUMMARY | CHROME.PROJECT | CHROME.PLANET | galaxyRows();
     // The SHIP'S LOG only when the event changed the log it shows.
     if (ev.type === 'trail') return A.shipLogChanged(ev) ? CHROME.LOG : 0;
     return 0;

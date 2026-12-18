@@ -285,6 +285,8 @@
     if (text != null) n.textContent = text;
     return n;
   };
+  // Fixed controls above the canvas, shared by resize, occlusion and agent focus.
+  AUR.FIXED_CHROME_IDS = Object.freeze(['topbar', 'panel-navigation', 'rail-left', 'sidebar', 'history-bar']);
   // On screen: there, without the .hidden class a view sets, and not display: none.
   AUR.isShown = (n) => Boolean(n) && !n.classList.contains('hidden') && getComputedStyle(n).display !== 'none';
   // An error as its name and message; any other thrown value as String() gives it, or a fixed

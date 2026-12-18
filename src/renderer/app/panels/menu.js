@@ -76,7 +76,7 @@
     const state = A.panelState(panel.key);
     item.setAttribute('aria-checked', String(state !== 'hidden'));
     const note = item.querySelector('.panels-menu-note');
-    if (note) note.textContent = panel.never === 'hidden' ? 'Always' : state === 'folded' ? 'Folded' : '';
+    if (note) note.textContent = panel.never === 'hidden' ? 'Always' : !A.panelNav.enabled && state === 'folded' ? 'Folded' : '';
   }
 
   /** @param {HTMLElement} m */
@@ -85,19 +85,21 @@
     const view = S.current.view;
     const head = m.appendChild(AUR.el('div', 'panels-menu-head'));
     head.append(AUR.el('span', 'mod-title', 'Panels'), AUR.el('span', 'mod-m', VIEWS[view] || ''));
-    for (const rail of L.RAILS) {
-      const panels = L.panelsOn(rail.side).filter((/** @type {{ views: string[] | null }} */ p) => L.showsIn(p, view));
+    const compact = A.panelNav.enabled;
+    for (const { label, panels: choices } of A.panelNav.groups()) {
+      const panels = choices.filter((/** @type {{ views: string[] | null }} */ p) => L.showsIn(p, view));
       if (!panels.length) continue;
       const group = m.appendChild(AUR.el('div', 'panels-menu-group'));
       group.setAttribute('role', 'group');
-      group.setAttribute('aria-label', rail.label);
-      group.appendChild(AUR.el('div', 'panels-menu-label', rail.label)).setAttribute('aria-hidden', 'true');
+      group.setAttribute('aria-label', label);
+      group.appendChild(AUR.el('div', 'panels-menu-label', label)).setAttribute('aria-hidden', 'true');
       for (const panel of panels) group.appendChild(panelItem(panel));
     }
     m.appendChild(AUR.el('div', 'panels-menu-sep')).setAttribute('role', 'separator');
+    m.appendChild(action(compact ? 'Use split panels' : 'Use left icon rail', () => A.panelNav.setEnabled(!compact)));
     m.appendChild(action(A.foldAllLabel(), A.toggleAllRails, 'rails'));
     m.appendChild(action(A.expandLabel('feed'), () => A.toggleExpanded('feed'), 'feed'));
-    m.appendChild(action('Reset panel sizes', A.resetPanelSizes));
+    if (!compact) m.appendChild(action('Reset panel sizes', A.resetPanelSizes));
     m.appendChild(action('Start every run with this layout', () => {
       A.saveLaunchLayout(A.currentPanelLayout());
       A.renderLaunchLayout();
