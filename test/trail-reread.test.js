@@ -100,3 +100,12 @@ test('trail reread: a folder no bucket can hold has no key, as a live build of i
   assert.deepEqual(shown.route.stops, []);
   assert.deepEqual(shown.did.planets.map((planet) => [planet.key, planet.words]), [[null, '1 edit to 1 file off the map']]);
 });
+
+test('trail reread: a folder whose folded key is longer than the gate keeps has no key', () => {
+  // U+0130 lower-cases to two UTF-16 units, so a 255-unit folder name folds to a 510-unit key.
+  const folder = '\u0130'.repeat(255);
+  const session = trail([old(L(9, 1), `.claude/worktrees/fix-x/${folder}/a.js`)]);
+  assert.deepEqual(readToday(session, WINDOWS).crumbs.map((crumb) => crumb.key), [null]);
+  assert.deepEqual(view(session, WINDOWS).route.stops, []);
+  assert.deepEqual(readToday(session, POSIX).crumbs.map((crumb) => crumb.key), [folder]);
+});

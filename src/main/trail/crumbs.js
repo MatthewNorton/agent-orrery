@@ -143,4 +143,4 @@ function readHeader(value) {
   };
 }
 
-module.exports = { DAY_MS, time, dayOf, dayStart, kindOf, parentOf, aliasOf, titleOf, readCrumb, readHeader };
+module.exports = { DAY_MS, KEY_LIMIT, time, dayOf, dayStart, kindOf, parentOf, aliasOf, titleOf, readCrumb, readHeader };
