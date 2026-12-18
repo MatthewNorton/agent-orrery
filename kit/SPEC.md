@@ -829,7 +829,8 @@ Design tokens (put in `:root`):
     depart/info `#8b93a8`, discover `#a78bfa`, warning `#ff5d5d`. The run's warnings
     (`snapshot.warnings`, plus every `warning` entry since) stay pinned above the list in both modes:
     a transcript format this version does not recognise, a `providers.json` error, or the ship's
-    log: an unreadable forget record set aside and a new log started; its lock found held (a lock
+    log: an unreadable forget record set aside and a new log started; day files set aside because
+    its forget record would pass 4 MB; its lock found held (a lock
     left behind is taken over within 15 minutes); or the log not saved in this run (another copy
     used its lock while this one ran, something else is in the lock's place, or a forget record it
     could not set aside).

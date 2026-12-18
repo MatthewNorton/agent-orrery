@@ -19,6 +19,7 @@ const { exactName } = require('../path-safety');
 const { codeOf } = require('../shared/values');
 const { dayStart } = require('./crumbs');
 const { CUTOFFS_FILE } = require('./cutoffs');
+const { MAX_FILE_BYTES, megabytes } = require('./versioned');
 
 // A file set aside takes the first free name of these; DAY_FILE matches each, as its group 2.
 const ASIDE = ['', '-2', '-3', '-4', '-5', '-6', '-7', '-8', '-9'];
@@ -99,12 +100,28 @@ function createTrailFolder(dir, { fsImpl = fs, log, notice = log }) {
     return 'EEXIST';
   }
 
-  /** Sets a day file aside; one already gone is left so. @param {string} day @returns {boolean} false when it is kept as it is */
+  /** Sets a day file aside. @param {string} day @returns {'moved' | 'gone' | 'kept'} gone: it had no file */
   function setAsideDay(day) {
     const code = setAside(`${day}.json`);
     // Security: a day with no file (one never written) is not one kept, and holds nothing back.
-    if (code !== 'ENOENT') log(code ? 'an unreadable day file is kept as it is' : 'an unreadable day file was set aside as .unreadable');
-    return !code || code === 'ENOENT';
+    if (code === 'ENOENT') return 'gone';
+    log(code ? 'a day file that could not be set aside is kept as it is' : 'a day file was set aside as .unreadable');
+    return code ? 'kept' : 'moved';
+  }
+
+  /**
+   * Security: past the forget record's cap, sets aside each day that may hold a project the record
+   * left out; `notice` says how many, once.
+   * @param {Iterable<string>} days @returns {string[]} the days with no file left
+   */
+  function setAsideCapped(days) {
+    const results = [...new Set(days)].map((day) => /** @type {const} */ ([day, setAsideDay(day)]));
+    const moved = results.filter(([, result]) => result === 'moved').length;
+    if (moved) {
+      notice(`The ship's log's forget record would pass ${megabytes(MAX_FILE_BYTES)}, so it set aside as .unreadable the day files that ` +
+        `may hold a forgotten project (${moved}); they stay there until the log's retention passes their day.`);
+    }
+    return results.filter(([, result]) => result !== 'kept').map(([day]) => day);
   }
 
   /**
@@ -133,7 +150,7 @@ function createTrailFolder(dir, { fsImpl = fs, log, notice = log }) {
     return code;
   }
 
-  return { check, unlinkPlain, remove, setAsideDay, startOver };
+  return { check, unlinkPlain, remove, setAsideDay, setAsideCapped, startOver };
 }
 
 /** @typedef {ReturnType<typeof createTrailFolder>} TrailFolder */
