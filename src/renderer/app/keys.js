@@ -125,7 +125,7 @@
 
   /** @param {KeyboardEvent} event */
   function onKey(event) {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || A.away?.open) return;
     const target = event.target instanceof Element ? event.target : null;
     const leaveSurface = S.activeView?.leaveSurface;
     // The file chooser has no search text for Escape to clear.

@@ -61,6 +61,7 @@
     A.seedStore(snap);
     S.streamEpoch = A.epochOf(snap);
     A.applyPlayback(snap && snap.playback, false);
+    A.wireAway();
     const cutoff = Number.isFinite(snap && snap.eventSequence) ? snap.eventSequence : -Infinity;
     S.lastEventSequence = cutoff;
     const queued = S.bootEventQueue;
@@ -147,7 +148,7 @@
       }
       unseen.push(ev);
     }
-    if (unseen.length) handleEvents(unseen);
+    if (unseen.length) handleEvents(unseen, meta?.mode !== 'replay');
   };
 
   /**
@@ -193,8 +194,9 @@
   }
 
   // ---------- event routing ----------
-  /** @param {AUEvent[]} batch */
-  function handleEvents(batch) {
+  /** @param {AUEvent[]} batch @param {boolean} liveBatch */
+  function handleEvents(batch, liveBatch) {
+    const away = liveBatch ? A.away?.collector : null;
     let chromeMask = 0;
     let recoveredRoute = null;
     for (const ev of batch) {
@@ -212,6 +214,7 @@
       }
       const previous = ev.type === 'project-updated' && ev.project
         ? S.store.projects.get(ev.project.id) : null;
+      away?.observe(ev);
       A.applyEvent(ev);
       chromeMask |= A.chromeMaskFor(ev);
       if (previous && ev.type === 'project-updated' && previous.exists === false &&

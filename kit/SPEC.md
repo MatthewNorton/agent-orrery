@@ -60,7 +60,7 @@ loaders), then:
 | Shared libraries | `util.js` (creates `window.AUR`; `fnv1a`/`mulberry32` copied from `src/main/shared/hash.js` so seeds agree), `util-scene.js` (Babylon helpers), `procedural-worlds.js` (world profiles: class, palette, hue, seed; asteroids), `worlds/` (kit 15: the pure map generator `noise.js` + `classes.js` + `maps.js`, run by `worker.js`, a worker file and not a page script; `textures.js`, the map service on `AUR.app.state.worldMaps`; `shaders.js`; `material.js`, a world's globe and shells; `sun.js`, the system sun's photosphere plugin and billboards), `ship-assets.js` + `ships/livery.js` (what a hull wears: its studio reflections and livery materials) + `ship-assets-hulls.js` + `ship-assets-api.js` (`AUR.ships`), `ships/` (ship models built in code: `modules.js`, the registry the converted modules load into; `models.js`, `AUR.shipModels`; `plate.js`, `AUR.shipPlate`, which letters a ship's own name and model on the stock plate of the hull it has apart in focus mode; one folder per model, `ships/petrel/` with its generated `source/` and the hand-written `model.js`), `polish-math.js`, `travel-math.js` (a camera travel's choreography), `galaxy-layout.js` and `galaxy-field.js` (pure UMD; the field is a galaxy's emission/dust atlas and the stars drawn from it), `search-core.js`, `components/project-vcs-status.js` |
 | Views | `scene/common.js` (`AUR.sceneParts`), `scene/sky.js` (`AUR.addSky`, the system and planet views' baked sky), `scene/travel.js` (`AUR.travelRig`, a travel's camera and streak), then for each view in `scene/<view>/` (universe, system, planet) its parts before its `view.js` |
 | App state | `app/state.js` — the only file that assigns `AUR.app` (`state`, `const`) |
-| App modules | every other file in `app/`, `app/project/`, `app/panels/` and `app/panels/log/`, in `index.html` order; the last of them is `app/route.js`, the routes (universe, system, planet, the back button, the debug views of §8) |
+| App modules | every other file in `app/`, `app/away/`, `app/project/`, `app/panels/` and `app/panels/log/`, in `index.html` order; the last of them is `app/route.js`, the routes (universe, system, planet, the back button, the debug views of §8) |
 | Boot | `app/boot.js` — boot, event routing, view switching (`A.setView`) |
 
 View contract: each `scene/<view>/view.js` registers
@@ -1030,6 +1030,21 @@ Design tokens (put in `:root`):
   less at 100% text, or as narrow in layout px at a larger text size (a container query on its own
   width), closes up: less room between its parts, narrower buttons, no `PROJECT STARTS` caption. Seeking atomically
   reseeds the store; returning LIVE installs a fresh tracker snapshot.
+- **While you were away** (`app/away/`, `styles/away.css`). After at least one minute away
+  from LIVE (window blur or hidden), recorded activity or outstanding requests put one button
+  in the timeline's inactive Play and Speed slot. Nothing opens or navigates automatically.
+  A dialog gives the interval, affected projects, distinct agent IDs and project-relative files,
+  verified edits, turns newly signalled ready for review, and up to three agent names per project.
+  Counts use the sequenced live build, activity and ship updates, never feed copies or replay.
+  Each absence holds at most 64 projects, 256 agents and 4,096 file identities (512 characters
+  apiece). Partial counts are marked. File identities are discarded on return.
+  Needs you now follows the live Fleet order (first 12, with total). Locate marks the ship,
+  Review opens its project, and Replay from first edit uses the existing history controls,
+  refreshing an out-of-date index on request. Unavailable history leaves the report usable.
+  Close or Esc keeps the report. Dismiss, a new meaningful absence or a store reseed retires it.
+  The only saved value is a timestamp (`agent-universe.last-visit.v1`, cleared on return).
+  After relaunch, project last-activity timestamps and current waits are available from the
+  snapshot. Closed-interval edit and completion counts are explicitly unknown.
 - Status dot colors: Building `#4da3ff`, Exploring `#a78bfa`,
   Gathering Resources `#ffb454`, Scanning `#34d399`, Delegating `#f472b6`,
   Planning `#facc15`, Working `#94a3b8`.

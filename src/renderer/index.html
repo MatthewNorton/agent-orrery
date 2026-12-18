@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="styles/surface.css" />
   <link rel="stylesheet" href="styles/hud.css" />
   <link rel="stylesheet" href="styles/history.css" />
+  <link rel="stylesheet" href="styles/away.css" />
   <link rel="stylesheet" href="components/project-vcs-status.css" />
 </head>
 <body>
@@ -570,6 +571,8 @@
       <span class="history-context" id="history-context">LIVE TIMELINE</span>
     </div>
     <div class="history-controls">
+      <button class="history-btn away-open" id="away-open" type="button" hidden
+        aria-haspopup="dialog" aria-controls="away-dialog">While you were away</button>
       <button class="history-btn history-play" id="history-play" type="button"
         aria-label="Play history" disabled>Play</button>
       <button class="history-btn history-speed" id="history-speed" type="button"
@@ -597,6 +600,26 @@
     <button class="history-btn history-live active" id="history-live" type="button"
       aria-label="Return to live activity" aria-pressed="true">LIVE</button>
   </section>
+
+  <dialog id="away-dialog" class="away-dialog" aria-labelledby="away-title" aria-describedby="away-summary">
+    <header class="away-head">
+      <div>
+        <h2 id="away-title">While you were away</h2>
+        <p id="away-time"></p>
+      </div>
+      <button class="history-btn" id="away-close" type="button" autofocus>Close</button>
+    </header>
+    <div class="away-body">
+      <p id="away-summary"></p>
+      <p id="away-note" role="status"></p>
+      <div id="away-needs" hidden></div>
+      <div id="away-projects"></div>
+    </div>
+    <footer class="away-actions">
+      <button class="history-btn" id="away-dismiss" type="button">Dismiss recap</button>
+      <button class="history-btn away-open" id="away-replay" type="button">Replay from first edit</button>
+    </footer>
+  </dialog>
 
   <!-- Load order matters: globals then our namespace then views then app -->
   <script src="../../node_modules/babylonjs/babylon.js"></script>
@@ -692,6 +715,8 @@
   <script src="app/history-metrics.js"></script>
   <script src="app/ideas.js"></script>
   <script src="app/ideas-list.js"></script>
+  <script src="app/away/activity.js"></script>
+  <script src="app/away/panel.js"></script>
   <script src="app/playback.js"></script>
   <script src="app/surface.js"></script>
   <script src="app/project/control.js"></script>

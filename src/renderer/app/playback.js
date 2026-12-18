@@ -84,6 +84,9 @@
   });
   const formatHistoryEdge = historyFormat({ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+  A.formatHistoryEdge = formatHistoryEdge;
+  A.historyBusy = () => S.replayBusy || S.playback.indexing;
+
   function historyTimestampFromPosition(value) {
     if (!Number.isFinite(S.playback.minTs) || !Number.isFinite(S.playback.maxTs)) return null;
     const position = AUR.clamp(Number(value) || 0, 0, C.HISTORY_SLIDER_MAX);
@@ -178,7 +181,8 @@
     const replayMode = S.playback.mode === 'replay';
     const hasRange = S.playback.available && Number.isFinite(S.playback.minTs) &&
       Number.isFinite(S.playback.maxTs);
-    const busy = S.replayBusy || S.playback.indexing;
+    const busy = A.historyBusy();
+    A.away?.setBusy(busy);
     const shownTs = Number.isFinite(S.historyPreviewTs)
       ? S.historyPreviewTs
       : (replayMode ? S.playback.cursorTs : S.playback.maxTs);
