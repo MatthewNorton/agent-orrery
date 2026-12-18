@@ -642,7 +642,9 @@ Event batch entries (from `AU.onEvents`):
    // (`buildFeedLine` in `src/main/universe/builds.js`); the event's file is the whole path.
    // Counts saved before this rule are not moved: a project keeps the `.claude` planet its earlier
    // worktree edits grew, at its saved count, in LIVE, while history, rebuilt from the transcripts,
-   // shows those edits on the project's own folders.
+   // shows those edits on the project's own folders. The ship's log keeps the build crumbs it stored
+   // before the rule as they were, and words them by it (`src/main/trail/reread.js`): under the
+   // project's path, its route, rows and summary put them on the project's own folders.
    // isNew => planet formation. A folder whose name can be no bucket (`isBucketName`),
    // or a new one in a project that has 10,000, starts none: the build counts in the project's
    // and the ship's builds only, with isNew false and key null, so it is on no planet and no
@@ -819,7 +821,9 @@ Design tokens (put in `:root`):
     the session's route on the map (the view's `showRoute`, §2) in its provider's tint, numbered on
     from the stops left out, and a line under the header says `Route on the map: N stops`, adding
     `, N on planets not drawn`, `; N earlier stops not shown` and, for a route that is `cut`,
-    `; the log did not keep all of it` when so. One route at a time: turning
+    `; the log did not keep all of it` when so; when the map draws none of its stops, it says
+    `Nothing to draw: this session's N stops are on folders the map does not show.` instead (for one
+    stop, `Nothing to draw: this session's stop is on a folder the map does not show.`). One route at a time: turning
     one on draws it in place of the other. It survives a redraw of the log (a filter, a fold, another session's
     event), follows its session when it is worded again (a `trail` event, the log read again), drawn
     again only when its stops (planet and key), the stops left out or its tint changed (whether it
