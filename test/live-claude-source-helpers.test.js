@@ -180,7 +180,7 @@ test('helper: one at work at startup beside a session quiet then is read on from
   const world = createWorld(t);
   const dir = world.projectDir;
   // The session launched its helper 20 minutes ago and has written nothing since.
-  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 - 20 * MIN)], T0 - 20 * MIN);
+  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 - 20 * MIN), { type: 'custom-title', customTitle: 'Quiet canary' }], T0 - 20 * MIN);
   const helperFile = world.helperFile();
   appendJsonl(helperFile, [edit(dir, T0 - MIN, 'toolu_old', path.join(dir, 'src', 'old.js'))], T0 - MIN);
   const session = { world, file: helperFile, dir, ...world.live() };
@@ -189,6 +189,7 @@ test('helper: one at work at startup beside a session quiet then is read on from
   const events = appendAndPoll(session, [edit(dir, T0 + SEC, 'toolu_h1', path.join(dir, 'src', 'a.js'))], T0 + SEC);
   assert.deepEqual(ofType(events, 'build').map((event) => [event.file, event.shipId]), [[path.join('src', 'a.js'), SHIP_ID]]);
   assert.equal(session.tracker.snapshot().projects[0].totalBuilds, 1, 'its edit from before startup is not counted');
+  assert.equal(session.tracker.ships.get(SHIP_ID).title, 'Quiet canary', 'the ship its edit makes has the session\'s title');
 });
 
 test('helper: one quiet at startup beside a session quiet then reads on from where it ended at startup', (t) => {

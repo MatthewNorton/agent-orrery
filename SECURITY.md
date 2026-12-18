@@ -44,7 +44,7 @@ transcript gone, it forgets the helper and reads it no more, and a transcript
 there again, the same one moved back included, is taken for a helper not seen
 before: read from its start with its edits counting again, as for a session's
 own transcript, or, beside a session whose helpers the startup look could not
-note, from its end when it was last written before startup. The transcript
+note, from its end. The transcript
 must also be a plain file by lstat, not a symbolic link. A hard link is not detected, as for a
 session's own transcript. A folder or transcript swapped for a link between a
 poll's check and its read is read through for that poll, which takes a process

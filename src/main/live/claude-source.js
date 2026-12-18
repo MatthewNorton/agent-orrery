@@ -42,7 +42,6 @@ function scanClaude(model, isStartup) {
     return; // no ~/.claude/projects yet
   }
   const now = Date.now();
-  if (isStartup) model.claudeStartedAt = now;
   const inPlace = helperFolders(model);
   const helped = new Set(model.claudeHelpersUnnoted);
   // Sessions with helpers still to note or helpers' tails kept, with those tails, till this scan
@@ -168,8 +167,8 @@ function tailSession(model, fp, st, projectId, hot, isStartup, now) {
  * whenever it is next written; one a later scan finds with no tail kept is taken as made while the
  * app runs, and is read from zero in catch-up, as a session file appearing then is. A later scan
  * keeps no tail for a cold one, except where the startup scan could not resolve or list a session's
- * folder, or lstat a transcript in it: the first scan that can notes the ends there instead, of the
- * helpers written before the startup scan.
+ * folder, or lstat a transcript in it: the first scan that can notes the ends there instead, of every
+ * helper, so one made between the two loses the edits it wrote before that scan.
  * @param {LiveModel} model
  * @param {string} sessionFile the session's own transcript
  * @param {string} projectId
@@ -199,10 +198,8 @@ function tailHelpers(model, sessionFile, projectId, isStartup, now, inPlace) {
     let st;
     try { st = fs.lstatSync(fp); } catch { missed = noting; continue; }
     const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
-    // A helper written since the startup scan was made while the app runs, and is read from zero.
-    const fromEnd = isStartup || (noting && st.mtimeMs <= model.claudeStartedAt);
-    if (!st.isFile() || !(hot || fromEnd)) continue;
-    const tail = claudeTail(model, fp, projectId, st.size, fromEnd, sessionFile);
+    if (!st.isFile() || !(hot || noting)) continue;
+    const tail = claudeTail(model, fp, projectId, st.size, noting, sessionFile);
     if (!hot) continue;
     tail.polledAt = now;
     model.files.set(fp, tail);

@@ -230,15 +230,15 @@ test('helper: beside a quiet session, a folder the startup scan could not look i
   assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
 });
 
-test('helper: where the startup scan could not look, a helper made since is read from its start', (t) => {
+test('helper: where the startup scan could not look, one written again before a scan can is read from that scan\'s look on', (t) => {
   const session = startupFails(t, 2 * MIN, [fs.realpathSync, 'native'], 'folder');
   const { dir, tracker, world } = session;
-  const made = world.helperFile('a0000000000000002');
-  appendJsonl(made, [edit(dir, T0 + SEC, 'toolu_made', path.join(dir, 'src', 'b.js'))], T0 + SEC);
+  appendJsonl(session.file, [edit(dir, T0 + SEC, 'toolu_between', path.join(dir, 'src', 'b.js'))], T0 + SEC);
   world.clock.set(T0 + 2 * SEC);
   tracker.scan(false);
-  tracker.pollFiles();
-  assert.deepEqual(buildsOf(tracker), [1, 1], 'its edit, and not the old helper\'s from before startup');
+  const events = appendAndPoll(session, [edit(dir, T0 + 3 * SEC, 'toolu_last', path.join(dir, 'src', 'c.js'))], T0 + 3 * SEC);
+  assert.deepEqual(ofType(events, 'build').map((event) => event.file), [path.join('src', 'c.js')]);
+  assert.deepEqual(buildsOf(tracker), [1, 1], 'none of its edits from before that look count');
 });
 
 test('helper: a folder that resolves elsewhere at startup is not looked in again beside a quiet session', (t) => {

@@ -248,10 +248,10 @@ export interface LiveModel {
   /** Absolute transcript path -> tail, for every file polled. */
   files: Map<string, LiveTail>;
   /**
-   * Absolute Claude transcript path -> its tail, kept while the file is cold. A poll drops a
-   * session's when it cannot stat the file; a helper's when its folder or file is gone or the file
-   * is not a plain one (tracker.js), and a scan drops a helper's when its session's transcript is
-   * gone (live/claude-source.js).
+   * Absolute Claude transcript path -> its tail, kept while the file is cold. A poll drops one when
+   * its file is gone (not on another error), and a helper's also when its folder is gone or the file
+   * is not a plain one (tracker.js); a scan drops a helper's when its session's transcript is gone
+   * (live/claude-source.js).
    */
   claudeTails: Map<string, LiveTail>;
   /**
@@ -262,8 +262,6 @@ export interface LiveModel {
    * only shrinks after startup.
    */
   claudeHelpersUnnoted: Set<string>;
-  /** When the Claude startup scan ran (Date.now()); 0 before it. */
-  claudeStartedAt: number;
   persisted: PersistedState;
   /** Canonical project path -> project id, saved across runs. */
   pathIds: Record<string, string>;

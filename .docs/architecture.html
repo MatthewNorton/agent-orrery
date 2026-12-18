@@ -267,7 +267,7 @@ const MAXL = 2217;
 
 const NODES = {
   'ext.claude': { label: 'Claude transcripts', sub: '~/.claude/projects/*/*.jsonl', layer: 'ext',
-    job: 'Session logs Claude Code already writes. Files changed in the last 15 min are tailed live; all of them are indexed for playback. Live also tails the helper (subagent) logs beside every session at startup, then beside a hot session, one with a helper tailed or read in the last 4 h, or one whose folder the startup look could not resolve or list just then, <session>/subagents/agent-<hex>.jsonl, for their edits only.' },
+    job: 'Session logs Claude Code already writes. Files changed in the last 15 min are tailed live; all of them are indexed for playback. Live also tails the helper (subagent) logs beside every session the scan reaches (not one of a forgotten project) at startup, then beside a hot session, one with a helper tailed or read in the last 4 h, or one whose folder the startup look could not resolve or list just then, <session>/subagents/agent-<hex>.jsonl, for their edits only.' },
   'ext.codex': { label: 'Codex transcripts', sub: '~/.codex/sessions/**/*.jsonl', layer: 'ext',
     job: 'Rollout logs Codex writes (plus archived_sessions). Same treatment as Claude.' },
   'ext.signal': { label: 'Signal folders', sub: 'listed in providers.json', layer: 'ext',
@@ -1106,9 +1106,9 @@ for (const st of STRIPES) {
 
 // ---------- size charts ----------
 const SIZES_MAIN = [
-  ['tracker.js', 362], ['replay-source.js', 359],
-  ['live/projects.js', 287], ['live/project-edits.js', 136], ['live/codex-source.js', 283], ['live/codex-startup.js', 135], ['live/provider-records.js', 209], ['live/claude-records.js', 310],
-  ['live/ships.js', 221], ['live/claude-source.js', 308], ['live/system-view.js', 296], ['live/model.js', 117], ['live/attention.js', 82],
+  ['tracker.js', 363], ['replay-source.js', 359],
+  ['live/projects.js', 287], ['live/project-edits.js', 136], ['live/codex-source.js', 283], ['live/codex-startup.js', 135], ['live/provider-records.js', 209], ['live/claude-records.js', 314],
+  ['live/ships.js', 221], ['live/claude-source.js', 305], ['live/system-view.js', 296], ['live/model.js', 116], ['live/attention.js', 82],
   ['live/signal-source.js', 65], ['live/builds.js', 55], ['live/events.js', 74], ['live/state-file.js', 142], ['live/saved-project.js', 73], ['live/backup.js', 153],
   ['live/ollama-source.js', 315], ['live/drift.js', 95], ['live/forgotten.js', 54],
   ['trail/store.js', 399], ['trail/recorder.js', 223], ['trail/crumbs.js', 146], ['trail/log.js', 360], ['trail/words.js', 326], ['trail/did.js', 126], ['trail/plain.js', 69], ['trail/settings.js', 78], ['trail/markdown.js', 113], ['trail/disk.js', 400], ['trail/versioned.js', 48], ['trail/format.js', 120], ['trail/watched.js', 163], ['trail/cutoffs.js', 104], ['trail/folder.js', 104], ['trail/lock.js', 182],
