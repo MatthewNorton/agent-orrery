@@ -74,9 +74,10 @@ especially welcome:
   Adding folders and forgetting several projects (`projectAdd`, `projectForgetMany`,
   `src/main/ipc/project-roster.js`) act in LIVE only and from the app's own page only. Add takes
   nothing: main opens the folder picker, so the page names no path, and refuses more than 256
-  folders. Forget takes at most 10,000 project ids, each checked; main lists the projects' names
-  as plain lines in a native confirmation, and after it looks again at only the projects it named,
-  so it forgets none the user was not shown.
+  folders. Forget takes at most 10,000 project ids, each checked; main asks in a native
+  confirmation that names up to ten of the projects, each as one plain line, and counts the
+  rest, and after it looks again at only the projects it asked about, so it forgets none it did
+  not ask about.
 - The two host actions the app can take (opening a terminal, launching Codex on
   a tagged `GOALS.md` item).
 - Electron web-contents hardening (CSP, navigation, permissions). The page is granted no web

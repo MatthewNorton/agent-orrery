@@ -53,7 +53,7 @@ function createProjectRosterIpc(ctx, dialog, shared) {
 
   /**
    * Main asks, so nothing but the user can drop a project's history, and only that of a project the
-   * dialog names. Enter cancels.
+   * confirmation asked about. Enter cancels.
    * @returns {Promise<boolean>} whether the user chose Forget
    */
   async function confirmForget(title, message, detail) {
@@ -137,7 +137,8 @@ function createProjectRosterIpc(ctx, dialog, shared) {
       const afterConfirmDenied = requestAllowed(event);
       if (afterConfirmDenied) return afterConfirmDenied;
       // Security: the map may have moved on while the dialog was open. Only the projects the
-      // dialog named are looked at again, so the look can drop one and never add one.
+      // confirmation asked about (ten by name, the rest by count) are looked at again, so the
+      // look can drop one and never add one.
       const after = forgettableMissing(before.projects.map((project) => project.id));
       const skipped = [...before.skipped, ...after.skipped];
       if (after.projects.length === 0) return noneLeft(skipped);

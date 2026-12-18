@@ -338,10 +338,10 @@ AU.projectForget(projectId)            -> Promise<{ok, canceled, playback, strea
 AU.projectForgetMany(projectIds)       -> Promise<{ok, canceled, forgotten, skipped, playback,
                                                    streamEpoch, snapshot} | {ok:false, code}>
    // The settings dialog's Forget selected: missing projects only, at most 10,000 ids. Main
-   // confirms once (naming up to ten, one per line), then looks again at only the projects the
-   // dialog named and forgets those still missing, with no ship, in one save of
-   // universe-state.json; a project that became forgettable while the dialog was open is not
-   // forgotten. `skipped` lists {projectId, code} for each project that is gone (NOT_FOUND), not
+   // confirms once (naming up to ten, one per line, and counting the rest), then looks again
+   // at only the projects it asked about and forgets those still missing, with no ship, in one
+   // save of universe-state.json; a project that became forgettable while the dialog was open
+   // is not forgotten. `skipped` lists {projectId, code} for each project that is gone (NOT_FOUND), not
    // missing (NOT_MISSING) or has a ship (ACTIVE), before the dialog or after it. With none left
    // nothing is forgotten: {ok:true, canceled:false, forgotten:0, skipped} and the stream goes
    // on (with none before the dialog, nothing is asked). Otherwise success restarts the stream
