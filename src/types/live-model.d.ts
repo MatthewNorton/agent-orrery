@@ -66,6 +66,11 @@ export interface LiveShip {
    * be far older (a resumed or forked session opens with the records it copied).
    */
   seenAt?: number;
+  /**
+   * Live, a Claude ship: the newest edit its session's helpers made after its turn ended, which keeps
+   * it from departing as idle (departIdleShips) without undoing 'done' (it is not `lastEvent`).
+   */
+  helperEditAt?: number;
   taskId?: string;
   turnOutcome?: string;
   /**
@@ -249,10 +254,14 @@ export interface LiveModel {
   claudeTails: Map<string, LiveTail>;
   /**
    * Claude session transcripts beside which the startup scan could not note every helper's end (the
-   * `subagents` folder out of place or not listed, a helper not lstat'ed); each scan looks there
-   * until one notes them all (live/claude-source.js). It only shrinks after startup.
+   * `subagents` folder not resolved or not listed just then, a helper not lstat'ed); each scan looks
+   * there until one notes them all, or the folder or the session's transcript is gone
+   * (live/claude-source.js). A folder that resolves elsewhere is not in it. It only shrinks after
+   * startup.
    */
   claudeHelpersUnnoted: Set<string>;
+  /** When the Claude startup scan ran (Date.now()); 0 before it. */
+  claudeStartedAt: number;
   persisted: PersistedState;
   /** Canonical project path -> project id, saved across runs. */
   pathIds: Record<string, string>;

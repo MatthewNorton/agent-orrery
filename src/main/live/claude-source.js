@@ -42,6 +42,7 @@ function scanClaude(model, isStartup) {
     return; // no ~/.claude/projects yet
   }
   const now = Date.now();
+  if (isStartup) model.claudeStartedAt = now;
   const inPlace = helperFolders(model);
   const helped = new Set(model.claudeHelpersUnnoted);
   for (const tail of model.claudeTails.values()) {
@@ -117,8 +118,11 @@ function scanClaude(model, isStartup) {
       const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
       if (!model.files.has(fp) && (hot || isStartup)) tailSession(model, fp, st, project.id, hot, isStartup, now);
       if (hot || isStartup || helped.has(fp)) tailHelpers(model, fp, project.id, isStartup, now, inPlace);
+      helped.delete(fp);
     }
   }
+  // A session whose transcript is gone has no helpers left to note.
+  for (const file of helped) if (model.claudeHelpersUnnoted.has(file) && absent(file)) model.claudeHelpersUnnoted.delete(file);
 }
 
 /**
@@ -150,14 +154,14 @@ function tailSession(model, fp, st, projectId, hot, isStartup, now) {
  * ends, so a helper on disk then reads on from there whenever it is next written; one a later scan
  * finds with no tail kept was made while the app runs, and is read from zero in catch-up, as a
  * session file appearing then is. A later scan keeps no tail for a cold one. Where the startup scan
- * found a session's folder out of place or could not list it, or could not lstat a transcript in
- * it, the first scan that can notes the ends there instead.
+ * could not resolve or list a session's folder, or lstat a transcript in it, the first scan that
+ * can notes the ends there instead, of the helpers written before the startup scan.
  * @param {LiveModel} model
  * @param {string} sessionFile the session's own transcript
  * @param {string} projectId
  * @param {boolean} isStartup
  * @param {number} now
- * @param {(dir: string) => boolean} inPlace helperFolders' answer for this scan
+ * @param {ReturnType<typeof helperFolders>} inPlace helperFolders' answer for this scan
  */
 function tailHelpers(model, sessionFile, projectId, isStartup, now, inPlace) {
   const dir = path.join(sessionFile.slice(0, -'.jsonl'.length), 'subagents');
@@ -168,19 +172,23 @@ function tailHelpers(model, sessionFile, projectId, isStartup, now, inPlace) {
   // a swap between that check and the read is read through for that poll. A hard link passes, as a
   // session's own transcript does.
   const noting = isStartup || model.claudeHelpersUnnoted.has(sessionFile);
+  const place = inPlace(dir);
   let entries = null;
-  if (inPlace(dir)) {
+  if (place === 'here') {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { /* looked at below */ }
   }
-  let missed = noting && !entries && !absent(dir);
+  // Only a look that failed just now is tried again: a folder gone or elsewhere has nothing to note.
+  let missed = noting && (place === 'unknown' ? !absent(dir) : place === 'here' && !entries);
   for (const entry of entries || []) {
     const fp = path.join(dir, entry.name);
     if (!entry.isFile() || !HELPER_FILE.test(entry.name) || model.files.has(fp)) continue;
     let st;
     try { st = fs.lstatSync(fp); } catch { missed = noting; continue; }
     const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
-    if (!st.isFile() || !(hot || noting)) continue;
-    const tail = claudeTail(model, fp, projectId, st.size, noting, sessionFile);
+    // A helper written since the startup scan was made while the app runs, and is read from zero.
+    const fromEnd = isStartup || (noting && st.mtimeMs <= model.claudeStartedAt);
+    if (!st.isFile() || !(hot || fromEnd)) continue;
+    const tail = claudeTail(model, fp, projectId, st.size, fromEnd, sessionFile);
     if (!hot) continue;
     tail.polledAt = now;
     model.files.set(fp, tail);
@@ -200,29 +208,39 @@ function absent(at) {
  * along the way leads elsewhere, including a junction spelled by volume id, which lstat on Windows
  * takes for a plain folder (as trail/folder.js checks its own folder). Windows names a folder in any
  * case; elsewhere the real path must match as spelled. Each folder is asked once per call to this.
+ * The answer: 'here'; 'elsewhere' (it resolves to another folder); 'gone' (it, or a folder on its
+ * path, is not there); 'unknown' (the folder or the projects folder could not be resolved just now).
  * @param {LiveModel} model
- * @returns {(dir: string) => boolean}
+ * @returns {(dir: string) => 'here' | 'elsewhere' | 'gone' | 'unknown'}
  */
 function helperFolders(model) {
   const fold = process.platform === 'win32' ? (/** @type {string} */ at) => at.toLowerCase() : (/** @type {string} */ at) => at;
-  /** @param {string} at */
+  /** @param {string} at @returns {{ real: string | null, code: string | null }} */
   const realOf = (at) => {
-    try { return exactName(fs.realpathSync.native(at, { encoding: 'buffer' })); } catch { return null; }
+    try {
+      return { real: exactName(fs.realpathSync.native(at, { encoding: 'buffer' })), code: null };
+    } catch (error) {
+      return { real: null, code: String((error && error.code) || 'unknown') };
+    }
   };
-  /** @type {Map<string, boolean>} */
+  /** @type {Map<string, 'here' | 'elsewhere' | 'gone' | 'unknown'>} */
   const asked = new Map();
   /** @type {string | null | undefined} */
   let root;
   return (dir) => {
-    let found = asked.get(dir);
-    if (found === undefined) {
-      if (root === undefined) root = realOf(model.claudeProjectsDir);
-      const real = realOf(dir);
-      found = root !== null && real !== null &&
-        fold(real) === fold(path.join(root, path.relative(model.claudeProjectsDir, dir)));
-      asked.set(dir, found);
+    let place = asked.get(dir);
+    if (place === undefined) {
+      if (root === undefined) root = realOf(model.claudeProjectsDir).real;
+      if (root === null) {
+        place = 'unknown';
+      } else {
+        const { real, code } = realOf(dir);
+        if (code) place = code === 'ENOENT' || code === 'ENOTDIR' ? 'gone' : 'unknown';
+        else place = real !== null && fold(real) === fold(path.join(root, path.relative(model.claudeProjectsDir, dir))) ? 'here' : 'elsewhere';
+      }
+      asked.set(dir, place);
     }
-    return found;
+    return place;
   };
 }
 

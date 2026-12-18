@@ -26,8 +26,8 @@ warning (see `docs/MULTI-PROVIDER.md`). Beside a Claude Code session's own
 transcript, the live view reads its helpers' (`<session>/subagents/agent-<hex>.jsonl`,
 no other file there, looked for beside every session once at startup, then only
 beside a session written in the last 15 minutes, one with a helper it began
-tailing or read from in the last 4 hours, or one where the startup look
-failed), and takes
+tailing or read from in the last 4 hours, or one whose folder the startup look
+could not resolve or list just then), and takes
 only their file edits inside the project's folder from them (a helper's `cwd` is
 never adopted). A session whose name is empty, `.` or `..` has none. The scan
 takes a helper's transcript, and each poll (once a second) reads it, only while
@@ -35,10 +35,11 @@ the real path of its `subagents` folder is the projects folder's own real path
 with `<slug>/<session>/subagents` after it (compared without case on Windows),
 so no symbolic link or junction on the way, one spelled by volume id included,
 which lstat takes for a folder, leads a read out of `~/.claude/projects`; when
-a poll finds the folder elsewhere, the helper is not read again until a scan
-finds the folder in place, and then reads on from where it stopped; when a poll
-finds the folder in place and the transcript gone, it forgets the helper, and a
-transcript made again there is read from its start. The transcript
+a poll finds the folder elsewhere or cannot resolve it just then, the helper is
+not read again until a scan finds the folder in place, and then reads on from
+where it stopped; when a poll finds the folder gone, or in place with the
+transcript gone, it forgets the helper, and a transcript made again there is
+read from its start. The transcript
 must also be a plain file by lstat, not a symbolic link. A hard link is not detected, as for a
 session's own transcript. A folder or transcript swapped for a link between a
 poll's check and its read is read through for that poll, which takes a process

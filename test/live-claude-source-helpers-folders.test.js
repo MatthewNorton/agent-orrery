@@ -27,7 +27,9 @@ test('helper: no link is followed: not a session folder, a `subagents` or a tran
     },
     transcript: (world, elsewhere, st) => {
       fs.mkdirSync(path.dirname(world.helperFile()), { recursive: true });
-      if (!fileLink(path.join(elsewhere, path.basename(world.helperFile())), world.helperFile())) st.skip('no file links here');
+      if (fileLink(path.join(elsewhere, path.basename(world.helperFile())), world.helperFile())) return true;
+      st.skip('no file links here');
+      return false;
     },
   };
   for (const [name, link] of Object.entries(cases)) {
@@ -36,7 +38,7 @@ test('helper: no link is followed: not a session folder, a `subagents` or a tran
       const elsewhere = path.join(session.world.root, 'elsewhere');
       appendJsonl(path.join(elsewhere, path.basename(session.world.helperFile())),
         [edit(session.dir, T0 + SEC, 'toolu_h', path.join(session.dir, 'src', 'a.js'))], T0 + SEC);
-      link(session.world, elsewhere, st);
+      if (link(session.world, elsewhere, st) === false) return;
       session.world.clock.set(T0 + SEC);
       session.tracker.scan(false);
       session.tracker.pollFiles();
@@ -228,6 +230,70 @@ test('helper: beside a quiet session, a folder the startup scan could not look i
   assert.equal(tracker.snapshot().projects[0].totalBuilds, 1);
 });
 
+test('helper: where the startup scan could not look, a helper made since is read from its start', (t) => {
+  const session = startupFails(t, 2 * MIN, [fs.realpathSync, 'native'], 'folder');
+  const { dir, tracker, world } = session;
+  const made = world.helperFile('a0000000000000002');
+  appendJsonl(made, [edit(dir, T0 + SEC, 'toolu_made', path.join(dir, 'src', 'b.js'))], T0 + SEC);
+  world.clock.set(T0 + 2 * SEC);
+  tracker.scan(false);
+  tracker.pollFiles();
+  assert.deepEqual(buildsOf(tracker), [1, 1], 'its edit, and not the old helper\'s from before startup');
+});
+
+test('helper: a folder that resolves elsewhere at startup is not looked in again beside a quiet session', (t) => {
+  const world = createWorld(t);
+  const dir = world.projectDir;
+  appendJsonl(world.claudeFile(), [claude.prompt(dir, T0 - 60 * MIN)], T0 - 60 * MIN);
+  const subagents = path.dirname(world.helperFile());
+  const elsewhere = path.join(world.root, 'elsewhere');
+  appendJsonl(path.join(elsewhere, path.basename(world.helperFile())), [claude.helper(claude.prompt(dir, T0 - 60 * MIN))], T0 - 60 * MIN);
+  fs.mkdirSync(path.dirname(subagents), { recursive: true });
+  fs.symlinkSync(elsewhere, subagents, 'junction');
+  const { tracker } = world.live();
+  tracker.scan(true);
+  assert.equal(tracker.model.claudeHelpersUnnoted.size, 0);
+  const spies = [t.mock.method(fs, 'readdirSync'), t.mock.method(fs.realpathSync, 'native')];
+  world.clock.set(T0 + SEC);
+  tracker.scan(false);
+  const asked = spies.flatMap((spy) => spy.mock.calls.map((call) => String(call.arguments[0])));
+  assert.equal(asked.includes(subagents), false);
+});
+
+test('helper: a session the startup scan could not look beside is dropped from the list once its transcript is gone', (t) => {
+  const session = startupFails(t, 60 * MIN, [fs.realpathSync, 'native'], 'folder');
+  const { tracker, world } = session;
+  assert.equal(tracker.model.claudeHelpersUnnoted.size, 1);
+  fs.rmSync(world.claudeFile());
+  world.clock.set(T0 + SEC);
+  tracker.scan(false);
+  assert.equal(tracker.model.claudeHelpersUnnoted.size, 0);
+});
+
+test('helper: the projects folder not resolved, no helper folder is asked after', (t) => {
+  const session = startClaude(t);
+  const { tracker, world } = session;
+  appendJsonl(world.helperFile(), [claude.helper(claude.prompt(session.dir, T0 + SEC))], T0 + SEC);
+  const real = fs.realpathSync.native;
+  const busy = t.mock.method(fs.realpathSync, 'native', (at, ...rest) => {
+    if (at === world.claudeRoot) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return real(at, ...rest);
+  });
+  world.clock.set(T0 + SEC);
+  tracker.scan(false);
+  assert.deepEqual(busy.mock.calls.map((call) => call.arguments[0]), [world.claudeRoot]);
+  assert.equal(tracker.files.has(world.helperFile()), false);
+});
+
+test('helper: a session folder deleted while its helper is polled takes the helper\'s tail with it', (t) => {
+  const helper = withHelper(t);
+  const { tracker } = helper;
+  assert.equal(tracker.model.claudeTails.has(helper.file), true);
+  fs.rmSync(path.dirname(path.dirname(helper.file)), { recursive: true });
+  pollAt(helper, T0 + SEC);
+  assert.equal(tracker.model.claudeTails.has(helper.file), false);
+});
+
 test('helper: only a transcript named as Claude Code names a helper\'s is read', (t) => {
   const session = startClaude(t);
   const { dir, tracker, world } = session;
@@ -249,12 +315,15 @@ test('helper: a session file named `...jsonl` takes no folder beside its slug fo
   appendJsonl(path.join(world.claudeRoot, SLUG, '...jsonl'), [claude.prompt(dir, T0)], T0);
   const { tracker } = world.live();
   tracker.scan(true);
-  // `<projects>/subagents` is another slug's folder, holding that project's session.
-  const other = path.join(world.claudeRoot, 'subagents', 'b0000000-0000-4000-8000-000000000002.jsonl');
-  appendJsonl(other, [claude.prompt(path.join(world.root, 'workspace', 'other'), T0 + SEC)], T0 + SEC);
+  // `<projects>/subagents` is another slug's folder, here holding a transcript named as a helper's
+  // that edits this project.
+  const planted = path.join(world.claudeRoot, 'subagents', 'agent-a0000000000000003.jsonl');
+  appendJsonl(planted, [edit(path.join(world.root, 'workspace', 'other'), T0 + SEC, 'toolu_p', path.join(dir, 'src', 'a.js'))], T0 + SEC);
   world.clock.set(T0 + SEC);
   tracker.scan(false);
-  assert.equal(tracker.files.get(other)?.helperOf, undefined);
+  tracker.pollFiles();
+  assert.deepEqual([...tracker.model.claudeTails.values()].filter((tail) => tail.helperOf), []);
+  assert.equal(tracker.snapshot().projects.find((project) => project.id === SLUG).totalBuilds, 0);
 });
 
 test('helper: a `subagents` junction spelled by volume id, which lstat takes for a folder, is not read', {

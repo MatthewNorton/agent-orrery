@@ -170,7 +170,10 @@ function departIdleShips(model, now) {
       continue;
     }
     const timeout = ship.kind === 'drone' ? DRONE_TIMEOUT_MS : ACTIVE_WINDOW_MS;
-    if (now - ship.lastEvent > timeout) {
+    // Edits its session's helpers made after its turn ended keep it, and its visit ends after them.
+    const seen = Math.max(ship.lastEvent, ship.helperEditAt || 0);
+    if (now - seen > timeout) {
+      ship.lastEvent = seen;
       for (const toolUseId of ship.pending.keys()) {
         if (model.pendingIndex.get(toolUseId) === id) model.pendingIndex.delete(toolUseId);
       }

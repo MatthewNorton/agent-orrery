@@ -219,8 +219,10 @@ function applyHelperLine(model, line, tail) {
     const ship = ensureShip(model, tail.project, tail.session, false, ts, tail.catchup === true);
     const session = model.claudeTails.get(tail.helperOf || '');
     if (session) titleShip(ship, session);
-    // The edit is the session's work: its ship stays while its helpers edit.
-    ship.lastEvent = Math.max(ship.lastEvent, ts);
+    // The edit is the session's work: its ship stays while its helpers edit. A helper left at work
+    // after the turn ended does not undo or announce again the turn's 'done' (helperEditAt).
+    if (ship.turnDone === true) ship.helperEditAt = Math.max(ship.helperEditAt || 0, ts);
+    else ship.lastEvent = Math.max(ship.lastEvent, ts);
     if (ts > project.lastActivity) project.lastActivity = ts;
     addBuild(model, project, ship, rel, ts, tail.catchup);
   }

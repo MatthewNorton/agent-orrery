@@ -146,8 +146,12 @@ class Tracker extends EventEmitter {
       // (helperFolders), and below only while lstat finds a plain file there, not a symbolic link.
       // A helper's tail is kept unless its file is gone, so it reads on from where it stopped once a
       // scan finds it in place again, and no edit of it is counted twice.
-      if (tail.helperOf && !helperInPlace(path.dirname(fp))) {
+      const place = tail.helperOf ? helperInPlace(path.dirname(fp)) : 'here';
+      if (place !== 'here') {
         this.files.delete(fp);
+        // Security: a folder that is not there (ENOENT, ENOTDIR on the way) takes its helpers'
+        // tails with it; one that resolves elsewhere or could not be resolved just now keeps them.
+        if (place === 'gone') this.model.claudeTails.delete(fp);
         continue;
       }
       let st;

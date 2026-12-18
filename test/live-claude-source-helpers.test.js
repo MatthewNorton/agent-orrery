@@ -108,6 +108,44 @@ test('helper: a session\'s ship stays while its helpers edit, and one that left 
   assert.deepEqual([events[0].ship.id, events[0].ship.kind, events[2].shipId], [SHIP_ID, 'main', SHIP_ID]);
 });
 
+// A session whose turn ended at T0 + 1 s while its helper (a background one) works on.
+function turnEnded(t) {
+  const helper = withHelper(t);
+  appendJsonl(helper.world.claudeFile(), [claude.turnDone(helper.dir, T0 + SEC)], T0 + SEC);
+  pollAt(helper, T0 + SEC);
+  return helper;
+}
+const doneLines = (events) => ofType(events, 'feed').filter((event) => event.entry.text.includes('finished its task'));
+
+test('helper: its edits after its session\'s turn ended leave the ship done, announced once', (t) => {
+  const helper = turnEnded(t);
+  const { dir, tracker } = helper;
+  const events = [...pollAt(helper, T0 + 12 * SEC)];
+  for (const at of [T0 + 42 * SEC, T0 + 72 * SEC]) {
+    events.push(...appendAndPoll(helper, [edit(dir, at, `toolu_${at}`, path.join(dir, 'src', `${at}.js`))], at));
+    events.push(...pollAt(helper, at + 15 * SEC));
+  }
+  assert.equal(doneLines(events).length, 1);
+  assert.equal(shipOf(tracker, SHIP_ID).attention, 'done');
+  assert.deepEqual(buildsOf(tracker), [2, 2]);
+});
+
+test('helper: a ship whose turn ended stays while its helper edits, and leaves once that is quiet', (t) => {
+  const helper = turnEnded(t);
+  const { dir } = helper;
+  const events = [];
+  for (let minute = 2; minute <= 12; minute += 2) {
+    const at = T0 + minute * MIN;
+    events.push(...appendAndPoll(helper, [edit(dir, at, `toolu_${minute}`, path.join(dir, 'src', `${minute}.js`))], at));
+    events.push(...sweepAt(helper, at + MIN));
+  }
+  assert.deepEqual([ofType(events, 'ship-departed'), ofType(events, 'ship-spawned')], [[], []]);
+  assert.equal(ofType(sweepAt(helper, T0 + 18 * MIN), 'ship-departed').length, 1);
+  const [trail] = helper.tracker.trail.store.list();
+  assert.deepEqual(trail.crumbs.filter((crumb) => crumb.kind === 'end').map((crumb) => [crumb.outcome, crumb.ts]),
+    [['done', T0 + SEC], ['quiet', T0 + 12 * MIN]], 'the ship\'s log: done at the turn\'s end, quiet after its helper\'s last edit');
+});
+
 test('helper: one on disk at startup is not replayed; its new edits count once, across polls and scans', (t) => {
   const world = createWorld(t);
   const dir = world.projectDir;
