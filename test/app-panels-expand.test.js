@@ -1,21 +1,24 @@
 'use strict';
 
 // src/renderer/app/panels/expand.js: a list panel expanded from the button in its header (Tasks on
-// the left rail; Fleet, Galaxies, the event feed and Ideas on the right), with the real folds and
-// layout (app/modules.js, app/panels/layout.js), rail widths (app/panels/resize.js), the event feed
-// (app/panels/feed.js), the keys (app/keys.js) and the Tasks panel's hiding (app/project/tasks.js).
+// the left rail; Fleet, Galaxies, the event feed, the ship's log and Ideas on the right), with the
+// real folds and layout (app/modules.js, app/panels/layout.js), rail widths (app/panels/resize.js),
+// the event feed (app/panels/feed.js), the ship's log (app/panels/log/), the keys (app/keys.js) and
+// the Tasks panel's hiding (app/project/tasks.js).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('../src/renderer/panel-layout.js');
 const K = require('../src/renderer/shortcuts.js');
 const { appLayer, runApp } = require('./support/renderer-source');
-const { fakeDocument, fakeElement, withClass } = require('./support/fake-dom');
+const { fakeDocument, fakeElement, textOf, withClass } = require('./support/fake-dom');
+const { did, didPlanet, row, session, stop, trailEvent } = require('./support/ship-log-page');
 
 const RIGHT = ['agents', 'galaxies', 'feed', 'log', 'ideas'];
 const LEFT = ['needs-you', 'tasks', 'summary'];
-const CARDS = ['tasks', 'agents', 'galaxies', 'ideas'];
-const NAMES = { tasks: 'tasks', agents: 'fleet', galaxies: 'galaxies', ideas: 'ideas', feed: 'event feed' };
+const CARDS = ['tasks', 'agents', 'galaxies', 'log', 'ideas'];
+const NAMES = { tasks: 'tasks', agents: 'fleet', galaxies: 'galaxies', log: 'ship\'s log', ideas: 'ideas', feed: 'event feed' };
+const LOG_FILES = ['app/panels/log/panel.js', 'app/panels/log/route.js', 'app/panels/log/did.js', 'app/panels/log/timeline.js'];
 const WINDOW_W = 1600;
 
 /** `before` and `after`, which the fake DOM lacks, on an element made by the page. */
@@ -67,6 +70,11 @@ function page() {
       const actions = head.appendChild(Object.assign(document.createElement('span'), { className: 'panel-head-actions' }));
       actions.appendChild(Object.assign(document.createElement('button'), { className: 'mod-x' }));
       if (key === 'feed') el.appendChild(Object.assign(document.createElement('div'), { id: 'feed-list', className: 'feed-list' }));
+      if (key === 'log') {
+        const note = head.insertBefore(document.createElement('span'), actions);
+        for (const id of ['log-project', 'log-count']) note.appendChild(Object.assign(document.createElement('span'), { id }));
+        for (const id of ['log-tools', 'log-list']) el.appendChild(Object.assign(document.createElement('div'), { id, className: id }));
+      }
     }
   }
   document.querySelectorAll = (selector) => {
@@ -76,17 +84,23 @@ function page() {
 
   const app = appLayer();
   Object.assign(app.state, { projectSettings: { open: false }, current: { view: 'system', projectId: 'p' } });
-  const toasts = [], dismissed = [];
+  const toasts = [], dismissed = [], routes = [];
+  // The system view, as the ship's log asks it to light a planet and draw or take away a route.
+  app.state.activeView = {
+    markPlanet() {}, showRoute: (stops) => { routes.push('show'); return stops.length; }, clearRoute: () => { routes.push('clear'); },
+  };
   Object.assign(app, {
-    uiZoom: () => 1, syncPanelsMenu() {}, renderChromeNow() {}, closePanelsMenu: () => false,
+    uiZoom: () => 1, syncPanelsMenu() {}, closePanelsMenu: () => false,
+    // Of the chrome, only the ship's log draws here (app/chrome-queue.js).
+    renderChromeNow: (mask) => { if (mask & app.const.CHROME.LOG) app.renderShipLog(); },
     showToast: (text) => toasts.push(text), dismissToast: () => { dismissed.push(1); return false; },
     setRailCount() {}, playbackReferenceTs: () => 10_000, projectName: (id) => id,
   });
   const tokens = { '--rail-l': '296px', '--rail-r': '312px', '--dock-h': '52px', '--space-3': '12px', '--sidebar-compact-w': '56px' };
   const getComputedStyle = (el) => ({ display: 'block', getPropertyValue: (name) => (el === document.documentElement ? tokens[name] || '' : '') });
   const window = { AUR_PANEL_LAYOUT: L, AUR_SHORTCUTS: K, AU: {} };
-  runApp(['app/modules.js', 'app/panels/layout.js', 'app/panels/resize.js', 'app/panels/expand.js', 'app/panels/feed.js',
-    'app/keys.js', 'app/project/tasks.js'], app, {
+  const AUR = runApp(['app/modules.js', 'app/panels/layout.js', 'app/panels/resize.js', 'app/panels/expand.js', 'app/panels/feed.js',
+    'app/keys.js', 'app/project/tasks.js', ...LOG_FILES], app, {
     document, window,
     aur: {
       isShown: (el) => Boolean(el) && !el.classList.contains('hidden') && !el.classList.contains('is-dismissed'),
@@ -97,6 +111,7 @@ function page() {
   app.wireKeys();
   app.wireExpand();
   app.wireFeed();
+  app.wireShipLog();
   app.fitRails();
 
   const $ = (id) => document.getElementById(id);
@@ -112,8 +127,11 @@ function page() {
   const press = (key, mods = {}) => document.fire('keydown', {
     key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, target: null, defaultPrevented: false, ...mods,
   });
-  return { app, S, document, $, panelOf, buttonOf, button, wide, folded, width, press, toasts, dismissed };
+  return { AUR, app, S, document, $, panelOf, buttonOf, button, wide, folded, width, press, toasts, dismissed, routes };
 }
+
+/** What a system view's answer gives the ship's log: the project shown and its log. */
+const shown = (projectId, sessions) => ({ projectId, system: { trail: { rev: 1, total: sessions.length, sessions } } });
 
 test('expand: each list card has the feed\'s button, left of its fold chevron, named for the card', () => {
   const { buttonOf, button, panelOf } = page();
@@ -131,8 +149,8 @@ test('expand: each list card has the feed\'s button, left of its fold chevron, n
     assert.deepEqual(button(key), ['false', `Expand the ${NAMES[key]}`, `Expand the ${NAMES[key]}`], key);
     assert.equal(buttonOf(key).getAttribute('aria-keyshortcuts'), null, key);
   }
-  // The ship's log, the Needs you alert and the Summary have none.
-  for (const key of ['log', 'needs-you', 'summary']) assert.equal(buttonOf(key), undefined, key);
+  // The Needs you alert and the Summary have none.
+  for (const key of ['needs-you', 'summary']) assert.equal(buttonOf(key), undefined, key);
 });
 
 test('expand: each card expands from its button, widens its rail, folds its rail\'s other panels, and goes back', () => {
@@ -211,7 +229,7 @@ test('expand: folding or hiding the expanded card, folding its rail or opening o
     fold: (key) => app.setModuleCollapsed(key, true),
     hide: (key) => app.togglePanelHidden(key),
     'fold its rail': (key) => app.setModuleCollapsed(L.rail(L.panel(key).rail).module, true),
-    'open another': (key) => app.setModuleCollapsed(L.panel(key).rail === 'left' ? 'summary' : 'log', false),
+    'open another': (key) => app.setModuleCollapsed(L.panel(key).rail === 'left' ? 'summary' : key === 'log' ? 'ideas' : 'log', false),
     'fold every panel': () => app.toggleAllRails(),
   };
   for (const key of CARDS) {
@@ -247,6 +265,90 @@ test('expand: Tasks goes back as a view hides it, and cannot expand while hidden
   buttonOf('agents').fire('click');
   app.stopTasksView();
   assert.equal(S.panels.expanded, 'agents');
+});
+
+test('expand: the ship\'s log goes back as another view hides it, stays expanded from one system to the next, and cannot expand while hidden', () => {
+  const { app, S, panelOf, buttonOf, wide, width, folded } = page();
+  app.showShipLog(null); // the universe map, as the page starts
+  assert.deepEqual([panelOf('log').classList.contains('hidden'), app.setExpanded('log', true), S.panels.expanded], [true, false, null]);
+  app.showShipLog(shown('p', [session()]));
+  buttonOf('log').fire('click');
+  assert.deepEqual([S.panels.expanded, wide('log'), width('right'), folded(RIGHT)], ['log', true, '640px', ['agents', 'galaxies', 'feed', 'ideas']]);
+  app.showShipLog(shown('q', [])); // another system
+  assert.deepEqual([S.panels.expanded, wide('log')], ['log', true]);
+  app.showShipLog(null); // a view switch
+  assert.deepEqual([S.panels.expanded, wide('log'), width('right'), folded(RIGHT)], [null, false, '312px', []]);
+  assert.equal(buttonOf('log').getAttribute('aria-label'), 'Expand the ship\'s log');
+  // Another panel expanded stays so as the log hides.
+  app.showShipLog(shown('p', [session()]));
+  buttonOf('agents').fire('click');
+  app.showShipLog(null);
+  assert.equal(S.panels.expanded, 'agents');
+});
+
+test('expand: the ship\'s log expands while empty or unreadable, and a folded log draws its sessions as it expands', () => {
+  const { app, S, $, buttonOf } = page();
+  const sessions = () => withClass($('log-list'), 'log-session').length;
+  app.setModuleCollapsed('log', true);
+  app.showShipLog(shown('p', [session()]));
+  assert.equal(sessions(), 0, 'folded, it builds no rows');
+  buttonOf('log').fire('click');
+  assert.deepEqual([S.panels.expanded, S.modules.collapsed.has('log'), sessions()], ['log', false, 1]);
+  buttonOf('log').fire('click');
+  assert.deepEqual([S.panels.expanded, sessions()], [null, 1], 'put back, it stays open with its sessions');
+  app.showShipLog(shown('p', []));
+  buttonOf('log').fire('click');
+  assert.deepEqual([S.panels.expanded, textOf($('log-list'))], ['log', 'No log yet. Sessions in this project are logged as their agents work.']);
+  app.showShipLog({ projectId: 'p', system: { trail: null } });
+  assert.deepEqual([S.panels.expanded, textOf($('log-list'))], ['log', 'The ship\'s log could not be read.']);
+});
+
+test('expand: a picked planet line, a drawn route and its line under the header stay through expanding, a redraw and putting back', () => {
+  const { app, S, $, buttonOf, wide, routes } = page();
+  const routed = session({ route: { stops: [stop('docs'), stop('src')], earlier: 0, cut: false }, did: did({ planets: [didPlanet()] }) });
+  app.showShipLog(shown('p', [routed]));
+  const first = (name) => withClass($('log-list'), name)[0];
+  first('log-route').fire('click');
+  first('log-did-planet').fire('click');
+  const held = () => [S.shipLog.route && S.shipLog.route.session.id, first('log-route-note').hidden, textOf(first('log-route-note')),
+    first('log-did-planet').getAttribute('aria-pressed'), first('log-route').getAttribute('aria-label')];
+  const before = held();
+  assert.deepEqual(before, ['a1', false, 'Route on the map: 2 stops', 'true', 'Hide the route']);
+  buttonOf('log').fire('click');
+  assert.deepEqual([wide('log'), held()], [true, before], 'expanded');
+  // A newer wording of the session redraws its section while expanded.
+  app.takeShipLogEvent(trailEvent({ ...routed, ship: 'Orion-1b', to: 3000 }, 2, { total: 1 }));
+  app.renderShipLog();
+  assert.deepEqual([S.panels.expanded, textOf(first('log-ship')), held()], ['log', 'Orion-1b', before], 'redrawn');
+  buttonOf('log').fire('click');
+  assert.deepEqual([wide('log'), held()], [false, before], 'put back');
+  assert.deepEqual(routes, ['show'], 'the route was drawn once and never taken away');
+});
+
+test('expand: with a neighbor expanded the ship\'s log shows folded, its own fold and its route left as they were', () => {
+  const { app, S, $, buttonOf, folded, routes } = page();
+  app.showShipLog(shown('p', [session({ route: { stops: [stop('docs')], earlier: 0, cut: false } })]));
+  withClass($('log-list'), 'log-route')[0].fire('click');
+  buttonOf('agents').fire('click');
+  assert.deepEqual([folded(['log']), S.modules.collapsed.has('log'), S.shipLog.route !== null, routes], [['log'], false, true, ['show']]);
+  buttonOf('agents').fire('click');
+  assert.deepEqual([folded(['log']), withClass($('log-list'), 'log-route-note')[0].hidden], [[], false]);
+});
+
+test('expand: the ship\'s log stays expanded at either recording level, as main reads it again, and through a filter', async () => {
+  const { AUR, app, S, $, buttonOf, wide } = page();
+  const asked = () => withClass($('log-list'), 'log-asked').map(textOf);
+  app.showShipLog(shown('p', [session({ title: null })])); // level 1: signals only
+  buttonOf('log').fire('click');
+  assert.deepEqual(asked(), []);
+  for (const [title, said] of [['Add a CSV export', ['Asked: "Add a CSV export"']], [null, []]]) {
+    // A change of level while not on LIVE: the log is read again (app/panels/log/level.js).
+    AUR.fetchSystem = async () => ({ trail: { rev: 2, total: 1, sessions: [session({ title, rows: [row(), row({ ts: 900, kind: 'wait', words: 'Waited', object: '', planet: null, key: null, files: [] })], rowTotal: 2 })] } });
+    await app.reloadShipLog();
+    assert.deepEqual([S.panels.expanded, wide('log'), asked()], ['log', true, said], String(title));
+  }
+  withClass($('log-tools'), 'chip').find((chip) => chip.textContent === 'Waits').fire('click');
+  assert.deepEqual([S.panels.expanded, withClass($('log-list'), 'log-row').map((b) => b.getAttribute('aria-label'))], ['log', ['14:02 Waited']]);
 });
 
 test('expand: the feed keeps its own ways in, Shift E and the panels menu\'s entry, and its expanded list', () => {

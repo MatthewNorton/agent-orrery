@@ -86,3 +86,8 @@
 .log-files li { color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
 .log-files .log-files-more { color: var(--ink-3); font-family: var(--font-sans); }
 .log-more { padding: 2px var(--space-3) 0 calc(var(--space-3) + 62px); color: var(--ink-3); font-size: 12px; line-height: 16px; }
+
+/* Expanded (app/panels/expand.js): the rail's height, and the project's name and the planet chips
+   cut short only past wider caps; the rest grows or wraps into the width by itself. */
+.log-panel.is-wide .log-project { max-width: 360px; }
+.log-panel.is-wide .log-planet { max-width: 220px; }

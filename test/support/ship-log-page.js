@@ -57,7 +57,7 @@ function loadPanel({ layout = false } = {}) {
     showToast: (text) => toasts.push(text),
     ...(layout
       ? { syncPanelsMenu() {}, syncExpanded() {}, foldedByExpanded: () => false, titleWithKey() {}, keyChips: () => '', dismissToast() {} }
-      : { panelState: (key) => (key === 'log' ? panel.state : 'open') }),
+      : { panelState: (key) => (key === 'log' ? panel.state : 'open'), syncExpanded() {} }),
   });
   // The bridge's export: each call's arguments, answered by `bridge.answer`.
   const bridge = { answer: async () => ({ ok: true, name: 'log.md' }) };
