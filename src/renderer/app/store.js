@@ -15,6 +15,7 @@
 
   /** @param {Snapshot} snap */
   A.seedStore = function seedStore(snap) {
+    A.away?.reset();
     const h = snap && snap.buildHistogram;
     S.store.buildHistogram = h && Array.isArray(h.bins) && h.bins.length === 48 && h.bins.every(Number.isFinite)
       ? { day: h.day, bins: h.bins.slice() } : null;
