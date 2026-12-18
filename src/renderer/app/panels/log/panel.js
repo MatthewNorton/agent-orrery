@@ -128,6 +128,7 @@
     log.opening = null;
     if (!log.els) return;
     log.els.panel.classList.toggle('hidden', !projectId);
+    A.syncExpanded('log', false); // expanded, it goes back as another view hides it (app/panels/expand.js)
     if (log.els.compact) log.els.compact.classList.toggle('hidden', !projectId);
     A.renderShipLog();
   };

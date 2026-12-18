@@ -313,7 +313,7 @@ const NODES = {
   agentl: { label: 'agent-launcher.js', lines: 398, note: 'factory', layer: 'main', path: 'src/main/agent-launcher.js',
     job: 'Finds the native codex binary on PATH (never inside the project) and spawns codex exec detached.',
     issues: ['The task-text prompt path never runs in production: the coordinator does not pass text'] },
-  terml: { label: 'terminal/*.js', lines: 492, note: 'target · focus · launcher', layer: 'main', path: 'src/main/terminal/',
+  terml: { label: 'terminal/*.js', lines: 511, note: 'target · focus · launcher', layer: 'main', path: 'src/main/terminal/',
     job: 'target.js finds the live session\'s own terminal and focus.js brings it forward (with process.js and macos.js); for a dormant project, launcher.js builds and spawns the terminal command for its folder: shell:false, detached, unref.',
     issues: ['launcher.js: unit tests cover macOS and Linux only; Windows only via grade-control'] },
   pathsafety: { label: 'path-safety.js', lines: 395, note: 'functions', layer: 'main', path: 'src/main/path-safety.js',
@@ -427,7 +427,7 @@ const NODES = {
   appstate: { label: 'app/state.js', lines: 284, note: 'AUR.app.state', layer: 'app', path: 'src/renderer/app/state.js',
     job: 'Creates AUR.app.state (one shared mutable object: store, view, epochs, replay flags, per-panel state) and AUR.app.const.',
     issues: ['Every module reads and writes the same object; ownership is by convention only'] },
-  shell: { label: 'index.html + styles/*.css', lines: 2904, note: '683 + 2,221', layer: 'app', path: 'src/renderer/',
+  shell: { label: 'index.html + styles/*.css', lines: 2916, note: '683 + 2,233', layer: 'app', path: 'src/renderer/',
     job: 'Every panel exists in the HTML from the start; modules show and hide them. styles/ holds every style, in 14 files.',
     issues: ['The test harness drives the app through its element ids'] },
 
@@ -1133,7 +1133,7 @@ const SIZES_MAIN = [
   ['shared/atomic-write.js', 48], ['shared/plain-file.js', 50], ['shared/throttle.js', 33], ['shared/app-name.js', 8], ['shared/values.js', 86], ['shared/ids.js', 48], ['shared/build-histogram.js', 55], ['shared/byte-names.js', 39], ['user-data.js', 52],
 ];
 const SIZES_REN = [
-  ['styles/*.css', 2221, 0, 'shell'], ['scene/universe/view.js', 297, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
+  ['styles/*.css', 2233, 0, 'shell'], ['scene/universe/view.js', 297, 0, 'view'], ['scene/universe/labels.js', 271, 0, 'view'], ['scene/universe/stats.js', 165, 0, 'view'],
   ['scene/universe/galaxies.js', 240, 0, 'view'], ['scene/universe/glyphs.js', 145, 0, 'view'], ['scene/universe/ships.js', 56, 0, 'view'], ['scene/universe/stars.js', 262, 0, 'view'],
   ['scene/system/view.js', 256, 0, 'view'], ['scene/system/planets.js', 67, 0, 'view'], ['scene/system/ships.js', 222, 0, 'view'], ['scene/system/route.js', 276, 0, 'view'], ['scene/system/focus.js', 283, 0, 'view'], ['scene/system/belt.js', 43, 0, 'view'], ['scene/system/exhaust.js', 102, 0, 'view'], ['scene/system/worlds.js', 100, 0, 'view'],
   ['scene/common.js', 317, 0, 'view'], ['scene/sky.js', 72, 0, 'view'], ['scene/travel.js', 139, 0, 'view'],
@@ -1145,7 +1145,7 @@ const SIZES_REN = [
   ['app/chrome.js', 282, 0, 'app'], ['app/chrome-hud.js', 344, 0, 'app'], ['index.html', 683, 0, 'shell'], ['app/agent-focus.js', 330, 0, 'app'],
   ['app/travel.js', 351, 0, 'app'], ['app/travel-controls.js', 65, 0, 'app'], ['app/keys.js', 185, 0, 'app'], ['app/modules.js', 93, 0, 'app'], ['app/toast.js', 92, 0, 'app'],
   ['app/render-quality.js', 53, 0, 'app'], ['app/settings-tabs.js', 51, 0, 'app'], ['app/scenery.js', 45, 0, 'app'],
-  ['app/panels/expand.js', 118, 0, 'app'], ['app/panels/feed.js', 187, 0, 'app'], ['app/panels/log/level.js', 88, 0, 'app'], ['app/panels/log/route.js', 139, 0, 'app'], ['app/panels/log/panel.js', 375, 0, 'app'], ['app/panels/log/did.js', 72, 0, 'app'], ['app/panels/log/timeline.js', 71, 0, 'app'], ['app/panels/resize.js', 243, 0, 'app'], ['app/panels/menu.js', 138, 0, 'app'], ['app/panels/layout.js', 107, 0, 'app'],
+  ['app/panels/expand.js', 119, 0, 'app'], ['app/panels/feed.js', 187, 0, 'app'], ['app/panels/log/level.js', 88, 0, 'app'], ['app/panels/log/route.js', 139, 0, 'app'], ['app/panels/log/panel.js', 376, 0, 'app'], ['app/panels/log/did.js', 72, 0, 'app'], ['app/panels/log/timeline.js', 71, 0, 'app'], ['app/panels/resize.js', 243, 0, 'app'], ['app/panels/menu.js', 138, 0, 'app'], ['app/panels/layout.js', 107, 0, 'app'],
   ['app/panels/look.js', 82, 0, 'app'], ['app/panels/launch.js', 76, 0, 'app'],
   ['app/project/settings.js', 349, 0, 'app'], ['app/project/forget.js', 81, 0, 'app'], ['app/project/backup.js', 95, 0, 'app'], ['procedural-worlds.js', 130, 0, 'view'], ['ship-assets.js', 336, 0, 'view'],
   ['ship-assets-hulls.js', 294, 0, 'view'], ['ship-assets-api.js', 186, 0, 'view'],
