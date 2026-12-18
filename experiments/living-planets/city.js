@@ -138,7 +138,7 @@
         mesh.metadata={plot:index};
         mesh.isPickable=true;
       }
-      return {item,y};
+      return {item,y,deck:source===parts.lower || source===parts.upper};
     }
     const stages=[add(parts.foot,0),add(parts.lower,sill),add(parts.door,0)];
     const cap=add(parts.caps[site.kind],sill+storey);
@@ -153,15 +153,14 @@
       stages.forEach(({item},i)=>item.setEnabled(i<count));
       cap.y=sill+storey+Math.max(0,decks-1)*(storey+gap);
       cap.item.position.y=cap.y;
+      cap.item.setEnabled(true);
       return cap.y+L.equipment.height[site.kind];
     }
     node.setEnabled(false);
-    function assembly(decks,from=0) {
-      const sections=stages.slice(stageCount(from),stageCount(decks));
-      const labels=L.assemblyPlan(decks,site.kind,from);
-      return [...sections,cap].map(({item,y},i)=>({item,y,label:labels[i],door:item===stages[2].item}));
+    function growth(from,decks) {
+      return [...stages.slice(stageCount(from),stageCount(decks)),cap];
     }
-    return {node,set,decks:0,assembly};
+    return {node,set,decks:0,kind:site.kind,stages,stageCount,cap,growth};
   }
 
   // Service lanes sit inside each row of airlocks. Share one curved segment per radius.
@@ -224,7 +223,24 @@
   L.settlement=function(scene,root,m,model) {
     const pave=streets(scene,root,m,model.sites);
     const parts=kit(scene,m), plots=[], near=new Map(), far=[];
-    const rig=L.constructionRig(scene,root,parts.materials);
+    let siteKit,openFrame;
+    function site() {
+      return siteKit ||= L.worksite(scene,root,parts.materials);
+    }
+    // Colony playback only needs the silhouette of the exposed steel.
+    function frame(node) {
+      if(!openFrame) {
+        openFrame=L.assembly(scene,null,'open frame',g=>{
+          const m=parts.materials;
+          for(const [x,z] of section(.14)) g.box(m.structural,x,storey/2,z,.118,storey,.118);
+          for(const y of [.052,storey-.052])g.slab(m.dark,section(.129),y-.05,y+.05);
+        });
+        openFrame.setEnabled(false);
+      }
+      const frame=openFrame.instantiateHierarchy(node);
+      for(const mesh of frame.getChildMeshes()) mesh.isPickable=false;
+      return frame;
+    }
     function sync(state,path,extra,isolate,animate) {
       pave(state,isolate);
       const moving=[];
@@ -249,11 +265,14 @@
         plot.node.rotation.y=angle;
         plot.decks=decks;
         plot.height=plot.set(decks);
-        if(animate && decks>before) moving.push(plot.assembly(decks,before));
+        if(animate && decks>before) {
+          plot.frame ||= frame(plot.node);
+          moving.push({parts:plot.growth(before,decks),frame:plot.frame});
+        }
         changed=true;
       }
       return {changed,moving};
     }
-    return {sync,plots,rig};
+    return {sync,plots,site};
   };
 })(window.AUR.living,BABYLON);

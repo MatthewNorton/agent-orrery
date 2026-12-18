@@ -30,10 +30,6 @@
         <h2 id="title">src</h2><p id="stats"></p>
       </div>
       <div id="readout" hidden><span class="tag" id="readout-status"></span><strong id="readout-name"></strong></div>
-      <div id="assembly" hidden role="group" aria-label="Construction playback">
-        <button id="build-play">Pause</button>
-        <div><span id="phase"></span><input type="range" min="0" max="1000" value="0" id="build-progress" aria-label="Construction position"></div>
-      </div>
       <div id="locator" hidden aria-hidden="true"></div>
       <div id="tools">
         <button id="wide">Colony</button>
@@ -67,7 +63,17 @@
       </div>
     </aside>
   </main>
-  <footer aria-label="Replay Git history">
+  <footer id="assembly" hidden aria-label="Construction playback">
+    <button id="build-play">Pause</button>
+    <div id="build-caption"><small id="build-step" class="tag accent"></small><strong id="phase"></strong></div>
+    <div id="build-time">
+      <div id="segments" aria-hidden="true"></div>
+      <input type="range" min="0" max="1000" value="0" id="build-progress" aria-label="Construction position">
+    </div>
+    <button id="speed" aria-label="Playback speed">1×</button>
+    <button id="finish">Exit build</button>
+  </footer>
+  <footer id="history" aria-label="Replay Git history">
     <button id="play"></button>
     <div id="bar">
       <button class="square" id="prev" aria-label="Previous commit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14m12-14-9 7 9 7z"/></svg></button>
@@ -81,7 +87,7 @@
     <h2 id="about">How this planet grows</h2>
     <p id="scope"></p>
     <p><strong>One building per file.</strong> A file gets its first deck when it appears. When its change count doubles to 2, 4, 8 and beyond, it gains another deck. Old paths remain as a record of work, even after a rename or deletion.</p>
-    <p><strong>Watch a build.</strong> The observatory, greenhouse, fuel works and habitat share a common base. Their roof types give the colony variety. Only file activity determines the number of decks. Construction stages illustrate how the parts fit together.</p>
+    <p><strong>Watch a build.</strong> The observatory, greenhouse, fuel works and habitat share a common base. Their roof types give the colony variety. Only file activity determines the number of decks. Watch the crane lift a window panel onto each new steel frame. Scrub the construction slider to inspect the work before the walls close and the lights come on.</p>
     <p><strong>Follow the arcs.</strong> Brighter routes on the planet map show folders that changed together more often.</p>
     <p><strong>Try it.</strong> Replay growth or drag the timeline. Pick a file to fly to its building. Preview an extra deck without touching the file. Changing the date clears the preview.</p>
     <form method="dialog"><button>Back to planet</button></form>
@@ -89,9 +95,10 @@
   <script src="../../node_modules/babylonjs/babylon.js"></script>
   <script src="recording.js"></script><script src="maps.js"></script>
   <script src="../../src/renderer/worlds/noise.js"></script>
-  <script src="history.js"></script><script src="planet.js"></script>
+  <script src="history.js"></script><script src="sequence.js"></script><script src="planet.js"></script>
   <script src="scout.js"></script><script src="harbor.js"></script>
   <script src="terrain.js"></script><script src="habitat.js"></script><script src="equipment.js"></script>
+  <script src="crane.js"></script><script src="workshop.js"></script><script src="worksite.js"></script>
   <script src="construction.js"></script><script src="city.js"></script><script src="atlas.js"></script>
   <script src="view.js"></script><script src="controls.js"></script>
 </body>

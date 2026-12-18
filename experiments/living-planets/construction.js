@@ -1,140 +1,122 @@
-// A construction film positions the same rigid parts used in the finished building.
-// Time is normalized, so pausing, reverse scrubbing and replay all use the same pose.
+// Both the colony time-lapse and the detailed worksite use the real plot.
+// A seek resolves all visible geometry from the clock, including in reverse.
 'use strict';
-(function (L,B) {
-  const {v}=window.AUR.useShipModule('breakwater/fabrication');
-  const {clamp,smooth}=window.AUR.worlds.math;
+(function (L) {
+  const {assemblyPlan,phaseAt}=L.sequence;
+  const {clamp}=window.AUR.worlds.math;
 
-  L.constructionRig=function(scene,parent,m) {
-    const root=new B.TransformNode('installation frame',scene);
-    root.parent=parent;
-    const mast=L.assembly(scene,root,'guide rails',g=>{
-      for(const s of [-1,1]) for(const z of [-1.29,1.29]) {
-        for(const dx of [-.093,.093]) {
-          g.bar(m.structural,v(4.12*s+dx,0,z),v(4.12*s+dx,1,z),.095,.062);
-        }
-        for(let j=0;j<10;j++) {
-          const x=4.12*s, shift=j%2?.105:-.105;
-          g.bar(m.saffron,v(x+shift,j/10,z),v(x-shift,(j+1)/10,z),.045,.022);
-        }
-      }
-    });
-    L.assembly(scene,root,'jack pads',g=>{
-      for(const s of [-1,1]) {
-        g.box(m.dark,s*4.12,.077,0,.546,.154,3.55);
-        for(const z of [-1.29,1.29]) {
-          g.box(m.saffron,s*4.12,.219,z,.493,.286,.432);
-          g.box(m.dark,s*4.12,.366,z,.354,.028,.406);
-        }
-      }
-    });
-    const jaws=L.assembly(scene,root,'traveling clamps',g=>{
-      for(const s of [-1,1]) {
-        g.girder(m.saffron,v(s*3.72,0,-1.51),v(s*3.72,0,1.51),.182,.169);
-        for(const z of [-1.29,1.29]) {
-          g.box(m.structural,s*4.12,0,z,.384,.394,.313);
-          g.box(m.saffron,s*3.66,0,z,.706,.173,.224);
-          g.box(m.dark,s*3.268,-.024,z,.173,.111,.195);
-          g.box(m.lamp,s*4.12,.161,z-.161,.226,.053,.038);
-        }
-      }
-    });
-    root.setEnabled(false);
-    return {
-      place(plot,stage,height) {
-        root.setEnabled(true);
-        root.position.copyFrom(plot.node.position);
-        mast.scaling.y=plot.height+1.44;
-        jaws.setEnabled(!stage.door);
-        jaws.position.y=height+.173;
-      },
-      hide(){root.setEnabled(false);},
-    };
-  };
-
-  function position(parts,amount,rig,plot,still) {
+  function growPlot({parts,frame},amount) {
     const progress=clamp(amount)*parts.length;
-    const index=Math.min(parts.length-1,Math.floor(progress));
-    for(const [i,stage] of parts.entries()) {
-      const local=clamp(progress-i);
-      const lift=still ? 0 : 1-smooth(0,.88,local);
-      stage.item.setEnabled(i<=index);
-      stage.item.position.y=stage.y+(stage.door ? 0 : lift*(rig?1.82:2.54));
-      stage.item.position.z=stage.door?-1.88*lift:0;
+    let frameY=null,changed=false;
+    for(const [i,{item,y,deck}] of parts.entries()) {
+      const local=progress-i;
+      if(deck && local>=0 && local<.89) frameY=y;
+      const show=local>=(deck ? .89 : .42);
+      if(item.isEnabled(false)!==show) {
+        item.setEnabled(show);
+        changed=true;
+      }
     }
-    const current=parts[index];
-    if(rig) {
-      if(amount>=1) rig.hide();
-      else rig.place(plot,current,current.item.position.y);
+    if(frameY!==null && frame.position.y!==frameY) {
+      frame.position.y=frameY;
+      changed=true;
     }
-    return index;
+    if(frame.isEnabled(false)!==(frameY!==null)) {
+      frame.setEnabled(frameY!==null);
+      changed=true;
+    }
+    return changed;
   }
 
-  L.construction=function(rig,redraw,reduced) {
+  L.construction=function(createSite,redraw,reduced) {
     const el=id=>document.getElementById(id);
-    const panel=el('assembly'), range=el('build-progress'), play=el('build-play');
-    let program=null,time=0,playing=false;
+    const panel=el('assembly'),range=el('build-progress'),play=el('build-play');
+    const segments=el('segments'), speed=el('speed');
+    let program=null,time=0,playing=false,rate=1;
     function paint() {
       if(!program) return;
-      const {groups,plot}=program;
-      if(plot) {
-        const parts=groups[0];
-        const i=position(parts,time,rig,plot,reduced.matches);
-        const caption=time===1 ? 'Construction complete' : parts[i].label;
-        const label=(i+1)+' / '+parts.length+' · '+caption;
-        if(el('phase').textContent!==label) el('phase').textContent=label;
+      const {plan,site,groups}=program;
+      if(site) {
+        const phase=phaseAt(plan,time);
+        const caption=time===1?'Construction complete':phase.label;
+        const label=(phase.index+1)+' / '+plan.steps.length+' · '+caption;
+        if(range.getAttribute('aria-valuetext')!==label) {
+          range.setAttribute('aria-valuetext',label);
+          el('phase').textContent=caption;
+          el('build-step').textContent='Stage '+(phase.index+1)+' / '+plan.steps.length;
+          for(const [i,bar] of Array.from(segments.children).entries()) {
+            bar.className=i<phase.index || time===1?'past':i===phase.index?'current':'';
+          }
+        }
         range.value=Math.round(time*1000);
-        range.setAttribute('aria-valuetext',label);
         const action=playing?'Pause':time===1?'Replay':'Play';
         if(play.textContent!==action) play.textContent=action;
-        // A stepped preview only needs new shadows when the visible parts change.
         if(reduced.matches && program.lastPose===label) return;
-        program.lastPose=reduced.matches ? label : null;
+        program.lastPose=reduced.matches?label:null;
+        if(reduced.matches) phase.t=1;
+        site.paint(phase);
       } else {
-        groups.forEach((parts,i)=>{
+        let changed=false;
+        groups.forEach((group,i)=>{
           const delay=groups.length===1?0:.36*i/(groups.length-1);
-          const progress=(time-delay)/(groups.length===1?1:.64);
-          position(parts,progress);
-          if(progress<0) parts[0].item.setEnabled(false);
+          if(growPlot(group,(time-delay)/(groups.length===1?1:.64))) changed=true;
         });
+        if(!changed) return;
       }
       redraw();
     }
     function stop() {
       if(!program) return;
       playing=false;
-      time=1;
-      paint();
+      if(program.site) program.site.stop();
+      else {time=1;paint();}
       program=null;
       panel.hidden=true;
+      document.querySelector('.skip').href='#play';
     }
     function watch(plot,from=0) {
       stop();
-      const parts=plot.assembly(plot.decks,from);
-      program={groups:[parts],plot,duration:1.52*parts.length};
+      const site=createSite();
+      site.start(plot);
+      const plan=assemblyPlan(plot.decks,plot.kind,from);
+      program={site,plan,duration:plan.duration};
+      segments.replaceChildren(...plan.steps.map(step=>{
+        const bar=document.createElement('i');
+        bar.style.flexGrow=step.seconds;
+        return bar;
+      }));
+      range.removeAttribute('aria-valuetext');
       time=0;playing=true;
       panel.hidden=false;
+      document.querySelector('.skip').href='#build-play';
       paint();
+      return site.root;
     }
     function grow(groups) {
-      if(!groups.length || reduced.matches) return;
+      if(!groups.length) return;
       program={groups,duration:1.34};
       time=0;playing=true;
       paint();
     }
     function tick(dt) {
       if(!playing) return;
-      time=Math.min(1,time+dt/program.duration);
+      time=Math.min(1,time+dt*(program.site?rate:1)/program.duration);
       if(time===1) playing=false;
       paint();
-      if(!playing && !program.plot) program=null;
+      if(!playing && !program.site) program=null;
     }
-    function pause() { playing=false;if(program?.plot) paint(); }
+    function pause() { playing=false;if(program?.site) paint(); }
+    speed.onclick=()=>{
+      rate=rate===1?2:1;
+      speed.textContent=rate+'×';
+      speed.setAttribute('aria-label','Playback speed '+rate+'×');
+    };
     play.onclick=()=>{
+      if(!program?.site) return;
       if(time===1) time=0;
       playing=!playing;paint();
     };
     range.oninput=()=>{playing=false;time=Number(range.value)/1000;paint();};
-    return {watch,grow,tick,pause,stop,active:()=>playing};
+    return {watch,grow,tick,pause,stop,inWorksite:()=>Boolean(program?.site)};
   };
-})(window.AUR.living,BABYLON);
+})(window.AUR.living);

@@ -34,6 +34,7 @@
     let previousMode;
     function sync(state,id,path,extra,isolate,animate) {
       root.setEnabled(id!==null);
+      fill.intensity=.09;shadows.setDarkness(0);
       if (id===null) { previousMode=undefined;return; }
       structures.setEnabled(state.visits.size>0);
       for(const item of [yard,ground,rocks]) item.setEnabled(!isolate);
@@ -50,7 +51,16 @@
       map.resetRefreshCounter();
       return moving;
     }
-    return {sync,city,refresh:()=>map.resetRefreshCounter()};
+    function worksite(site,plot) {
+      fill.intensity=.34;
+      shadows.setDarkness(.14);
+      ground.setEnabled(true);
+      rocks.setEnabled(true);
+      previousMode=undefined;
+      map.renderList=[rocks,...plot.node.getChildMeshes(),...site.getChildMeshes()];
+      map.resetRefreshCounter();
+    }
+    return {sync,city,worksite,refresh:()=>map.resetRefreshCounter()};
   }
 
   L.view=function(canvas,model,select) {
@@ -80,7 +90,7 @@
       byId('tour').textContent=run?'Stop flight':'Fly around';
     }
     byId('tour').onclick=()=>tour(!flight);
-    const motion=L.construction(station.city.rig,()=>{dirty=true;station.refresh();},reduced);
+    const motion=L.construction(station.city.site,()=>{dirty=true;station.refresh();},reduced);
     function wide() {
       Object.assign(dest,overview);tour(false);
     }
@@ -106,7 +116,7 @@
       const transition=isolated!==solo;
       isolated=solo;
       camera.fov=isolated ? .32 : .74;
-      const moving=station.sync(state,id,path,extra,isolated,animate);
+      const moving=station.sync(state,id,path,extra,isolated,animate && !reduced.matches);
       if(moving?.length) motion.grow(moving);
       globe.sync(state,id===null);
       bodies.setSurface(id!==null,isolated);
@@ -133,12 +143,15 @@
     }
     function watch(extra) {
       const plot=station.city.plots[chosen.plot];
-      const framing=Math.max(34,(plot.height+2.63)*4.72);
+      const framing=Math.max(20.1,(Math.max(plot.cap.y+3.98,plot.height)+2.13)*2.27);
+      camera.fov=.48;
+      bodies.setSurface(true,false);
       inspectionDistance=framing;
-      Object.assign(dest,{heading:.36,tilt:.21,distance:framing,y:(plot.height+1.15)/2});
+      Object.assign(dest,{heading:.295,tilt:.097,distance:framing,y:Math.max(plot.cap.y+3.98,plot.height)*.476});
       Object.assign(pose,dest);
       tour(false);
-      motion.watch(plot,extra?plot.decks-1:0);
+      const site=motion.watch(plot,extra?plot.decks-1:0);
+      station.worksite(site,plot);
     }
     function reset() {
       Object.assign(dest,{yaw:0,pitch:0,zoom:1});
@@ -159,7 +172,7 @@
         aim.set(0,0,0);
       } else {
         // In portrait the span from the stair rails to the far corners limits the framing.
-        const fit=isolated ? Math.max(1,(byId('assembly').hidden?27:33)*height/(width*inspectionDistance)) : clamp(height/width*1.16,1,2.45);
+        const fit=isolated ? Math.max(1,(motion.inWorksite()?26:27)*height/(width*inspectionDistance)) : clamp(height/width*1.16,1,2.45);
         const distance=pose.distance*fit;
         const reach=distance*Math.cos(pose.tilt);
         aim.set(pose.x,pose.y,pose.z);
@@ -181,7 +194,7 @@
       if (focus===null) {
         dest.yaw-=dx; dest.pitch=clamp(dest.pitch+dy,-1.36,1.36);
       } else {
-        dest.heading-=dx; dest.tilt=clamp(dest.tilt+dy,isolated?-1.56:.12,1.56);
+        dest.heading-=dx; dest.tilt=clamp(dest.tilt+dy,!isolated ? .12 : motion.inWorksite() ? .035 : -1.56,1.56);
       }
     }
     function zoom(amount) {
@@ -203,7 +216,7 @@
     canvas.onpointerup=e=>{
       const click=drag && drag.id===e.pointerId && drag.moved<6;
       drag=null;
-      if (!click) return;
+      if (!click || isolated) return;
       const rect=canvas.getBoundingClientRect();
       const found=scene.pick(e.clientX-rect.left,e.clientY-rect.top);
       const info=found?.pickedMesh?.metadata;
@@ -237,11 +250,11 @@
       if(document.hidden) return;
       // The site has moving clouds. Hold a settled map or inspection still until input,
       // resize, a model change or a context restore invalidates that frame.
-      const animated=motion.active() || (!reduced.matches && (flight || (focus!==null && !isolated)));
-      const still=!animated && scene.activeCamera===camera && keys.every(key=>pose[key]===dest[key]);
-      if(still && !dirty) return;
       const dt=Math.min(engine.getDeltaTime()/1000,.1);
       if(byId('loading').hidden) motion.tick(dt);
+      const animated=!reduced.matches && (flight || (focus!==null && !isolated));
+      const still=!animated && scene.activeCamera===camera && keys.every(key=>pose[key]===dest[key]);
+      if(still && !dirty) return;
       fly(dt);
       if(!reduced.matches && focus!==null && !isolated) bodies.update(dt);
       scene.render();

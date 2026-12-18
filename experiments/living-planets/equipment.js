@@ -21,14 +21,10 @@
     m.glass.backFaceCulling=true;
   }
 
-  function observatory(g,m,far) {
+  // Stage zero makes the complete model. The three other values build the
+  // individual roof sections from these same datums for the construction view.
+  function observatory(g,m,far,stage=0) {
     const y=.748,rx=2.44,rz=1.91,height=2.45;
-    g.tube(m.dark,v(0,seat,0),v(0,y,0),1.767,1.87,32);
-    g.band(m.pipe,1.74,1.913,.515,.674,0,TAU,32);
-    for(const side of [-1,1]) {
-      g.box(m.structural,side*1.67,.504,0,1.47,.42,1.572);
-      for(let j=0;j<3;j++) g.box(m.lamp,side*(1+j*.394),.58,-1.648+j*.217,.24,.054,.103);
-    }
     // Two halves of an ellipsoid, cut along parallel rails so the aperture has real depth.
     const point=(x,t,lift=0)=>{
       const arc=Math.sqrt(Math.max(0,1-(x/rx)**2));
@@ -36,6 +32,7 @@
     };
     const n=far?12:28, hoops=far?5:11;
     for(const side of [-1,1]) {
+      if(stage && stage!==(side<0?2:3)) continue;
       for(let i=0;i<n;i++) {
         const t=i*Math.PI/n,u=(i+1)*Math.PI/n;
         for(let k=0;k<hoops;k++) {
@@ -51,6 +48,15 @@
         g.plate(m.dark,[point(r,t),point(r,u),point(r,u,-.17),point(r,t,-.17)],v(-side,0,0));
         if(side===1 && i>=n/2) g.plate(m.structural,[point(-.61,t),point(.61,t),point(.61,u),point(-.61,u)],v(0,0,1));
       }
+      if(!far) {
+        for(let j=0;j<6;j++) {
+          const t=.13+j*.25;
+          g.tube(m.brass,point(side*.617,t,.099),point(side*.617,t,.126),.018,.015,6);
+        }
+        const a=v(side*1.87,.872,-1.13);
+        g.box(m.dark,a.x,a.y,a.z,.275,.287,.11);
+        for(let j=0;j<6;j++)g.box(m.pipe,a.x,a.y-.115+j*.044,a.z-.068,.246,.018,.026);
+      }
       if(!far) for(let i=1;i<4;i++) {
         const t=i*Math.PI/4;
         for(let j=0;j<10;j++) {
@@ -58,6 +64,13 @@
           g.bar(m.pipe,point(x(j),t,.005),point(x(j+1),t,.005),.015,.017);
         }
       }
+    }
+    if(stage>1) return;
+    g.tube(m.dark,v(0,seat,0),v(0,y,0),1.767,1.87,32);
+    g.band(m.pipe,1.74,1.913,.515,.674,0,TAU,32);
+    for(const side of [-1,1]) {
+      g.box(m.structural,side*1.67,.504,0,1.47,.42,1.572);
+      for(let j=0;j<3;j++) g.box(m.lamp,side*(1+j*.394),.58,-1.648+j*.217,.24,.054,.103);
     }
     // Azimuth table, trunnions and stepped lens barrel, on a common elevation axis.
     g.tube(m.dark,v(0,y,0),v(0,1.45,0),.675,.473,16);
@@ -82,17 +95,6 @@
             [normal(r,a),normal(r,b),normal(t,b),normal(t,a)]);
         }
       }
-      for(const s of [-1,1]) {
-        for(let j=0;j<6;j++) {
-          const t=.13+j*.25;
-          g.tube(m.brass,point(s*.617,t,.099),point(s*.617,t,.126),.018,.015,6);
-        }
-        const a=v(s*1.87,.872,-1.13);
-        g.box(m.dark,a.x,a.y,a.z,.275,.287,.11);
-        for(let j=0;j<6;j++)g.box(m.pipe,a.x,a.y-.115+j*.044,a.z-.068,.246,.018,.026);
-      }
-    }
-    if(!far) {
       for(const s of [-1,1]) {
         g.girder(m.structural,v(s*.438,.76,-.46),v(s*.438,1.55,-.15),.095,.078,v(s,0,0));
         g.tube(m.brass,v(s*.51,.817,-.816),v(s*.515,1.48,-.53),.045);
@@ -127,29 +129,34 @@
       }
     }
   }
-  function greenhouse(g,m,far) {
+  function greenhouse(g,m,far,stage=0) {
     const span=2.613, n=far?10:20;
     const hoop=(x,j,r=1.522)=>v(x,.563+r*Math.sin(j*Math.PI/n),-r*Math.cos(j*Math.PI/n));
-    g.box(m.dark,0,.427,0,5.332,.268,3.18);
-    g.box(m.olive,0,.61,0,4.92,.188,2.694);
+    if(!stage || stage===1) {
+      g.box(m.dark,0,.427,0,5.332,.268,3.18);
+      g.box(m.olive,0,.61,0,4.92,.188,2.694);
+      const rand=window.AUR.worlds.math.lcg(841);
+      for(const row of [-1,0,1]) growingBed(g,m,row,far,rand);
+    }
+    if(stage===1) return;
     for(let j=0;j<n;j++) {
       const normal=hoop(0,j+.5).subtract(v(0,.563,0));
-      g.plate(m.glass,[hoop(-span,j),hoop(span,j),hoop(span,j+1),hoop(-span,j+1)],normal);
-      if(j%2===0) g.bar(m.pipe,hoop(-span,j),hoop(span,j),.019,.024,normal);
+      if(stage!==2) g.plate(m.glass,[hoop(-span,j),hoop(span,j),hoop(span,j+1),hoop(-span,j+1)],normal);
+      if(stage!==3 && j%2===0) g.bar(m.pipe,hoop(-span,j),hoop(span,j),.019,.024,normal);
     }
     for(const s of [-1,1]) {
-      g.plate(m.glass,Array.from({length:n+1},(_,j)=>hoop(s*span,j)),v(s,0,0));
+      if(stage!==2) g.plate(m.glass,Array.from({length:n+1},(_,j)=>hoop(s*span,j)),v(s,0,0));
+      if(stage===3) continue;
       g.tube(m.brass,v(-span,.516,s*1.61),v(span,.516,s*1.61),.054);
       g.box(m.lamp,0,1.531,s*.903,4.727,.046,.068);
       g.box(m.dark,0,1.58,s*.903,4.763,.068,.129);
     }
+    if(stage===3) return;
     for(let k=0;k<=5;k++) for(let j=0;j<n;j++) {
       const x=span*(k*.4-1);
       const normal=hoop(0,j+.5).subtract(v(0,.563,0));
       g.bar(m.enamel,hoop(x,j),hoop(x,j+1),.078,.072,normal);
     }
-    const rand=window.AUR.worlds.math.lcg(841);
-    for(const row of [-1,0,1]) growingBed(g,m,row,far,rand);
     if(!far) {
       for(const s of [-1,1]) {
         g.bar(m.structural,hoop(-span,s>0?6:14,1.56),hoop(span,s>0?6:14,1.56),.041,.078);
@@ -160,10 +167,10 @@
     }
   }
 
-  function tanks(g,m,far) {
+  function tanks(g,m,far,stage=0) {
     const n=far?12:26;
-    g.box(m.structural,0,2.917,0,1.306,.131,.85);
     for(const s of [-1,1]) {
+      if(stage && stage!==(s<0?1:2)) continue;
       const x=1.271*s;
       const hub=y=>v(x,y,0);
       const ring=(a,y,r=.697)=>radial(a,r,y).add(v(x,0,0));
@@ -189,8 +196,6 @@
       pipe([2.38,seat,0],[2.38,3.593,0]);pipe([2.38,3.593,0],[2.024,3.593,0]);
       pipe([.236,.449,-1.103],[.236,1.591,-1.103]);pipe([.236,1.591,-1.103],[1.034,1.591,-.752]);
       if(!far) {
-        g.tube(m.brass,v(-.506,3.211,s*.406),v(.506,3.211,s*.406),.014);
-        for(const post of [-.399,.399])g.tube(m.pipe,v(post,2.948,s*.406),v(post,3.211,s*.406),.018);
         for(const h of [1.31,2.753,3.392])g.tube(m.pipe,hub(h),hub(h+.03),.945,.945,n);
         for(const z of [-.254,.254]) g.tube(m.brass,v(s*2.55,seat,z),v(s*2.55,2.938,z),.025);
         for(let k=0;k<13;k++) g.bar(m.pipe,v(s*2.55,.385+k*.2,-.254),v(s*2.55,.385+k*.2,.254),.023,.027);
@@ -198,6 +203,12 @@
         for(let i=0;i<6;i++)g.box(m.pipe,x,1.422+i*.047,-.98,.266,.014,.027);
         g.girder(m.structural,v(-s*.526,1.138,0),v(s*.526,2.907,0),.088,.087);
       }
+    }
+    if(stage && stage!==3) return;
+    g.box(m.structural,0,2.917,0,1.306,.131,.85);
+    if(!far) for(const s of [-1,1]) {
+      g.tube(m.brass,v(-.506,3.211,s*.406),v(.506,3.211,s*.406),.014);
+      for(const post of [-.399,.399])g.tube(m.pipe,v(post,2.948,s*.406),v(post,3.211,s*.406),.018);
     }
     g.box(m.structural,0,.565,-1.134,.8,.492,.463);
     g.box(m.dark,0,.565,-1.37,.65,.308,.018);

@@ -68,20 +68,25 @@ main { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) var(-
 #navigation { display: flex; justify-content: space-between; align-items: baseline; }
 #readout { position: absolute; left: var(--pad); bottom: 50px; padding: 10px 14px; border-left: 2px solid var(--orange);
   background: #09131dee; pointer-events: none; max-width: calc(100% - 60px); }
-#assembly { position:absolute; bottom:42px; width:min(456px,calc(100% - 32px)); left:50%; transform:translateX(-50%);
-  display:flex; align-items:center; padding:10px 16px; background:#0b151ef5; border:var(--rule); gap:16px; }
-#assembly div { min-width:0; flex:1; display:grid; }
-#assembly button, #watch, #colony { background:var(--orange); color:var(--on-orange); font-weight:680; }
-#assembly button { min-width:76px; }
-#assembly button:hover, #watch:hover, #colony:hover { background:var(--orange-ink); }
-#phase { font:var(--mono); color:var(--bright); }
-#assembly #build-progress { appearance:auto; accent-color:var(--orange); height:20px; margin:3px 0 0; }
-#assembly #build-progress::-webkit-slider-runnable-track { margin:0; height:auto; background:transparent; }
-#assembly #build-progress::-webkit-slider-thumb { appearance:auto; margin:0; height:auto; width:auto; }
-#stage:has(#assembly:not([hidden])) :is(#hint,#readout) { display:none; }
-#actions { display:flex; gap:9px; margin-top:14px; }
-#actions button { flex:1; padding:0 6px; }
-#landing { border:var(--rule); }
+#build-play, #watch, #colony { background:var(--orange); color:var(--on-orange); font-weight:680; }
+#build-play:hover, #watch:hover, #colony:hover { background:var(--orange-ink); }
+body:has(#assembly:not([hidden])) :is(#readout,#hint,#stats,#history,#watch) { display:none; }
+body:has(#assembly:not([hidden])) #place h2 { font-size:clamp(23px,2vw,31px); }
+#build-play { min-width:100px; font-size:14px; }
+#build-caption { width:240px; }
+#build-caption strong, #build-caption small { display:block; }
+#build-caption strong { margin-top:3px; font-weight:600; }
+#speed,#finish { border:var(--rule); }
+#speed { min-width:50px; font:var(--mono); }
+#build-time { position:relative; flex:1; height:46px; margin-inline:4px; }
+#segments { position:absolute; display:flex; gap:3px; inset:20px 0; }
+#segments i { background:#3d4d58; }
+#segments i.past { background:var(--orange); }
+#segments i.current { background:var(--orange-ink); }
+#assembly #build-progress::-webkit-slider-runnable-track { margin:0; height:6px; background:transparent; }
+#assembly #build-progress::-webkit-slider-thumb { margin-top:-9px; width:10px; height:24px; }
+#assembly #build-progress::-moz-range-track { background:transparent; }
+#assembly #build-progress::-moz-range-thumb { border:1px solid var(--void); border-radius:0; background:white; }
 #readout strong { font: var(--mono); display: block; overflow-wrap: anywhere; }
 #readout span { color: var(--orange-ink); }
 #tools button + button { border-left: var(--rule); }
@@ -143,6 +148,14 @@ dialog button { margin-top: 20px; background: var(--plate); }
   .footnote { padding-block: 10px; }
   footer { min-height: 74px; }
 }
+body:has(#assembly:not([hidden])) {
+  main { position: relative; display: block; }
+  #stage { height: 100%; }
+  aside { position: absolute; right: 0; top: 0; bottom: 0; width: min(var(--rail),94%); z-index: 2; }
+  aside:not(.open) { display: none; }
+  #drawer { display: flex; margin-left: auto; }
+  #guide { margin-left:0; }
+}
 @media (max-width:940px), (max-height:560px) {
   main { position: relative; display: block; }
   #stage { height: 100%; }
@@ -164,8 +177,12 @@ dialog button { margin-top: 20px; background: var(--plate); }
   #tools #wide, #tools #tour { padding: 0 8px; font-size: 12px; }
   #tools { top: auto; bottom: 12px; right: 12px; }
   #place { top: 14px; }
-  #assembly { bottom:72px; padding:9px; gap:9px; }
-  #phase { font-size:11px; }
+  #assembly { grid-template-columns: auto 1fr auto auto; gap:0 6px; }
+  #build-time { grid-column:1 / -1; grid-row:1; }
+  #build-caption { width:auto; font-size:12px; line-height:1.24; }
+  #build-caption .tag { font-size:10px; }
+  #build-play, #speed, #finish { padding:0 8px; min-width:44px; font-size:12px; }
+  #build-play { min-width:60px; }
   #readout { bottom: 72px; max-width: calc(100% - 32px); }
   #place h2 { font-size: 28px; }
   #markers button { font-size: 11px; padding: 0; }

@@ -58,20 +58,6 @@
     return sites;
   }
 
-  // One rigid foundation, the lower shell and door, then a joint and shell per
-  // additional deck, finally the complete instrument roof.
-  function assemblyPlan(decks, kind, from = 0) {
-    const steps = [];
-    if (!decks) return steps;
-    if (from === 0) steps.push('Leveling the foundation', 'Seating deck 1', 'Fitting the airlock');
-    for (let i = Math.max(1,from); i < decks; i++) {
-      steps.push('Connecting utilities', 'Seating deck ' + (i + 1));
-    }
-    steps.push(['Installing cooling and communications', 'Mounting the telescope dome',
-      'Installing the glass canopy', 'Connecting the storage tanks'][kind]);
-    return steps;
-  }
-
   function atlas(steps) {
     const districts = folders.map((path, id) => ({
       path, id, name: paths[id].split('/')[1], files: [],
@@ -145,7 +131,7 @@
     return { started, expanded };
   }
 
-  const api = { colony, types, assemblyPlan, growth, folders, history, atlas, snapshot, nextStep, deckCount, firstChange };
+  const api = { colony, types, growth, folders, history, atlas, snapshot, nextStep, deckCount, firstChange };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AUR.living = api;
 })(globalThis);
