@@ -116,8 +116,9 @@ function assertFolderFree(model, { key, pickedKey }, projectId, onMap = foldersO
     const owner = k && projectIdAtPath(model, k);
     return Boolean(owner) && owner !== projectId && model.projects.has(owner);
   };
-  if (taken(key) || taken(pickedKey) || onMap.real.has(key) || (pickedKey && onMap.real.has(pickedKey)) ||
-      onMap.unconfirmed.has(key.toLowerCase())) {
+  // Security: the path it was chosen through counts as the folder does, against both sets.
+  const held = (k) => Boolean(k) && (onMap.real.has(k) || onMap.unconfirmed.has(k.toLowerCase()));
+  if (taken(key) || taken(pickedKey) || held(key) || held(pickedKey)) {
     throw trackerPathError('IN_USE', 'project path is already assigned');
   }
 }

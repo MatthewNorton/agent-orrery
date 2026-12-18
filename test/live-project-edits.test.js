@@ -266,6 +266,18 @@ test('live projects: no two picks lead one path, so a failed save leaves none le
   assert.deepEqual([{ ...blockedModel.pathIds }, [...blockedModel.projectPathIndex]], [{}, []]);
 });
 
+test('live projects: Add and Locate refuse a link whose path an unconfirmed project holds in another letter case', (t) => {
+  const { model, root } = newModel(t);
+  const { link } = linked(t);
+  // A backup gave `held` the link's own path, spelled in capitals, and nothing has confirmed it.
+  const spelled = path.join(path.dirname(link), 'LINK');
+  model.projects.set('held', record('held', spelled, false));
+  model.unconfirmedPaths.held = spelled;
+  model.projects.set('lost', record('lost', path.join(root, 'gone'), false));
+  assert.deepEqual(addProjectFolders(model, [link], 5_000).skipped.map((skip) => skip.code), ['IN_USE']);
+  assert.throws(() => remapProjectPath(model, 'lost', link), { code: 'IN_USE' });
+});
+
 test('live projects: a folder added through a link is the project agents working through the link join', (t) => {
   const { file, model, take } = newModel(t);
   const { target, link, linkKey } = linked(t);
