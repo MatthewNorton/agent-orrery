@@ -361,6 +361,8 @@
       projectPathLocate: unavailable('FAILED'),
       projectPathApply: unavailable('FAILED'),
       projectForget: unavailable('FAILED'),
+      projectForgetMany: unavailable('FAILED'),
+      projectAdd: unavailable('FAILED'),
       universeExport: unavailable('FAILED'),
       universeImport: unavailable('FAILED'),
       trailExport: unavailable('WRITE_FAILED'),

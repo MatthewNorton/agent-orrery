@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('AU', /** @satisfies {import('./types/contract')
     ipcRenderer.invoke('au:project-path-apply', projectId, token)
   ),
   projectForget: (projectId) => ipcRenderer.invoke('au:project-forget', projectId),
+  projectForgetMany: (projectIds) => ipcRenderer.invoke('au:project-forget-many', projectIds),
+  projectAdd: () => ipcRenderer.invoke('au:project-add'),
   universeExport: () => ipcRenderer.invoke('au:universe-export'),
   universeImport: () => ipcRenderer.invoke('au:universe-import'),
   trailExport: (projectId) => ipcRenderer.invoke('au:trail-export', projectId), // Security: an id in; main writes the file

@@ -4,9 +4,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { runApp } = require('./support/renderer-source');
+const { runApp, settled } = require('./support/renderer-source');
 const { fakeDocument, fakeElement } = require('./support/fake-dom');
 const { deferred } = require('./support/main-wiring');
+const { projectsTab } = require('./support/projects-tab');
 
 function setup() {
   const state = {
@@ -66,3 +67,51 @@ for (const setter of ['the default setter', 'setBackupStatus']) {
     assert.deepEqual([{ status, error, backupStatus, backupError }, scheduled], [before, [32]], 'what the frame draws');
   });
 }
+
+// Add folders: main opens the picker and answers with what it added and what it passed over.
+test('add folders: the status names what was added and why a folder was passed over', async () => {
+  let answer;
+  const asked = [];
+  const { state, els, document, frames } = projectsTab({ AU: { projectAdd: async (...args) => { asked.push(args); return answer; } } });
+  const status = async (next) => {
+    answer = next;
+    await settled(() => els.add.fire('click'));
+    return [state.projectSettings.addStatus, state.projectSettings.addError];
+  };
+  const project = (name) => ({ id: `project:${name}`, name, path: `/code/${name}`, exists: true });
+
+  assert.deepEqual(await status({ ok: true, canceled: false, added: [project('one'), project('two')], skipped: [] }),
+    ['Added one, two.', false]);
+  assert.deepEqual([els.addStatus.textContent, state.projectSettings.status], ['Added one, two.', ''],
+    "on the Projects column's own line, not the recovery column's");
+  assert.deepEqual(asked, [[]], "the renderer names no folder: main's picker does");
+  frames.splice(0).forEach((frame) => frame());
+  assert.equal(document.activeElement, els.add, 'focus back on Add folders');
+  assert.deepEqual(await status({
+    ok: true, canceled: false, added: ['a', 'b', 'c', 'd'].map(project),
+    skipped: [{ path: 'C:\\code\\home', name: 'home', code: 'IN_USE' }, { path: '/mnt/share/x', name: 'x', code: 'INVALID' }],
+  }), ['Added 4 projects. Skipped home (already on the map), x (not a local folder).', false]);
+  assert.deepEqual(await status({ ok: true, canceled: false, added: [], skipped: [{ path: '/gone', name: 'gone', code: 'NOT_FOUND' }] }),
+    ['Nothing was added. Skipped gone (no longer there).', true]);
+  // A project with no folder took one: Claude Code's folder name for the path named it.
+  assert.deepEqual(await status({
+    ok: true, canceled: false, added: [project('one'), { ...project('app_'), id: 'C--code-app-' }],
+    skipped: [], joined: [{ projectId: 'C--code-app-', name: 'C--code-app-' }],
+  }), ['Added one, app_. app_ went to C--code-app-, a project on the map with no folder.', false]);
+  assert.deepEqual(await status({ ok: true, canceled: true }), ['No folder selected. Nothing was added.', false]);
+  assert.deepEqual(await status({ ok: false, code: 'TOO_MANY' }), ['Too many folders at once. Choose fewer and try again.', true]);
+  assert.deepEqual(await status({ ok: false, code: 'FAILED' }), ['The projects could not be saved. Nothing was added.', true]);
+  assert.deepEqual(await status({ ok: false, code: 'BUSY' }), ['Another folder picker or scan is already open.', true]);
+});
+
+test('add folders: open with nothing missing, off in replay and while a request is out', () => {
+  const { app, state, els } = projectsTab();
+  assert.deepEqual([els.add.disabled, els.scan.disabled], [false, true], 'adding needs no missing project');
+  state.playback.mode = 'replay';
+  app.renderProjectSettings();
+  assert.deepEqual([els.add.disabled, els.addStatus.textContent], [true, 'Return to LIVE before adding projects.']);
+  state.playback.mode = 'live';
+  state.projectSettings.busy = true;
+  app.renderProjectSettings();
+  assert.equal(els.add.disabled, true);
+});

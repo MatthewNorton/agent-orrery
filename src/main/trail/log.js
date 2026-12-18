@@ -201,14 +201,14 @@ function createTrailLog({
       else store.retain();
     }),
     /**
-     * Drops the project's crumbs and writes its days at once; once stopped, from memory only.
+     * Drops the projects' crumbs and writes their days at once, in one save; once stopped, from memory only.
      * Security: a forget never waits: with the level still not known, the days are read at
      * level 1 for it, and the log goes on at level 1 from there.
      */
-    forgetProject: guarded((/** @type {string} */ projectId) => {
+    forgetProjects: guarded((/** @type {Iterable<string>} */ projectIds) => {
       if (!levelKnown(true)) waits = false;
-      if (disk && !stopped) disk.forgetProject(store, projectId, now());
-      else store.forgetProject(projectId);
+      if (disk && !stopped) disk.forgetProjects(store, projectIds, now());
+      else for (const projectId of projectIds) store.forgetProject(projectId);
     }),
     /** The recording level: 1, signals only; 2, also a session's title; null while the saved one is not known and the log waits for it. */
     level: () => (settings.pending() !== null && waits ? null : settings.level()),

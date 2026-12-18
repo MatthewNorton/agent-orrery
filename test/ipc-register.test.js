@@ -45,6 +45,8 @@ const CALLS = {
   'au:project-path-locate': [['lost'], INVALID],
   'au:project-path-apply': [['lost', 'token'], INVALID],
   'au:project-forget': [['alpha'], INVALID],
+  'au:project-forget-many': [[['lost']], INVALID],
+  'au:project-add': [[], INVALID],
   'au:universe-export': [[], INVALID],
   'au:universe-import': [[], INVALID],
   'au:trail-export': [['alpha'], INVALID],
@@ -167,8 +169,8 @@ test('the same calls from the trusted main frame reach their services', async (t
     if (channel !== 'au:open') assert.notDeepEqual(result, rejected, channel);
   }
   assert.deepEqual(electron.recorded.shell.map(([name]) => name), ['showItemInFolder', 'openExternal']);
-  // Scan, locate, forget confirmation, export and import; each dismissed.
-  assert.equal(electron.recorded.dialogs.length, 5);
+  // Scan, locate, forget and forget-many confirmations, add, export and import; each dismissed.
+  assert.equal(electron.recorded.dialogs.length, 7);
   assert.deepEqual(ctx.rootTaskCoordinator.calls.map(([name]) => name), [
     'snapshot', 'create', 'remove', 'assign', 'retry',
   ]);

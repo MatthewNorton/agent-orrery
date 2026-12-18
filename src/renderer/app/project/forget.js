@@ -1,9 +1,10 @@
 // @ts-check
-// Forgetting a project, from the settings dialog or the project card. Main asks the user to
-// confirm and answers with a fresh LIVE snapshot, which reseeds the store and the route.
+// Forgetting projects, from the settings dialog (one, or the ticked ones) or the project card.
+// Main asks the user to confirm and answers with a fresh LIVE snapshot, which reseeds the store
+// and the route.
 'use strict';
 
-/** @import { ProjectForgetResult } from '../../../types/contract' */
+/** @import { ProjectForgetManyResult, ProjectForgetResult } from '../../../types/contract' */
 
 (function () {
   const AUR = window.AUR;
@@ -20,32 +21,48 @@
   ]);
 
   /**
-   * Main's answer. When the reseed after a forget throws synchronously, main has forgotten the
-   * project all the same: the throw is logged, the project search is refreshed from the store, and
-   * one redraw of the panels is asked for in a frame.
+   * Main's answer, reseeded from when something was forgotten (a forget of many that forgot none
+   * carries no snapshot). When the reseed throws
+   * synchronously, main has forgotten the projects all the same: the throw is logged, the project
+   * search is refreshed from the store, and one redraw of the panels is asked for in a frame.
+   * @template {ProjectForgetResult} R
+   * @param {R} result
+   * @returns {R}
+   */
+  function adoptForgetResult(result) {
+    if (result.ok !== true || result.canceled || /** @type {ProjectForgetManyResult} */ (result).forgotten === 0) return result;
+    try {
+      A.adoptLiveRestart(result);
+    } catch (error) {
+      AUR.log('forget: the live state was not reseeded', AUR.errorText(error));
+      // The reseed threw part way, perhaps before the search and the panels showed the store it
+      // had reseeded. The search is refreshed here (a throw from that is logged), and the panels
+      // are drawn once in a frame, where nothing catches a throw: a test run's error check sees it.
+      try {
+        A.refreshProjectSearchFromStore();
+      } catch (refreshError) {
+        AUR.log('forget: the search was not refreshed', AUR.errorText(refreshError));
+      }
+      requestAnimationFrame(() => A.renderChrome());
+    }
+    return result;
+  }
+
+  /**
    * @param {string} projectId
    * @returns {Promise<ProjectForgetResult>}
    */
   A.forgetProject = async function forgetProject(projectId) {
-    /** @type {ProjectForgetResult} */
-    const result = await AUR.settle(() => AU.projectForget(projectId));
-    if (result.ok === true && !result.canceled) {
-      try {
-        A.adoptLiveRestart(result);
-      } catch (error) {
-        AUR.log('forget: the live state was not reseeded', AUR.errorText(error));
-        // The reseed threw part way, perhaps before the search and the panels showed the store it
-        // had reseeded. The search is refreshed here (a throw from that is logged), and the panels
-        // are drawn once in a frame, where nothing catches a throw: a test run's error check sees it.
-        try {
-          A.refreshProjectSearchFromStore();
-        } catch (refreshError) {
-          AUR.log('forget: the search was not refreshed', AUR.errorText(refreshError));
-        }
-        requestAnimationFrame(() => A.renderChrome());
-      }
-    }
-    return result;
+    return adoptForgetResult(await AUR.settle(() => AU.projectForget(projectId)));
+  };
+
+  /**
+   * Missing projects only, after one confirmation; main passes over the ones it can't forget.
+   * @param {string[]} projectIds
+   * @returns {Promise<ProjectForgetManyResult>}
+   */
+  A.forgetProjects = async function forgetProjects(projectIds) {
+    return adoptForgetResult(await AUR.settle(() => AU.projectForgetMany(projectIds)));
   };
 
   /** @param {string} code */

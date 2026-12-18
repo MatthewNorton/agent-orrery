@@ -1,5 +1,6 @@
 // What the `window.AU` bridge's calls that act take and answer: results, replay commands,
-// GOALS.md tasks, the IDEAS queue, moved-project recovery, the universe backup and the ship's log's export.
+// GOALS.md tasks, the IDEAS queue, moved-project recovery, adding and forgetting projects, the
+// universe backup and the ship's log's export.
 // contract.d.ts exports these again, so importers name one file.
 
 import type { PlaybackStatus, Project, ReplaySpeed, Snapshot } from './contract';
@@ -131,6 +132,8 @@ export type ProjectPathFailureCode =
   | 'INVALID' | 'REPLAY' | 'BUSY' | 'NOT_FOUND' | 'NOT_MISSING' | 'IN_USE' | 'EXPIRED'
   /** Forget only: an agent is working in the project. */
   | 'ACTIVE'
+  /** Add only: more folders than one call takes. */
+  | 'TOO_MANY'
   | 'FAILED';
 
 export interface ProjectPathCandidate {
@@ -168,6 +171,45 @@ export interface ProjectPathRecoveryResult extends Outcome<ProjectPathFailureCod
 export interface ProjectForgetResult extends Outcome<ProjectPathFailureCode>, Partial<ReplayResult> {
   /** The confirmation was dismissed; nothing changed. */
   canceled?: boolean;
+}
+
+/** A project a bulk forget passed over: NOT_FOUND, NOT_MISSING or ACTIVE. */
+export interface ProjectForgetSkip {
+  projectId: string;
+  code: ProjectPathFailureCode;
+}
+
+/** With none forgettable, `forgotten` is 0, `skipped` says why, and the stream goes on. */
+export interface ProjectForgetManyResult extends ProjectForgetResult {
+  /** How many were forgotten. */
+  forgotten?: number;
+  skipped?: ProjectForgetSkip[];
+}
+
+/** A folder an add passed over: IN_USE (on the map already), NOT_FOUND, INVALID or FAILED. */
+export interface ProjectAddSkip {
+  path: string;
+  /** The folder's own name. */
+  name: string;
+  code: ProjectPathFailureCode;
+}
+
+/**
+ * A project on the map with no folder that took an added folder: Claude Code's folder name for
+ * the path named it, and other paths can share that name. `name` is the one it went by before.
+ */
+export interface ProjectAddJoin {
+  projectId: string;
+  name: string;
+}
+
+export interface ProjectAddResult extends Outcome<ProjectPathFailureCode> {
+  /** The folder picker was dismissed; nothing else is set then. */
+  canceled?: boolean;
+  added?: Project[];
+  skipped?: ProjectAddSkip[];
+  /** Which of `added` were on the map already, with no folder. */
+  joined?: ProjectAddJoin[];
 }
 
 // ---- universe backup ----
