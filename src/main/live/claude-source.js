@@ -26,7 +26,7 @@ const { seekTitles, titleShip } = require('./claude-records');
 // `agent-a` and 16 hex digits (`agent-a02ab282db8d747be.jsonl`); any run of hex digits is taken.
 // Security: no file there by any other name is read.
 const HELPER_FILE = /^agent-[0-9a-f]+\.jsonl$/;
-// A session waiting on a long helper writes nothing meanwhile: its `subagents` folder is looked in
+// A session waiting on a long helper may write nothing meanwhile: its `subagents` folder is looked in
 // for this long after a scan last tailed one of its helpers or a poll last read one (`polledAt`).
 const HELPER_WAIT_MS = 4 * 60 * 60 * 1000;
 
@@ -45,8 +45,16 @@ function scanClaude(model, isStartup) {
   if (isStartup) model.claudeStartedAt = now;
   const inPlace = helperFolders(model);
   const helped = new Set(model.claudeHelpersUnnoted);
-  for (const tail of model.claudeTails.values()) {
-    if (tail.helperOf && tail.polledAt !== undefined && now - tail.polledAt <= HELPER_WAIT_MS) helped.add(tail.helperOf);
+  // Sessions with helpers still to note or helpers' tails kept, with those tails, till this scan
+  // finds their transcripts.
+  /** @type {Map<string, string[]>} */
+  const unseen = new Map([...model.claudeHelpersUnnoted].map((file) => [file, []]));
+  for (const [fp, tail] of model.claudeTails) {
+    if (!tail.helperOf) continue;
+    if (tail.polledAt !== undefined && now - tail.polledAt <= HELPER_WAIT_MS) helped.add(tail.helperOf);
+    const kept = unseen.get(tail.helperOf);
+    if (kept) kept.push(fp);
+    else unseen.set(tail.helperOf, [fp]);
   }
   for (const d of dirs) {
     const slug = d.name;
@@ -70,6 +78,7 @@ function scanClaude(model, isStartup) {
       try { st = fs.statSync(fp); } catch { continue; }
       totalBytes += st.size;
       stats.push({ fp, st });
+      unseen.delete(fp);
       if (st.mtimeMs > newest) { newest = st.mtimeMs; newestFile = fp; }
     }
 
@@ -110,19 +119,22 @@ function scanClaude(model, isStartup) {
     project.totalBytes = totalBytes + (project.codexBytes || 0);
     if (newest > project.lastActivity) project.lastActivity = newest;
 
-    // Tail any file fresh enough to matter; at startup, note where every file ends, helpers' too.
-    // Later, helpers are looked for beside a session fresh enough to be tailed, beside one with a
-    // helper handed to the poller or read in the last HELPER_WAIT_MS, and beside one whose helpers
-    // the startup scan could not note.
+    // Tail any file fresh enough to matter; at startup, note where each file it reaches ends,
+    // helpers' too. Later, helpers are looked for beside a session fresh enough to be tailed, beside
+    // one with a helper handed to the poller or read in the last HELPER_WAIT_MS, and beside one
+    // whose helpers the startup scan could not note.
     for (const { fp, st } of stats) {
       const hot = now - st.mtimeMs <= HOT_WINDOW_MS;
       if (!model.files.has(fp) && (hot || isStartup)) tailSession(model, fp, st, project.id, hot, isStartup, now);
       if (hot || isStartup || helped.has(fp)) tailHelpers(model, fp, project.id, isStartup, now, inPlace);
-      helped.delete(fp);
     }
   }
-  // A session whose transcript is gone has no helpers left to note.
-  for (const file of helped) if (model.claudeHelpersUnnoted.has(file) && absent(file)) model.claudeHelpersUnnoted.delete(file);
+  // A session whose transcript is gone has no helpers left to note, and its helpers' tails go.
+  for (const [file, kept] of unseen) {
+    if (!absent(file)) continue;
+    model.claudeHelpersUnnoted.delete(file);
+    for (const fp of kept) model.claudeTails.delete(fp);
+  }
 }
 
 /**
@@ -150,12 +162,13 @@ function tailSession(model, fp, st, projectId, hot, isStartup, now) {
  * A session hands work to helpers (subagents), and Claude Code writes each helper's transcript
  * beside the session's own: `<session>/subagents/agent-<hex id>.jsonl`; no other file there is
  * read. A helper's transcript is tailed as a session's is, for its edits alone
- * (live/claude-records.js): the startup scan looks beside every session and notes where each one
- * ends, so a helper on disk then reads on from there whenever it is next written; one a later scan
- * finds with no tail kept was made while the app runs, and is read from zero in catch-up, as a
- * session file appearing then is. A later scan keeps no tail for a cold one. Where the startup scan
- * could not resolve or list a session's folder, or lstat a transcript in it, the first scan that
- * can notes the ends there instead, of the helpers written before the startup scan.
+ * (live/claude-records.js): the startup scan looks beside each session it reaches (not one of a
+ * forgotten project) and notes where each helper ends, so a helper on disk then reads on from there
+ * whenever it is next written; one a later scan finds with no tail kept is taken as made while the
+ * app runs, and is read from zero in catch-up, as a session file appearing then is. A later scan
+ * keeps no tail for a cold one, except where the startup scan could not resolve or list a session's
+ * folder, or lstat a transcript in it: the first scan that can notes the ends there instead, of the
+ * helpers written before the startup scan.
  * @param {LiveModel} model
  * @param {string} sessionFile the session's own transcript
  * @param {string} projectId

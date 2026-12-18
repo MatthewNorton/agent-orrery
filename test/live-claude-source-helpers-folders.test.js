@@ -294,6 +294,31 @@ test('helper: a session folder deleted while its helper is polled takes the help
   assert.equal(tracker.model.claudeTails.has(helper.file), false);
 });
 
+test('helper: one whose transcript a poll finds replaced by a folder is forgotten', (t) => {
+  const helper = withHelper(t);
+  const { tracker } = helper;
+  fs.rmSync(helper.file);
+  fs.mkdirSync(helper.file);
+  pollAt(helper, T0 + SEC);
+  assert.equal(tracker.model.claudeTails.has(helper.file), false);
+});
+
+test('helper: one kept while its session folder resolves elsewhere is forgotten once its session\'s transcript is gone', (t) => {
+  const helper = withHelper(t);
+  const { tracker, world } = helper;
+  const sessionDir = path.dirname(path.dirname(helper.file));
+  fs.rmSync(sessionDir, { recursive: true });
+  fs.mkdirSync(path.join(world.root, 'elsewhere', 'subagents'), { recursive: true });
+  fs.symlinkSync(path.join(world.root, 'elsewhere'), sessionDir, 'junction');
+  pollAt(helper, T0 + SEC);
+  assert.equal(tracker.model.claudeTails.has(helper.file), true, 'kept while the folder is elsewhere');
+  fs.rmSync(sessionDir);
+  fs.rmSync(world.claudeFile());
+  tracker.pollFiles();
+  tracker.scan(false);
+  assert.equal(tracker.model.claudeTails.has(helper.file), false);
+});
+
 test('helper: only a transcript named as Claude Code names a helper\'s is read', (t) => {
   const session = startClaude(t);
   const { dir, tracker, world } = session;

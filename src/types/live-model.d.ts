@@ -179,8 +179,8 @@ export interface LiveTail {
   helperOf?: string;
   /**
    * Claude: on a helper's tail, when (Date.now()) a scan last handed it to the poller or a poll last
-   * read bytes from it; its session's `subagents` is looked in on every scan for 4 hours after
-   * (HELPER_WAIT_MS, live/claude-source.js).
+   * read bytes from it; its session's `subagents` is looked in by each scan that finds the session
+   * for 4 hours after (HELPER_WAIT_MS, live/claude-source.js).
    */
   polledAt?: number;
 }
@@ -249,15 +249,17 @@ export interface LiveModel {
   files: Map<string, LiveTail>;
   /**
    * Absolute Claude transcript path -> its tail, kept while the file is cold. A poll drops a
-   * session's when it cannot stat the file, a helper's only when the file is gone (tracker.js).
+   * session's when it cannot stat the file; a helper's when its folder or file is gone or the file
+   * is not a plain one (tracker.js), and a scan drops a helper's when its session's transcript is
+   * gone (live/claude-source.js).
    */
   claudeTails: Map<string, LiveTail>;
   /**
    * Claude session transcripts beside which the startup scan could not note every helper's end (the
-   * `subagents` folder not resolved or not listed just then, a helper not lstat'ed); each scan looks
-   * there until one notes them all, or the folder or the session's transcript is gone
-   * (live/claude-source.js). A folder that resolves elsewhere is not in it. It only shrinks after
-   * startup.
+   * `subagents` folder not resolved or not listed just then, a helper not lstat'ed); each scan that
+   * finds the session looks there until one notes them all, or the folder or the session's
+   * transcript is gone (live/claude-source.js). A folder that resolves elsewhere is not in it. It
+   * only shrinks after startup.
    */
   claudeHelpersUnnoted: Set<string>;
   /** When the Claude startup scan ran (Date.now()); 0 before it. */

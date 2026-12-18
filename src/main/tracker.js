@@ -143,14 +143,18 @@ class Tracker extends EventEmitter {
     const helperInPlace = helperFolders(this.model);
     for (const [fp, tail] of this.files) {
       // Security: a helper's transcript is read only while its folder is where its name says
-      // (helperFolders), and below only while lstat finds a plain file there, not a symbolic link.
-      // A helper's tail is kept unless its file is gone, so it reads on from where it stopped once a
-      // scan finds it in place again, and no edit of it is counted twice.
+      // (helperFolders), and below only while lstat finds a plain file there, not a symbolic link; a
+      // swap between these checks and the read is read through for that poll. A helper's tail is
+      // kept while its folder is elsewhere or cannot be resolved or lstat'ed just then, and while it
+      // is cold, so it reads on from where it stopped once a scan finds it in place again (a scan
+      // drops it once its session's transcript is gone). Once dropped, here (folder or file gone, or
+      // not a plain file) or by a scan, a transcript there again, the same one moved back included,
+      // is read from its start and its edits count again, as for a session's own transcript.
       const place = tail.helperOf ? helperInPlace(path.dirname(fp)) : 'here';
       if (place !== 'here') {
         this.files.delete(fp);
         // Security: a folder that is not there (ENOENT, ENOTDIR on the way) takes its helpers'
-        // tails with it; one that resolves elsewhere or could not be resolved just now keeps them.
+        // tails with it; one that resolves elsewhere or could not be resolved just now keeps them here.
         if (place === 'gone') this.model.claudeTails.delete(fp);
         continue;
       }
@@ -159,14 +163,20 @@ class Tracker extends EventEmitter {
         st = tail.helperOf ? fs.lstatSync(fp) : fs.statSync(fp);
       } catch (error) {
         this.files.delete(fp);
-        // Security: a helper's tail goes only when its file is gone from a folder found in place
-        // just above (ENOENT, ENOTDIR); one made again there is a new transcript, read from its
-        // start. Any other error (EBUSY, say) keeps it.
+        // Security: a helper's tail goes when its file is gone from a folder found in place just
+        // above (ENOENT, ENOTDIR); a transcript there again, the same one moved back included, is
+        // read from its start. Any other error (EBUSY, say) keeps it.
         const gone = error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
         if (!tail.helperOf || gone) this.model.claudeTails.delete(fp);
         continue;
       }
-      if (now - st.mtimeMs > HOT_WINDOW_MS || (tail.helperOf && !st.isFile())) {
+      if (tail.helperOf && !st.isFile()) {
+        // Security: what is at the path is no longer the transcript, so its tail goes too.
+        this.files.delete(fp);
+        this.model.claudeTails.delete(fp);
+        continue;
+      }
+      if (now - st.mtimeMs > HOT_WINDOW_MS) {
         this.files.delete(fp);
         continue;
       }

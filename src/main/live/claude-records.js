@@ -198,9 +198,9 @@ function parseLine(model, line, tail) {
  * A line of a helper's (subagent's) transcript. Only its verified edits inside the project count,
  * each as the session's own would, on the session's ship, made as the session's own records make it
  * when there is none (a main ship, though a helper's records say `isSidechain`) and titled from the
- * session's tail. Nothing else in it touches the ship or the project, and the format canary counts
- * none of it: the session's own transcript, tailed whenever its helpers are looked for, is in the
- * same format.
+ * session's tail; one made after the session's turn ended leaves the ship's `lastEvent`, and so its
+ * 'done', as they are. Nothing else in it touches the ship or the project, and the format canary
+ * counts none of it: the session's own transcript, in the same format, is what it counts.
  * @param {LiveModel} model
  * @param {string} line
  * @param {Pick<LiveTail, 'project' | 'session' | 'catchup' | 'helperOf'>} tail

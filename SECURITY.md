@@ -24,10 +24,11 @@ published interface: a record the app does not recognise is skipped, never
 guessed at, and a transcript that stops being recognised raises a visible
 warning (see `docs/MULTI-PROVIDER.md`). Beside a Claude Code session's own
 transcript, the live view reads its helpers' (`<session>/subagents/agent-<hex>.jsonl`,
-no other file there, looked for beside every session once at startup, then only
-beside a session written in the last 15 minutes, one with a helper it began
-tailing or read from in the last 4 hours, or one whose folder the startup look
-could not resolve or list just then), and takes
+no other file there, looked for once at startup beside each session the scan
+reaches (not one of a forgotten project), then only beside a session written in
+the last 15 minutes, one with a helper it began tailing or read from in the last
+4 hours, or one whose folder the startup look could not resolve or list, or
+lstat a helper's transcript in, just then), and takes
 only their file edits inside the project's folder from them (a helper's `cwd` is
 never adopted). A session whose name is empty, `.` or `..` has none. The scan
 takes a helper's transcript, and each poll (once a second) reads it, only while
@@ -38,8 +39,10 @@ which lstat takes for a folder, leads a read out of `~/.claude/projects`; when
 a poll finds the folder elsewhere or cannot resolve it just then, the helper is
 not read again until a scan finds the folder in place, and then reads on from
 where it stopped; when a poll finds the folder gone, or in place with the
-transcript gone, it forgets the helper, and a transcript made again there is
-read from its start. The transcript
+transcript gone or not a plain file, or a scan finds the session's own
+transcript gone, it forgets the helper, and a transcript there again, the same
+one moved back included, is read from its start and its edits count again, as
+for a session's own transcript. The transcript
 must also be a plain file by lstat, not a symbolic link. A hard link is not detected, as for a
 session's own transcript. A folder or transcript swapped for a link between a
 poll's check and its read is read through for that poll, which takes a process
