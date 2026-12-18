@@ -41,7 +41,7 @@ writeFileSync(join(out, 'maps.js'), 'window.AUR.maps = ' + JSON.stringify(bodies
 const modules = ['worlds/shaders.js','worlds/textures.js','worlds/material.js','ships/modules.js'].map(readRenderer);
 modules.push(rendererSource('ships/petrel/source'), rendererSource('ships/breakwater/source'));
 writeFileSync(join(out, 'scout.js'), modules.join('\n'));
-for (const file of ['index.html', 'style.css', 'history.js', 'planet.js', 'terrain.js', 'habitat.js', 'city.js', 'harbor.js', 'view.js', 'controls.js']) {
+for (const file of ['index.html', 'style.css', 'history.js', 'planet.js', 'terrain.js', 'habitat.js', 'equipment.js', 'construction.js', 'city.js', 'harbor.js', 'atlas.js', 'view.js', 'controls.js']) {
   copyFileSync(join(here, file), join(out, file));
 }
 console.log('Open', join(out, 'index.html'));

@@ -6,16 +6,16 @@
   const {fbm,noise}=noiseField(912);
   const random=math.lcg(315);
   const craters=Array.from({length:32},()=>{
-    const angle=random()*Math.PI*2, r=55+random()*112;
+    const angle=random()*Math.PI*2, r=100+random()*112;
     return {x:Math.cos(angle)*r,z:Math.sin(angle)*r,w:3+random()*14};
   });
 
   function elevation(x,z) {
     const distance=Math.hypot(x,z);
-    const t=smooth(42,79,distance);
+    const t=smooth(83,128,distance);
     const ridges=Math.abs(fbm(x*.013+.61,z*.013,7.3,5));
     const ridge=1-smooth(.045,.41,ridges);
-    const basin=smooth(61,129,distance);
+    const basin=smooth(90,165,distance);
     let y=fbm(x*.18,z*.18,8.1,4)*(.21+t*2.3) + t*(2+fbm(x*.027,z*.027,31)*14);
     y+=basin*(ridge*ridge*20+fbm(x*.012,z*.012,7)*16+6);
     for (const c of craters) {
@@ -89,7 +89,7 @@
     for(let i=0;i<1860;i++) {
       const radius=18+rand()**1.8*127, a=rand()*Math.PI*2;
       const x=radius*Math.cos(a),z=radius*Math.sin(a);
-      const h=.045+rand()**4*(radius>44 ? 1.02 : .125);
+      const h=.045+rand()**4*(radius>85 ? 1.02 : .125);
       const here=new B.Vector3(x,elevation(x,z)-h*.23,z);
       B.Matrix.Compose(new B.Vector3(1.6*h,h,h*1.13),B.Quaternion.RotationYawPitchRoll(a,.18,a*.12),here)
         .copyToArray(matrices,16*i);

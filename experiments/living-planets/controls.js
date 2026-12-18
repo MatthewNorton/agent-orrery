@@ -16,7 +16,7 @@
     function drawer(on) {
       $('rail').classList.toggle('open',on);
       $('drawer').setAttribute('aria-expanded',String(on));
-      $('drawer').textContent=on?'Close':focus===null?'Districts':'Files';
+      $('drawer').textContent=on?'Close':state.districts[focus]?'Files':'Districts';
     }
     function select(id,path) {
       stop();
@@ -28,7 +28,7 @@
       selected=path || null;
       extra=false;
       drawer(false);
-      render(false,Boolean(path));
+      render({inspect:Boolean(path)});
     }
     function ranked(d) {
       return d.files.filter(file=>state.visits.has(file.path))
@@ -55,38 +55,53 @@
       const oldFocus=list.contains(document.activeElement);
       const scroll=list.scrollTop;
       list.replaceChildren();
-      const d=state.districts[focus];
-      $('location').textContent=d?'src / '+d.path.split('/')[1]:'Agent Orrery / Planet';
-      $('title').textContent=d?d.name:'src';
+      const d=state.districts[focus], all=focus===L.colony;
+      const building=selected ? model.sites[model.files.get(selected).plot] : null;
+      const kind=building && L.types[building.kind];
+      $('location').textContent=d?'src / '+d.path.split('/')[1]:all?'src / settlement':'Agent Orrery / Planet';
+      $('title').textContent=solo?kind:d?d.name:all?'Colony':'src';
       $('stats').textContent=d ? count(d.buildings,'file')+' · '+count(d.changes,'change') :
-        count(state.districts.filter(item=>item.buildings).length,'district')+' · '+count(state.visits.size,'file');
-      $('hint').innerHTML='<b>Drag</b> to orbit &nbsp; · &nbsp; <b>Scroll</b> to zoom &nbsp; · &nbsp; <b>Select</b> a '+(d?'habitat':'district');
+        count(state.districts.filter(item=>item.buildings).length,'district')+' · '+count(state.visits.size,'building');
+      $('hint').innerHTML='<b>Drag</b> to orbit &nbsp; · &nbsp; <b>Scroll</b> to zoom &nbsp; · &nbsp; <b>Select</b> a '+(focus===null?'district':'building');
       if (solo) $('hint').innerHTML='<b>Drag</b> to orbit &nbsp; · &nbsp; <b>Scroll</b> to zoom';
       $('inspect').setAttribute('aria-pressed',String(solo));
-      $('inspect').textContent=solo?'Return to site':'Inspect habitat';
-      $('back').hidden=$('another').hidden=!d;
-      $('wide').hidden=!d;
-      $('tour').hidden=!d || matchMedia('(prefers-reduced-motion: reduce)').matches;
-      $('readout').hidden=!selected;
+      $('inspect').textContent=solo?'Return to site':'Inspect building';
+      $('back').hidden=!d;
+      $('another').hidden=!d;
+      $('colony').hidden=focus!==null;
+      $('landing').hidden=!all;
+      $('watch').hidden=focus===null || !state.visits.size || (d && !selected);
+      $('watch').textContent=selected?'Watch build':'Watch a build';
+      $('wide').hidden=focus===null;
+      $('tour').hidden=focus===null || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      $('readout').hidden=!selected && !(all && state.commit);
       if (selected) {
         $('readout-name').textContent=selected.slice(d.path.length);
         $('readout-status').textContent=extra?'Preview · extra deck':count(state.visits.get(selected),'change')+' · '+count(L.deckCount(state.visits.get(selected)),'deck');
+      } else if (all && state.commit) {
+        const {started,expanded}=L.growth(state);
+        $('readout-status').textContent='Commit '+state.commit.hash;
+        const changes=[];
+        if (started) changes.push(count(started,'new building'));
+        if (expanded) changes.push(count(expanded,'added deck'));
+        $('readout-name').textContent=changes.join(' · ') || 'No new buildings or decks';
       }
       $('source').hidden=Boolean(d);
       $('legend').hidden=Boolean(d);
+      $('legend').textContent=all?'One building per file. Each time the change count doubles, a new deck goes in.':'Routes link folders that changed in the same commit.';
       $('detail').hidden=!selected;
       $('heading').textContent=d ? 'Files in '+d.name : 'Districts';
-      $('summary').textContent=d ? (d.buildings ? 'Choose a file to fly to its habitat. Replay follows changes in this folder.' : 'No files yet. Advance the timeline to watch this district grow.') :
-        'Each folder forms a district. Its habitats gain a deck each time a file’s change count doubles.';
+      $('summary').textContent=d ? (d.buildings ? 'Select a file to see its building. Replay follows changes in this folder.' : 'No files yet. Advance the timeline to watch this district grow.') :
+        all?'Pick a district to fly there, or select a building on the surface.':'Each folder forms a district. Select one to visit the colony.';
       if (!d) {
         for (const item of state.districts) {
           const active=Boolean(L.firstChange(state.commit,item));
-          row(item.name,item.path.split('/')[1]+'/',count(item.buildings,'file'),()=>select(item.id),active,false);
+          row(item.name,item.path.split('/')[1]+'/',count(item.buildings,'building'),()=>select(item.id),active,false);
         }
       } else {
         for (const file of files) {
           const visits=state.visits.get(file.path), last=model.steps[file.visits[visits-1]-1];
-          row(file.path.slice(d.path.length),last.hash,count(visits,'change'),()=>{
+          row(file.path.slice(d.path.length),L.types[model.sites[file.plot].kind]+' · '+last.hash,count(visits,'change'),()=>{
             select(focus,file.path);
           },selected===file.path,true);
           if (selected!==file.path) continue;
@@ -106,11 +121,11 @@
       const icon=running?'M6 5h4v14H6zM14 5h4v14h-4z':'M6 4l13 8-13 8z';
       $('play').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="'+icon+'"/></svg>'+label;
     }
-    function render(instant=false,inspect=false) {
-      const files=focus===null ? [] : ranked(state.districts[focus]);
+    function render({instant=false,inspect=false,animate=false}={}) {
+      const files=state.districts[focus] ? ranked(state.districts[focus]) : [];
       if (!state.visits.has(selected)) selected=files[0]?.path || null;
       if (!selected) solo=false;
-      view.sync(state,focus,selected,extra,instant,inspect,solo);
+      view.sync(state,focus,selected,{extra,instant,inspect,solo,animate});
       inspector(files); playLabel();
       progress.value=state.step;
       $('prev').disabled=state.step===0; $('next').disabled=state.step===total;
@@ -121,21 +136,23 @@
       Array.from($('bars').children).forEach((bar,i)=>bar.classList.toggle('past',i<state.step));
     }
     function stop() {
-      clearInterval(timer); timer=null; playLabel();
+      clearInterval(timer); timer=null;view.pause();playLabel();
     }
     function seek(step,instant=false) {
       extra=false;
       state=L.snapshot(model,step);
-      if (timer!==null && focus!==null) {
+      const animate=timer!==null && focus!==null;
+      if (animate && state.districts[focus]) {
         selected=L.firstChange(state.commit,state.districts[focus]) || selected;
       }
       if (state.step===total) stop();
-      render(instant);
+      render({instant,animate});
     }
     function toggle() {
       if (timer!==null) { stop(); return; }
+      if (solo) { solo=false; render(); }
       if (state.step===total) seek(0,true);
-      timer=setInterval(()=>seek(L.nextStep(model,state.step,focus)),focus===null ? 560 : 800);
+      timer=setInterval(()=>seek(L.nextStep(model,state.step,focus)),focus===null ? 560 : 1650);
       playLabel();
     }
     progress.max=total;
@@ -153,10 +170,31 @@
     $('next').onclick=()=>{stop();seek(state.step+1);};
     $('latest').onclick=()=>{stop();seek(total,true);};
     progress.oninput=()=>{stop();seek(Number(progress.value),true);};
-    $('wide').onclick=()=>{if(solo) {solo=false;render();} view.wide();};
+    $('wide').onclick=$('colony').onclick=()=>{select(L.colony);view.wide();};
+    $('landing').onclick=()=>{stop();drawer(false);view.landing();};
+    function watch() {
+      stop();
+      if (!selected) {
+        const candidates=model.sites.filter(s=>state.visits.has(s.path));
+        const site=candidates.find(s=>s.kind===1 && L.deckCount(state.visits.get(s.path))===2) || candidates[0];
+        if(!site) return;
+        focus=site.district;
+        selected=site.path;
+      }
+      solo=true;
+      drawer(false);
+      render({instant:true,inspect:true});
+      view.watch(false);
+      $('list').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+    }
+    $('watch').onclick=watch;
     $('inspect').onclick=()=>{stop();solo=!solo;render();drawer(false);};
-    $('simulate').onclick=()=>{stop();extra=!extra;render(false,true);drawer(false);};
-    $('back').onclick=$('reset').onclick=view.reset;
+    $('simulate').onclick=()=>{
+      stop();extra=!extra;solo=true;render({instant:true,inspect:true});drawer(false);
+      if(extra) view.watch(true);
+    };
+    $('reset').onclick=view.reset;
+    $('back').onclick=()=>select(L.colony);
     $('another').onclick=()=>select((focus+1)%model.districts.length);
     $('plus').onclick=()=>view.zoom(.22);
     $('minus').onclick=()=>view.zoom(-.22);
@@ -172,13 +210,15 @@
     });
     document.addEventListener('visibilitychange',()=>{if(document.hidden) stop();});
     const busiest=state.districts.reduce((a,b)=>a.buildings>=b.buildings ? a : b);
-    focus=busiest.id;
+    focus=L.colony;
+    if (location.hash==='#construction') {watch();return;}
     if (location.hash==='#habitat') {
-      selected=busiest.files.find(file=>L.deckCount(file.visits.length)===2)?.path || selected;
+      focus=busiest.id;
+      selected=busiest.files.find(file=>L.deckCount(file.visits.length)===2 && model.sites[file.plot].kind===0)?.path || busiest.files[0]?.path;
       solo=true;
     }
     drawer(false);
-    render(true,solo);
+    render({instant:true,inspect:solo});
     if (solo) $('list').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
   }
   try { start(); } catch (err) {

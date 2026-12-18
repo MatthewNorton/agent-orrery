@@ -3,106 +3,7 @@
 (function (L,B) {
   const V=B.Vector3;
   const byId=id=>document.getElementById(id);
-  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-  function atlas(scene,model) {
-    const coords=[[-.54,.56],[.31,.63],[-.29,.01],[.64,.07],[-.53,-.53],[.26,-.53]];
-    const light=new B.StandardMaterial('navigation beacon',scene);
-    light.disableLighting=true;
-    light.emissiveColor=B.Color3.FromHexString('#ffb46e');
-    const districts=model.districts.map(({id})=>{
-      const [x,y]=coords[id];
-      const up=new V(x,y,-Math.sqrt(1-x*x-y*y)),anchor=up.scale(10.03);
-      const marker=B.MeshBuilder.CreateSphere('site',{diameter:.17,segments:8},scene);
-      marker.position.copyFrom(anchor); marker.material=light; marker.metadata={district:id};
-      return {up,anchor,marker,visible:()=>marker.isEnabled()};
-    });
-    const routes=model.connections.map(({a,b})=>{
-      const points=Array.from({length:65},(_,i)=>V.Lerp(districts[a].up,districts[b].up,i/64)
-        .normalize().scaleInPlace(10.04+.38*Math.sin(Math.PI*i/64)));
-      const path=B.MeshBuilder.CreateLines('shared commits',{points},scene);
-      path.color=B.Color3.FromHexString('#fde5be'); path.isPickable=false;
-      return {a,b,path};
-    });
-    function sync(state,show) {
-      for(const d of state.districts) {
-        const mesh=districts[d.id].marker;
-        mesh.setEnabled(show && d.buildings>0);
-        mesh.scaling.setAll(.6+.22*Math.sqrt(d.buildings));
-      }
-      const links=state.connections.slice(0,6);
-      for(const route of routes) {
-        const edge=links.find(e=>e.a===route.a && e.b===route.b);
-        route.path.setEnabled(show && !!edge);
-        if (edge) route.path.alpha=.24+.56*edge.weight/links[0].weight;
-      }
-    }
-    return {districts,sync};
-  }
-
-  function markers(city, model, select) {
-    const svg = byId('leaders'), labels = byId('markers');
-    const items = model.districts.map(d => {
-      const button = document.createElement('button');
-      const caption = document.createElement('span');
-      caption.textContent = d.name;
-      button.append(caption); button.setAttribute('aria-label','Explore '+d.path);
-      button.onclick = () => select(d.id);
-      labels.append(button);
-      const line = document.createElementNS(svg.namespaceURI,'path');
-      const dot = document.createElementNS(svg.namespaceURI,'circle');
-      dot.setAttribute('r','3');
-      svg.append(line,dot);
-      return {button,line,dot,...city.districts[d.id]};
-    });
-    let previous = '';
-    const identity = B.Matrix.Identity();
-    return (scene,camera,width,height,show) => {
-      if (!show) {
-        if (previous!=='hidden') {
-          previous='hidden';
-          labels.hidden=true;
-          svg.style.display='none';
-        }
-        return;
-      }
-      const signature = [camera.position.x,camera.position.y,camera.position.z,width,height,show,
-        ...items.map(i => i.visible())].join(',');
-      if (signature===previous) return;
-      previous=signature;
-      labels.hidden=false;
-      svg.style.display='';
-      const screen = new B.Viewport(0,0,width,height);
-      const sides=[[],[]];
-      for (const m of items) {
-        const p = V.Project(m.anchor,identity,scene.getTransformMatrix(),screen);
-        const visible = m.visible() && V.Dot(camera.position,m.up)>10 &&
-          p.x>0 && p.x<width && p.y>0 && p.y<height;
-        m.button.hidden = !visible;
-        m.line.style.display = m.dot.style.display = visible ? '' : 'none';
-        if (visible) sides[Number(p.x>=width/2)].push({m,p});
-      }
-      const margin = Math.max(18,(width-Math.min(height*.98,width*.86))/2-68);
-      sides.forEach((side,right) => {
-        side.sort((a,b) => a.p.y-b.p.y);
-        let last = width<550 ? 78 : 47;
-        side.forEach(({m,p},i) => {
-          const band = (height-(width<550 ? 160 : 92))/(side.length+1);
-          const aim = (width<550 ? 80 : 46)+(i+1)*band;
-          const y=clamp(.64*p.y+.36*aim,last+44,height-46-(side.length-i-1)*44);
-          last=y;
-          const w = m.button.offsetWidth;
-          const x=right ? width-margin-w : margin;
-          m.button.style.transform = 'translate('+Math.round(x)+'px,'+Math.round(y-22)+'px)';
-          const end = right ? x : x+w;
-          const bend = end+(right?-1:1)*Math.min(36,Math.abs(end-p.x)*.5);
-          m.line.setAttribute('d','M'+p.x+' '+p.y+' L'+bend+' '+y+' H'+end);
-          m.dot.setAttribute('cx',p.x); m.dot.setAttribute('cy',p.y);
-        });
-      });
-    };
-  }
-
-
+  const clamp=B.Scalar.Clamp;
   function installation(scene,model) {
     const use=window.AUR.useShipModule;
     scene.environmentTexture=use('petrel/light-probe').createInspectionProbe(scene);
@@ -128,26 +29,28 @@
     const yard=new B.TransformNode('flight line',scene);
     yard.parent=structures;
     L.harbor(scene,yard,materials);
-    const city=L.settlement(scene,structures,materials);
+    const city=L.settlement(scene,structures,materials,model);
     for(const mesh of yard.getChildMeshes()) mesh.receiveShadows=true;
     let previousMode;
-    function sync(state,id,path,extra,isolate) {
+    function sync(state,id,path,extra,isolate,animate) {
       root.setEnabled(id!==null);
       if (id===null) { previousMode=undefined;return; }
-      structures.setEnabled(state.districts[id].buildings>0);
+      structures.setEnabled(state.visits.size>0);
       for(const item of [yard,ground,rocks]) item.setEnabled(!isolate);
-      const changed=city.sync(state,id,path,extra,isolate);
+      const {changed,moving}=city.sync(state,path,extra,isolate,animate);
       if (!changed && previousMode===isolate) return;
       previousMode=isolate;
-      const center=isolate ? city.plots[model.files.get(path).slot].node.position : V.Zero();
+      const shadowRoot=isolate ? city.plots[model.files.get(path).plot].node : structures;
+      const center=isolate ? shadowRoot.position : V.Zero();
       key.position.copyFrom(key.direction.scale(-129)).addInPlace(center);
-      key.shadowFrustumSize=isolate ? 15 : 120;
+      key.shadowFrustumSize=isolate ? 19 : 162;
       scene.environmentIntensity=isolate ? .39 : .21;
-      const meshes=structures.getChildMeshes().filter(mesh=>mesh.isEnabled());
+      const meshes=shadowRoot.getChildMeshes().filter(mesh=>mesh.isEnabled());
       map.renderList=[rocks,...meshes];
       map.resetRefreshCounter();
+      return moving;
     }
-    return {sync,city};
+    return {sync,city,refresh:()=>map.resetRefreshCounter()};
   }
 
   L.view=function(canvas,model,select) {
@@ -159,15 +62,17 @@
     camera.minZ=.16; camera.maxZ=3000; camera.fov=.74;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const bodies=L.planet(scene);
-    const globe=atlas(scene,model);
-    const labels=markers(globe,model,select);
+    const globe=L.makeAtlas(scene,model);
+    const labels=L.markers(globe,model,select);
     const station=installation(scene,model);
     const approach={heading:-.255,tilt:.155,distance:42,x:0,y:4.9,z:-7.5};
-    const pose={yaw:0,pitch:0,zoom:1,...approach},dest={...pose};
+    const radius=Math.max(32,...model.sites.map(site=>site.radius))+5;
+    const overview={heading:-.23,tilt:.77,distance:radius*2.53,x:-2,y:1.3,z:-13};
+    const pose={yaw:0,pitch:0,zoom:1,...overview},dest={...pose};
     const aim=new V(),identity=B.Matrix.Identity();
     let dirty=true,isolated=false,flight=false,focus=null,chosen=null,width=0,height=0;
     let inspectionDistance=21.6;
-    const cameraRange=distance=>clamp(distance,isolated?6.2:8.6,127);
+    const cameraRange=distance=>clamp(distance,isolated?6.2:8.6,isolated?127:Math.max(220,overview.distance*1.6));
     const locator=byId('locator');
     function tour(run) {
       flight=run;
@@ -175,22 +80,39 @@
       byId('tour').textContent=run?'Stop flight':'Fly around';
     }
     byId('tour').onclick=()=>tour(!flight);
+    const motion=L.construction(station.city.rig,()=>{dirty=true;station.refresh();},reduced);
     function wide() {
+      Object.assign(dest,overview);tour(false);
+    }
+    function landing() {
       Object.assign(dest,approach);tour(false);
     }
-    function sync(state,id,path,extra,instant,inspect,solo) {
-      dirty=true;
-      if (focus!==id) wide();
+    function district(id) {
+      const sites=model.sites.filter(s=>s.district===id);
+      if(!sites.length) return wide();
+      const x=sites.reduce((sum,p)=>sum+p.x,0)/sites.length;
+      const z=sites.reduce((sum,p)=>sum+p.z,0)/sites.length;
+      const span=Math.max(...sites.map(p=>Math.hypot(p.x-x,p.z-z)));
+      Object.assign(dest,{heading:Math.atan2(-x,z),tilt:.92,distance:Math.max(36,span*2.68+8),x,y:1.3,z});
+      tour(false);
+    }
+    function sync(state,id,path,{extra,instant,inspect,solo,animate}) {
+      motion.stop();dirty=true;
+      if (focus!==id) {
+        if (id===null || id===L.colony) wide();
+        else district(id);
+      }
       focus=id;chosen=model.files.get(path);
       const transition=isolated!==solo;
       isolated=solo;
       camera.fov=isolated ? .32 : .74;
-      station.sync(state,id,path,extra,isolated);
+      const moving=station.sync(state,id,path,extra,isolated,animate);
+      if(moving?.length) motion.grow(moving);
       globe.sync(state,id===null);
       bodies.setSurface(id!==null,isolated);
       scene.clearColor=isolated ? new B.Color4(.087,.087,.096,1) : new B.Color4(.018,.027,.05,1);
       if (isolated) {
-        const plot=station.city.plots[chosen.slot];
+        const plot=station.city.plots[chosen.plot];
         Object.assign(dest,{x:plot.node.position.x,y:plot.height*.456,z:plot.node.position.z-.25});
         const framing=Math.max(21.6,plot.height*4.27);
         dest.distance=cameraRange(dest.distance*framing/inspectionDistance);
@@ -200,16 +122,23 @@
           tour(false);
           Object.assign(pose,dest);
         }
-      } else if (transition) {
-        wide();
-        Object.assign(pose,dest);
-      } else if (inspect && chosen) {
-        const plot=station.city.plots[chosen.slot];
+      } else if (chosen && (inspect || transition)) {
+        const plot=station.city.plots[chosen.plot];
         Object.assign(dest,{x:plot.node.position.x,y:plot.height*.42,z:plot.node.position.z,
-          heading:.33,tilt:.56,distance:Math.max(11,plot.height*1.73)});
+          heading:.33-plot.node.rotation.y,tilt:.64,distance:Math.max(12,plot.height*1.85)});
         tour(false);
       }
       if (instant && !chosen) wide();
+      if (instant || transition) Object.assign(pose,dest);
+    }
+    function watch(extra) {
+      const plot=station.city.plots[chosen.plot];
+      const framing=Math.max(34,(plot.height+2.63)*4.72);
+      inspectionDistance=framing;
+      Object.assign(dest,{heading:.36,tilt:.21,distance:framing,y:(plot.height+1.15)/2});
+      Object.assign(pose,dest);
+      tour(false);
+      motion.watch(plot,extra?plot.decks-1:0);
     }
     function reset() {
       Object.assign(dest,{yaw:0,pitch:0,zoom:1});
@@ -230,7 +159,7 @@
         aim.set(0,0,0);
       } else {
         // In portrait the span from the stair rails to the far corners limits the framing.
-        const fit=isolated ? Math.max(1,27*height/(width*inspectionDistance)) : clamp(height/width*.93,1,1.84);
+        const fit=isolated ? Math.max(1,(byId('assembly').hidden?27:33)*height/(width*inspectionDistance)) : clamp(height/width*1.16,1,2.45);
         const distance=pose.distance*fit;
         const reach=distance*Math.cos(pose.tilt);
         aim.set(pose.x,pose.y,pose.z);
@@ -241,7 +170,7 @@
     const pin=new V();
     function mark() {
       if (!chosen || focus===null || isolated) { locator.hidden=true; return; }
-      const plot=station.city.plots[chosen.slot];
+      const plot=station.city.plots[chosen.plot];
       pin.copyFrom(plot.node.position);pin.y=plot.height;
       const p=V.Project(pin,identity,scene.getTransformMatrix(),new B.Viewport(0,0,width,height));
       locator.hidden=p.z<0 || p.z>1 || p.x<12 || p.x>width-12 || p.y<12 || p.y>height-12;
@@ -279,9 +208,9 @@
       const found=scene.pick(e.clientX-rect.left,e.clientY-rect.top);
       const info=found?.pickedMesh?.metadata;
       if (info && Number.isInteger(info.district)) select(info.district);
-      if (focus!==null && Number.isInteger(info?.slot)) {
-        const path=model.districts[focus].files[info.slot]?.path;
-        if (path) select(focus,path);
+      if (focus!==null && Number.isInteger(info?.plot)) {
+        const site=model.sites[info.plot];
+        if (site) select(site.district,site.path);
       }
     };
     canvas.addEventListener('wheel',e=>{
@@ -308,10 +237,11 @@
       if(document.hidden) return;
       // The site has moving clouds. Hold a settled map or inspection still until input,
       // resize, a model change or a context restore invalidates that frame.
-      const animated=!reduced.matches && (flight || (focus!==null && !isolated));
+      const animated=motion.active() || (!reduced.matches && (flight || (focus!==null && !isolated)));
       const still=!animated && scene.activeCamera===camera && keys.every(key=>pose[key]===dest[key]);
       if(still && !dirty) return;
       const dt=Math.min(engine.getDeltaTime()/1000,.1);
+      if(byId('loading').hidden) motion.tick(dt);
       fly(dt);
       if(!reduced.matches && focus!==null && !isolated) bodies.update(dt);
       scene.render();
@@ -324,6 +254,6 @@
       if(e.persisted) return;
       observer.disconnect();engine.stopRenderLoop();scene.dispose();engine.dispose();
     });
-    return {sync,reset,zoom,wide};
+    return {sync,reset,zoom,wide,landing,watch,pause:motion.pause};
   };
 })(window.AUR.living,BABYLON);

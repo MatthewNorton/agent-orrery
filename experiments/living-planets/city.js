@@ -1,7 +1,7 @@
 // Each path keeps a fixed plot throughout the replay. Repeated components share mesh buffers.
 'use strict';
 (function (L,B) {
-  const {base,deck,services,roof,sill,storey,gap}=L.habitat;
+  const {underframe,entrance,deck,services,roof,sill,storey,gap,section}=L.habitat;
   // A strip of eight labs occupies the same UV cells as the dock's window material.
   // Dark backs, instrument racks and work lights vary independently by room.
   function labs(scene) {
@@ -78,74 +78,182 @@
       for(const mesh of node.getChildMeshes()) mesh.receiveShadows=true;
       return node;
     }
-    return {
-      foot:template('pressure lock and base',base),
-      lower:template('entrance deck',(g,m)=>deck(g,m,true)),
-      upper:template('residential deck',(g,m)=>deck(g,m,false)),
-      joint:template('service chase',services),
-      cap:template('communications and cooling',roof),
-    };
+    L.equipment.finishes(scene,m);
+    // Orbit uses the same footprint and seats with fewer small parts. The selected
+    // file uses the inspection geometry even when it is still on the ground.
+    const {v,radial}=window.AUR.useShipModule('breakwater/fabrication');
+    function distantDeck(g,m) {
+      g.slab(m.plating,section(),0,storey);
+      for(const [a,r,n,step] of [[0,2.09,5,1.04],[Math.PI,2.09,5,1.04],
+        [Math.PI/2,3.31,4,.74],[-Math.PI/2,3.31,4,.74]]) {
+        for(let i=0;i<n;i++) {
+          const x=step*(i-(n-1)/2),w=step*.435,t=i/8;
+          const point=(u,y)=>radial(a,r,y,x+u);
+          g.plate(m.gallery,[point(-w,.25),point(w,.25),point(w,.85),point(-w,.85)],
+            radial(a,1,0),[[t,0],[t+.125,0],[t+.125,1],[t,1]]);
+        }
+      }
+    }
+    function parts(far) {
+      const upper=template('residential deck',far?distantDeck:(g,m)=>deck(g,m,false));
+      const foot=template('leveling frame',far?(g,m)=>{
+        g.slab(m.dark,section(.13),-.04,sill);
+        for(const [x,z] of section(.12)) g.box(m.structural,x,.395,z,.14,.79,.14);
+      }:underframe);
+      const door=template('pressure lock',far?(g,m)=>{
+        g.box(m.structural,0,1.168,-2.27,1.68,1.58,.414);
+        g.box(m.plating,0,1.12,-2.51,1.32,1.32,.103);
+        g.box(m.dark,0,.31,-2.74,1.12,.29,.756);
+        g.box(m.lamp,0,1.846,-2.551,.817,.059,.037);
+      }:entrance);
+      const joint=template('service chase',far?(g,m)=>{
+        g.slab(m.dark,section(.138),0,gap);
+        g.slab(m.brass,section(.095),.124,.189);
+      }:services);
+      const caps=L.equipment.build.map((builder,i)=>template(L.types[i]+' roof',(g,m)=>{
+        if(far) {
+          g.slab(m.plating,section(.16),0,.293);
+          if(builder) builder(g,m,true);
+          else {
+            for(const s of [-1,1]) g.box(m.dark,s*1.221,.49,.314,1.171,.398,1.034);
+            g.tube(m.pipe,v(2,.293,-1),v(2,1.33,-1),.042,.017,5);
+          }
+        } else roof(g,m,builder);
+      }));
+      return {foot,door,upper,lower:far?upper:template('entrance deck',(g,m)=>deck(g,m,true)),joint,caps};
+    }
+    return {far:parts(true),near:parts(false),materials:m};
   }
 
-  // Two service roads run north away from the apron. Leave a survey gap behind the dish.
-  function lot(index) {
-    const row=Math.floor(index/6), col=Math.floor(index%6/2);
-    const sign=index%2===0 ? 1 : -1;
-    return {x:sign*(14+8.3*col),z:-15+row*7.62+(sign<0 && !col && row>=3 ? 9 : 0)};
-  }
-  function bay(scene,parent,parts,index) {
+  function bay(scene,parent,parts,site,index) {
     const node=new B.TransformNode('plot '+index,scene);
     node.parent=parent;
-    const {x,z}=lot(index);
-    node.position.set(x,0,z);
+    node.position.set(site.x,0,site.z);
+    node.rotation.y=site.angle;
     function add(source,y) {
       const item=source.instantiateHierarchy(node);
       item.position.y=y;
       item.setEnabled(true);
       for(const mesh of item.getChildMeshes()) {
-        mesh.metadata={slot:index};
+        mesh.metadata={plot:index};
         mesh.isPickable=true;
       }
-      return item;
+      return {item,y};
     }
-    add(parts.foot,0);
-    add(parts.lower,sill);
-    const cap=add(parts.cap,sill+storey);
-    const levels=[];
-    node.setEnabled(false);
+    const stages=[add(parts.foot,0),add(parts.lower,sill),add(parts.door,0)];
+    const cap=add(parts.caps[site.kind],sill+storey);
+    const stageCount=decks=>decks ? 3+2*(decks-1) : 0;
     function set(decks) {
       node.setEnabled(decks>0);
-      while(levels.length<decks-1) {
-        const baseY=sill+storey+levels.length*(storey+gap);
-        levels.push([add(parts.joint,baseY),add(parts.upper,baseY+gap)]);
+      const count=stageCount(decks);
+      while(stages.length<count) {
+        const y=sill+storey+(stages.length-3)/2*(storey+gap);
+        stages.push(add(parts.joint,y),add(parts.upper,y+gap));
       }
-      levels.forEach(([joint,floor],i)=>{
-        joint.setEnabled(i<decks-1);
-        floor.setEnabled(i<decks-1);
-      });
-      cap.position.y=sill+storey+Math.max(0,decks-1)*(storey+gap);
-      return cap.position.y+1.33;
+      stages.forEach(({item},i)=>item.setEnabled(i<count));
+      cap.y=sill+storey+Math.max(0,decks-1)*(storey+gap);
+      cap.item.position.y=cap.y;
+      return cap.y+L.equipment.height[site.kind];
     }
-    return {node,set,decks:0};
+    node.setEnabled(false);
+    function assembly(decks,from=0) {
+      const sections=stages.slice(stageCount(from),stageCount(decks));
+      const labels=L.assemblyPlan(decks,site.kind,from);
+      return [...sections,cap].map(({item,y},i)=>({item,y,label:labels[i],door:item===stages[2].item}));
+    }
+    return {node,set,decks:0,assembly};
   }
-  L.settlement=function(scene,root,m) {
-    const parts=kit(scene,m), plots=[];
-    function sync(state,id,path,extra,isolate) {
-      const district=state.districts[id];
-      while(plots.length<district.buildings) plots.push(bay(scene,root,parts,plots.length));
+
+  // Service lanes sit inside each row of airlocks. Share one curved segment per radius.
+  function streets(scene,root,m,sites) {
+    const {v,radial}=window.AUR.useShipModule('breakwater/fabrication');
+    const road=new B.TransformNode('colony service lanes',scene);
+    road.parent=root;
+    const forms=new Map();
+    const edge=Math.max(...sites.map(s=>s.radius));
+    function lane(site) {
+      const {radius,arc}=site;
+      if(!forms.has(radius)) {
+        const template=L.assembly(scene,null,'access road',g=>{
+          const at=(t,r,y)=>radial(t*arc,radius-4.79+r,y).subtract(v(0,0,radius));
+          for(let j=0;j<5;j++) {
+            const a=j/5-.5,b=a+.2;
+            g.bar(m.dark,at(a,0,.005),at(b,0,.005),1.64,.122);
+            for(const side of [-1,1]) {
+              g.bar(m.structural,at(a,side*.785,.083),at(b,side*.785,.083),.106,.083);
+              g.bar(m.brass,at(a,side*.61,.069),at(b,side*.61,.069),.044,.018);
+            }
+            g.bar(m.enamel,at(a+.02,0,.073),at(b-.08,0,.073),.039,.009);
+          }
+          g.box(m.structural,0,.041,-3.562,1.337,.09,1.303);
+          for(const x of [-.693,.693]) {
+            g.box(m.brass,x,.086,-3.562,.044,.054,1.314);
+            g.box(m.dark,x,.187,-3.912,.117,.247,.131);
+            g.box(m.lamp,x,.321,-3.912,.102,.052,.123);
+          }
+          // The maintenance duct and catwalk cross the clear gap between adjacent plots.
+          if(radius<edge) {
+            g.bar(m.dark,at(.5,.85,.028),at(.5,8.79,.028),.756,.123);
+            for(const shift of [-.025,.025]) {
+              g.bar(m.pipe,at(.5+shift,.85,.114),at(.5+shift,8.79,.114),.078,.079);
+            }
+          }
+        });
+        for(const mesh of template.getChildMeshes()) mesh.receiveShadows=true;
+        template.setEnabled(false);
+        forms.set(radius,template);
+      }
+      const block=forms.get(radius).instantiateHierarchy(road);
+      block.position.set(site.x,0,site.z);
+      block.rotation.y=site.angle;
+      block.setEnabled(true);
+      return block;
+    }
+    const blocks=[];
+    return (state,isolated)=>{
+      road.setEnabled(!isolated);
+      if(isolated) return;
+      for(const [i,site] of sites.entries()) {
+        const visible=state.visits.has(site.path);
+        if(visible && !blocks[i]) blocks[i]=lane(site);
+        blocks[i]?.setEnabled(visible);
+      }
+    };
+  }
+
+  L.settlement=function(scene,root,m,model) {
+    const pave=streets(scene,root,m,model.sites);
+    const parts=kit(scene,m), plots=[], near=new Map(), far=[];
+    const rig=L.constructionRig(scene,root,parts.materials);
+    function sync(state,path,extra,isolate,animate) {
+      pave(state,isolate);
+      const moving=[];
       let changed=false;
-      for(const [i,plot] of plots.entries()) {
-        const file=district.files[i];
-        const n=file ? state.visits.get(file.path) || 0 : 0;
-        const selected=file?.path===path;
-        const decks=L.deckCount(isolate && !selected ? 0 : n,extra && selected);
-        if (plot.decks===decks) continue;
+      for(const [i,site] of model.sites.entries()) {
+        const selected=site.path===path;
+        const decks=L.deckCount(isolate && !selected ? 0 : state.visits.get(site.path)||0,extra && selected);
+        const previous=plots[i];
+        if(!decks && !previous) continue;
+        let plot=previous;
+        if(decks && selected) {
+          if(!near.has(i)) near.set(i,bay(scene,root,parts.near,site,i));
+          plot=near.get(i);
+        } else if(decks) {
+          plot=far[i] ||= bay(scene,root,parts.far,site,i);
+        }
+        const before=previous?.decks || 0;
+        if(previous && previous!==plot) previous.node.setEnabled(false);
+        const angle=isolate?0:site.angle;
+        if(plot===previous && plot.decks===decks && plot.node.rotation.y===angle) continue;
+        plots[i]=plot;
+        plot.node.rotation.y=angle;
         plot.decks=decks;
         plot.height=plot.set(decks);
+        if(animate && decks>before) moving.push(plot.assembly(decks,before));
         changed=true;
       }
-      return changed;
+      return {changed,moving};
     }
-    return {sync,plots};
+    return {sync,plots,rig};
   };
 })(window.AUR.living,BABYLON);

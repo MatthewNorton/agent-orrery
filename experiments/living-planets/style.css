@@ -68,6 +68,20 @@ main { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) var(-
 #navigation { display: flex; justify-content: space-between; align-items: baseline; }
 #readout { position: absolute; left: var(--pad); bottom: 50px; padding: 10px 14px; border-left: 2px solid var(--orange);
   background: #09131dee; pointer-events: none; max-width: calc(100% - 60px); }
+#assembly { position:absolute; bottom:42px; width:min(456px,calc(100% - 32px)); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; padding:10px 16px; background:#0b151ef5; border:var(--rule); gap:16px; }
+#assembly div { min-width:0; flex:1; display:grid; }
+#assembly button, #watch, #colony { background:var(--orange); color:var(--on-orange); font-weight:680; }
+#assembly button { min-width:76px; }
+#assembly button:hover, #watch:hover, #colony:hover { background:var(--orange-ink); }
+#phase { font:var(--mono); color:var(--bright); }
+#assembly #build-progress { appearance:auto; accent-color:var(--orange); height:20px; margin:3px 0 0; }
+#assembly #build-progress::-webkit-slider-runnable-track { margin:0; height:auto; background:transparent; }
+#assembly #build-progress::-webkit-slider-thumb { appearance:auto; margin:0; height:auto; width:auto; }
+#stage:has(#assembly:not([hidden])) :is(#hint,#readout) { display:none; }
+#actions { display:flex; gap:9px; margin-top:14px; }
+#actions button { flex:1; padding:0 6px; }
+#landing { border:var(--rule); }
 #readout strong { font: var(--mono); display: block; overflow-wrap: anywhere; }
 #readout span { color: var(--orange-ink); }
 #tools button + button { border-left: var(--rule); }
@@ -96,8 +110,6 @@ aside { background: var(--deck); border-left: var(--rule); display: flex; min-he
 #filename { display: block; font: var(--mono); overflow-wrap: anywhere; margin: 6px 0; }
 #detail button { width: 100%; margin-top: 10px; border: 1px solid var(--dim); }
 .footnote { padding: 16px 20px; border-top: var(--rule); }
-.footnote i { display: inline-block; margin-right: 6px; width: 22px; height: 8px; border: solid var(--indicator);
-  border-width: 1px 0 0; border-radius: 50%; }
 #drawer { display: none; }
 footer { min-height: 90px; border-top: var(--rule); gap: 14px; }
 #play { background: var(--orange); color: var(--on-orange); min-width: 146px; font-size: 14px; font-weight: 680; }
@@ -125,6 +137,8 @@ dialog button { margin-top: 20px; background: var(--plate); }
 .skip:focus { top: 0; }
 @media (max-height:760px) {
   #railhead { padding: 12px 18px; }
+  #railhead #summary { display:none; }
+  #actions { margin-top:8px; }
   #list button { padding-block: 8px; }
   .footnote { padding-block: 10px; }
   footer { min-height: 74px; }
@@ -150,6 +164,8 @@ dialog button { margin-top: 20px; background: var(--plate); }
   #tools #wide, #tools #tour { padding: 0 8px; font-size: 12px; }
   #tools { top: auto; bottom: 12px; right: 12px; }
   #place { top: 14px; }
+  #assembly { bottom:72px; padding:9px; gap:9px; }
+  #phase { font-size:11px; }
   #readout { bottom: 72px; max-width: calc(100% - 32px); }
   #place h2 { font-size: 28px; }
   #markers button { font-size: 11px; padding: 0; }

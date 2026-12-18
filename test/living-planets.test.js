@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { history, atlas, snapshot, nextStep, deckCount, firstChange } = require('../experiments/living-planets/history.js');
+const { history, atlas, snapshot, nextStep, deckCount, firstChange, growth, colony, folders, types, assemblyPlan } = require('../experiments/living-planets/history.js');
 
 const a = 'src/renderer/app/boot.js';
 const b = 'src/renderer/app/panels/tasks.js';
@@ -58,4 +58,52 @@ test('district playback advances past unrelated commits without losing the globa
   assert.equal(nextStep(model, 0, model.files.get(d).district), 2);
   assert.equal(nextStep(model, 3, app), 3);
   assert.equal(snapshot(atlas([]), 0).visits.size, 0);
+});
+
+test('the colony reports only new buildings and newly earned decks at each commit', () => {
+  const model = fixture();
+  assert.equal(nextStep(model, 1, colony), 2);
+  assert.deepEqual(growth(snapshot(model, 0)), { started: 0, expanded: 0 });
+  assert.deepEqual(growth(snapshot(model, 1)), { started: 3, expanded: 0 });
+  assert.deepEqual(growth(snapshot(model, 2)), { started: 1, expanded: 0 });
+  assert.deepEqual(growth(snapshot(model, 3)), { started: 0, expanded: 3 });
+  const repeated = atlas(Array.from({ length: 4 }, () => ({ files: [a] })));
+  assert.equal(growth(snapshot(repeated, 3)).expanded, 0);
+  assert.equal(growth(snapshot(repeated, 4)).expanded, 1);
+});
+
+test('each file retains its plot and clears the other buildings, landing area and dish', () => {
+  const counts = [27,19,43,16,13,17];
+  const paths = folders.flatMap((folder, i) => Array.from({ length: counts[i] }, (_, n) => folder + n + '.js'));
+  const model = atlas([{ files: paths.slice(0,37) }, { files: paths.slice(37) }]);
+  assert.equal(model.sites.length, paths.length);
+  assert.deepEqual(new Set(model.sites.map(s => types[s.kind])), new Set(types));
+  const before = structuredClone(model.sites);
+  for (const [i, site] of model.sites.entries()) {
+    const file = model.files.get(site.path);
+    assert.equal(file.plot, i);
+    assert.equal(file.district, site.district);
+    assert.ok(site.z >= -15 || site.z <= -43 || Math.abs(site.x) >= 38);
+    assert.ok(Math.hypot(site.x + 12, site.z - 9.35) >= 11);
+    for (const other of model.sites.slice(0,i)) {
+      assert.ok(Math.hypot(site.x - other.x, site.z - other.z) >= 9.4);
+    }
+  }
+  assert.equal(snapshot(model, 2).visits.size, 135);
+  assert.equal(snapshot(model, 1).visits.size, 37);
+  assert.deepEqual(model.sites, before);
+  assert.deepEqual(atlas([]).sites, []);
+});
+
+test('assembly fits each roof last and adds a deck without rebuilding the base', () => {
+  assert.deepEqual(assemblyPlan(0, 0), []);
+  assert.deepEqual(assemblyPlan(1, 1), [
+    'Leveling the foundation', 'Seating deck 1', 'Fitting the airlock', 'Mounting the telescope dome',
+  ]);
+  for (const kind of types.keys()) {
+    const steps = assemblyPlan(3, kind);
+    assert.equal(steps.length, 8);
+    assert.ok(steps.at(-1));
+    assert.deepEqual(assemblyPlan(3, kind, 2), ['Connecting utilities', 'Seating deck 3', steps.at(-1)]);
+  }
 });

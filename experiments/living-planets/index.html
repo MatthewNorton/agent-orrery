@@ -30,9 +30,13 @@
         <h2 id="title">src</h2><p id="stats"></p>
       </div>
       <div id="readout" hidden><span class="tag" id="readout-status"></span><strong id="readout-name"></strong></div>
+      <div id="assembly" hidden role="group" aria-label="Construction playback">
+        <button id="build-play">Pause</button>
+        <div><span id="phase"></span><input type="range" min="0" max="1000" value="0" id="build-progress" aria-label="Construction position"></div>
+      </div>
       <div id="locator" hidden aria-hidden="true"></div>
       <div id="tools">
-        <button id="wide">Site view</button>
+        <button id="wide">Colony</button>
         <button id="tour" aria-pressed="false" title="Fly around this district">Fly around</button>
         <button id="reset" aria-label="Return to planet overview" title="Planet overview (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></button>
         <button id="minus" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
@@ -43,17 +47,22 @@
     </section>
     <aside id="rail" aria-label="District inspector">
       <div id="railhead">
-        <div id="navigation"><button id="back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>Planet</button>
+        <div id="navigation"><button id="back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>Colony</button>
         <button id="another" hidden>Next district <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
         <span class="tag" id="source">Git history</span>
         <h2 id="heading">Districts</h2><p id="summary"></p>
+        <div id="actions">
+          <button id="watch" hidden>Watch a build</button>
+          <button id="landing" hidden>Landing view</button>
+          <button id="colony" hidden>View colony</button>
+        </div>
       </div>
       <div id="list"></div>
-      <p class="footnote" id="legend"><i></i>Routes link folders that changed in the same commit.</p>
+      <p class="footnote" id="legend">Routes link folders that changed in the same commit.</p>
       <div id="detail" hidden>
         <span class="tag accent" id="activity"></span>
         <b id="filename"></b><p id="last"></p>
-        <button id="inspect" aria-pressed="false">Inspect habitat</button>
+        <button id="inspect" aria-pressed="false">Inspect building</button>
         <button id="simulate">Preview next deck</button>
       </div>
     </aside>
@@ -71,9 +80,10 @@
   <dialog aria-labelledby="about">
     <h2 id="about">How this planet grows</h2>
     <p id="scope"></p>
-    <p><strong>One habitat per file.</strong> A file gets its first deck when it appears. When its change count doubles to 2, 4, 8 and beyond, it gains another deck. Old paths remain as a record of work, even after a rename or deletion.</p>
+    <p><strong>One building per file.</strong> A file gets its first deck when it appears. When its change count doubles to 2, 4, 8 and beyond, it gains another deck. Old paths remain as a record of work, even after a rename or deletion.</p>
+    <p><strong>Watch a build.</strong> The observatory, greenhouse, fuel works and habitat share a common base. Their roof types give the colony variety. Only file activity determines the number of decks. Construction stages illustrate how the parts fit together.</p>
     <p><strong>Follow the arcs.</strong> Brighter routes on the planet map show folders that changed together more often.</p>
-    <p><strong>Try it.</strong> Replay growth or drag the timeline. Pick a file to fly to its habitat. Preview an extra deck without touching the file. Changing the date clears the preview.</p>
+    <p><strong>Try it.</strong> Replay growth or drag the timeline. Pick a file to fly to its building. Preview an extra deck without touching the file. Changing the date clears the preview.</p>
     <form method="dialog"><button>Back to planet</button></form>
   </dialog>
   <script src="../../node_modules/babylonjs/babylon.js"></script>
@@ -81,7 +91,8 @@
   <script src="../../src/renderer/worlds/noise.js"></script>
   <script src="history.js"></script><script src="planet.js"></script>
   <script src="scout.js"></script><script src="harbor.js"></script>
-  <script src="terrain.js"></script><script src="habitat.js"></script><script src="city.js"></script>
+  <script src="terrain.js"></script><script src="habitat.js"></script><script src="equipment.js"></script>
+  <script src="construction.js"></script><script src="city.js"></script><script src="atlas.js"></script>
   <script src="view.js"></script><script src="controls.js"></script>
 </body>
 </html>

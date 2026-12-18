@@ -194,10 +194,6 @@
       for(let j=0;j<7;j++) g.box(m.pipe,x,1.252+j*.047,2.36,.292,.021,.023);
     }
   }
-  function base(g,m) {
-    underframe(g,m);
-    entrance(g,m);
-  }
   function cooler(g,m,x) {
     g.box(m.dark,x,.452,.334,1.164,.325,1.029);
     for(let j=0;j<6;j++) g.box(m.pipe,x,.341+j*.043,-.201,1.05,.011,.054);
@@ -245,7 +241,7 @@
     }
     g.tube(m.dark,hub,hub.add(dir.scale(.175)),.016);
   }
-  function roof(g,m) {
+  function roof(g,m,equipment) {
     chamfer(g,m.plating,0,.252,.04,.318);
     g.slab(m.structural,section(.318),.252,.293,m.plating);
     const row=section(.38);
@@ -259,6 +255,7 @@
       }
       if(i%2) g.tube(m.lamp,v(x,.432,z),v(x,.481,z),.022);
     }
+    if (equipment) { equipment(g,m); return; }
     for(const side of [-1,1]) {
       cooler(g,m,side*1.232);
       g.box(m.dark,side*1.57,.301,-1.181,.437,.044,.39);
@@ -266,5 +263,5 @@
     }
     aerial(g,m);
   }
-  L.habitat={base,roof,services,deck,sill,storey,gap};
+  L.habitat={underframe,entrance,roof,services,deck,sill,storey,gap,section};
 })(window.AUR.living);
