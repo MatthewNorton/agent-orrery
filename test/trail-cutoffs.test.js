@@ -240,6 +240,8 @@ test('trail cutoffs: an unreadable forget record set aside replaces the copy set
 test('trail cutoffs: a forget with the clock before 2000, or of an id the record refuses, never makes the next run start over', (t) => {
   const dir = tempDir(t, 'au-trail-');
   fs.writeFileSync(path.join(dir, '2026-07-20.json'), twoProjects('2026-07-20', T0 - DAY));
+  // A day file from a later version, kept as it is, so the forget keeps every id it names.
+  fs.writeFileSync(path.join(dir, '1998-12-31.json'), dayFile('1998-12-31', [], [], { version: 99 }));
   const early = Date.UTC(1999, 0, 1);
   const first = open(dir, { now: early });
   first.forget('lyra-db');

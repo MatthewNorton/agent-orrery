@@ -32,9 +32,9 @@ const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
 const MAX_ENTRIES = 10_000;
 
 /**
- * Security: a project id as validProjectId takes it, and well formed. Every id the app makes is (a
- * folder's name as Node reads it, a hash); a lone surrogate takes six bytes in the ship's log's
- * forget record (trail/cutoffs.js).
+ * Security: a project id as validProjectId takes it, and well formed, as every id the app makes is
+ * (a folder's name as Node reads it, a hash), so a file from anywhere brings no id the app could not.
+ * validProjectId stays as it is: it also checks transcripts' session ids and ids already saved.
  * @param {unknown} id @returns {id is string}
  */
 const importedId = (id) => typeof id === 'string' && validProjectId(id) && id.isWellFormed();
@@ -81,6 +81,7 @@ function parseBackup(text) {
   }
   const pathIds = Object.entries(plainObject(raw.universe.pathIds) ? raw.universe.pathIds : {})
     .slice(0, MAX_ENTRIES)
+    // Security: a key leads only to an id the projects themselves may have (importedId).
     .filter(([key, id]) => validKey(key) && importedId(id));
   const ideas = (Array.isArray(raw.ideas) ? raw.ideas : []).slice(0, MAX_ENTRIES)
     .map((idea) => ownString(idea, 'text'))

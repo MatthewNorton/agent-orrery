@@ -99,6 +99,13 @@ function createTrailFolder(dir, { fsImpl = fs, log, notice = log }) {
     return 'EEXIST';
   }
 
+  /** Sets an unreadable day file aside. @param {string} day @returns {boolean} false when it is kept as it is */
+  function setAsideDay(day) {
+    const kept = Boolean(setAside(`${day}.json`));
+    log(kept ? 'an unreadable day file is kept as it is' : 'an unreadable day file was set aside as .unreadable');
+    return !kept;
+  }
+
   /**
    * Security: a forget record the log cannot read no longer says which crumbs a forget took, so no
    * day file on disk now is read again: each is set aside, oldest first, then the record over its
@@ -125,7 +132,7 @@ function createTrailFolder(dir, { fsImpl = fs, log, notice = log }) {
     return code;
   }
 
-  return { check, unlinkPlain, remove, setAside, startOver };
+  return { check, unlinkPlain, remove, setAsideDay, startOver };
 }
 
 /** @typedef {ReturnType<typeof createTrailFolder>} TrailFolder */

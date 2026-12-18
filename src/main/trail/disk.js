@@ -131,13 +131,6 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     return Math.max(record ? record.at : -Infinity, cutoffs.of(project));
   }
 
-  /** @param {string} day */
-  function setAside(day) {
-    if (!folder.setAside(`${day}.json`)) return log('an unreadable day file was set aside as .unreadable');
-    held.add(day);
-    log('an unreadable day file is kept as it is');
-  }
-
   /**
    * @param {TrailStore} store
    * @param {string} day
@@ -161,7 +154,7 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     }
     const result = read.state === 'ok' ? readDay(read.value, day, latest) : null;
     if (!result || result.state === 'unreadable') {
-      setAside(day);
+      if (!folder.setAsideDay(day)) held.add(day);
       return { bytes: read.bytes, entries: 0 };
     }
     watched.add(day, result.watched);
@@ -336,7 +329,11 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     if (sweepThrough) sweep(now);
     for (const day of [...stale]) if (folder.remove(`${day}.json`)) stale.delete(day);
     // Security: the forget record first, so a day the forget changed that fails to write reads back without the project.
-    try { cutoffs.save(); } catch (error) { log(`the log's forget record could not be saved (${codeOf(error)})`); }
+    try { cutoffs.save(); } catch (error) {
+      log(`the log's forget record could not be saved (${codeOf(error)})`);
+      // Security: past the cap, a day the log could not read goes now, not at a stop an app killed never reaches.
+      if (codeOf(error) === 'EFBIG') for (const day of unread) folder.remove(`${day}.json`);
+    }
     const byDay = sessionsByDay(store, dirty);
     for (const day of [...dirty]) {
       if (unread.has(day) || future.has(day)) continue;
@@ -375,15 +372,19 @@ function createTrailDisk(dir, { forgotten, log, notice = log, fsImpl = fs, loadB
     }
     // Security: a cutoff only for a project that can have crumbs on disk, so ids no day file holds (a
     // backup's, say) never fill the record: one with crumbs in the store or the read just took, or any
-    // while a day file the store lacks is left (unread, held, dated ahead, or dropped and not yet
-    // deleted) or none could be read yet.
-    const anyOnDisk = state !== 'ready' || unread.size + held.size + future.size > 0 || sweepThrough !== '';
+    // while a day file the store lacks is left (unread, held, or dropped and not yet deleted), none
+    // could be read yet, or a day the save could not write may hold crumbs the store dropped. A day
+    // dated ahead needs none: its crumbs are later than the forget.
+    const anyOnDisk = state !== 'ready' || unread.size + held.size > 0 || sweepThrough !== '';
     for (const trail of store.list()) {
       if (!ids.has(trail.project)) continue;
       cutoffs.forget(trail.project, now);
       for (const day of trail.crumbs.map((crumb) => dayOf(crumb.ts))) if (day) forgetting.add(day);
     }
-    for (const projectId of ids) { store.forgetProject(projectId); if (anyOnDisk) cutoffs.forget(projectId, now); }
+    for (const projectId of ids) { store.forgetProject(projectId); if (anyOnDisk) cutoffs.forget(projectId, now, false); }
+    save(store, now);
+    if (anyOnDisk || ![...dirty].some((day) => !future.has(day))) return;
+    for (const projectId of ids) cutoffs.forget(projectId, now, false);
     save(store, now);
   }
 
