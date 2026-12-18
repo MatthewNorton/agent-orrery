@@ -215,9 +215,11 @@ test('trail words: a project\'s sessions with the time each reaches, and the par
   const log = projectLog(sessions, 'orion-api', { running: () => true, rev: 3, word });
   assert.deepEqual(log, { rev: 3, total: 2, sessions: [{ id: 'long' }, { id: 'child' }] });
   assert.deepEqual(asked, [
-    ['long', { running: true, parent: null, rows: PANEL.rows, files: PANEL.files, planets: PANEL.planets, to: L(11, 0) }],
-    ['child', { running: true, parent: 'Codex-1', rows: PANEL.rows, files: PANEL.files, planets: PANEL.planets, to: L(10, 0) }],
+    ['long', { running: true, parent: null, rows: PANEL.rows, files: PANEL.files, planets: PANEL.planets, to: L(11, 0), root: null }],
+    ['child', { running: true, parent: 'Codex-1', rows: PANEL.rows, files: PANEL.files, planets: PANEL.planets, to: L(10, 0), root: null }],
   ]);
+  projectLog(sessions, 'orion-api', { running: () => true, rev: 3, root: '/srv/code/orion', word });
+  assert.deepEqual(asked.slice(2).map(([, options]) => options.root), ['/srv/code/orion', '/srv/code/orion'], 'the project\'s path goes with each');
 });
 
 test('trail words: durations and spans', () => {

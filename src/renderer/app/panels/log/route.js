@@ -28,6 +28,9 @@
   /** What the line under the header says while the route shows. @param {TrailSessionView} session @param {number} drawn */
   function noteText(session, drawn) {
     const stops = session.route.stops.length, { earlier, cut } = session.route;
+    if (stops && !drawn) {
+      return `Nothing to draw: this session's ${stops === 1 ? 'stop is on a folder' : `${stops} stops are on folders`} the map does not show.`;
+    }
     return `Route on the map: ${AUR.counted(stops, 'stop')}` +
       (drawn < stops ? `, ${stops - drawn} on planets not drawn` : '') +
       (earlier ? `; ${AUR.counted(earlier, 'earlier stop')} not shown` : '') +
