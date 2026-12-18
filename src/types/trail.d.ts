@@ -44,9 +44,12 @@ export interface BuildCrumb extends CrumbBase {
   file: string | null;
   /** The edit's top-level folder, as the build event names it; '.' under the home-folder rule. */
   bucket: string;
-  /** The planet's key; null when no bucket holds the edit, and under the home-folder rule. */
+  /**
+   * The planet's key; null when no bucket holds the edit, when its key is one the gate does not keep
+   * (crumbs.js keptKey), and under the home-folder rule.
+   */
   key: string | null;
-  /** One of the edits started a planet. */
+  /** One of the edits started a planet; false where the planet's key was not kept. */
   isNew: boolean;
   count: number;
   /** The last edit's time. */
