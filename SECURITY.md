@@ -277,13 +277,13 @@ especially welcome:
   the load's budget and each day the forget could not write is then set aside as `.unreadable` at
   once, never read again and kept until the log's retention passes its day (a day the forget could
   not write is written again from the log in memory); one that cannot be set aside is deleted at
-  the stop, but for a day left past the budget. The record is not tried again until another forget
-  or a prune changes it. When the record cannot be written, the stop deletes each day file the
-  forget changed but could not write and each day the log could not read; a forget whose record
-  was never written (`forgotten.json` could not be read, the app was killed first, or the forget
-  was made in a run that does not hold the lock), or whose cutoff the cap left out while a day file
-  the log has not read in stays on disk (one from a later version; one left past the budget, or a
-  dropped day, that it could not set aside or delete; or one it could not set aside before the app
+  the stop where it can be, but for a day left past the budget. The record is not tried again
+  until another forget or a prune changes it. When the record cannot be written, the stop deletes
+  each day file the forget changed but could not write and each day the log could not read; a
+  forget whose record was never written (`forgotten.json` could not be read, the app was killed
+  first, or the forget was made in a run that does not hold the lock), or whose cutoff the cap
+  left out while a day file the log has not read in stays on disk (one from a later version; one
+  it had neither set aside nor deleted by the stop; or one it could not set aside before the app
   was killed), holds only while `universe-state.json` keeps its own record of it. A forget does
   not reach the files the app refuses to read: `.unreadable` copies, a file from a later version,
   one over 4 MB, a link in a day's place, and, until they are read, days past the 16 MB the load
