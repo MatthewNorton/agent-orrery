@@ -17,6 +17,7 @@ const { plainLine } = require('../shared/values');
 const { TITLE_CHARS } = require('../transcripts/claude');
 const { didOf } = require('./did');
 const { NAME_CHARS, addCounts, callWords, capital, clock, commonest, dayLabel, duration, fileName, isoDay, planetName, plural } = require('./plain');
+const { readToday } = require('./reread');
 const { keyOf } = require('./store');
 
 /**
@@ -28,10 +29,12 @@ const { keyOf } = require('./store');
  *   key: PlanetKey | null, files: string[] }} Row a row with all of its files
  * @typedef {{ ts: number, bucket: string, key: PlanetKey | null, files: string[], seen: Set<string>,
  *   edits: number, isNew: boolean, named: boolean }} EditGroup one planet's edits in a run
- * @typedef {{ running: boolean, parent: string | null, rows: number, files: number, planets: number, to?: number }} WordOptions
+ * @typedef {{ running: boolean, parent: string | null, rows: number, files: number, planets: number, to?: number,
+ *   root?: string | null }} WordOptions
  *   `files`: a row's and a DID planet's first files; `planets`: the DID's first planets; `parent`:
  *   the ship name of a drone's parent session, when the log holds it; `to`: the newest time the
- *   session reaches, when the caller has it
+ *   session reaches, when the caller has it; `root`: the project's path, which reads its crumbs by
+ *   today's rule (trail/reread.js), null when it has none
  */
 
 // What the panel gets: the newest 20 sessions, each one's newest 30 rows and a row's first 6 files,
@@ -256,12 +259,14 @@ function spanOf(from, to) {
 
 /**
  * One session as the chrome and the export word it, with its newest `rows` rows (newest first) and
- * a row's first `files` files, and what it did across all its crumbs (trail/did.js).
- * @param {TrailSession} session with at least one crumb
+ * a row's first `files` files, and what it did across all its crumbs (trail/did.js), all from its
+ * crumbs read by today's rule (trail/reread.js).
+ * @param {TrailSession} stored with at least one crumb
  * @param {WordOptions} options
  * @returns {TrailSessionView}
  */
-function sessionView(session, { running, parent, rows: rowCap, files: fileCap, planets, to = lastReach(session) }) {
+function sessionView(stored, { running, parent, rows: rowCap, files: fileCap, planets, to = lastReach(stored), root = null }) {
+  const session = readToday(stored, root);
   const rows = rowsOf(session);
   const from = session.crumbs[0].ts;
   const ending = endingOf(session, running);
@@ -305,21 +310,23 @@ function projectSessions(all, projectId) {
 
 /**
  * A project's log, newest sessions first: the panel's (PANEL caps), or with `options` the export's.
- * `word` words a session (sessionView unless given: the log keeps the panel's worded sessions).
+ * `word` words a session (sessionView unless given: the log keeps the panel's worded sessions);
+ * `root` is the project's path (WordOptions).
  * @param {TrailSession[]} all every session the log holds
  * @param {string | null} projectId the live Tracker's; null for none
- * @param {{ running: Running, rev: number, sessions?: number, rows?: number, files?: number, planets?: number,
- *   word?: (session: TrailSession, options: WordOptions) => TrailSessionView }} options
+ * @param {{ running: Running, rev: number, root?: string | null, sessions?: number, rows?: number, files?: number,
+ *   planets?: number, word?: (session: TrailSession, options: WordOptions) => TrailSessionView }} options
  * @returns {TrailView}
  */
 function projectLog(all, projectId, {
-  running, rev, sessions = PANEL.sessions, rows = PANEL.rows, files = PANEL.files, planets = PANEL.planets, word = sessionView,
+  running, rev, root = null, sessions = PANEL.sessions, rows = PANEL.rows, files = PANEL.files, planets = PANEL.planets, word = sessionView,
 }) {
   const { mine, parentOf } = projectSessions(all, projectId);
   return {
     rev,
     total: mine.length,
-    sessions: mine.slice(0, sessions).map(({ session, to }) => word(session, { running: running(session), parent: parentOf(session), rows, files, planets, to })),
+    sessions: mine.slice(0, sessions).map(({ session, to }) =>
+      word(session, { running: running(session), parent: parentOf(session), rows, files, planets, to, root })),
   };
 }
 

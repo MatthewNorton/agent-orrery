@@ -57,6 +57,22 @@ test('trail log: the panel\'s answer words only the sessions that changed since 
   assert.equal(worded(), 3, 'the export words every session afresh');
 });
 
+test('trail log: a session is worded with its project\'s path, and worded again when that path changes', () => {
+  const paths = { 'orion-api': '/srv/code/orion' };
+  const log = createTrailLog({ dir: null, forgotten: () => ({}), shipRecord: () => undefined, projectPath: (id) => paths[id], now: () => T0 });
+  const session = log.store.session(ref('s-1'));
+  log.store.enter(session, T0);
+  // Stored before an edit in a worktree counted in the project.
+  log.store.build(session, { ts: T0 + SEC, file: '.claude/worktrees/fix-x/src/a.js', bucket: '.claude', key: '.claude', isNew: false });
+  const planets = (view) => view.sessions[0].route.stops.map((stop) => stop.planet);
+  assert.deepEqual(planets(log.view('orion-api', idle)), ['src']);
+  assert.deepEqual(planets(log.view('orion-api', idle, words.EXPORT)), ['src'], 'the export too');
+  assert.deepEqual(log.updates(true, () => idle).map((event) => event.session.route.stops.map((stop) => stop.planet)), [['src']]);
+  delete paths['orion-api']; // the project forgotten: no path to read the crumb by
+  assert.deepEqual(planets(log.view('orion-api', idle)), ['.claude'], 'the kept wording is not used for another path');
+  assert.equal(session.crumbs[1].file, '.claude/worktrees/fix-x/src/a.js', 'the stored crumb is as it was');
+});
+
 test('trail log: the kept wordings are bounded', (t) => {
   const { log, enter, worded, reset } = logOf(t);
   enter('s-0', T0, 'vega-ui');
