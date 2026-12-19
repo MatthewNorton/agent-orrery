@@ -211,6 +211,7 @@
     }
     el.appendChild(AUR.el('div', 'log-meta', [session.span, session.model].filter(Boolean).join(' · ')));
     el.appendChild(AUR.el('div', 'log-meta', session.stats));
+    A.orbit?.addSessionLink(el, session);
     if (session.leftOff) {
       const box = el.appendChild(AUR.el('div', 'log-left-off'));
       box.appendChild(AUR.el('div', 'log-left-off-label', 'Where it left off'));
@@ -294,9 +295,10 @@
   /** Draws the log of the project shown: its header line always, its list only while the panel is open. */
   A.renderShipLog = function renderShipLog() {
     const log = S.shipLog, els = log.els;
-    if (!els || !log.projectId) return;
     const trail = log.trail;
     const sessions = trail ? trail.sessions : [];
+    A.orbit?.sync(sessions);
+    if (!els || !log.projectId) return;
     els.project.textContent = A.projectName(log.projectId);
     els.count.textContent = !trail ? '' : sessions.length < trail.total
       ? `${sessions.length} of ${trail.total} sessions` : AUR.counted(trail.total, 'session');

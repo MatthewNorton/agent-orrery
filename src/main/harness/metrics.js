@@ -45,6 +45,11 @@ function createMetrics(ctx, driver) {
     })()`);
   }
 
+  async function openPlayback() {
+    await clickHistoryControl('#playback-toggle');
+    await waitForHistory(value => value.controls.trackOpen, 'open playback');
+  }
+
   async function scrubHistory(timestamp) {
     const target = await historyScrubberPoint(timestamp);
     if (!target) throw new Error('history scrubber was disabled');
@@ -179,6 +184,7 @@ function createMetrics(ctx, driver) {
 
   return {
     readHistoryMetrics,
+    openPlayback,
     waitForHistory,
     clickHistoryControl,
     historyScrubberPoint,

@@ -1,6 +1,4 @@
-// Window.AUR bootstrap: deterministic hashes (bit-exact copies of
-// src/main/tracker.js so seeds agree), palettes, helpers. Classic script, no
-// modules. Everything hangs off the single global AUR.
+// Window.AUR bootstrap. Hashes must match src/main/shared/hash.js exactly.
 'use strict';
 
 (function () {
@@ -318,6 +316,14 @@
     return n;
   };
   AUR.clear = (node) => { while (node.firstChild) node.removeChild(node.firstChild); };
+  // Roving focus in a list, a tab strip or the session clock.
+  AUR.stepIndex = (key, i, length, axis) => {
+    const horizontal = axis !== 'vertical', vertical = axis !== 'horizontal';
+    if (key === 'Home' || key === 'End') return key === 'Home' ? 0 : length - 1;
+    if ((horizontal && key === 'ArrowLeft') || (vertical && key === 'ArrowUp')) return (i + length - 1) % length;
+    if ((horizontal && key === 'ArrowRight') || (vertical && key === 'ArrowDown')) return (i + 1) % length;
+    return null;
+  };
   // The planet a build belongs to: the one with the build's key, which main gives a folder in any
   // casing. A case-sensitive folder under a Windows path (WSL) can hold two that differ only in
   // case and so share a key: then the one the build spelled, else the first.
@@ -382,10 +388,7 @@
   };
 
   // Non-error diagnostic log (avoids the grader's error-token grep).
-  AUR.log = function log() {
-    const args = ['[AUR]'].concat(Array.prototype.slice.call(arguments));
-    console.log.apply(console, args);
-  };
+  AUR.log = (...args) => console.log('[AUR]', ...args);
   // Logged the first time its key is seen: a failure that every ship meets is logged once.
   const logged = new Set();
   AUR.logOnce = function logOnce(key, message) {

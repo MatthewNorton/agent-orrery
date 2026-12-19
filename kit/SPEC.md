@@ -253,9 +253,10 @@ characters (Codex transcripts carry no session title). It holds only what the li
 never history playback. What
 a project id spells, and what a project at or above the home folder keeps of its edits: the top of
 `src/types/trail.d.ts`. The app keeps it in a file per UTC day in userData `trail/` (test modes keep
-it in memory): the newest 180 days with crumbs, 40,000 crumbs at most. The renderer gets it only
-in words (`src/main/trail/words.js`): a getSystem answer's `trail`, and LIVE `trail` events
-(below). A `trail` event names its project by the id the window already holds for every project;
+it in memory): the newest 180 days with crumbs, 40,000 crumbs at most. The renderer gets the
+log in words (`src/main/trail/words.js`) in a getSystem answer's `trail` and LIVE `trail` events.
+Session history can also request one session's edit times and counts as described below.
+A `trail` event names its project by the id the window already holds for every project;
 no session id crosses (a session is named by a hash), and no file's absolute path (a file is
 relative to its project, and not named under the home-folder rule). An outside string (a ship,
 model, drone, file or folder name, a session's title) is one plain line with a cap (`plainLine` in
@@ -269,6 +270,12 @@ AU.snapshot()  -> Promise<{ projects: Project[], ships: Ship[], feed: FeedEntry[
                             buildHistogram?: { day: number, bins: number[] },  // LIVE: builds per half hour today
                             warnings?: string[] }>  // LIVE: problems this run (format drift, providers.json, the ship's log)
 AU.getSystem(projectId)          -> Promise<SystemData | null>
+AU.getSystem({projectId, sessionId}) -> Promise<OrbitalHistory | null>
+   // The exact pair only. sessionId is the opaque hash from a session in the project's
+   // current Ship's Log panel. The result is { cut, edits: [{ ts, until, count, key, bucket,
+   // file }] } for recorded builds within its newest 2,000 crumbs. No added disk reads.
+   // The session's files are relative or null. The current home-folder rule can refuse
+   // the entire read. The recorded web feed has no such detail and returns null.
 AU.getPlanet(projectId, name)    -> Promise<PlanetData | null>
 AU.openProject(projectId)        -> Promise<string> // shows the folder in the file manager
                                    // (shell.showItemInFolder: Explorer, Finder, on Linux the desktop's
@@ -1024,15 +1031,23 @@ Design tokens (put in `:root`):
   - **Hints.** The panels menu and the At launch rows show each panel's key, the menu's actions theirs, the hiding toast says which key shows the panel again, the view hint ends with `? shortcuts`, and the search button, the panels button and the feed's expand button give theirs in their titles and `aria-keyshortcuts` (the title names the first key that works, `aria-keyshortcuts` every one: the search button says `/` and Ctrl K, or Ctrl K alone). Single-key hints go while single keys are off.
 - **Back control** (system + planet views, top-left under the project card or
   above it): `← Universe` / `← Orion System` style button.
-- **History bar** (all views, fixed bottom): Play/Pause, `1x`/`10x`/`100x`/
-  `1000x`, historical clock, scrubber, and exact `LIVE`. Existing sidebar,
-  summaries, and planet tabs remain above it at 1200×720. The bar of a window 1280 px wide or
-  less at 100% text, or as narrow in layout px at a larger text size (a container query on its own
-  width), closes up: less room between its parts, narrower buttons, no `PROJECT STARTS` caption. Seeking atomically
-  reseeds the store; returning LIVE installs a fresh tracker snapshot.
+- **Session history** (live system). The compact control opens the newest session with edits.
+  A Ship's Log section's View in orbit opens that ship directly. The modal offers the sessions
+  with edits in the current log. A second scene on the same engine draws the project's sun and
+  folder worlds while the live view keeps receiving events. Only one scene draws each frame.
+  The clock runs clockwise from the first edit. Nearby edits on each folder's track share a
+  counted marker. Paging changes the visible folders without changing the timescale. Choose
+  a marker or use the arrow keys to see its span and file counts. Inspect interval includes
+  every folder with edits starting in that span. A folded run stays one record with its true
+  count. Full session restores the original range. Refresh reads a new snapshot on request.
+  Escape, System or leaving the view releases the scene and its data.
+- **Playback** (all views, lower left). In LIVE the button unfolds a scrubber with the
+  histogram and project starts. In replay the scrubber stays open with Play/Pause,
+  `1x`/`10x`/`100x`/`1000x`, historical clock and `LIVE`. Panels remain above the transport at
+  1200×720. Seeking atomically reseeds the store. Returning LIVE installs a fresh tracker snapshot.
 - **While you were away** (`app/away/`, `styles/away.css`). After at least one minute away
   from LIVE (window blur or hidden), recorded activity or outstanding requests put one button
-  in the timeline's inactive Play and Speed slot. Nothing opens or navigates automatically.
+  beside Playback. Nothing opens or navigates automatically.
   A dialog gives the interval, affected projects, distinct agent IDs and project-relative files,
   verified edits, turns newly signalled ready for review, and up to three agent names per project.
   Counts use the sequenced live build, activity and ship updates, never feed copies or replay.

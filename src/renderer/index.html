@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="styles/hud.css" />
   <link rel="stylesheet" href="styles/history.css" />
   <link rel="stylesheet" href="styles/away.css" />
+  <link rel="stylesheet" href="styles/orbit.css" />
   <link rel="stylesheet" href="components/project-vcs-status.css" />
 </head>
 <body>
@@ -562,14 +563,16 @@
   <!-- One toast at a time, above the timeline (app/toast.js); empty and invisible between toasts -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Persistent live/history controls: the timeline dock -->
+  <!-- Session history and the separate, universe-wide playback controls -->
   <section class="panel mod history-bar" id="history-bar" data-mode="live" data-playing="false"
     aria-label="History playback">
     <span class="mod-i index" aria-hidden="true"></span>
-    <div class="history-head">
-      <h2 class="mod-title">Timeline</h2>
-      <span class="history-context" id="history-context">LIVE TIMELINE</span>
-    </div>
+    <button class="history-btn" id="orbit-open" type="button" hidden aria-haspopup="dialog" aria-controls="orbit">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="19" cy="6.3" r="2.5"/></svg>
+      Session history
+    </button>
+    <button class="history-btn" id="playback-toggle" type="button" aria-expanded="false" aria-controls="playback-track">Playback</button>
+    <span class="sr-status" id="history-context">LIVE TIMELINE</span>
     <div class="history-controls">
       <button class="history-btn away-open" id="away-open" type="button" hidden
         aria-haspopup="dialog" aria-controls="away-dialog">While you were away</button>
@@ -578,7 +581,7 @@
       <button class="history-btn history-speed" id="history-speed" type="button"
         aria-label="Playback speed" disabled>1x</button>
     </div>
-    <div class="history-timeline">
+    <div class="history-timeline" id="playback-track">
       <div class="history-readout">
         <time class="history-time" id="history-time">LIVE</time>
         <span class="history-builds" id="history-builds"></span>
@@ -600,6 +603,29 @@
     <button class="history-btn history-live active" id="history-live" type="button"
       aria-label="Return to live activity" aria-pressed="true">LIVE</button>
   </section>
+
+  <dialog id="orbit" aria-labelledby="orbit-title">
+    <header class="orbit-head">
+      <button id="orbit-back" class="history-btn" type="button" autofocus>← System</button>
+      <strong id="orbit-project"></strong>
+    </header>
+    <section class="orbit-info">
+      <h2 class="t-mod-title" id="orbit-title">Session history</h2>
+      <select id="orbit-session" aria-label="Ship and session"></select>
+      <div id="orbit-summary" role="status"></div>
+      <div class="orbit-actions">
+        <button class="history-btn" id="orbit-reset" type="button" hidden>Full session</button>
+        <button class="history-btn" id="orbit-refresh" type="button" hidden>Load new edits</button>
+      </div>
+      <div class="orbit-actions" id="orbit-pages" hidden>
+        <button class="history-btn" id="orbit-prev" type="button" aria-label="Previous folders">←</button>
+        <span id="orbit-range"></span>
+        <button class="history-btn" id="orbit-next" type="button" aria-label="Next folders">→</button>
+      </div>
+    </section>
+    <div id="orbit-map" role="group" aria-label="Edit markers in time order. Use arrow keys to move between them."></div>
+    <section id="orbit-detail" aria-live="polite"></section>
+  </dialog>
 
   <dialog id="away-dialog" class="away-dialog" aria-labelledby="away-title" aria-describedby="away-summary">
     <header class="away-head">
@@ -669,6 +695,7 @@
   <script src="travel-math.js"></script>
   <script src="galaxy-layout.js"></script>
   <script src="panel-layout.js"></script>
+  <script src="orbit-layout.js"></script>
   <script src="shortcuts.js"></script>
   <script src="galaxy-field.js"></script>
   <script src="search-core.js"></script>
@@ -686,6 +713,7 @@
   <script src="scene/system/belt.js"></script>
   <script src="scene/system/exhaust.js"></script>
   <script src="scene/system/focus.js"></script>
+  <script src="scene/system/history.js"></script>
   <script src="scene/system/planets.js"></script>
   <script src="scene/system/route.js"></script>
   <script src="scene/system/ships.js"></script>
@@ -713,6 +741,8 @@
   <script src="app/chrome-queue.js"></script>
   <script src="app/chrome-hud.js"></script>
   <script src="app/history-metrics.js"></script>
+  <script src="app/orbit/chart.js"></script>
+  <script src="app/orbit/session.js"></script>
   <script src="app/ideas.js"></script>
   <script src="app/ideas-list.js"></script>
   <script src="app/away/activity.js"></script>

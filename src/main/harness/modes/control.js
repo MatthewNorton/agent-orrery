@@ -63,6 +63,7 @@ async function runControlMode(ctx, driver, metrics) {
       rerenderedPendingControl.busy === true && pendingLaunchCount === 0;
     await capture(ctx.flags.outputs.control, 'control-live');
 
+    await metrics.openPlayback();
     await scrubHistory(ctx.harness.controlFixture.earlyTs);
     await waitForHistory((value) => value.playback?.mode === 'replay', 'control replay mode');
     await waitForView('system');

@@ -29,6 +29,10 @@
     if (!S.historyEls.bar || !S.historyEls.play || !S.historyEls.speed ||
         !S.historyEls.scrubber || !S.historyEls.time || !S.historyEls.live) return;
 
+    const toggle = document.getElementById('playback-toggle');
+    if (toggle) toggle.addEventListener('click', () => {
+      toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+    });
     AUR.listen(S.historyEls.play, 'click', () => {
       if (S.playback.mode !== 'replay' || !S.playback.available) return null;
       return A.issueReplay({ action: S.playback.playing ? 'pause' : 'play' });
@@ -85,6 +89,7 @@
   const formatHistoryEdge = historyFormat({ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   A.formatHistoryEdge = formatHistoryEdge;
+  A.formatHistoryTime = formatHistoryTime;
   A.historyBusy = () => S.replayBusy || S.playback.indexing;
 
   function historyTimestampFromPosition(value) {

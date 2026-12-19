@@ -359,3 +359,25 @@ test('au:snapshot and au:system serve what replay control makes visible', async 
   assert.equal((await invoke('au:snapshot', event)).playback.mode, 'replay');
   assert.equal((await invoke('au:system', event, 'alpha')).source, 'replay');
 });
+
+test('au:system accepts only trusted session requests for a visible project and maps replay to the live log', async (t) => {
+  const { ctx, invoke } = wired(t);
+  const event = trustedEvent(ctx.win);
+  const query = { projectId: 'alpha', sessionId: '0123456789abcdef' };
+  const calls = [];
+  const history = { edits: [], cut: false };
+  ctx.tracker.trail = { orbitalHistory(...args) { calls.push(args); return history; } };
+  assert.equal(await invoke('au:system', untrustedEvent(ctx.win), query), null);
+  for (const invalid of [null, [query], { ...query, extra: 1 }, { ...query, projectId: 'hidden' },
+    { ...query, sessionId: ['0123456789abcdef'] }, { ...query, sessionId: '../private' }, { ...query, projectId: 'a\0b' }]) {
+    assert.equal(await invoke('au:system', event, invalid), null);
+  }
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await invoke('au:system', event, query), history);
+  ctx.activeSource = ctx.replaySource;
+  assert.equal(await invoke('au:system', event, query), null, 'not visible in replay');
+  ctx.replaySource.snapshot = () => ({ projects: [liveProject('past', '/srv/orion')] });
+  ctx.tracker.trailProjectId = (project, live) => (!live && project.id === 'past' ? 'alpha' : null);
+  assert.deepEqual(await invoke('au:system', event, { ...query, projectId: 'past' }), history);
+  assert.deepEqual(calls, [['alpha', query.sessionId], ['alpha', query.sessionId]]);
+});

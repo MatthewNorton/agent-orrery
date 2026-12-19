@@ -41,10 +41,10 @@
         // A tab that is not rendered has no offset parent.
         const tabs = allTabs().filter((each) => each.offsetParent !== null);
         const i = tabs.indexOf(tab);
-        const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
-        if (to === undefined || i < 0) return;
+        const to = AUR.stepIndex(event.key, i, tabs.length, 'horizontal');
+        if (to === null || i < 0) return;
         event.preventDefault();
-        select(tabs[(to + tabs.length) % tabs.length], true);
+        select(tabs[to], true);
       });
     }
   };

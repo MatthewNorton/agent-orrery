@@ -137,6 +137,7 @@ test('the window bridge waits for the feed, keeps early listeners and refuses ho
   const snap = await AU.snapshot();
   assert.equal(snap.projects.length, 1);
   assert.equal((await AU.getSystem('p1')).planets.length, 2);
+  assert.equal(await AU.getSystem({ projectId: 'p1', sessionId: '0123456789abcdef' }), null);
   assert.equal((await AU.getPlanet('p1', 'src')).key, 'src');
   assert.deepEqual(await AU.openTerminal('p1'), { ok: false, code: 'UNAVAILABLE' });
   assert.deepEqual(await AU.rootTaskCreate('x'), { ok: false, code: 'UNAVAILABLE' });
