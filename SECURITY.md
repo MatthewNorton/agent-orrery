@@ -233,7 +233,14 @@ that can write there. Reports in these areas are especially welcome:
   does not reach, below) keeps any title it holds. A project id is
   the one `universe-state.json` already keeps: for Claude Code, Claude's own folder name for the
   project, which spells its path. Every crumb, recorded or read back, passes one gate
-  (`trail/crumbs.js`). The window gets the log only in words (`trail/words.js`), in a getSystem
+  (`trail/crumbs.js`). Session history can request recorded builds from one session through
+  `au:system`. Main checks the trusted frame, the exact project and session fields, the visible
+  project, and the session hash against that project's newest 20 logged sessions. It reapplies
+  the home-folder rule. Only builds from the newest 2,000 retained records can contribute times,
+  counts, folder keys and labels, and plain project-relative file names. A name that would be
+  shortened is withheld. This reads the in-memory log and grants no file access. The renderer
+  inserts names as text and releases the snapshot on close.
+  The window also gets the log in words (`trail/words.js`), in a getSystem
   answer and in LIVE `trail` events (what a session did, `trail/did.js`, in the same words): a `trail` event names its project by the id the window already
   holds for every project, and no session id crosses (a session is named by a hash), nor a file's
   absolute path (a file is relative to its project, and under the home-folder rule not named);

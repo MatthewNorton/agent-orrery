@@ -32,10 +32,10 @@
       if (event.key === 'Tab') return A.closePanelsMenu(false);
       const list = items(m);
       const at = list.indexOf(/** @type {HTMLElement} */ (document.activeElement));
-      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: list.length - 1 }[event.key];
-      if (to === undefined) return;
+      const to = AUR.stepIndex(event.key, at, list.length, 'vertical');
+      if (to === null) return;
       event.preventDefault();
-      list[(to + list.length) % list.length].focus();
+      list[to].focus();
     });
     document.addEventListener('pointerdown', (event) => {
       const target = event.target instanceof Node ? event.target : null;

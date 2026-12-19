@@ -13,6 +13,7 @@
 // (`plainLine`, shared/values.js).
 
 const crypto = require('node:crypto');
+const { isBucketName } = require('../build-buckets');
 const { plainLine } = require('../shared/values');
 const { TITLE_CHARS } = require('../transcripts/claude');
 const { didOf } = require('./did');
@@ -222,6 +223,9 @@ function statsOf(session) {
   return parts.join(' · ');
 }
 
+/** @param {TrailSession} session whether the log lost part of it (see routeOf) */
+const cutOf = (session) => session.dropped > 0 || !session.crumbs.some((crumb) => crumb.kind === 'enter' && !crumb.resumed);
+
 /**
  * The session's route for the system map: its stops in time order across all its crumbs, the newest
  * ROUTE_STOPS kept. A stop is a run of edits on one planet (its key and folder, as a row groups
@@ -236,9 +240,7 @@ function statsOf(session) {
 function routeOf(session) {
   /** @type {{ key: PlanetKey, bucket: string }[]} */
   const stops = [];
-  let firstSeen = false;
   for (const crumb of session.crumbs) {
-    if (crumb.kind === 'enter' && !crumb.resumed) firstSeen = true;
     if (crumb.kind !== 'build' || crumb.key === null) continue;
     const last = stops[stops.length - 1];
     if (!last || last.key !== crumb.key || last.bucket !== crumb.bucket) stops.push({ key: crumb.key, bucket: crumb.bucket });
@@ -247,7 +249,7 @@ function routeOf(session) {
   return {
     stops: kept.map(({ key, bucket }) => ({ key, planet: planetName(bucket) })),
     earlier: stops.length - kept.length,
-    cut: !firstSeen || session.dropped > 0,
+    cut: cutOf(session),
   };
 }
 
@@ -290,6 +292,13 @@ function sessionView(stored, { running, parent, rows: rowCap, files: fileCap, pl
   };
 }
 
+/** @param {TrailSession[]} all @param {string | null} projectId */
+function newestSessions(all, projectId) {
+  return all.filter((session) => session.project === projectId && session.crumbs.length > 0)
+    .map((session) => ({ session, to: lastReach(session) }))
+    .sort((a, b) => b.to - a.to);
+}
+
 /**
  * A project's sessions that hold crumbs, newest first, each with the newest time it reaches; and
  * the parent's ship name of each drone session among them (a Codex subagent's parent session, in
@@ -299,9 +308,7 @@ function sessionView(stored, { running, parent, rows: rowCap, files: fileCap, pl
  * @returns {{ mine: { session: TrailSession, to: number }[], parentOf: (session: TrailSession) => string | null }}
  */
 function projectSessions(all, projectId) {
-  const mine = all.filter((session) => session.project === projectId && session.crumbs.length > 0)
-    .map((session) => ({ session, to: lastReach(session) }))
-    .sort((a, b) => b.to - a.to);
+  const mine = newestSessions(all, projectId);
   const names = new Map(mine.map(({ session }) => [JSON.stringify([session.provider, session.session]), session.alias]));
   const parentOf = (/** @type {TrailSession} */ session) =>
     (session.parent === null ? null : names.get(JSON.stringify([session.provider, session.parent])) ?? null);
@@ -330,4 +337,32 @@ function projectLog(all, projectId, {
   };
 }
 
-module.exports = { PANEL, EXPORT, ROUTE_STOPS, panelId, rowsOf, sessionView, projectSessions, projectLog };
+/**
+ * Project only the selected session's builds. The store trims on a timer, so apply its cap here
+ * too. A merged run keeps its two real times and count, never invented intermediate timestamps.
+ * @param {TrailSession[]} all @param {string} projectId @param {string} sessionId
+ * @param {string | null} root @param {number} limit
+ * @returns {import('../../types/contract').OrbitalHistory | null}
+ */
+function orbitalHistory(all, projectId, sessionId, root, limit) {
+  const panel = newestSessions(all, projectId).slice(0, PANEL.sessions);
+  const selected = panel.find(({ session }) => panelId(session) === sessionId);
+  if (!selected) return null;
+  const stored = selected.session;
+  const capped = stored.crumbs.length > limit;
+  const session = readToday(capped ? { ...stored, crumbs: stored.crumbs.slice(-limit) } : stored, root);
+  const edits = [];
+  for (const crumb of session.crumbs) {
+    if (crumb.kind !== 'build') continue;
+    const { ts, until, count, file, key, bucket } = crumb;
+    // Security: do not expose unplaced folder names or collapse shortened file names into one identity.
+    const mapped = file !== null && isBucketName(key) && isBucketName(bucket);
+    edits.push({
+      ts, until, count, key: mapped ? key : null, bucket: mapped ? planetName(bucket) : 'Off the map',
+      file: file !== null && fileName(file) === file ? file : null,
+    });
+  }
+  return { edits, cut: capped || cutOf(session) };
+}
+
+module.exports = { PANEL, EXPORT, ROUTE_STOPS, panelId, rowsOf, sessionView, projectSessions, projectLog, orbitalHistory };

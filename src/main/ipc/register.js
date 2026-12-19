@@ -23,7 +23,7 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
     handleProjectForgetMany, handleProjectAdd,
   } = handlers.projectPaths;
   const { handleUniverseExport, handleUniverseImport } = handlers.backup;
-  const { handleTrailExport, handleTrailSettings } = handlers.trail;
+  const { handleTrailExport, handleTrailSettings, orbitalHistory } = handlers.trail;
 
   ipcMain.handle('au:snapshot', (event) => (trustedMainFrame(event) ? visibleSnapshot() : null));
   ipcMain.handle('au:open-external', /** @returns {Promise<OpenExternalResult>} */ async (event, url) => {
@@ -37,7 +37,10 @@ function registerIpc(ctx, handlers, electron = require('electron')) {
       return { ok: false, code: 'OPEN_FAILED' };
     }
   });
-  ipcMain.handle('au:system', (event, id) => (trustedMainFrame(event) ? visibleSystem(id) : null));
+  ipcMain.handle('au:system', (event, request) => {
+    if (!trustedMainFrame(event)) return null;
+    return typeof request === 'string' ? visibleSystem(request) : orbitalHistory(request);
+  });
   ipcMain.handle('au:planet', (event, id, name) => {
     // Security: a planet is named by one plain path segment, so LIVE and history get no other.
     if (!trustedMainFrame(event) || typeof id !== 'string' || !isPlanetSegment(name)) return null;

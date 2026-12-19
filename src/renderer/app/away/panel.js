@@ -165,7 +165,9 @@
     AUR.listen(document.getElementById('away-dismiss'), 'click', () => {
       reset();
       const scrubber = S.historyEls?.scrubber;
-      if (scrubber && !scrubber.disabled) scrubber.focus();
+      const toggle = document.getElementById('playback-toggle');
+      if (scrubber?.offsetWidth && !scrubber.disabled) scrubber.focus();
+      else if (toggle?.offsetWidth) toggle.focus();
       else document.getElementById('search-button')?.focus();
     });
     AUR.listen(replay, 'click', play);

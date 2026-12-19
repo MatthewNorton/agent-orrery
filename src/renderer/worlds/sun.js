@@ -117,7 +117,7 @@ vec2 cells(vec3 p, float t) {
       });
       material.setColor3('sunTint', tint);
       plane.material = material;
-      glow.addExcludedMesh(plane);
+      if (glow) glow.addExcludedMesh(plane);
       return material;
     }
     const corona = billboard('sun-corona', diameter * 3.6, CORONA_FRAGMENT, ['worldViewProjection', 'sunTint', 'exposure', 'rs', 'time', 'strength']);

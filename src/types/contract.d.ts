@@ -109,6 +109,24 @@ export interface SystemData {
   trail?: TrailView | null;
 }
 
+/** One recorded edit or a run of edits to the same file. Times are milliseconds since the epoch. */
+export interface OrbitalEdit {
+  ts: number;
+  until: number;
+  count: number;
+  /** Opaque identity for grouping. Only the plain bucket label is displayed. */
+  key: PlanetKey | null;
+  bucket: string;
+  /** Project-relative display name, or null when withheld or unsafe to show intact. */
+  file: string | null;
+}
+
+export interface OrbitalHistory {
+  edits: OrbitalEdit[];
+  /** Some of the session's earlier records were dropped. */
+  cut: boolean;
+}
+
 export interface PlanetData {
   /** Live only. Bounded counts from the ship's log through the last published event sequence. */
   settlement?: { plots: [string, number][]; limit: number; overflow: number; through: number };
@@ -335,6 +353,8 @@ export interface ProjectVcsStatus {
 export interface AUBridge {
   snapshot(): Promise<Snapshot | null>;
   getSystem(projectId: string): Promise<SystemData | null>;
+  /** On demand only, for a session id supplied by this project's Ship's Log. */
+  getSystem(request: { projectId: string; sessionId: string }): Promise<OrbitalHistory | null>;
   getPlanet(projectId: string, name: string): Promise<PlanetData | null>;
   /** Resolves '', shown or refused. Main shows the folder in the file manager (`shell.showItemInFolder`), never opens it, and only a local folder, as its lstat walk answers at the click. */
   openProject(projectId: string): Promise<string>;

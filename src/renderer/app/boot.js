@@ -35,6 +35,7 @@
       if (el) chromeObserver.observe(el);
     }
     A.wireHistoryBar();
+    A.wireOrbit();
     A.wireModules();
     A.wireTasksPanel();
     A.wireIdeasPanel();
@@ -156,6 +157,7 @@
    * is drawn, and the one it goes to is drawn under it until that is ready to draw.
    */
   A.drawFrame = function drawFrame() {
+    if (A.orbit?.scene) return draw(A.orbit.scene);
     const trip = S.travel.trip;
     const next = trip && trip.next;
     if (next && !next.ready) draw(next.scene);
@@ -274,6 +276,7 @@
    * @param {string} name @param {object} data @param {object} [trip]
    */
   A.setView = function setView(name, data, trip) {
+    A.orbit?.close();
     const factory = AUR.views[name];
     if (typeof factory !== 'function') {
       AUR.log('view factory missing:', name);

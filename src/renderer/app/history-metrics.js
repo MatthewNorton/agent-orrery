@@ -56,6 +56,10 @@
           .reduce((latest, project) => Math.max(latest, Number(project.lastActivity) || 0), 0),
       },
       controls: {
+        trackOpen: Boolean(els.scrubber?.offsetWidth),
+        orbitOpen: Boolean(document.querySelector('#orbit[open]')),
+        orbitMarks: document.querySelectorAll('#orbit-map .orbit-mark').length,
+        orbitFiles: document.querySelectorAll('#orbit-detail .orbit-files li').length,
         playText: textOf('play'),
         speedText: textOf('speed'),
         timeText: textOf('time'),

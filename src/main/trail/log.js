@@ -255,6 +255,17 @@ function createTrailLog({
         return null;
       }
     },
+    /** @param {string} projectId @param {string} sessionId */
+    orbitalHistory(projectId, sessionId) {
+      try {
+        // Security: a moved project may now be protected even if the stored edits name files.
+        if (keepsNoFiles(projectId)) return null;
+        return words.orbitalHistory(store.list(), projectId, sessionId, rootOf(projectId), store.limits.perSession);
+      } catch (error) {
+        warn(error);
+        return null;
+      }
+    },
     /**
      * The surface only sees counts and relative file names from accepted build crumbs.
      * @param {string} projectId @param {string} key @param {number} through

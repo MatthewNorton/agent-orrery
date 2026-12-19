@@ -334,6 +334,14 @@
     const params = root.location ? new URLSearchParams(root.location.search) : new URLSearchParams();
     const debugView = params.get('view');
 
+    // The recorded feed has system snapshots but no on-demand session history.
+    /** @overload @param {string} id @returns {Promise<SystemData | null>} */
+    /** @overload @param {{ projectId: string, sessionId: string }} id @returns {Promise<null>} */
+    /** @param {unknown} id */
+    async function getSystem(id) {
+      return typeof id === 'string' ? (await ready).system(id) : null;
+    }
+
     return /** @satisfies {import('../src/types/contract').AUBridge} */ ({
       snapshot: async () => {
         const c = await ready;
@@ -341,7 +349,7 @@
         c.start();
         return snap;
       },
-      getSystem: async (id) => (await ready).system(id),
+      getSystem,
       getPlanet: async (id, name) => (await ready).planet(id, name),
       openProject: async () => '',
       openExternal: unavailable('OPEN_FAILED'),

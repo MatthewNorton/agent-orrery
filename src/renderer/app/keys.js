@@ -113,6 +113,8 @@
     play: () => {
       if (clickShown('history-play')) return true;
       if (S.playback.mode === 'replay') return false;
+      const toggle = document.getElementById('playback-toggle');
+      if (toggle?.getAttribute('aria-expanded') === 'false') clickShown('playback-toggle');
       A.showToast('Drag the timeline back to play history');
       return true;
     },

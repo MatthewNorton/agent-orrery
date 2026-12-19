@@ -62,17 +62,29 @@ function createTrailIpc(ctx, electron = require('electron'), now = Date.now) {
     return { title: project.name, file: project.name };
   }
 
-  /**
-   * What to export: the project the window shows under `projectId` (LIVE or history), the id the
-   * live log keeps it under and the source it was found in; or why there is nothing. Words nothing.
-   * @param {unknown} projectId
-   */
-  function targetOf(projectId) {
-    if (!guards.validProjectId(projectId) || !ctx.tracker || !ctx.replay) return failure('UNKNOWN_PROJECT');
+  /** The displayed project and the live id its log uses, including during replay. @param {unknown} projectId */
+  function visibleTrail(projectId) {
+    if (!guards.validProjectId(projectId) || !ctx.tracker || !ctx.replay) return null;
     const project = ctx.replay.visibleProject(projectId);
     const source = ctx.activeSource || ctx.tracker;
     const trailId = project ? ctx.tracker.trailProjectId(project, source === ctx.tracker) : null;
-    if (trailId === null) return failure('UNKNOWN_PROJECT');
+    return trailId === null ? null : { project, source, trailId };
+  }
+
+  /** @param {unknown} request @returns {import('../../types/contract').OrbitalHistory | null} */
+  function orbitalHistory(request) {
+    // Security: au:system guards the frame. Accept exactly a visible project and an opaque panel id.
+    if (!plainObject(request) || Object.keys(request).length !== 2 || !Object.hasOwn(request, 'projectId') ||
+      !Object.hasOwn(request, 'sessionId') || typeof request.sessionId !== 'string' || !/^[a-f0-9]{16}$/.test(request.sessionId)) return null;
+    const visible = visibleTrail(request.projectId);
+    return visible ? ctx.tracker.trail.orbitalHistory(visible.trailId, request.sessionId) : null;
+  }
+
+  /** What to export, or why there is nothing. Words nothing. @param {unknown} projectId */
+  function targetOf(projectId) {
+    const visible = visibleTrail(projectId);
+    if (!visible) return failure('UNKNOWN_PROJECT');
+    const { project, source, trailId } = visible;
     const holds = ctx.tracker.trail.holds(trailId);
     if (holds === null) return failure('WRITE_FAILED');
     return holds ? { source, trailId, ...namesOf(project) } : failure('EMPTY');
@@ -141,7 +153,7 @@ function createTrailIpc(ctx, electron = require('electron'), now = Date.now) {
     }
   }
 
-  return { handleTrailExport, handleTrailSettings };
+  return { handleTrailExport, handleTrailSettings, orbitalHistory };
 }
 
 module.exports = { createTrailIpc, exportFileName };

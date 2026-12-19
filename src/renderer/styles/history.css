@@ -1,23 +1,38 @@
-/* history.css — The timeline dock: one plate across the bottom with the playback controls and the scrubber.
-   Values come from tokens.css only. */
+/* Playback is a separate transport. In live mode the scrubber unfolds on request. */
 .history-bar {
   position: fixed;
-  left: var(--space-3); right: var(--space-3); bottom: var(--space-3);
+  left: var(--space-3); bottom: var(--space-3);
+  width: min(800px, calc(100vw / var(--ui-zoom) - 2 * var(--space-3)));
   height: var(--dock-h);
   z-index: 19;
   flex-direction: row;
   align-items: center;
   gap: var(--space-2);
-  padding: 0 var(--space-3) 0 0;
+  padding: 0 var(--space-3);
   container-type: inline-size;
 }
-/* With room, a further space between the dock's parts (the narrow dock, at the end, drops it). */
-.history-bar > * + * { margin-left: var(--space-2); }
-.history-bar > .mod-i { align-self: stretch; }
+.history-bar > .mod-i, .history-bar[data-mode='live'] :is(.history-play, .history-speed, .history-live),
+.history-bar[data-mode='replay'] :is(#playback-toggle, #orbit-open),
+.history-bar[data-mode='live'] #playback-toggle[aria-expanded='false'] ~ .history-timeline,
+.history-bar[data-mode='live'] .history-controls:has(#away-open[hidden]) { display: none; }
+.history-bar[data-mode='live']:has(#playback-toggle[aria-expanded='false']) {
+  width: max-content;
+  container-type: normal;
+  height: auto;
+  padding: 0;
+  border: none;
+  clip-path: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.history-bar[data-mode='live']:has(#playback-toggle[aria-expanded='false'])::after { display: none; }
+body:has(#history-bar[data-mode='live']:not(.is-dismissed) #playback-toggle[aria-expanded='false']) { --dock-h: 32px; }
+#playback-toggle::after { content: '  ›'; }
+#playback-toggle[aria-expanded='true']::after { content: '  ‹'; }
+.history-bar[data-mode='live'] .history-btn { background: var(--panel-fill); height: var(--control-h-lg); }
 .history-bar[data-mode='replay'] { border-color: var(--orange); }
 .history-bar.busy { cursor: wait; }
-.history-head { display: grid; gap: 4px; }
-.history-context { color: var(--ink-3); font-size: 12px; font-weight: 500; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; }
 .history-controls { display: flex; gap: 6px; }
 .history-btn {
   flex: 0 0 auto;
@@ -87,11 +102,7 @@
 }
 .history-scrubber:disabled { opacity: 0.38; cursor: default; }
 
-/* The dock of a window 1280 px wide or less at 100% text, or as narrow at a larger text size: its
-   content box is measured, so the text size counts, which a media query on the window would not.
-   1243 is the first whole px over 1280 - 24 (side margins) - 12 (padding) - 1.6 (borders that snap to 0.8 px) = 1242.4. */
-@container (width < 1243px) {
-  .history-bar > * + * { margin-left: 0; }
+@container (width < 800px) {
   .history-range-labels span { display: none; }
   .history-btn { min-width: 40px; padding-inline: 8px; }
 }

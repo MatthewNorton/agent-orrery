@@ -51,6 +51,7 @@ async function runHistoryMode(ctx, driver, metrics) {
     console.log('[history-test] live timeline ready');
 
     const dragBefore = liveTimeline.performance;
+    await metrics.openPlayback();
     await dragHistory(initial.playback.maxTs, ctx.harness.historyFixture.lateTs, 96);
     console.log('[history-test] drag committed');
     const lateUi = await waitForHistory((value) => value.playback?.mode === 'replay' &&
@@ -177,6 +178,19 @@ async function runHistoryMode(ctx, driver, metrics) {
     result.controls.controlIds = await rendererEval(`Array.from(document.querySelectorAll(
       '#history-play,#history-speed,#history-scrubber,#history-time,#history-live')).map((el) => el.id)`);
     await capture(ctx.flags.outputs.history, 'live-return');
+
+    // The edit recorded by the live tracker during replay belongs to the first project.
+    // Follow it through the actual bridge and hit targets, then check scene disposal.
+    const projectId = ctx.tracker.projects.keys().next().value;
+    await rendererEval(`AUR.app.openSystem(${JSON.stringify(projectId)})`);
+    await waitForView('system');
+    await clickHistoryControl('#orbit-open');
+    await waitForHistory(value => value.controls.orbitMarks > 0, 'live session edits');
+    await clickHistoryControl('.orbit-mark');
+    await waitForHistory(value => value.controls.orbitFiles > 0, 'selected edit files');
+    await clickHistoryControl('#orbit-back');
+    await waitForHistory(value => !value.controls.orbitOpen && value.scene.liveSceneCount === 1 &&
+      value.scene.view === 'system', 'return to the same system');
 
     const epochOrder = Number.isInteger(result.metrics.initialEpoch) &&
       Number.isInteger(result.metrics.replayEpoch) && Number.isInteger(result.metrics.liveEpoch) &&
