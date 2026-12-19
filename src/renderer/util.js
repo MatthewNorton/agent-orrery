@@ -285,8 +285,7 @@
   };
   // On screen: there, without the .hidden class a view sets, and not display: none.
   AUR.isShown = (n) => Boolean(n) && !n.classList.contains('hidden') && getComputedStyle(n).display !== 'none';
-  // An error as its name and message; any other thrown value as String() gives it, or a fixed
-  // text when even that throws (an object with no prototype, a getter that throws).
+  // Format thrown values safely, even when converting one to a string throws.
   AUR.errorText = function errorText(error) {
     try {
       return error instanceof Error ? error.name + ': ' + error.message : String(error);
@@ -294,10 +293,8 @@
       return 'an error with no readable text';
     }
   };
-  // Listens for `type` on `node`. What the listener throws, or the promise it returns rejects with,
-  // is logged: nothing awaits a listener, so it would go uncaught. The line says "handler failed",
-  // which a test run's renderer error check (src/main/window.js) fails on. A listener that starts
-  // a busy action (AUR.settleBusy) returns its promise.
+  // Report throws and rejected promises as "handler failed" for the window's test harness.
+  // Listeners starting a busy action must return its promise so rejections reach this handler.
   AUR.listen = function listen(node, type, listener) {
     const failed = (error) => AUR.log(type + ' handler failed:', AUR.errorText(error));
     node.addEventListener(type, function (event) {
@@ -324,9 +321,8 @@
     if ((horizontal && key === 'ArrowRight') || (vertical && key === 'ArrowDown')) return (i + 1) % length;
     return null;
   };
-  // The planet a build belongs to: the one with the build's key, which main gives a folder in any
-  // casing. A case-sensitive folder under a Windows path (WSL) can hold two that differ only in
-  // case and so share a key: then the one the build spelled, else the first.
+  // Main folds case on Windows paths, so WSL folders differing only by case can share a key.
+  // Prefer the build's exact spelling, then the first planet with that key.
   AUR.planetOfBuild = (planets, ev) => {
     let first = null;
     for (const planet of planets) {
